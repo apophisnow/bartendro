@@ -400,7 +400,7 @@ class Mixer(object):
         if can_make:
             return can_make
 
-        add_boozes = db.session.query("abstract_booze_id") \
+        add_boozes = db.session.query(text("abstract_booze_id")) \
             .from_statement(text("""SELECT bg.abstract_booze_id 
                                                  FROM booze_group bg 
                                                 WHERE id 
@@ -413,14 +413,14 @@ class Mixer(object):
         else:
             sql = text("SELECT booze_id FROM dispenser ORDER BY id LIMIT :d")
 
-        boozes = db.session.query("booze_id") \
+        boozes = db.session.query(text("booze_id")) \
             .from_statement(sql) \
             .params(d=self.disp_count).all()
         boozes.extend(add_boozes)
 
         # Load whatever external boozes we have and add them to this list
         sql = text("SELECT id FROM booze WHERE type = :d")
-        ext_boozes = db.session.query("id") \
+        ext_boozes = db.session.query(text("id")) \
             .from_statement(sql) \
             .params(d=BOOZE_TYPE_EXTERNAL).all()
         boozes.extend(ext_boozes)
@@ -429,7 +429,7 @@ class Mixer(object):
         for booze_id in boozes:
             booze_dict[booze_id[0]] = 1
 
-        drinks = db.session.query("drink_id", "booze_id") \
+        drinks = db.session.query(text("drink_id"), text("booze_id")) \
             .from_statement(text("SELECT d.id AS drink_id, db.booze_id AS booze_id FROM drink d, drink_booze db WHERE db.drink_id = d.id ORDER BY d.id, db.booze_id")) \
             .all()
         last_drink = -1

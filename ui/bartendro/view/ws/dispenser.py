@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 import logging
 from time import sleep
-from werkzeug.exceptions import ServiceUnavailable
+from werkzeug.exceptions import ServiceUnavailable, InternalServerError
 from bartendro import app, db, mixer
 from flask import Flask, request
 from flask_login import current_user

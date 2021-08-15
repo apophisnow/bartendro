@@ -175,7 +175,7 @@ class RouterDriver(object):
         self.dispenser_select.reset()
 
         # This primes the communication line. 
-        self.ser.write(chr(170) + chr(170) + chr(170))
+        self.ser.write(b'\xaa\xaa\xaa')
         sleep(.001)
 
         log.info("Discovering dispensers")
@@ -186,21 +186,21 @@ class RouterDriver(object):
             sleep(.01)
             while True:
                 self.ser.flushInput()
-                self.ser.write("???") 
+                self.ser.write(b'???')
                 data = self.ser.read(3)
                 ll = ""
                 for ch in data:
-                    ll += "%02X " % ord(ch)
+                    ll += "%02X " % ch
                 if len(data) == 3: 
                     if data[0] != data[1] or data[0] != data[2]:
                         self._log_startup("  %s -- inconsistent" % ll)
                         continue
 
-                    if ord(data[0]) == 0:
+                    if data[0] == 0:
                         self._log_startup("  ignoring dispenser id 0.")
                         break
 
-                    id = ord(data[0])
+                    id = data[0]
                     self.dispenser_ids[self.num_dispensers] = id
                     self.dispenser_ports[self.num_dispensers] = port
                     self.num_dispensers += 1
@@ -214,7 +214,7 @@ class RouterDriver(object):
 
         self._select(0)
         self.set_timeout(DEFAULT_TIMEOUT)
-        self.ser.write(chr(255))
+        self.ser.write(chr(255).encode())
 
         duplicate_ids = [x for x, y in list(collections.Counter(self.dispenser_ids).items()) if y > 1]
         if len(duplicate_ids):
@@ -232,7 +232,7 @@ class RouterDriver(object):
                         self.dispenser_ids[i] = -1
                         self.num_dispensers -= 1
 
-        self.dispenser_version = self.get_dispenser_version(0)
+        self.dispenser_version = self.get_dispenser_version()
         if self.dispenser_version < 0:
             self.dispenser_version = DISPENSER_DEFAULT_VERSION
         else:
@@ -483,7 +483,7 @@ class RouterDriver(object):
 
         crc = 0
         for ch in packet:
-            crc = crc16_update(crc, ord(ch))
+            crc = crc16_update(crc, ch)
 
         encoded = pack7.pack_7bit(packet + pack("<H", crc))
         if len(encoded) != RAW_PACKET_SIZE:
@@ -492,8 +492,9 @@ class RouterDriver(object):
 
         try:
             t0 = time()
-            written = self.ser.write(chr(0xFF) + chr(0xFF) + encoded)
+            written = self.ser.write(b'\xff\xff' + encoded)
             if written != RAW_PACKET_SIZE + 2:
+                log.info(written)
                 log.error("*** send timeout")
                 log.error("*** dispenser: %d, type: %d" % (dest + 1, ord(packet[1:2])))
                 return False
@@ -508,11 +509,11 @@ class RouterDriver(object):
                 log.error("*** send packet: read timeout")
                 log.error("*** dispenser: %d, type: %d" % (dest + 1, ord(packet[1:2])))
                 return False
-        except SerialException as err:
+        except serial.SerialException as err:
             log.error("SerialException: %s" % err)
             return False
 
-        ack = ord(ch)
+        ack = int.from_bytes(ch, 'little')
         if ack == PACKET_ACK_OK:
             return True
         if ack == PACKET_CRC_FAIL:
@@ -612,7 +613,7 @@ class RouterDriver(object):
 
                 crc = 0
                 for ch in packet:
-                    crc = crc16_update(crc, ord(ch))
+                    crc = crc16_update(crc, ch)
 
                 if received_crc != crc:
                     if not quiet:
@@ -620,7 +621,7 @@ class RouterDriver(object):
                     ack = PACKET_ACK_CRC_FAIL
 
         # Send the response back to the dispenser
-        if self.ser.write(chr(ack)) != 1:
+        if self.ser.write(ack.to_bytes(1, 'little')) != 1:
             if not quiet:
                 log.error("receive_packet: Send ack timeout!")
             ack = PACKET_ACK_TIMEOUT
