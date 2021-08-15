@@ -13,7 +13,7 @@ from bartendro.model.dispenser import Dispenser
 from bartendro.model.drink_log import DrinkLog
 from bartendro.model.shot_log import ShotLog
 from bartendro.global_lock import BartendroLock
-from bartendro.error import BartendroBrokenError, BartendroCantPourError, BartendroCurrentSenseError
+from bartendro.error import BartendroBrokenError, BartendroCantPourError, BartendroCurrentSenseError, BartendroBusyError
 
 TICKS_PER_ML = 2.78
 CALIBRATE_ML = 60
@@ -270,7 +270,7 @@ class Mixer(object):
         size = 0
         log_lines = {}
         sql = text("SELECT id FROM booze WHERE type = :d")
-        ext_booze_list = db.session.query("id") \
+        ext_booze_list = db.session.query(text("id")) \
             .from_statement(sql) \
             .params(d=BOOZE_TYPE_EXTERNAL).all()
         ext_boozes = {}
