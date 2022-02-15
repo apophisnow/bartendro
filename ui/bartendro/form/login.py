@@ -1,9 +1,9 @@
 #!/usr/bin/env python
-from wtforms import Form, TextField, PasswordField, SubmitField, validators
+from wtforms import Form, StringField, PasswordField, SubmitField, validators
 
 
 class LoginForm(Form):
-    user = TextField("Name", [validators.Length(min=3, max=255)])
+    user = StringField("Name", [validators.Length(min=3, max=255)])
     password = PasswordField("Password", [validators.Length(min=3, max=255)])
 
     login = SubmitField("login")
