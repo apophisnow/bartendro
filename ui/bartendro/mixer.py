@@ -8,7 +8,7 @@ from bartendro import fsm
 from bartendro.clean import CleanCycle
 from bartendro.pourcomplete import PourCompleteDelay
 from bartendro.router.driver import MOTOR_DIRECTION_FORWARD
-from bartendro.model.booze import BOOZE_TYPE_EXTERNAL
+from bartendro.model.ingredient import INGREDIENT_TYPE_EXTERNAL
 from bartendro.model.dispenser import Dispenser
 from bartendro.model.drink_log import DrinkLog
 from bartendro.model.shot_log import ShotLog
@@ -22,14 +22,14 @@ CALIBRATION_TICKS = TICKS_PER_ML * CALIBRATE_ML
 FULL_SPEED = 255
 HALF_SPEED = 166
 SLOW_DISPENSE_THRESHOLD = 20  # ml
-MAX_DISPENSE = 1000  # ml max dispense per call. Just for sanity. :)
+MAX_DISPENSE = 120  # ml max dispense per call. Just for sanity. :)
 
 LIQUID_OUT_THRESHOLD = 75
 LIQUID_LOW_THRESHOLD = 120
 
-LL_OUT = 0
-LL_OK = 1
-LL_LOW = 2
+LEVEL_OUT = 0
+LEVEL_OK = 1
+LEVEL_LOW = 2
 
 log = logging.getLogger('bartendro')
 
@@ -43,7 +43,7 @@ class Recipe(object):
     def __init__(self):
         self.data = {}
         self.drink = None   # Use for dispensing drinks
-        self.booze = None  # Use for dispensing single shots of one booze
+        self.ingredient = None  # Use for dispensing single shots of one ingredient
 
 
 class Mixer(object):
@@ -64,21 +64,21 @@ class Mixer(object):
 
     def dispense_shot(self, dispenser, ml):
         r = Recipe()
-        r.data = {dispenser.booze.id: ml}
-        r.booze = dispenser.booze
+        r.data = {dispenser.ingredient.id: ml}
+        r.ingredient = dispenser.ingredient
         self.recipe = r
 
         with BartendroLock(app.globals):
             self.do_event(fsm.EVENT_MAKE_SHOT)
             t = int(time())
-            slog = ShotLog(dispenser.booze.id, t, ml)
+            slog = ShotLog(dispenser.ingredient.id, t, ml)
             db.session.add(slog)
             db.session.commit()
 
     def dispense_ml(self, dispenser, ml):
         r = Recipe()
-        r.data = {dispenser.booze.id: ml}
-        r.booze = dispenser.booze
+        r.data = {dispenser.ingredient.id: ml}
+        r.ingredient = dispenser.ingredient
         self.recipe = r
 
         with BartendroLock(app.globals):
@@ -179,13 +179,13 @@ class Mixer(object):
         if len(drinks) == 0:
             return fsm.EVENT_LL_HARD_OUT
 
-        if ll == LL_OK:
-            return fsm.EVENT_LL_OK
+        if ll == LEVEL_OK:
+            return fsm.EVENT_LEVEL_OK
 
-        if ll == LL_LOW:
-            return fsm.EVENT_LL_LOW
+        if ll == LEVEL_LOW:
+            return fsm.EVENT_LEVEL_LOW
 
-        return fsm.EVENT_LL_OUT
+        return fsm.EVENT_LEVEL_OUT
 
     def _state_pre_pour(self):
         try:
@@ -198,42 +198,42 @@ class Mixer(object):
         if len(drinks) == 0:
             raise BartendroCantPourError("Cannot make this drink now.")
 
-        if ll == LL_OK:
-            return fsm.EVENT_LL_OK
+        if ll == LEVEL_OK:
+            return fsm.EVENT_LEVEL_OK
 
-        if ll == LL_LOW:
-            return fsm.EVENT_LL_LOW
+        if ll == LEVEL_LOW:
+            return fsm.EVENT_LEVEL_LOW
 
-        return LL_OUT
+        return LEVEL_OUT
 
     def _state_pre_shot(self):
 
         if not app.options.use_liquid_level_sensors:
-            return fsm.EVENT_LL_OK
+            return fsm.EVENT_LEVEL_OK
 
         try:
             ll = self._check_liquid_levels()
         except BartendroLiquidLevelReadError:
             raise BartendroBrokenError("Failed to read liquid levels")
 
-        booze_id = list(self.recipe.data.keys())[0]
+        ingredient_id = list(self.recipe.data.keys())[0]
         dispensers = db.session.query(Dispenser).order_by(Dispenser.id).all()
         for i, disp in enumerate(dispensers):
-            if disp.booze_id == booze_id:
-                if disp.out == LL_OUT:
-                    if ll == LL_OK:
+            if disp.ingredient_id == ingredient_id:
+                if disp.level_state == LEVEL_OUT:
+                    if ll == LEVEL_OK:
                         app.globals.set_state(fsm.STATE_OK)
-                    elif ll == LL_LOW:
+                    elif ll == LEVEL_LOW:
                         app.globals.set_state(fsm.STATE_LOW)
-                    elif ll == LL_OUT:
+                    elif ll == LEVEL_OUT:
                         app.globals.set_state(fsm.STATE_OUT)
                     else:
                         app.globals.set_state(fsm.STATE_HARD_OUT)
 
-                    raise BartendroCantPourError("Cannot make drink: Dispenser %d is out of booze." % (i+1))
+                    raise BartendroCantPourError("Cannot make drink: Dispenser %d is out of ingredient." % (i+1))
                 break
 
-        return fsm.EVENT_LL_OK
+        return fsm.EVENT_LEVEL_OK
 
     def _state_ready(self):
         self.driver.set_status_color(0, 1, 0)
@@ -269,33 +269,33 @@ class Mixer(object):
         recipe = {}
         size = 0
         log_lines = {}
-        sql = text("SELECT id FROM booze WHERE type = :d")
-        ext_booze_list = db.session.query(text("id")) \
+        sql = text("SELECT id FROM ingredient WHERE type = :d")
+        ext_ingredient_list = db.session.query(text("id")) \
             .from_statement(sql) \
-            .params(d=BOOZE_TYPE_EXTERNAL).all()
-        ext_boozes = {}
-        for booze in ext_booze_list:
-            ext_boozes[booze[0]] = 1
+            .params(d=INGREDIENT_TYPE_EXTERNAL).all()
+        ext_ingredients = {}
+        for ingredient in ext_ingredient_list:
+            ext_ingredients[ingredient[0]] = 1
 
         dispensers = db.session.query(Dispenser).order_by(Dispenser.id).all()
-        for booze_id in sorted(self.recipe.data.keys()):
-            # Skip external boozes
-            if booze_id in ext_boozes:
+        for ingredient_id in sorted(self.recipe.data.keys()):
+            # Skip external ingredients
+            if ingredient_id in ext_ingredients:
                 continue
 
             found = False
             for i in range(self.disp_count):
                 disp = dispensers[i]
 
-                if booze_id == disp.booze_id:
-                    # if we're out of booze, don't consider this drink
-                    if app.options.use_liquid_level_sensors and disp.out == LL_OUT:
-                        raise BartendroCantPourError("Cannot make drink: Dispenser %d is out of booze." % (i+1))
+                if ingredient_id == disp.ingredient_id:
+                    # if we're out of ingredient, don't consider this drink
+                    if app.options.use_liquid_level_sensors and disp.level_state == LEVEL_OUT:
+                        raise BartendroCantPourError("Cannot make drink: Dispenser %d is out of ingredient." % (i+1))
 
                     found = True
-                    ml = self.recipe.data[booze_id]
+                    ml = self.recipe.data[ingredient_id]
                     if ml <= 0:
-                        log_lines[i] = "  %-2d %-32s %d ml (not dispensed)" % (i, "%s (%d)" % (disp.booze.name, disp.booze.id), ml)
+                        log_lines[i] = "  %-2d %-32s %d ml (not dispensed)" % (i, "%s (%d)" % (disp.ingredient.name, disp.ingredient.id), ml)
                         continue
 
                     if ml > MAX_DISPENSE:
@@ -303,12 +303,12 @@ class Mixer(object):
 
                     recipe[i] = ml
                     size += ml
-                    log_lines[i] = "  %-2d %-32s %d ml" % (i, "%s (%d)" % (disp.booze.name, disp.booze.id), ml)
+                    log_lines[i] = "  %-2d %-32s %d ml" % (i, "%s (%d)" % (disp.ingredient.name, disp.ingredient.id), ml)
                     self.driver.set_motor_direction(i, MOTOR_DIRECTION_FORWARD)
                     continue
 
             if not found:
-                raise BartendroCantPourError("Cannot make drink. I don't have the required booze: %d" % booze_id)
+                raise BartendroCantPourError("Cannot make drink. I don't have the required ingredient: %d" % ingredient_id)
 
         self._dispense_recipe(recipe)
 
@@ -324,13 +324,13 @@ class Mixer(object):
 
     def _state_test_dispense(self):
 
-        booze_id = list(self.recipe.data.keys())[0]
-        ml = self.recipe.data[booze_id]
+        ingredient_id = list(self.recipe.data.keys())[0]
+        ml = self.recipe.data[ingredient_id]
 
         recipe = {}
         dispensers = db.session.query(Dispenser).order_by(Dispenser.id).all()
         for i in range(self.disp_count):
-            if booze_id == dispensers[i].booze_id:
+            if ingredient_id == dispensers[i].ingredient_id:
                 recipe[i] = ml
                 self._dispense_recipe(recipe, True)
                 break
@@ -400,52 +400,52 @@ class Mixer(object):
         if can_make:
             return can_make
 
-        add_boozes = db.session.query(text("abstract_booze_id")) \
-            .from_statement(text("""SELECT bg.abstract_booze_id 
-                                                 FROM booze_group bg 
+        add_ingredients = db.session.query(text("abstract_ingredient_id")) \
+            .from_statement(text("""SELECT bg.abstract_ingredient_id 
+                                                 FROM ingredient_group bg 
                                                 WHERE id 
-                                                   IN (SELECT distinct(bgb.booze_group_id) 
-                                                         FROM booze_group_booze bgb, dispenser 
-                                                        WHERE bgb.booze_id = dispenser.booze_id)"""))
+                                                   IN (SELECT distinct(bgb.ingredient_group_id) 
+                                                         FROM ingredient_group_member bgb, dispenser 
+                                                        WHERE bgb.ingredient_id = dispenser.ingredient_id)"""))
 
         if app.options.use_liquid_level_sensors:
-            sql = text("SELECT booze_id FROM dispenser WHERE out == 1 or out == 2 ORDER BY id LIMIT :d")
+            sql = text("SELECT ingredient_id FROM dispenser WHERE out == 1 or out == 2 ORDER BY id LIMIT :d")
         else:
-            sql = text("SELECT booze_id FROM dispenser ORDER BY id LIMIT :d")
+            sql = text("SELECT ingredient_id FROM dispenser ORDER BY id LIMIT :d")
 
-        boozes = db.session.query(text("booze_id")) \
+        ingredients = db.session.query(text("ingredient_id")) \
             .from_statement(sql) \
             .params(d=self.disp_count).all()
-        boozes.extend(add_boozes)
+        ingredients.extend(add_ingredients)
 
-        # Load whatever external boozes we have and add them to this list
-        sql = text("SELECT id FROM booze WHERE type = :d")
-        ext_boozes = db.session.query(text("id")) \
+        # Load whatever external ingredients we have and add them to this list
+        sql = text("SELECT id FROM ingredient WHERE type = :d")
+        ext_ingredients = db.session.query(text("id")) \
             .from_statement(sql) \
-            .params(d=BOOZE_TYPE_EXTERNAL).all()
-        boozes.extend(ext_boozes)
+            .params(d=INGREDIENT_TYPE_EXTERNAL).all()
+        ingredients.extend(ext_ingredients)
 
-        booze_dict = {}
-        for booze_id in boozes:
-            booze_dict[booze_id[0]] = 1
+        ingredient_dict = {}
+        for ingredient_id in ingredients:
+            ingredient_dict[ingredient_id[0]] = 1
 
-        drinks = db.session.query(text("drink_id"), text("booze_id")) \
-            .from_statement(text("SELECT d.id AS drink_id, db.booze_id AS booze_id FROM drink d, drink_booze db WHERE db.drink_id = d.id ORDER BY d.id, db.booze_id")) \
+        drinks = db.session.query(text("drink_id"), text("ingredient_id")) \
+            .from_statement(text("SELECT d.id AS drink_id, db.ingredient_id AS ingredient_id FROM drink d, drink_ingredient db WHERE db.drink_id = d.id ORDER BY d.id, db.ingredient_id")) \
             .all()
         last_drink = -1
-        boozes = []
+        ingredients = []
         can_make = []
-        for drink_id, booze_id in drinks:
+        for drink_id, ingredient_id in drinks:
             if last_drink < 0:
                 last_drink = drink_id
             if drink_id != last_drink:
-                if self._can_make_drink(boozes, booze_dict):
+                if self._can_make_drink(ingredients, ingredient_dict):
                     can_make.append(last_drink)
-                boozes = []
-            boozes.append(booze_id)
+                ingredients = []
+            ingredients.append(ingredient_id)
             last_drink = drink_id
 
-        if self._can_make_drink(boozes, booze_dict):
+        if self._can_make_drink(ingredients, ingredient_dict):
             can_make.append(last_drink)
 
         self.mc.set("available_drink_list", can_make)
@@ -460,9 +460,9 @@ class Mixer(object):
             and set the machine state accordingly. """
 
         if not app.options.use_liquid_level_sensors:
-            return LL_OK
+            return LEVEL_OK
 
-        ll_state = LL_OK
+        ll_state = LEVEL_OK
 
         log.info("mixer.check_liquid_levels: check levels")
         # step 1: ask the dispensers to update their liquid levels
@@ -484,27 +484,27 @@ class Mixer(object):
             if level < 0:
                 raise BartendroLiquidLevelReadError("Failed to read liquid levels from dispenser %d" % (i+1))
 
-            log.info("dispenser %d level: %d (stored: %d)" % (i, level, dispenser.out))
+            log.info("dispenser %d level: %d (stored: %d)" % (i, level, dispenser.level_state))
 
             if level <= LIQUID_OUT_THRESHOLD:
-                ll_state = LL_OUT
-                if dispenser.out != LL_OUT:
+                ll_state = LEVEL_OUT
+                if dispenser.level_state != LEVEL_OUT:
                     clear_cache = True
-                dispenser.out = LL_OUT
+                dispenser.level_state = LEVEL_OUT
 
             elif level <= LIQUID_LOW_THRESHOLD:
-                if ll_state == LL_OK:
-                    ll_state = LL_LOW
+                if ll_state == LEVEL_OK:
+                    ll_state = LEVEL_LOW
 
-                if dispenser.out == LL_OUT:
+                if dispenser.level_state == LEVEL_OUT:
                     clear_cache = True
-                dispenser.out = LL_LOW
+                dispenser.level_state = LEVEL_LOW
 
             else:
-                if dispenser.out == LL_OUT:
+                if dispenser.level_state == LEVEL_OUT:
                     clear_cache = True
 
-                dispenser.out = LL_OK
+                dispenser.level_state = LEVEL_OK
 
         db.session.commit()
 
@@ -556,9 +556,9 @@ class Mixer(object):
                 sleep(.1)
 
     @staticmethod
-    def _can_make_drink(boozes, booze_dict):
+    def _can_make_drink(ingredients, ingredient_dict):
         ok = True
-        for booze in boozes:
-            if booze not in booze_dict:
+        for ingredient in ingredients:
+            if ingredient not in ingredient_dict:
                 ok = False
         return ok

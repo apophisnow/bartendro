@@ -56,16 +56,16 @@ body{
 <div class="sobriety">
     <div class="instructions">
         <p>
-        The drink you want contains expensive booze.
+        The drink you want contains expensive ingredient.
         As Lunarvillian, we understand that you're a professional,
         but we have to require you to prove that you are sober
-        enough to appreciate good booze.
+        enough to appreciate good ingredient.
         </p>
         <p>
         A few seconds after you press the start button, another button
         will appear in a randomly spot on the screen. Click it as fast as 
         you can. If you can't click it fast enough, <em><b>no good
-        booze for you</b></em>!
+        ingredient for you</b></em>!
         </p>
         <p style="text-align: center; width: 100%">
            <button class="start_button" onclick="start_me()">start!</button>
@@ -117,13 +117,13 @@ function click_me()
     $("#result_time").text(elapsed+'');
     if (elapsed > acceptable_speed)
     {
-        $("#onward").text("no booze for you!");
-        $("#result_message").text("You suck! You're too drunk to get good booze!");
+        $("#onward").text("no ingredient for you!");
+        $("#result_message").text("You suck! You're too drunk to get good ingredient!");
     }
     else
     {
-        $("#onward").text("booze me up!");
-        $("#result_message").text("Good job! You can haz good booze!");
+        $("#onward").text("ingredient me up!");
+        $("#result_message").text("Good job! You can haz good ingredient!");
     }
         
     $(".clickme").hide();

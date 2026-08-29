@@ -1,19 +1,58 @@
 # -*- coding: utf-8 -*-
+import json
 import logging
 from time import sleep
 from werkzeug.exceptions import ServiceUnavailable, InternalServerError
 from bartendro import app, db, mixer
 from flask import Flask, request
-from flask_login import current_user
+from flask_login import login_required, current_user
 from bartendro.model.drink import Drink
-from bartendro.model.booze import Booze
+from bartendro.model.ingredient import Ingredient
 from bartendro.model.dispenser import Dispenser
-from bartendro.form.booze import BoozeForm
+from bartendro.form.ingredient import IngredientForm
 from bartendro import fsm
 from bartendro.error import BartendroBusyError, BartendroBrokenError, BartendroCantPourError, BartendroCurrentSenseError
 from bartendro.router.driver import MOTOR_DIRECTION_FORWARD, MOTOR_DIRECTION_BACKWARD
 
 log = logging.getLogger('bartendro')
+
+
+@app.route('/ws/dispensers')
+@login_required
+def ws_dispensers_list():
+    dispensers = db.session.query(Dispenser).order_by(Dispenser.id).all()
+    result = []
+    for d in dispensers:
+        result.append({
+            'id': d.id,
+            'ingredient_id': d.ingredient_id,
+            'ingredient_name': d.ingredient.name if d.ingredient else '',
+            'level_reading': d.level_reading,
+            'level_state': d.level_state,
+        })
+    return json.dumps(result), 200, {'Content-Type': 'application/json'}
+
+
+@app.route('/ws/dispensers/save', methods=['POST'])
+@login_required
+def ws_dispensers_save():
+    data = request.json
+    for item in data:
+        d = db.session.query(Dispenser).filter_by(id=item['id']).first()
+        if d:
+            d.ingredient_id = item['ingredient_id']
+    db.session.commit()
+    try:
+        app.mc.delete("top_drinks")
+        app.mc.delete("other_drinks")
+        app.mc.delete("available_drink_list")
+    except Exception:
+        pass
+    try:
+        app.mixer.check_levels()
+    except Exception:
+        pass
+    return json.dumps({"ok": True}), 200, {'Content-Type': 'application/json'}
 
 
 @app.route('/ws/dispenser/<int:disp>/on')

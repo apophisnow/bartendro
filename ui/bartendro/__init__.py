@@ -29,11 +29,12 @@ login_manager.setup_app(app)
 from bartendro.model.drink import Drink
 from bartendro.model.custom_drink import CustomDrink
 from bartendro.model.drink_name import DrinkName
-from bartendro.model.drink_booze import DrinkBooze
+from bartendro.model.drink_ingredient import DrinkIngredient
+from bartendro.model.drink_step import DrinkStep
 
-from bartendro.model.booze import Booze
-from bartendro.model.booze_group import BoozeGroup
-from bartendro.model.booze_group_booze import BoozeGroupBooze
+from bartendro.model.ingredient import Ingredient
+from bartendro.model.ingredient_group import IngredientGroup
+from bartendro.model.ingredient_group_member import IngredientGroupMember
 
 from bartendro.model.dispenser import Dispenser
 from bartendro.model.drink_log import DrinkLog
@@ -43,28 +44,30 @@ from bartendro.model.option import Option
 
 Drink.name = relationship(DrinkName, backref=backref("drink"))
 
-# TODO: This relationship should really be on Drinkbooze
-Drink.drink_boozes = relationship(DrinkBooze, backref=backref("drink"))
-DrinkBooze.booze = relationship(Booze, backref=backref("drink_booze"))
+Drink.ingredients = relationship(DrinkIngredient, backref=backref("drink"))
+Drink.steps = relationship(DrinkStep, backref=backref("drink"),
+                           order_by=DrinkStep.seq)
+DrinkIngredient.step = relationship(DrinkStep, backref=backref("ingredients"))
+DrinkIngredient.ingredient = relationship(Ingredient, backref=backref("drink_ingredient"))
 
 # This is the proper relationship from above.
-#DrinkBooze.drink= relationship(Drink, backref=backref("drink_booze"))
+#DrinkIngredient.drink= relationship(Drink, backref=backref("drink_ingredient"))
 
-Dispenser.booze = relationship(Booze, backref=backref("dispenser"))
-BoozeGroup.abstract_booze = relationship(Booze, backref=backref("booze_group"))
-BoozeGroupBooze.booze_group = relationship(BoozeGroup, backref=backref("booze_group_boozes"))
-BoozeGroupBooze.booze = relationship(Booze, backref=backref("booze_group_booze"))
+Dispenser.ingredient = relationship(Ingredient, backref=backref("dispenser"))
+IngredientGroup.abstract_ingredient = relationship(Ingredient, backref=backref("heads_groups"))
+IngredientGroupMember.ingredient_group = relationship(IngredientGroup, backref=backref("members"))
+IngredientGroupMember.ingredient = relationship(Ingredient, backref=backref("group_memberships"))
 CustomDrink.drink = relationship(Drink, backref=backref("custom_drink"))
 
 DrinkLog.drink = relationship(Drink)
-ShotLog.booze = relationship(Booze)
+ShotLog.ingredient = relationship(Ingredient)
 
 # Import views
 from bartendro.view import root, trending
-from bartendro.view.admin import booze as booze_admin, drink as drink_admin, \
+from bartendro.view.admin import ingredient as ingredient_admin, drink as drink_admin, \
                                  dispenser as admin_dispenser, report, liquidlevel, user, options, debug
 from bartendro.view.drink import drink
-from bartendro.view.ws import booze as ws_booze, dispenser as ws_dispenser, drink as ws_drink, \
+from bartendro.view.ws import ingredient as ws_ingredient, dispenser as ws_dispenser, drink as ws_drink, \
                               misc as ws_misc, liquidlevel, option as ws_options
 
 @app.before_request

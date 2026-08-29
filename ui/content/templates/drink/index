@@ -13,9 +13,9 @@
                 <table class="ing-table">
                   {% for ing in drink.ingredients %}
                       <tr>
-                         <td id="booze_name{{ ing.id }}">{{ ing.name }}</td>
-                         <td id="booze{{ ing.id }}" style="text-align: right"></td>
-                         <td id="booze_unit{{ ing.id }}"></td>
+                         <td id="ingredient_name{{ ing.id }}">{{ ing.name }}</td>
+                         <td id="ingredient{{ ing.id }}" style="text-align: right"></td>
+                         <td id="ingredient_unit{{ ing.id }}"></td>
                       </tr>
                   {% endfor %}
                 </table>
@@ -212,12 +212,12 @@ function update_volumes()
     {
         ing[i].volume = drink_size * ing[i].newparts / total;
         ing[i].taster_volume = taster_size * ing[i].newparts / total;
-        $("#booze_type" + ing[i].id).text(ing[i].type);
-        $("#booze_unit" + ing[i].id).text(unit_name_short);
+        $("#ingredient_type" + ing[i].id).text(ing[i].type);
+        $("#ingredient_unit" + ing[i].id).text(unit_name_short);
         {% if options.metric %}
-            $("#booze" + ing[i].id).text(ing[i].volume.toFixed(0));
+            $("#ingredient" + ing[i].id).text(ing[i].volume.toFixed(0));
         {% else %}
-            $("#booze" + ing[i].id).text((ing[i].volume / 30).toFixed(1));
+            $("#ingredient" + ing[i].id).text((ing[i].volume / 30).toFixed(1));
         {% endif %}
     } 
     {% if options.metric %}
@@ -229,15 +229,15 @@ function update_volumes()
 
 function change_alcohol()
 {
-    id = $("#booze_select").val();
-    name = $("#booze_select option:selected").text();
+    id = $("#ingredient_select").val();
+    name = $("#ingredient_select option:selected").text();
 
     for(i = 0; i < ing.length; i++)
         if (ing[i].type == 1) // Alcohol
         {
-            $("#booze_name" + ing[i].id).attr("id", "booze_name" + id);
-            $("#booze" + ing[i].id).attr("id", "booze" + id);
-            $("#booze_name" + id).text(name);
+            $("#ingredient_name" + ing[i].id).attr("id", "ingredient_name" + id);
+            $("#ingredient" + ing[i].id).attr("id", "ingredient" + id);
+            $("#ingredient_name" + id).text(name);
             ing[i].name = name;
             ing[i].id = id;
             break;
@@ -348,7 +348,7 @@ function make_drink(drink, is_taster)
             args = "?";
         else 
             args += "&";
-        args += "booze" + ing[i].id + "=";
+        args += "ingredient" + ing[i].id + "=";
         volume = is_taster ? ing[i].taster_volume.toFixed(0) : ing[i].volume.toFixed(0);
         args += volume;
     }

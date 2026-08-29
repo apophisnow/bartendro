@@ -1,27 +1,247 @@
 # -*- coding: utf-8 -*-
-import json
-from time import sleep
-from operator import itemgetter
-from bartendro import app, db, mixer
-from flask import Flask, request
-from flask_login import login_required, current_user
-from werkzeug.exceptions import ServiceUnavailable, BadRequest, InternalServerError
-from bartendro.model.drink import Drink
-from bartendro.model.drink_name import DrinkName
-from bartendro.model.booze import Booze
-from bartendro.model.drink_booze import DrinkBooze
-from bartendro.model.dispenser import Dispenser
-from bartendro.error import BartendroBusyError, BartendroBrokenError, BartendroCantPourError, BartendroCurrentSenseError
+"""Drink and recipe web services, backed by the database."""
 
-def ws_make_drink(drink_id):
+import json
+import os
+from time import time
+
+from flask import request
+from flask_login import login_required, current_user
+from werkzeug.exceptions import (ServiceUnavailable, BadRequest,
+                                 InternalServerError, NotFound, Unauthorized)
+
+from bartendro import app, db, images, mixer
+from bartendro.model import units
+from bartendro.model.dispenser import Dispenser
+from bartendro.model.drink import Drink
+from bartendro.model.drink_ingredient import DrinkIngredient
+from bartendro.model.drink_log import DrinkLog
+from bartendro.model.drink_name import DrinkName
+from bartendro.model.drink_step import DrinkStep
+from bartendro.model.ingredient import (
+    Ingredient, INGREDIENT_TYPE_ALCOHOL, INGREDIENT_TYPE_TART,
+    INGREDIENT_TYPE_SWEET, INGREDIENT_TYPE_EXTERNAL)
+from bartendro.mixer import LEVEL_OUT
+from bartendro import substitution
+
+# Who delivers a given ingredient for this drink, on this machine, right now.
+ROLE_MACHINE = 'machine'
+ROLE_HAND = 'hand'
+ROLE_MISSING = 'missing'
+
+TYPE_NAMES = {
+    INGREDIENT_TYPE_ALCOHOL: 'alcohol',
+    INGREDIENT_TYPE_TART: 'tart',
+    INGREDIENT_TYPE_SWEET: 'sweet',
+    INGREDIENT_TYPE_EXTERNAL: 'external',
+}
+
+
+# --- shared helpers --------------------------------------------------------
+
+def _dispenser_map():
+    """ingredient_id -> dispenser, for whatever is currently plumbed."""
+    return {d.ingredient_id: d for d in db.session.query(Dispenser).all()}
+
+
+def _pour_counts():
+    rows = (db.session.query(DrinkLog.drink_id, db.func.count(DrinkLog.id))
+            .group_by(DrinkLog.drink_id).all())
+    return {drink_id: count for drink_id, count in rows}
+
+
+def _line_json(line, total_ml, total_parts, dispensers):
+    """One recipe line, with who delivers it resolved for this machine.
+
+    Three roles, because the UI has to tell them apart: the pump delivers it,
+    a person delivers it as the recipe always intended, or nobody can deliver
+    it and the drink cannot be made. Collapsing the last two -- as reporting
+    only "not dispensed" does -- makes a missing bottle look like a garnish.
+    """
+    ml = line.volume_ml(total_ml=total_ml, total_parts=total_parts)
+    poured = substitution.resolve(line.ingredient, dispensers) \
+        if line.is_dispensable else None
+    dispensed = poured is not None
+    substituted = dispensed and poured.id != line.ingredient_id
+
+    if not line.is_dispensable:
+        # A garnish or a dash: always a person's job, never a shortfall.
+        role = ROLE_HAND
+    elif dispensed:
+        role = ROLE_MACHINE
+    elif ml is not None and ml < units.MIN_BLOCKING_ML:
+        # Too little to be worth blocking a drink over; ask for it by hand.
+        role = ROLE_HAND
+    else:
+        role = ROLE_MISSING
+
+    return {
+        'ingredient_id': line.ingredient_id,
+        'name': line.ingredient.name,
+        # What the machine will actually pour, when it differs from what the
+        # recipe asked for.
+        'poured_as': ({'ingredient_id': poured.id, 'name': poured.name}
+                      if substituted else None),
+        'abv': (poured.abv if dispensed else line.ingredient.abv) or 0,
+        'type': TYPE_NAMES.get(line.ingredient.type, 'unknown'),
+        'value': line.value,
+        'unit': units.UNIT_NAMES.get(line.unit, 'parts'),
+        'amount': units.format_amount(line.value, line.unit),
+        'ml': round(ml, 2) if ml is not None else None,
+        'role': role,
+        'dispensed': role == ROLE_MACHINE,
+        'manual': role != ROLE_MACHINE,
+        'step_id': line.step_id,
+        # The old payload called every amount `parts`; kept so existing
+        # callers keep working while they move to `value` and `unit`.
+        'parts': line.value,
+    }
+
+
+def _drink_json(drink, dispensers, pour_counts):
+    serving_ml = drink.sugg_size or 120
+
+    # Absolute amounts answer for themselves; parts divide up whatever volume
+    # is left. Letting parts claim the whole serving would double-count, so a
+    # recipe mixing "2 oz whiskey" with "1 part syrup" would report a drink
+    # substantially larger than its serving size.
+    absolute_ml = 0.0
+    total_parts = 0.0
+    for line in drink.ingredients:
+        ml = units.to_ml(line.value, line.unit)
+        if ml is not None:
+            absolute_ml += ml
+        elif line.unit == units.UNIT_PARTS:
+            total_parts += line.value
+
+    total_ml = max(0.0, serving_ml - absolute_ml)
+
+    lines, blockers = [], []
+    for line in drink.ingredients:
+        payload = _line_json(line, total_ml, total_parts, dispensers)
+        lines.append(payload)
+        if payload['role'] == ROLE_MISSING:
+            blockers.append(line.ingredient.name)
+
+    return {
+        'id': drink.id,
+        'name': drink.name.name,
+        'desc': drink.desc or '',
+        'style': drink.style or '',
+        # Can it be poured right now, given what is loaded.
+        'available': not blockers,
+        # Is it on the menu at all -- an editorial choice, not a fact about
+        # the hardware. Admin screens need to see and set this.
+        'on_menu': bool(drink.available),
+        'unavailable_because': blockers,
+        'sugg_size': serving_ml,
+        'pour_count': pour_counts.get(drink.id, 0),
+        'image_light': drink.image_light or '',
+        'image_dark': drink.image_dark or '',
+        'ingredients': lines,
+        'steps': [s.json() for s in drink.steps],
+    }
+
+
+def _all_drinks(include_off_menu=False):
+    query = (db.session.query(Drink)
+             .join(DrinkName, Drink.name_id == DrinkName.id))
+    if not include_off_menu:
+        query = query.filter(Drink.available == True)  # noqa: E712
+    return query.order_by(db.func.lower(DrinkName.name)).all()
+
+
+# --- endpoints -------------------------------------------------------------
+
+@app.route('/ws/drinks')
+def ws_drinks_list():
+    """Drinks on the menu, with pourability resolved against the hardware.
+
+    `?all=1` includes recipes taken off the menu, which the admin screens need
+    in order to put them back. That is not the public menu, so it needs a login.
+    """
+    include_off_menu = request.args.get('all') in ('1', 'true', 'yes')
+    if include_off_menu and not current_user.is_authenticated:
+        raise Unauthorized("Log in to list recipes that are off the menu")
+
+    dispensers = _dispenser_map()
+    counts = _pour_counts()
+    drinks = _all_drinks(include_off_menu=include_off_menu)
+    return json.dumps([_drink_json(d, dispensers, counts) for d in drinks]), \
+        200, {'Content-Type': 'application/json'}
+
+
+@app.route('/ws/drink/<int:drink_id>/pour', methods=["POST"])
+def ws_drink_pour(drink_id):
+    """Pour a drink.
+
+    Body: {"volumes": {"<ingredient_id>": ml, ...}}. Ingredient names are still
+    accepted as keys so older clients keep working, but ids are preferred --
+    a name stops matching the moment someone renames an ingredient.
+    """
+    if app.options.must_login_to_dispense and not current_user.is_authenticated:
+        return "login required"
+
+    data = request.json
+    if not data or 'volumes' not in data:
+        raise BadRequest("Missing volumes in request body")
+
+    by_id = {i.id: i for i in db.session.query(Ingredient).all()}
+    by_name = {i.name.lower().strip(): i for i in by_id.values()}
+    dispensers = _dispenser_map()
+
+    recipe = {}
+    total_ml = 0
+    for key, ml in data['volumes'].items():
+        ml = int(ml)
+        if ml <= 0:
+            continue
+
+        ingredient = None
+        try:
+            ingredient = by_id.get(int(key))
+        except (TypeError, ValueError):
+            ingredient = by_name.get(str(key).lower().strip())
+        if ingredient is None:
+            raise BadRequest("Unknown ingredient: %s" % key)
+        poured = substitution.resolve(ingredient, dispensers)
+        if poured is None:
+            raise BadRequest("Ingredient not loaded: %s" % ingredient.name)
+
+        recipe[poured.id] = recipe.get(poured.id, 0) + ml
+        total_ml += ml
+
+    if not recipe:
+        raise BadRequest("Nothing to pour")
+
+    try:
+        app.mixer.make_drink(None, recipe)
+    except mixer.BartendroCantPourError as err:
+        raise BadRequest(err)
+    except mixer.BartendroBrokenError as err:
+        raise InternalServerError(err)
+    except mixer.BartendroBusyError as err:
+        raise ServiceUnavailable(err)
+
+    if drink_id > 0 and db.session.query(Drink).get(drink_id):
+        db.session.add(DrinkLog(drink_id, int(time()), total_ml))
+        db.session.commit()
+
+    return "ok\n"
+
+
+@app.route('/ws/drink/<int:drink_id>')
+def ws_drink_legacy(drink_id):
+    """Original query-string pour, kept for the legacy Jinja UI."""
+    if app.options.must_login_to_dispense and not current_user.is_authenticated:
+        return "login required"
+
     recipe = {}
     for arg in request.args:
-        disp = int(arg[5:])
-        recipe[disp] = int(request.args.get(arg))
+        recipe[int(arg[5:])] = int(request.args.get(arg))
 
-    drink = Drink.query.filter_by(id=int(drink_id)).first()
     try:
-        app.mixer.make_drink(drink, recipe)
+        app.mixer.make_drink(None, recipe)
     except mixer.BartendroCantPourError as err:
         raise BadRequest(err)
     except mixer.BartendroBrokenError as err:
@@ -31,44 +251,16 @@ def ws_make_drink(drink_id):
 
     return "ok\n"
 
-@app.route('/ws/drink/<int:drink>')
-def ws_drink(drink):
-    drink_mixer = app.mixer
-    if app.options.must_login_to_dispense and not current_user.is_authenticated():
+
+@app.route('/ws/shots/<int:ingredient_id>')
+def ws_shots(ingredient_id):
+    if app.options.must_login_to_dispense and not current_user.is_authenticated:
         return "login required"
 
-    return ws_make_drink(drink)
-
-@app.route('/ws/drink/custom')
-def ws_custom_drink():
-    if app.options.must_login_to_dispense and not current_user.is_authenticated():
-        return "login required"
-
-    return ws_make_drink(0)
-
-@app.route('/ws/drink/<int:drink>/available/<int:state>')
-def ws_drink_available(drink, state):
-    if not drink:
-        db.session.query(Drink).update({'available' : state})
-    else:
-        db.session.query(Drink).filter(Drink.id==drink).update({'available' : state})
-    db.session.flush()
-    db.session.commit()
-    return "ok\n"
-
-@app.route('/ws/shots/<int:booze_id>')
-def ws_shots(booze_id):
-    if app.options.must_login_to_dispense and not current_user.is_authenticated():
-        return "login required"
-
-    dispensers = db.session.query(Dispenser).all()
-    dispenser = None
-    for d in dispensers:
-        if d.booze.id == booze_id:
-            dispenser = d
-
+    dispenser = (db.session.query(Dispenser)
+                 .filter(Dispenser.ingredient_id == ingredient_id).first())
     if not dispenser:
-        return "this booze is not available"
+        return "this ingredient is not available"
 
     try:
         app.mixer.dispense_shot(dispenser, app.options.shot_size)
@@ -81,89 +273,134 @@ def ws_shots(booze_id):
 
     return ""
 
-@app.route('/ws/drink/<int:id>/load')
-@login_required
-def ws_drink_load(id):
-    return drink_load(id)
 
-def drink_load(id):
-    drink = Drink.query.filter_by(id=int(id)).first()
-    boozes = []
-    for booze in drink.drink_boozes:
-        boozes.append((booze.booze_id, booze.value))
-    drink = { 
-        'id'         : id,
-        'name'       : drink.name.name,
-        'desc'       : drink.desc,
-        'popular'    : drink.popular,
-        'available'  : drink.available,
-        'boozes'     : boozes,
-        'num_boozes' : len(boozes)
-    }
-    return json.dumps(drink)
+def _apply_recipe(drink, data, catalogue):
+    """Write a recipe payload onto a Drink, replacing its lines and steps."""
+    drink.name.name = data['name']
+    drink.name.sortname = data['name'].lower()
+    drink.desc = data.get('desc', '')
+    drink.style = data.get('style', '')
+    drink.sugg_size = int(data.get('sugg_size', 120))
+    drink.available = bool(data.get('available', True))
+    drink.image_light = data.get('image_light', '')
+    drink.image_dark = data.get('image_dark', '')
 
-@app.route('/ws/drink/<int:drink>/save', methods=["POST"])
-def ws_drink_save(drink):
+    for old in list(drink.steps):
+        db.session.delete(old)
+    for old in list(drink.ingredients):
+        db.session.delete(old)
+    db.session.flush()
 
-    data = request.json['drink']
-    id = int(data["id"] or 0)
-    if id > 0:
-        drink = Drink.query.filter_by(id=int(id)).first()
-    else:
-        id = 0
-        drink = Drink()
-        db.session.add(drink)
-
-    try:
-        drink.name.name = data['name']
-        drink.desc = data['desc']
-        if data['popular']:
-            drink.popular = True
-        else:
-            drink.popular = False
-            
-        if data['available']:
-            drink.available = True
-        else:
-            drink.available = False
-    except ValueError:
-        raise BadRequest
-
-    for selected_booze_id, parts, old_booze_id in data['boozes']:
-        try:
-            selected_booze_id = int(selected_booze_id) # this is the id that comes from the most recent selection
-            old_booze_id = int(old_booze_id)     # this id is the id that was previously used by this slot. Used for
-                                                 # cleaning up or updateing existing entries
-            parts = int(parts)                   
-        except ValueError:
-            raise BadRequest
-
-        # if the parts are set to zero, remove this drink_booze from this drink
-        if parts == 0:
-            if old_booze_id != 0:
-                for i, dbooze in enumerate(drink.drink_boozes):
-                    if dbooze.booze_id == old_booze_id:
-                        db.session.delete(drink.drink_boozes[i])
-                        break
+    steps = []
+    for i, step in enumerate(data.get('steps', [])):
+        text = step.get('text', '') if isinstance(step, dict) else str(step)
+        if not text.strip():
             continue
+        row = DrinkStep(drink=drink, seq=i + 1, text=text)
+        db.session.add(row)
+        steps.append(row)
+    db.session.flush()
 
-        # if there is an old_booze_id, then update the existing entry
-        if old_booze_id > 0:
-            for drink_booze in drink.drink_boozes:
-                if old_booze_id == drink_booze.booze_id:
-                    drink_booze.value = parts
-                    if (selected_booze_id != drink_booze.booze_id):
-                        drink_booze.booze = Booze.query.filter_by(id=selected_booze_id).first()
-                    break
-        else:
-            # Create a new drink-booze entry
-            booze = Booze.query.filter_by(id=selected_booze_id).first()
-            DrinkBooze(drink, booze, parts, 0)
+    for item in data.get('ingredients', []):
+        ingredient = catalogue.get(item.get('ingredient_id'))
+        if ingredient is None:
+            raise BadRequest("Unknown ingredient: %s" % item.get('name', item.get('ingredient_id')))
 
+        unit = item.get('unit', units.UNIT_PARTS)
+        if isinstance(unit, str):
+            unit = {v: k for k, v in units.UNIT_NAMES.items()}.get(unit, units.UNIT_PARTS)
+
+        step_index = item.get('step')
+        step = steps[step_index] if (isinstance(step_index, int)
+                                     and 0 <= step_index < len(steps)) else None
+
+        db.session.add(DrinkIngredient(
+            drink=drink, ingredient=ingredient,
+            value=float(item.get('value', item.get('parts', 1))),
+            unit=unit, step=step, manual=bool(item.get('manual', False))))
+
+
+@app.route('/ws/recipe/save', methods=["POST"])
+@login_required
+def ws_recipe_save():
+    data = request.json
+    if not data or not data.get('name', '').strip():
+        raise BadRequest("A recipe needs a name")
+
+    catalogue = {i.id: i for i in db.session.query(Ingredient).all()}
+    drink_id = int(data.get('id', 0) or 0)
+
+    if drink_id > 0:
+        drink = db.session.query(Drink).get(drink_id)
+        if not drink:
+            raise NotFound("No such recipe: %d" % drink_id)
+    else:
+        # Drink() builds its own DrinkName and wires the relationship.
+        drink = Drink()
+        drink.popular = False
+        db.session.add(drink)
+        db.session.flush()
+
+    _apply_recipe(drink, data, catalogue)
     db.session.commit()
-    mc = app.mc
-    mc.delete("top_drinks")
-    mc.delete("other_drinks")
-    mc.delete("available_drink_list")
 
-    return drink_load(drink.id) 
+    dispensers = _dispenser_map()
+    return json.dumps(_drink_json(drink, dispensers, _pour_counts())), \
+        200, {'Content-Type': 'application/json'}
+
+
+@app.route('/ws/recipe/<int:drink_id>', methods=["DELETE"])
+@login_required
+def ws_recipe_delete(drink_id):
+    drink = db.session.query(Drink).get(drink_id)
+    if not drink:
+        raise NotFound("No such recipe: %d" % drink_id)
+
+    name = drink.name
+    for row in list(drink.ingredients):
+        db.session.delete(row)
+    for row in list(drink.steps):
+        db.session.delete(row)
+    db.session.delete(drink)
+    db.session.flush()
+    if name:
+        db.session.delete(name)
+    db.session.commit()
+    return "ok\n"
+
+
+@app.route('/ws/drink/<int:drink_id>/image', methods=["POST"])
+@login_required
+def ws_drink_image_upload(drink_id):
+    """Attach a picture to a drink for one theme."""
+    drink = db.session.query(Drink).get(drink_id)
+    if not drink:
+        raise NotFound("No such recipe: %d" % drink_id)
+
+    mode = request.form.get('mode', 'light')
+    url = images.save_upload('drinks', drink_id, mode, request.files.get('file'))
+    if mode == 'dark':
+        drink.image_dark = url
+    else:
+        drink.image_light = url
+    db.session.commit()
+
+    return json.dumps({'url': url}), 200, {'Content-Type': 'application/json'}
+
+
+@app.route('/ws/drink/<int:drink_id>/image', methods=["DELETE"])
+@login_required
+def ws_drink_image_delete(drink_id):
+    drink = db.session.query(Drink).get(drink_id)
+    if not drink:
+        raise NotFound("No such recipe: %d" % drink_id)
+
+    mode = request.args.get('mode', 'light')
+    if mode == 'dark':
+        images.remove_upload(drink.image_dark)
+        drink.image_dark = ''
+    else:
+        images.remove_upload(drink.image_light)
+        drink.image_light = ''
+    db.session.commit()
+    return "ok\n"

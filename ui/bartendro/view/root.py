@@ -9,7 +9,7 @@ from bartendro.model.dispenser import Dispenser
 from bartendro.model.drink import Drink
 from bartendro.model.drink_name import DrinkName
 from bartendro import fsm
-from bartendro.mixer import LL_LOW, LL_OK
+from bartendro.mixer import LEVEL_LOW, LEVEL_OK
 
 def process_ingredients(drinks):
     for drink in drinks:
@@ -74,7 +74,7 @@ def index():
                                options=app.options, 
                                top_drinks=[], 
                                other_drinks=[],
-                               error_message="Drinks can't be made with the available boozes.<br/><br/>I need some attention! Please find my master, so they can make me feel better.",
+                               error_message="Drinks can't be made with the available ingredients.<br/><br/>I need some attention! Please find my master, so they can make me feel better.",
                                title="Bartendro error")
             
     return render_template("index", 
@@ -102,14 +102,14 @@ def shots():
 
     shots = []
     for disp in dispensers:
-        if disp.out == LL_OK or disp.out == LL_LOW or not app.options.use_liquid_level_sensors:
-            shots.append(disp.booze)
+        if disp.level_state == LEVEL_OK or disp.level_state == LEVEL_LOW or not app.options.use_liquid_level_sensors:
+            shots.append(disp.ingredient)
 
     if len(shots) == 0:
         return render_template("shots", 
                                num_shots_ready=0,
                                options=app.options, 
-                               error_message="Bartendro is out of all boozes. Oh no!<br/><br/>I need some attention! Please find my master, so they can make me feel better.",
+                               error_message="Bartendro is out of all ingredients. Oh no!<br/><br/>I need some attention! Please find my master, so they can make me feel better.",
                                title="Bartendro error")
 
     return render_template("shots", 

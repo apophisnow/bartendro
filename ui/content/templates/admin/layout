@@ -18,7 +18,7 @@
                 {% if not options.i_am_shotbot %}
                     <li><a href="/admin/drink">drinks</a></li>
                 {% endif %}
-                <li><a href="/admin/booze">booze</a></li>
+                <li><a href="/admin/ingredient">ingredient</a></li>
                 <li><a href="/admin/options">options</a></li>
                 {% if options.use_liquid_level_sensors %}
                    <li><a href="/admin/liquidlevel">liquid level</a></li>

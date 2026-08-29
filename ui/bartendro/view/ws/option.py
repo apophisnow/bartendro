@@ -36,8 +36,7 @@ def ws_options():
 
             data[o.key] = value
 
-        return json.dumps({ 'options' : data });
-
+        return json.dumps({ 'options' : data }), 200, {'Content-Type': 'application/json'}
     if request.method == 'POST':
         try:
             data = request.json['options']
@@ -60,8 +59,7 @@ def ws_options():
             reload = True
         except ImportError:
             reload = False
-        return json.dumps({ 'reload' : reload });
-
+        return json.dumps({ 'reload' : reload }), 200, {'Content-Type': 'application/json'}
     raise BadRequest
 
 @app.route('/ws/upload', methods=["POST"])
@@ -82,8 +80,7 @@ def ws_upload():
         os.unlink(file_name)
         raise BadRequest
 
-    return json.dumps('{ "file_name": "%s" }' % file_name)
-
+    return json.dumps('{ "file_name": "%s" }' % file_name), 200, {'Content-Type': 'application/json'}
 @app.route('/ws/upload/confirm', methods=["POST"])
 @login_required
 def ws_upload_confirm():
@@ -95,23 +92,20 @@ def ws_upload_confirm():
         try:
             os.mkdir(DB_BACKUP_DIR)
         except OSError:
-            return json.dumps({ 'error' : "Cannot create backup dir" })
-
+            return json.dumps({ 'error' : "Cannot create backup dir" }), 200, {'Content-Type': 'application/json'}
     # close the connection to the database to flush anything that might still be in a cache somewhere
     db.session.bind.dispose()
 
     try:
         shutil.move("bartendro.db", os.path.join(DB_BACKUP_DIR, "%d.db" % int(time())))
     except OSError:
-        return json.dumps({ 'error' : "Cannot backup old database" })
-
+        return json.dumps({ 'error' : "Cannot backup old database" }), 200, {'Content-Type': 'application/json'}
     try:
         shutil.move(file_name, "bartendro.db")
     except OSError:
-        return json.dumps({ 'error' : "Cannot backup old database" })
-
+        return json.dumps({ 'error' : "Cannot backup old database" }), 200, {'Content-Type': 'application/json'}
     mc = app.mc
     mc.delete("top_drinks")
     mc.delete("other_drinks")
     mc.delete("available_drink_list")
-    return json.dumps({ 'error' : "" })
+    return json.dumps({ 'error' : "" }), 200, {'Content-Type': 'application/json'}

@@ -4,10 +4,14 @@ from bartendro import app
 import logging
 import logging.handlers
 import os
-import memcache
 import sys
 import argparse
 import subprocess
+
+try:
+    import memcache
+except ImportError:
+    memcache = None
 
 from bartendro.global_lock import BartendroGlobalLock
 from bartendro.router import driver
@@ -128,13 +132,20 @@ try:
 except KeyError:
     app.software_only = 0
 
+#TODO: Should create a database if none is found.
 if not os.path.exists("bartendro.db"):
     print("bartendro.db file not found. Please copy bartendro.db.default to bartendro.db in order to provide Bartendro with a starting database.")
     sys.exit(-1)
 
 # Create a memcache connection and flush everything
-app.mc = memcache.Client(['127.0.0.1:11211'], debug=0)
-app.mc.flush_all()
+if memcache:
+    try:
+        app.mc = memcache.Client(['127.0.0.1:11211'], debug=0)
+        app.mc.flush_all()
+    except Exception:
+        app.mc = {}
+else:
+    app.mc = {}
 
 # Create the Bartendro globals to prevent multiple people from using it at the same time.
 app.globals = BartendroGlobalLock()
@@ -167,30 +178,22 @@ except SerialIOError:
         print()
         print_software_only_notice()
         sys.exit(-1)
-# except:
-#     err = traceback.format_exc()
-#     if have_uwsgi:
-#         startup_err = err
-#     else:
-#         print()
-#         print(err)
-#         print()
-#         print_software_only_notice()
-#         sys.exit(-1)
 
 app.startup_err = startup_err
-if app.startup_err:
-    logger.info("Bartendro failed to start:")
-    logger.error(err)
-else:
-    app.options = load_options()
-    app.mixer = mixer.Mixer(app.driver, app.mc)
-    if app.software_only:
-        logging.info("Running SOFTWARE ONLY VERSION. No communication between software and hardware chain will happen!")
 
-    logging.info("Bartendro started")
-    app.debug = args.debug
-    app.version = version
+with app.app_context():
+    if app.startup_err:
+        logger.info("Bartendro failed to start:")
+        logger.error(err)
+    else:
+        app.options = load_options()
+        app.mixer = mixer.Mixer(app.driver, app.mc)
+        if app.software_only:
+            logging.info("Running SOFTWARE ONLY VERSION. No communication between software and hardware chain will happen!")
 
-if __name__ == '__main__':
-    app.run(host=args.host, port=args.port)
+        logging.info("Bartendro started")
+        app.debug = args.debug
+        app.version = version
+
+    if __name__ == '__main__':
+        app.run(host=args.host, port=args.port)

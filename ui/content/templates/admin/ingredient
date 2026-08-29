@@ -6,14 +6,14 @@
        {% if saved %}
           <div class="alert"> Your changes have been saved.  </div>
        {% endif %}
-       {% if booze and booze.is_abstract() %}
+       {% if ingredient and ingredient.is_abstract() %}
            <div class="attention">
        {% else %}
            <div class="forms">
        {% endif %}
-          <form method="POST" action="/admin/booze/save">
-             {% if booze and booze.is_abstract() %}
-                 <p>NOTE: This is the placeholder booze for a booze group!</p></br>
+          <form method="POST" action="/admin/ingredient/save">
+             {% if ingredient and ingredient.is_abstract() %}
+                 <p>NOTE: This is the placeholder ingredient for a ingredient group!</p></br>
              {% endif %}
              <div>{{ form.name.label }}{{ form.name(class="form-element") }}</div>
              {% if form.name.errors %}
@@ -41,13 +41,13 @@
 
     <div class="span6 admin-box">
        <div style="float: right; padding-top: 10px">
-          <a href="/admin/booze" class="btn btn-large">add new booze</a>
+          <a href="/admin/ingredient" class="btn btn-large">add new ingredient</a>
        </div>
-       <h2>Booze list</h2>
+       <h2>Ingredient list</h2>
        <table class="table table-striped table-bordered">
-          {% for booze in boozes %}
-            <tr><td><a href="/admin/booze/edit/{{booze.id}}">{{ booze.name }}</a>
-            {% if booze.is_abstract() %}
+          {% for ingredient in ingredients %}
+            <tr><td><a href="/admin/ingredient/edit/{{ingredient.id}}">{{ ingredient.name }}</a>
+            {% if ingredient.is_abstract() %}
                (abstract)
             {% endif %}
             </li>

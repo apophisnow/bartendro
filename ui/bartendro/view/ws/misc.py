@@ -1,13 +1,14 @@
 # -*- coding: utf-8 -*-
 import os
+import json
 import logging
 from werkzeug.exceptions import ServiceUnavailable, InternalServerError
-from bartendro import app, db, STATIC_FOLDER
+from bartendro import app, db, fsm, STATIC_FOLDER
 from flask import Flask, request, Response
-from flask_login import login_required
+from flask_login import login_required, current_user
 from bartendro.model.drink import Drink
-from bartendro.model.booze import Booze
-from bartendro.form.booze import BoozeForm
+from bartendro.model.ingredient import Ingredient
+from bartendro.form.ingredient import IngredientForm
 from bartendro.error import BartendroBusyError, BartendroBrokenError, BartendroCantPourError, BartendroCurrentSenseError
 import codecs
 
@@ -69,3 +70,84 @@ def ws_download_db():
     r = Response(db_data, mimetype='application/x-sqlite')
     r.set_cookie("fileDownload", "true")
     return r
+
+
+STATE_NAMES = {
+    fsm.STATE_START: "starting",
+    fsm.STATE_CHECK: "checking",
+    fsm.STATE_READY: "ready",
+    fsm.STATE_LOW: "low",
+    fsm.STATE_OUT: "out",
+    fsm.STATE_HARD_OUT: "out",
+    fsm.STATE_PRE_POUR: "pouring",
+    fsm.STATE_POURING: "pouring",
+    fsm.STATE_POUR_DONE: "ready",
+    fsm.STATE_CURRENT_SENSE: "error",
+    fsm.STATE_ERROR: "error",
+    fsm.STATE_TEST_DISPENSE: "pouring",
+}
+
+# What a person should do about each state, in their words.
+STATE_MESSAGES = {
+    "starting": "Warming up.",
+    "checking": "Checking liquid levels.",
+    "ready": "Ready to pour.",
+    "low": "Running low on something.",
+    "out": "Out of something. Check the dispensers.",
+    "pouring": "Pouring a drink.",
+    "error": "Something went wrong. Bartendro needs attention.",
+}
+
+
+@app.route('/ws/status')
+def ws_status():
+    """Whether the machine can pour right now, and why not if it cannot.
+
+    Public and cheap: the UI polls this, and a customer staring at a screen
+    that says nothing is worse than one that says the bot is in trouble.
+    """
+    startup_err = getattr(app, 'startup_err', '')
+    if startup_err:
+        return json.dumps({
+            'state': 'error',
+            'ok': False,
+            'busy': False,
+            'message': startup_err,
+            'dispensers': 0,
+            'software_only': bool(getattr(app, 'software_only', 0)),
+        }), 200, {'Content-Type': 'application/json'}
+
+    try:
+        raw = app.globals.get_state()
+    except Exception:
+        raw = fsm.STATE_ERROR
+
+    state = STATE_NAMES.get(raw, "error")
+    try:
+        count = app.driver.count()
+    except Exception:
+        count = 0
+
+    return json.dumps({
+        'state': state,
+        'ok': state not in ('error',),
+        'busy': state == 'pouring',
+        'message': STATE_MESSAGES.get(state, ''),
+        'dispensers': count,
+        'software_only': bool(getattr(app, 'software_only', 0)),
+    }), 200, {'Content-Type': 'application/json'}
+
+
+@app.route('/ws/session')
+def ws_session():
+    """Whether this browser is logged in.
+
+    The UI used to answer this by requesting an admin endpoint and sniffing the
+    content type of whatever came back, which silently mistook a JSON body
+    served as text/html for a login page. An explicit endpoint that always
+    answers 200 leaves nothing to infer.
+    """
+    return json.dumps({
+        'authenticated': bool(current_user.is_authenticated),
+        'user': getattr(current_user, 'username', '') or '',
+    }), 200, {'Content-Type': 'application/json'}

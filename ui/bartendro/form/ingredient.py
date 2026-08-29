@@ -1,10 +1,10 @@
 #!/usr/bin/env python
 from wtforms import Form, StringField, DecimalField, HiddenField, validators, \
                           TextAreaField, SubmitField, SelectField
-from bartendro.model import booze
+from bartendro.model import ingredient
 
 
-class BoozeForm(Form):
+class IngredientForm(Form):
     id = HiddenField("id", default=0)
     name = StringField("Name", [validators.Length(min=3, max=255)])
     brand = StringField("Brand")  # Currently unused
@@ -12,12 +12,12 @@ class BoozeForm(Form):
     abv = DecimalField("ABV", [validators.NumberRange(0, 97)], default=0, places=0)
     type = SelectField(
         "Type",
-        [validators.NumberRange(0, len(booze.booze_types))],
-        choices=booze.booze_types,
+        [validators.NumberRange(0, len(ingredient.ingredient_types))],
+        choices=ingredient.ingredient_types,
         coerce=int
     )
     save = SubmitField("save")
     cancel = SubmitField("cancel")
 
 
-form = BoozeForm()
+form = IngredientForm()

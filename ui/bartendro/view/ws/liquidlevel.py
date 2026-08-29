@@ -95,8 +95,7 @@ def ws_liquidlevel_out_all_set():
         raise InternalServerError
     sleep(.01)
 
-    return json.dumps({ 'levels' : data })
-
+    return json.dumps({ 'levels' : data }), 200, {'Content-Type': 'application/json'}
 @app.route('/ws/liquidlevel/low/all/set')
 @login_required
 def ws_liquidlevel_low_all_set():
@@ -122,4 +121,4 @@ def ws_liquidlevel_low_all_set():
         raise InternalServerError
     sleep(.01)
 
-    return json.dumps({ 'levels' : data })
+    return json.dumps({ 'levels' : data }), 200, {'Content-Type': 'application/json'}

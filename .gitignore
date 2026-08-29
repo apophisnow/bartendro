@@ -13,3 +13,8 @@ dispenser/old
 master/old
 firmware/dispenser/last_pump_id.txt
 .vscode/
+__pycache__/
+.venv/
+logs/
+.db-backups/
+.mypy_cache/

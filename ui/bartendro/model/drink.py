@@ -17,6 +17,9 @@ class Drink(db.Model):
     desc = Column(UnicodeText, nullable=False)
     name_id = Column(Integer, ForeignKey('drink_name.id'), nullable=False)
     sugg_size = Column(Integer)
+    style = Column(UnicodeText, default='')
+    image_light = Column(UnicodeText, default='')
+    image_dark = Column(UnicodeText, default='')
     popular = Column(Boolean)
     available = Column(Boolean)
 
@@ -38,26 +41,31 @@ class Drink(db.Model):
         db.session.add(self)
 
     def set_ingredients_text(self, txt=""):
-        self.ingredients = [{'name': txt,
+        self.display_ingredients = [{'name': txt,
                              'id': 0,
                              'parts': 1,
                              'type': 0
                              }]
 
     def process_ingredients(self):
-        ing = []
+        """Flatten the ingredient rows into display dicts for the templates.
 
-        self.drink_boozes = sorted(self.drink_boozes, key=attrgetter('booze.abv', 'booze.name'), reverse=True)
-        for db in self.drink_boozes:
-            ing.append({'name': db.booze.name,
-                        'id': db.booze.id,
-                        'parts': db.value,
-                        'type': db.booze.type
-                        })
-        self.ingredients = ing
+        Kept separate from the `ingredients` relationship: assigning the dicts
+        over the relationship would detach it from the session.
+        """
+        rows = sorted(self.ingredients,
+                      key=attrgetter('ingredient.abv', 'ingredient.name'),
+                      reverse=True)
+        self.display_ingredients = [{'name': r.ingredient.name,
+                                     'id': r.ingredient.id,
+                                     'parts': r.value,
+                                     'unit': r.unit,
+                                     'manual': bool(r.manual),
+                                     'type': r.ingredient.type,
+                                     } for r in rows]
 
     def set_lucky(self, lucky):
         self.am_lucky = lucky
 
     def __repr__(self):
-        return "<Drink>(%d,%s,%s,%s)>" % (self.id or -1, self.name.name, self.desc, " ".join(["<DrinkBooze>(%d)" % (db.id or -1) for db in self.drink_boozes]))
+        return "<Drink>(%d,%s,%s,%s)>" % (self.id or -1, self.name.name, self.desc, " ".join(["<DrinkIngredient>(%d)" % (r.id or -1) for r in self.ingredients]))

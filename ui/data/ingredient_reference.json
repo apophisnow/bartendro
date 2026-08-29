@@ -1,0 +1,14 @@
+{
+  "_comment": "Reference values for catalogue ingredients, applied by seed_ingredients.py. ABVs are conventional figures for the category; override per bottle where it matters. bottle_size_ml and bottle_cost are per-bar facts and are left for you to fill in -- cost_per_ml is derived from them.",
+  "ingredients": [
+    {"name": "Bourbon",             "abv": 40, "bottle_size_ml": 750},
+    {"name": "Citrus Vodka",        "abv": 40, "bottle_size_ml": 750},
+    {"name": "Campari",             "abv": 24, "bottle_size_ml": 750},
+    {"name": "Maraschino Liqueur",  "abv": 32, "bottle_size_ml": 750},
+    {"name": "Crème de Violette",   "abv": 20, "bottle_size_ml": 750},
+    {"name": "Vermouth, Sweet",     "abv": 16, "bottle_size_ml": 750},
+    {"name": "Rye Whiskey",         "abv": 45, "bottle_size_ml": 750},
+    {"name": "Bitters, Angostura",  "abv": 45, "bottle_size_ml": 118},
+    {"name": "Bitters, Orange",     "abv": 28, "bottle_size_ml": 118}
+  ]
+}

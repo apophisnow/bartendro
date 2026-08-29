@@ -1,0 +1,79 @@
+[
+  {
+    "id": 34,
+    "name": "Cosmopolitan",
+    "desc": "Classically pink.",
+    "style": "classic",
+    "sugg_size": 120,
+    "image_light": "",
+    "image_dark": "",
+    "available": true,
+    "ingredients": [
+      { "name": "Citrus Vodka", "parts": 5, "abv": 40, "type": "alcohol" },
+      { "name": "Cointreau", "parts": 3, "abv": 40, "type": "sweet" },
+      { "name": "Lime Juice", "parts": 3, "abv": 0, "type": "tart" },
+      { "name": "Cranberry Juice", "parts": 2, "abv": 0, "type": "sweet" }
+    ]
+  },
+  {
+    "id": 85,
+    "name": "Old Fashioned",
+    "desc": "Just like the one from Mad Men.",
+    "style": "classic",
+    "sugg_size": 100,
+    "image_light": "",
+    "image_dark": "",
+    "available": true,
+    "ingredients": [
+      { "name": "Bourbon", "parts": 6, "abv": 40, "type": "alcohol" },
+      { "name": "Simple Syrup", "parts": 1, "abv": 0, "type": "sweet" },
+      { "name": "Bitters, Angostura", "parts": 1, "abv": 45, "type": "alcohol" }
+    ]
+  },
+  {
+    "id": 86,
+    "name": "Manhattan",
+    "desc": "The classic cocktail invented in New York City's Manhattan Club.",
+    "style": "classic",
+    "sugg_size": 120,
+    "image_light": "",
+    "image_dark": "",
+    "available": true,
+    "ingredients": [
+      { "name": "Whiskey", "parts": 4, "abv": 40, "type": "alcohol" },
+      { "name": "Vermouth, Sweet", "parts": 2, "abv": 16, "type": "sweet" },
+      { "name": "Bitters, Angostura", "parts": 1, "abv": 45, "type": "alcohol" }
+    ]
+  },
+  {
+    "id": 87,
+    "name": "Aviation",
+    "desc": "Floral, slightly sweet, slightly sour.",
+    "style": "classic",
+    "sugg_size": 120,
+    "image_light": "",
+    "image_dark": "",
+    "available": true,
+    "ingredients": [
+      { "name": "Gin", "parts": 6, "abv": 40, "type": "alcohol" },
+      { "name": "Maraschino Liqueur", "parts": 1, "abv": 32, "type": "sweet" },
+      { "name": "Lemon Juice", "parts": 2, "abv": 0, "type": "tart" },
+      { "name": "Crème de Violette", "parts": 1, "abv": 20, "type": "sweet" }
+    ]
+  },
+  {
+    "id": 88,
+    "name": "Boulevardier",
+    "desc": "A variation of the Negroni, but with whiskey.",
+    "style": "classic",
+    "sugg_size": 120,
+    "image_light": "",
+    "image_dark": "",
+    "available": true,
+    "ingredients": [
+      { "name": "Whiskey", "parts": 3, "abv": 40, "type": "alcohol" },
+      { "name": "Vermouth, Sweet", "parts": 2, "abv": 16, "type": "sweet" },
+      { "name": "Campari", "parts": 2, "abv": 24, "type": "tart" }
+    ]
+  }
+]

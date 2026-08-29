@@ -10,17 +10,17 @@ class ShotLog(db.Model):
 
     __tablename__ = 'shot_log'
     id = Column(Integer, primary_key=True)
-    booze_id = Column(Integer, ForeignKey('booze.id'), nullable=False)
+    ingredient_id = Column(Integer, ForeignKey('ingredient.id'), nullable=False)
     time = Column(Integer, nullable=False, default=0)
     size = Column(Integer, nullable=False, default=-1)
 
     query = db.session.query_property()
 
-    def __init__(self, booze_id=-1, time=0, size=0):
-        self.booze_id = booze_id
+    def __init__(self, ingredient_id=-1, time=0, size=0):
+        self.ingredient_id = ingredient_id
         self.time = time
         self.size = size
         db.session.add(self)
 
     def __repr__(self):
-        return "<ShotLog(%d,'%s')>" % (self.id, self.booze_id)
+        return "<ShotLog(%d,'%s')>" % (self.id, self.ingredient_id)

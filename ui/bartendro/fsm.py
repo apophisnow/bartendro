@@ -16,9 +16,9 @@ STATE_POUR_SHOT = 13
 
 # Events that cause changes in Bartendro states
 EVENT_START = 0
-EVENT_LL_OK = 1
-EVENT_LL_LOW = 2
-EVENT_LL_OUT = 3
+EVENT_LEVEL_OK = 1
+EVENT_LEVEL_LOW = 2
+EVENT_LEVEL_OUT = 3
 EVENT_LL_HARD_OUT = 4
 EVENT_MAKE_DRINK = 5
 EVENT_CHECK_LEVELS = 6
@@ -60,9 +60,9 @@ transition_table = [
 
     (STATE_TEST_DISPENSE,             EVENT_POUR_DONE,              STATE_CHECK),
 
-    (STATE_PRE_POUR,                  EVENT_LL_OK,                  STATE_POURING),
-    (STATE_PRE_POUR,                  EVENT_LL_LOW,                 STATE_POURING),
-    (STATE_PRE_POUR,                  EVENT_LL_OUT,                 STATE_POURING),
+    (STATE_PRE_POUR,                  EVENT_LEVEL_OK,                  STATE_POURING),
+    (STATE_PRE_POUR,                  EVENT_LEVEL_LOW,                 STATE_POURING),
+    (STATE_PRE_POUR,                  EVENT_LEVEL_OUT,                 STATE_POURING),
     (STATE_PRE_POUR,                  EVENT_LL_HARD_OUT,            STATE_HARD_OUT),
 
     (STATE_POURING,                   EVENT_POUR_DONE,              STATE_POUR_DONE),
@@ -71,8 +71,8 @@ transition_table = [
 
     (STATE_POUR_DONE,                 EVENT_POST_POUR_DONE,         STATE_CHECK),
 
-    (STATE_PRE_SHOT,                  EVENT_LL_OK,                  STATE_POUR_SHOT),
-    (STATE_PRE_SHOT,                  EVENT_LL_LOW,                 STATE_POUR_SHOT),
+    (STATE_PRE_SHOT,                  EVENT_LEVEL_OK,                  STATE_POUR_SHOT),
+    (STATE_PRE_SHOT,                  EVENT_LEVEL_LOW,                 STATE_POUR_SHOT),
 
     (STATE_POUR_SHOT,                 EVENT_POUR_DONE,              STATE_POUR_DONE),
     (STATE_POUR_SHOT,                 EVENT_CURRENT_SENSE,          STATE_CURRENT_SENSE),
@@ -80,9 +80,9 @@ transition_table = [
 
     (STATE_POUR_DONE,                 EVENT_POST_POUR_DONE,         STATE_CHECK),
 
-    (STATE_CHECK,                     EVENT_LL_OK,                  STATE_READY),
-    (STATE_CHECK,                     EVENT_LL_LOW,                 STATE_LOW),
-    (STATE_CHECK,                     EVENT_LL_OUT,                 STATE_OUT),
+    (STATE_CHECK,                     EVENT_LEVEL_OK,                  STATE_READY),
+    (STATE_CHECK,                     EVENT_LEVEL_LOW,                 STATE_LOW),
+    (STATE_CHECK,                     EVENT_LEVEL_OUT,                 STATE_OUT),
     (STATE_CHECK,                     EVENT_LL_HARD_OUT,            STATE_HARD_OUT),
 ]
 

@@ -10,7 +10,7 @@ bartendro_options = {
     'use_liquid_level_sensors': False,
     'must_login_to_dispense': False,
     'login_name': "bartendro",
-    'login_passwd': "boozemeup",
+    'login_passwd': "ingredientmeup",
     'metric': False,
     'drink_size': 150,
     'taster_size': 30,

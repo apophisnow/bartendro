@@ -89,14 +89,14 @@
 <script type="text/javascript" src="/static/js/jquery-1.10.2.min.js"></script>
 <script type="text/javascript" src="/static/js/jquery-ui-1.10.3.custom.min.js"></script>
 <script type="text/javascript">
-function make_shot(booze_id, booze_name)
+function make_shot(ingredient_id, ingredient_name)
 {
     lb = '<div class="lb-box"><h1>Serving shot!</h1>';
-    lb += '</h1><div class="lb-drink">' + booze_name + '</div>';
+    lb += '</h1><div class="lb-drink">' + ingredient_name + '</div>';
     lb += "</div>";
     $.modal(lb, { 'escClose' : false });
     $.ajax({ 
-            url: "/ws/shots/" + booze_id,
+            url: "/ws/shots/" + ingredient_id,
             success: function(html)
             {
                 if (html == "login required")

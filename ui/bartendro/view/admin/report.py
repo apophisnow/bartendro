@@ -4,9 +4,9 @@ from bartendro import app, db
 from flask import Flask, request, render_template
 from flask_login import login_required
 from bartendro.model.drink import Drink
-from bartendro.model.booze import Booze
-from bartendro.model.booze_group import BoozeGroup
-from bartendro.form.booze import BoozeForm
+from bartendro.model.ingredient import Ingredient
+from bartendro.model.ingredient_group import IngredientGroup
+from bartendro.form.ingredient import IngredientForm
 
 @app.route('/admin/report')
 @login_required

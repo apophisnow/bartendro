@@ -10,22 +10,26 @@ class Dispenser(db.Model):
 
     __tablename__ = 'dispenser'
     id = Column(Integer, primary_key=True)
-    booze_id = Column(Integer, ForeignKey('booze.id'), nullable=False)
-    actual = Column(Integer, default=0)
-    out = Column(Integer, default=0)
+    ingredient_id = Column(Integer, ForeignKey('ingredient.id'), nullable=False)
+    # Raw reading from the liquid level sensor.
+    level_reading = Column(Integer, default=0)
+    # Tri-state derived from the reading: LEVEL_OUT / LEVEL_OK / LEVEL_LOW.
+    level_state = Column(Integer, default=0)
 
     query = db.session.query_property()
 
-    def __init__(self, booze, actual):
-        self.booze = booze
-        self.booze_id = booze.id
-        self.actual = actual
+    def __init__(self, ingredient, level_reading=0):
+        self.ingredient = ingredient
+        self.ingredient_id = ingredient.id
+        self.level_reading = level_reading
 
     def json(self):
         return {
             'id': self.id,
-            'booze': self.booze_id
+            'ingredient_id': self.ingredient_id,
+            'level_reading': self.level_reading,
+            'level_state': self.level_state,
         }
 
     def __repr__(self):
-        return "<Dispenser('%s','%s')>" % (self.id, self.booze_id)
+        return "<Dispenser('%s','%s')>" % (self.id, self.ingredient_id)
