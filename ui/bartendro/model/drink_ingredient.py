@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 from bartendro import db
 from bartendro.model import units
-from sqlalchemy import Column, Integer, Float, ForeignKey
+from sqlalchemy import Column, Integer, Float, ForeignKey, Index
 
 
 class DrinkIngredient(db.Model):
@@ -81,3 +81,7 @@ class DrinkIngredient(db.Model):
             self.ingredient_id,
             units.format_amount(self.value, self.unit),
         )
+
+
+# Recipe lines are always fetched a drink at a time.
+Index('drink_ingredient_drink_ndx', DrinkIngredient.drink_id)

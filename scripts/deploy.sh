@@ -43,7 +43,11 @@ if [ "$DO_API" = 1 ]; then
     # No --delete, and the database, logs and venv are excluded: the copies on
     # the robot are the real ones. .venv in particular is built for the Pi's
     # architecture and must never be overwritten from a laptop.
-    rsync -az \
+    # --delete, so a file removed from the repo goes from the robot too. Without
+    # it a deleted migration lingers and alembic tries to replay a chain that no
+    # longer exists. Everything the robot owns rather than receives is excluded,
+    # and uploaded pictures most of all: those exist nowhere else.
+    rsync -az --delete \
         --exclude '.git/' \
         --exclude '.venv/' \
         --exclude '__pycache__/' \
@@ -51,6 +55,8 @@ if [ "$DO_API" = 1 ]; then
         --exclude 'ui/bartendro.db' \
         --exclude 'ui/bartendro.db.backup-*' \
         --exclude 'ui/.db-backups/' \
+        --exclude 'ui/content/static/images/' \
+        --exclude 'ui/instance/' \
         --exclude 'ui/logs/' \
         --exclude 'www/' \
         "$REPO/" "$PI:$REMOTE/"

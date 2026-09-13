@@ -26,9 +26,13 @@ Starting Bartendro UI for the first time
 Database
 --------
 
-To start Bartendro for the first time, you'll need to copy the bartendro.db.default
-file to bartendro.db in the ui directory. This provides a clean database with all
-the required tables for you to start playing with.
+To start Bartendro for the first time, copy bartendro.db.default to bartendro.db
+in the ui directory. That gives you the stock drink list and ingredients on the
+current schema, ready to use.
+
+To build one from nothing instead, `uv run alembic upgrade head` creates every
+table in an empty file. The schema is written out from the models, so the two
+cannot drift; point either at a different file with BARTENDRO_DB.
 
 Configuration
 -------------

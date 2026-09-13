@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 from bartendro import db
-from sqlalchemy import Column, Integer, UnicodeText, ForeignKey
+from sqlalchemy import Column, Integer, UnicodeText, ForeignKey, Index
 
 
 class DrinkStep(db.Model):
@@ -35,3 +35,7 @@ class DrinkStep(db.Model):
 
     def __repr__(self):
         return "<DrinkStep(%s, %s: %s)>" % (self.id or -1, self.seq, self.text[:40])
+
+
+# Every read of a recipe's method asks for one drink's steps in order.
+Index('drink_step_drink_ndx', DrinkStep.drink_id, DrinkStep.seq)
