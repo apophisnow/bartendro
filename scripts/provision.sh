@@ -1,0 +1,217 @@
+#!/usr/bin/env bash
+#
+# Turn a freshly flashed Raspberry Pi OS card into a Bartendro.
+#
+# Flash stock Raspberry Pi OS (64-bit, Bookworm or newer) with Raspberry Pi
+# Imager or balenaEtcher, boot it, copy this repo onto the Pi, then:
+#
+#     sudo ./scripts/provision.sh
+#
+# Safe to re-run: every step checks before it changes anything.
+
+set -euo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+WWW="$REPO/www"
+
+say()  { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
+warn() { printf '\033[33m    warning: %s\033[0m\n' "$*"; }
+
+if [ "$(id -u)" -ne 0 ]; then
+    echo "Run this with sudo." >&2
+    exit 1
+fi
+
+# --- work out what board and OS we are on ----------------------------------
+
+MODEL="$(tr -d '\0' < /proc/device-tree/model 2>/dev/null || echo unknown)"
+say "Board: $MODEL"
+
+# Bookworm moved the boot partition. Older releases still use /boot.
+if [ -d /boot/firmware ]; then BOOT=/boot/firmware; else BOOT=/boot; fi
+CONFIG="$BOOT/config.txt"
+CMDLINE="$BOOT/cmdline.txt"
+[ -f "$CONFIG" ] || { echo "Cannot find $CONFIG -- is this Raspberry Pi OS?" >&2; exit 1; }
+
+# RPi.GPIO talks to the SoC registers directly and cannot work on the Pi 5,
+# whose GPIO hangs off the RP1 chip. rpi-lgpio presents the identical
+# `RPi.GPIO` API on top of lgpio, so no application code changes.
+if echo "$MODEL" | grep -q "Raspberry Pi 5"; then
+    GPIO_EXTRA="hardware-pi5"
+    warn "Pi 5 detected: installing rpi-lgpio in place of RPi.GPIO."
+else
+    GPIO_EXTRA="hardware"
+fi
+
+# --- packages ---------------------------------------------------------------
+
+say "Installing system packages"
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq
+# python3-dev and a compiler are not optional: RPi.GPIO ships as a source
+# distribution with a C extension and has no prebuilt aarch64 wheel.
+apt-get install -y -qq \
+    nginx memcached i2c-tools avahi-daemon network-manager \
+    curl ca-certificates git sqlite3 \
+    python3 python3-dev build-essential
+
+# --- enable the buses that actually drive the machine -----------------------
+#
+# Drinks are poured over the serial UART; the router board that selects which
+# dispenser hears those commands is on I2C. GPIO is only the status LED.
+
+say "Enabling I2C and the serial port"
+add_config() {
+    if ! grep -qxF "$1" "$CONFIG"; then
+        echo "$1" >> "$CONFIG"
+        echo "    added to config.txt: $1"
+    fi
+}
+cp -n "$CONFIG" "$CONFIG.bartendro-backup" 2>/dev/null || true
+add_config "dtparam=i2c_arm=on"
+add_config "enable_uart=1"
+
+# A login console on the same UART will fight the router board for the port.
+if grep -qE 'console=(serial0|ttyAMA0|ttyS0)[^ ]*' "$CMDLINE"; then
+    cp -n "$CMDLINE" "$CMDLINE.bartendro-backup" 2>/dev/null || true
+    sed -i -E 's/console=(serial0|ttyAMA0|ttyS0)[^ ]*[ ]?//g' "$CMDLINE"
+    echo "    removed the serial console from cmdline.txt"
+fi
+systemctl disable --now serial-getty@ttyS0.service    2>/dev/null || true
+systemctl disable --now serial-getty@ttyAMA0.service  2>/dev/null || true
+
+# Load i2c-dev now so the first run does not need a reboot to see the bus.
+grep -qxF "i2c-dev" /etc/modules || echo "i2c-dev" >> /etc/modules
+modprobe i2c-dev 2>/dev/null || true
+
+# --- python -----------------------------------------------------------------
+
+say "Installing uv and Python dependencies"
+if ! command -v uv >/dev/null 2>&1; then
+    curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh
+fi
+cd "$REPO"
+# --extra pulls in smbus2 plus whichever GPIO package suits this board.
+uv sync --extra "$GPIO_EXTRA"
+
+# --- database ---------------------------------------------------------------
+
+say "Preparing the database"
+cd "$REPO/ui"
+if [ ! -f bartendro.db ]; then
+    cp bartendro.db.default bartendro.db
+    echo "    created bartendro.db from the default"
+else
+    cp bartendro.db "bartendro.db.backup-$(date +%s)"
+    echo "    existing database backed up"
+fi
+uv run --no-sync alembic upgrade head
+
+# --- frontend ---------------------------------------------------------------
+
+say "Checking for the built frontend"
+if [ ! -f "$WWW/index.html" ]; then
+    warn "No frontend at $WWW."
+    warn "Build it on your laptop (npm run build in the barbot repo) and copy"
+    warn "the dist/ directory here, e.g.:"
+    warn "    ./scripts/deploy.sh --ui"
+    mkdir -p "$WWW"
+fi
+# This script runs as root, so anything it creates is root-owned. Hand the
+# frontend directory to the login user or deploy.sh cannot rsync into it.
+if [ -n "${SUDO_USER:-}" ]; then
+    chown -R "$SUDO_USER":"$(id -gn "$SUDO_USER")" "$WWW"
+fi
+
+# --- services ---------------------------------------------------------------
+
+say "Installing nginx site"
+# The shipped configs are written against /opt/bartendro; point them at wherever
+# this checkout actually lives.
+sed "s#/opt/bartendro#$REPO#g" "$REPO/scripts/nginx-bartendro.conf" \
+    > /etc/nginx/sites-available/bartendro
+ln -sf /etc/nginx/sites-available/bartendro /etc/nginx/sites-enabled/bartendro
+rm -f /etc/nginx/sites-enabled/default
+nginx -t
+
+say "Installing the bartendro service"
+# Created once and then left alone, so a redeploy never silently flips a
+# machine back into hardware mode while the bench still has no router board.
+if [ ! -f /etc/default/bartendro ]; then
+    cat > /etc/default/bartendro <<'DEFAULTS'
+# Settings for the bartendro service.
+#
+# Set to 1 to run without a router board attached -- the UI works, drinks are
+# simulated rather than poured. Leave at 0 on a real machine.
+BARTENDRO_SOFTWARE_ONLY=0
+DEFAULTS
+    echo "    created /etc/default/bartendro"
+fi
+
+sed "s#/opt/bartendro#$REPO#g" "$REPO/scripts/bartendro.service" \
+    > /etc/systemd/system/bartendro.service
+systemctl daemon-reload
+systemctl enable bartendro
+
+say "Allowing the deploy user to restart the service"
+# deploy.sh restarts the service on every push; without this it stops to ask
+# for a password each time. Scoped to these exact commands rather than blanket
+# NOPASSWD, so a stolen deploy key still cannot open a root shell. Validated
+# before installing, because a malformed sudoers file locks sudo out entirely.
+if [ -n "${SUDO_USER:-}" ]; then
+    SUDOERS_TMP="$(mktemp)"
+    for cmd in "restart bartendro" "start bartendro" "stop bartendro" "restart nginx"; do
+        echo "$SUDO_USER ALL=(root) NOPASSWD: /usr/bin/systemctl $cmd" >> "$SUDOERS_TMP"
+    done
+    if visudo -c -f "$SUDOERS_TMP" >/dev/null 2>&1; then
+        install -m 0440 -o root -g root "$SUDOERS_TMP" /etc/sudoers.d/bartendro-deploy
+        echo "    $SUDO_USER may now restart bartendro without a password"
+    else
+        warn "generated sudoers rule failed validation; skipping"
+    fi
+    rm -f "$SUDOERS_TMP"
+fi
+
+say "Enabling NetworkManager"
+# The AP/client switching on the admin Network page is driven through nmcli.
+systemctl enable --now NetworkManager 2>/dev/null || \
+    warn "Could not enable NetworkManager -- the Network admin page will not work."
+
+say "Checking the hostname"
+# With avahi running, the hostname is how the machine is reached once it joins
+# a normal network. Only claim the name if the card is still on the stock
+# default -- a hostname the operator chose deliberately is not ours to take,
+# and renaming it out from under them breaks the address they are using to
+# talk to the machine right now.
+CURRENT_HOST="$(hostname)"
+if [ "$CURRENT_HOST" = "raspberrypi" ]; then
+    hostnamectl set-hostname bartendro
+    grep -q "127.0.1.1.*bartendro" /etc/hosts || echo "127.0.1.1 bartendro" >> /etc/hosts
+    echo "    renamed from the default to 'bartendro'"
+else
+    grep -q "127.0.1.1.*$CURRENT_HOST" /etc/hosts || echo "127.0.1.1 $CURRENT_HOST" >> /etc/hosts
+    echo "    keeping '$CURRENT_HOST'"
+fi
+systemctl enable --now avahi-daemon
+
+say "Starting everything"
+systemctl restart bartendro
+systemctl restart nginx
+
+cat <<EOF
+
+Done.
+
+  Reboot now -- the serial port and I2C changes need it:
+
+      sudo reboot
+
+  After rebooting the machine answers on:
+      http://bartendro.local/      (on a normal network)
+      http://10.0.0.1/             (when serving its own wifi)
+
+  Default login is 'bartendro'. Check on it with:
+      systemctl status bartendro
+      journalctl -u bartendro -f
+
+EOF

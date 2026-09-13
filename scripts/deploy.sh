@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+#
+# Push the current working tree to the robot and restart it.
+#
+#     ./scripts/deploy.sh                      # backend + frontend
+#     ./scripts/deploy.sh --ui                 # frontend only (the fast loop)
+#     ./scripts/deploy.sh --api                # backend only
+#     PI=someone@1.2.3.4 ./scripts/deploy.sh   # somewhere other than the default
+#
+# Assumes provision.sh has already run on the Pi and that you can ssh in
+# without a password (ssh-copy-id).
+
+set -euo pipefail
+
+PI="${PI:-bartendro@bartendro.local}"
+REMOTE="${REMOTE:-/opt/bartendro}"
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# The frontend is a sibling checkout; override if yours lives elsewhere.
+UI_REPO="${UI_REPO:-$(cd "$REPO/../barbot" 2>/dev/null && pwd || true)}"
+
+DO_API=1
+DO_UI=1
+case "${1:-}" in
+    --ui)  DO_API=0 ;;
+    --api) DO_UI=0 ;;
+    "")    ;;
+    *)     echo "unknown option: $1" >&2; exit 1 ;;
+esac
+
+say() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
+die() { printf '\033[31merror: %s\033[0m\n' "$*" >&2; exit 1; }
+
+ssh -o BatchMode=yes -o ConnectTimeout=8 "$PI" true 2>/dev/null \
+    || die "cannot ssh to $PI without a password -- run: ssh-copy-id $PI"
+
+if [ "$DO_API" = 1 ]; then
+    # The robot gets no .git, so stamp the revision into a file the server
+    # reads instead of shelling out to git on a tree that has no history.
+    ( cd "$REPO" && git describe --always --dirty 2>/dev/null || git rev-parse --short HEAD 2>/dev/null || echo "[unknown]" ) > "$REPO/ui/version.txt"
+
+    say "Syncing the backend to $PI:$REMOTE"
+    # No --delete, and the database, logs and venv are excluded: the copies on
+    # the robot are the real ones. .venv in particular is built for the Pi's
+    # architecture and must never be overwritten from a laptop.
+    rsync -az \
+        --exclude '.git/' \
+        --exclude '.venv/' \
+        --exclude '__pycache__/' \
+        --exclude '.mypy_cache/' \
+        --exclude 'ui/bartendro.db' \
+        --exclude 'ui/bartendro.db.backup-*' \
+        --exclude 'ui/.db-backups/' \
+        --exclude 'ui/logs/' \
+        --exclude 'www/' \
+        "$REPO/" "$PI:$REMOTE/"
+
+    say "Updating dependencies and schema"
+    ssh "$PI" "cd $REMOTE && uv sync --extra hardware && cd ui && uv run --no-sync alembic upgrade head"
+
+    say "Restarting the service"
+    ssh "$PI" "sudo systemctl restart bartendro"
+fi
+
+if [ "$DO_UI" = 1 ]; then
+    [ -n "$UI_REPO" ] && [ -d "$UI_REPO" ] || die "frontend repo not found -- set UI_REPO"
+
+    say "Building the frontend in $UI_REPO"
+    ( cd "$UI_REPO" && npm run build )
+
+    say "Syncing the frontend to $PI:$REMOTE/www"
+    # --delete is right here: www holds nothing but build output, and stale
+    # hashed asset bundles would otherwise accumulate forever.
+    ssh "$PI" "mkdir -p $REMOTE/www"
+    rsync -az --delete "$UI_REPO/dist/" "$PI:$REMOTE/www/"
+    # nginx serves these straight off disk, so there is nothing to reload.
+fi
+
+say "Checking the robot is answering"
+# Flask takes a few seconds to come up after a restart, so poll rather than
+# asking once and crying 502 at a server that is merely still starting.
+CODE=""
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+    CODE="$(ssh "$PI" "curl -fsS -o /dev/null -w '%{http_code}' http://127.0.0.1/ws/status 2>/dev/null" 2>/dev/null || true)"
+    [ "$CODE" = "200" ] && break
+    sleep 3
+done
+if [ "$CODE" = "200" ]; then
+    echo "  /ws/status -> 200"
+else
+    echo "  /ws/status -> ${CODE:-no response} after 30s"
+    echo "  try: ssh $PI journalctl -u bartendro -n 40"
+fi
+
+printf '\n\033[1mDeployed.\033[0m  http://%s/\n\n' "${PI#*@}"
