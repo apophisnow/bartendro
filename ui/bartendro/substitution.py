@@ -14,14 +14,19 @@ does: it is a fact about this machine's current state, not about the recipe.
 def resolve(ingredient, dispensers):
     """The loaded ingredient that will be poured for `ingredient`, or None.
 
-    `dispensers` maps ingredient_id -> Dispenser.
+    `dispensers` maps ingredient_id -> Dispenser, and holds only what can
+    actually pour: a bottle the sensors call empty is not in it. That is what
+    lets a recipe asking for Citrus Vodka reach past an empty generic bottle to
+    the Absolut Citron sitting in the next dispenser.
 
-    An exact match always wins: asking for Eagle Rare when Eagle Rare is loaded
-    pours Eagle Rare. Failing that, an abstract ingredient falls through to the
-    most-preferred loaded member of any class it heads.
+    An exact match still wins while it has anything left: asking for Eagle Rare
+    when Eagle Rare is loaded pours Eagle Rare. Failing that, a category falls
+    through to the most-preferred thing loaded beneath it.
 
     The reverse is deliberately not done -- a recipe naming a specific product
-    is a choice, and quietly pouring a generic in its place would undo it.
+    is a choice, and quietly pouring a generic in its place would undo it. An
+    empty bottle of the named product means the drink cannot be made, not that
+    something else will stand in.
     """
     if ingredient is None:
         return None
@@ -34,6 +39,32 @@ def resolve(ingredient, dispensers):
             return child
 
     return None
+
+
+def satisfied_by(ingredient):
+    """Every ingredient a recipe could name and have `ingredient` poured for.
+
+    Itself, then upwards while each step is allowed to substitute -- so a
+    loaded Eagle Rare answers for Bourbon and for Whiskey. Stops at the first
+    cut edge, which is what keeps a citrus vodka from answering for plain
+    vodka.
+
+    The mirror of _descendants, and the direction the menu is built in: the
+    question there is what this bottle can make, not what that recipe can use.
+    """
+    out = [ingredient.id]
+    seen = {ingredient.id}
+    node = ingredient
+
+    while node.can_substitute:
+        parent = getattr(node, 'parent', None)
+        if parent is None or parent.id in seen:
+            break
+        seen.add(parent.id)
+        out.append(parent.id)
+        node = parent
+
+    return out
 
 
 def _descendants(ingredient, seen=None):

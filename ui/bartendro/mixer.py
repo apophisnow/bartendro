@@ -8,7 +8,8 @@ from bartendro import fsm
 from bartendro.clean import CleanCycle
 from bartendro.pourcomplete import PourCompleteDelay
 from bartendro.router.driver import MOTOR_DIRECTION_FORWARD
-from bartendro.model.ingredient import INGREDIENT_TYPE_EXTERNAL
+from bartendro.model.ingredient import Ingredient, INGREDIENT_TYPE_EXTERNAL
+from bartendro import substitution
 from bartendro.model.dispenser import Dispenser
 from bartendro.model.drink_log import DrinkLog
 from bartendro.model.shot_log import ShotLog
@@ -408,14 +409,6 @@ class Mixer(object):
         if can_make:
             return can_make
 
-        add_ingredients = db.session.query(text("abstract_ingredient_id")) \
-            .from_statement(text("""SELECT bg.abstract_ingredient_id 
-                                                 FROM ingredient_group bg 
-                                                WHERE id 
-                                                   IN (SELECT distinct(bgb.ingredient_group_id) 
-                                                         FROM ingredient_group_member bgb, dispenser 
-                                                        WHERE bgb.ingredient_id = dispenser.ingredient_id)"""))
-
         if app.options.use_liquid_level_sensors:
             # level_state: 0 out, 1 ok, 2 low -- so this is "anything not empty".
             # The column was called `out` until migration 0003 renamed it, and
@@ -429,18 +422,26 @@ class Mixer(object):
         ingredients = db.session.query(text("ingredient_id")) \
             .from_statement(sql) \
             .params(d=self.disp_count).all()
-        ingredients.extend(add_ingredients)
 
-        # Load whatever external ingredients we have and add them to this list
+        # A loaded bottle also answers for the categories above it, so a recipe
+        # asking for Whiskey is makeable from the Eagle Rare that is plumbed in.
+        # Walking up from what is loaded rather than down from every recipe
+        # keeps this to one pass over the dispensers.
+        ingredient_dict = {}
+        for row in ingredients:
+            loaded = db.session.get(Ingredient, row[0])
+            if loaded is None:
+                continue
+            for satisfied in substitution.satisfied_by(loaded):
+                ingredient_dict[satisfied] = 1
+
+        # External ingredients are never dispensed, so they are always "available"
         sql = text("SELECT id FROM ingredient WHERE type = :d")
         ext_ingredients = db.session.query(text("id")) \
             .from_statement(sql) \
             .params(d=INGREDIENT_TYPE_EXTERNAL).all()
-        ingredients.extend(ext_ingredients)
-
-        ingredient_dict = {}
-        for ingredient_id in ingredients:
-            ingredient_dict[ingredient_id[0]] = 1
+        for row in ext_ingredients:
+            ingredient_dict[row[0]] = 1
 
         drinks = db.session.query(text("drink_id"), text("ingredient_id")) \
             .from_statement(text("SELECT d.id AS drink_id, db.ingredient_id AS ingredient_id FROM drink d, drink_ingredient db WHERE db.drink_id = d.id ORDER BY d.id, db.ingredient_id")) \

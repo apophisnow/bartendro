@@ -58,15 +58,11 @@ def test_several_rows_still_go_together(stocked):
 
 
 def test_two_dispensers_may_hold_the_same_bottle(stocked):
-    # Allowed -- you can plumb two bottles of the same thing -- but only one of
-    # them is ever reached for a drink, which is why the screen warns about it.
+    # Allowed -- you can plumb two bottles of the same thing. The ingredient
+    # appears once whichever way, because this map answers what can be made;
+    # which of the two pumps runs is settled later, at pour time.
     from bartendro.view.ws.drink import _dispenser_map
 
     stocked.post('/ws/dispensers/save', json=[{"id": 1, "ingredient_id": 11}])
     assert loaded() == {1: 11, 2: 11, 3: 4}
-
-    # This is the map every pour resolves against, keyed by ingredient: two
-    # dispensers holding one bottle collapse to a single entry.
-    reachable = _dispenser_map()
-    assert sorted(reachable) == [4, 11]
-    assert reachable[11].id == 2, "only one of the two pumps is ever chosen"
+    assert sorted(_dispenser_map()) == [4, 11]

@@ -7,7 +7,7 @@ which have an opinion about which pump gets picked.
 """
 import pytest
 
-from bartendro import app, db, mixer as mixer_module
+from bartendro import db, mixer as mixer_module
 from bartendro.mixer import LEVEL_OK, LEVEL_LOW, LEVEL_OUT, Mixer, Recipe
 from bartendro.model.dispenser import Dispenser
 from bartendro.model.ingredient import Ingredient
@@ -29,14 +29,12 @@ class FakeDriver(object):
 
 
 @pytest.fixture
-def pour(tree, monkeypatch):
+def pour(tree, options):
     """Stock some dispensers, then report what one pour would send to which."""
-    monkeypatch.setattr(app, 'options',
-                        type('O', (), {'use_liquid_level_sensors': True})(), raising=False)
 
     def go(loadout, want, sensors=True):
         """loadout: [(ingredient_id, level_state)]; want: {ingredient_id: ml}."""
-        app.options.use_liquid_level_sensors = sensors
+        options.use_liquid_level_sensors = sensors
         for number, (ingredient_id, level) in enumerate(loadout, start=1):
             dispenser = Dispenser(db.session.get(Ingredient, ingredient_id))
             dispenser.id = number
@@ -98,11 +96,8 @@ def test_an_ingredient_nobody_holds_refuses_the_drink(pour):
         pour([(11, LEVEL_OK)], {3: 44})
 
 
-def test_the_test_button_runs_the_pump_that_was_pressed(tree, monkeypatch):
+def test_the_test_button_runs_the_pump_that_was_pressed(tree, options):
     """Not the first bottle of that thing, which is a different pump."""
-    monkeypatch.setattr(app, 'options',
-                        type('O', (), {'use_liquid_level_sensors': True})(), raising=False)
-
     for number in (1, 2):
         dispenser = Dispenser(db.session.get(Ingredient, 11))
         dispenser.id = number

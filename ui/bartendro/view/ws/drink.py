@@ -39,9 +39,48 @@ TYPE_NAMES = {
 
 # --- shared helpers --------------------------------------------------------
 
+def _is_loaded_but_empty(ingredient):
+    """True when the ingredient is plumbed in but nothing holding it can pour.
+
+    Counts what is filed under it too, so a category whose bottles have all run
+    dry reports the same way as a single empty bottle.
+    """
+    wanted = {ingredient.id}
+    wanted.update(i.id for i in substitution.candidates(ingredient))
+
+    held = (db.session.query(Dispenser)
+            .filter(Dispenser.ingredient_id.in_(wanted)).all())
+    return bool(held) and not any(_pourable(d) for d in held)
+
+
+def _pourable(dispenser):
+    """Whether this dispenser has anything left to give."""
+    # Tolerates options not being loaded: a startup failure should show as the
+    # startup error it is, not as an AttributeError from the menu.
+    if not getattr(getattr(app, 'options', None), 'use_liquid_level_sensors', False):
+        return True
+    return dispenser.level_state != LEVEL_OUT
+
+
 def _dispenser_map():
-    """ingredient_id -> dispenser, for whatever is currently plumbed."""
-    return {d.ingredient_id: d for d in db.session.query(Dispenser).all()}
+    """ingredient_id -> a dispenser holding it, empty ones excluded.
+
+    Only membership is read: which pump actually runs is the mixer's decision,
+    made again at pour time from the levels as they are then.
+
+    Two things it has to get right. Several dispensers may hold the same
+    bottle, and the one that answers must be one that can pour -- an empty
+    spare must not make the ingredient look unavailable. And an ingredient
+    whose only bottle is empty must be absent entirely, so a recipe naming a
+    category falls through to whatever else is loaded beneath it instead of
+    stopping at the empty exact match.
+    """
+    out = {}
+    for dispenser in db.session.query(Dispenser).order_by(Dispenser.id).all():
+        if not _pourable(dispenser):
+            continue
+        out.setdefault(dispenser.ingredient_id, dispenser)
+    return out
 
 
 def _pour_counts():
@@ -209,7 +248,11 @@ def ws_drink_pour(drink_id):
             raise BadRequest("Unknown ingredient: %s" % key)
         poured = substitution.resolve(ingredient, dispensers)
         if poured is None:
-            raise BadRequest("Ingredient not loaded: %s" % ingredient.name)
+            # Empty and absent are different problems with different fixes --
+            # one wants a new bottle, the other wants the plumbing changed.
+            raise BadRequest("%s: %s" % (
+                "every bottle of it is empty" if _is_loaded_but_empty(ingredient)
+                else "not loaded", ingredient.name))
 
         recipe[poured.id] = recipe.get(poured.id, 0) + ml
         total_ml += ml

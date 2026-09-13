@@ -8,6 +8,7 @@ is already too late, and create_all/drop_all would run against the real one.
 """
 import os
 import tempfile
+from types import SimpleNamespace
 
 import pytest
 
@@ -74,3 +75,37 @@ def tree(client):
     db.session.commit()
 
     return client
+
+
+@pytest.fixture
+def options(monkeypatch):
+    """The settings the request handlers read, with test-friendly defaults.
+
+    Normally built by load_options at boot from the option table. Only the keys
+    the code under test actually reaches for are here; anything missing raises
+    rather than silently defaulting, which is how a handler quietly depending
+    on a new setting gets noticed.
+    """
+    values = SimpleNamespace(
+        use_liquid_level_sensors=True,
+        must_login_to_dispense=False,
+        max_ingredient_ml=0,
+        drink_size=120,
+        shot_size=44,
+        test_dispense_ml=20,
+    )
+    monkeypatch.setattr(__import__('bartendro').app, 'options', values, raising=False)
+    return values
+
+
+@pytest.fixture
+def globals_stub(monkeypatch):
+    """Machine state, without the state machine."""
+    from bartendro import app
+
+    state = SimpleNamespace(value=0)
+    monkeypatch.setattr(app, 'globals', SimpleNamespace(
+        get_state=lambda: state.value,
+        set_state=lambda v: setattr(state, 'value', v),
+    ), raising=False)
+    return state

@@ -1,0 +1,203 @@
+# -*- coding: utf-8 -*-
+"""Which drinks the machine says it can make, and what it reaches for.
+
+Both questions are answered by the ingredient tree, and both have to give the
+same answer: a menu offering a drink the pour then refuses is worse than one
+that never offered it.
+"""
+import pytest
+
+from bartendro import db, substitution
+from bartendro.mixer import LEVEL_OK, LEVEL_OUT, Mixer
+from bartendro.model.dispenser import Dispenser
+from bartendro.model.drink import Drink
+from bartendro.model.drink_ingredient import DrinkIngredient
+from bartendro.model.drink_name import DrinkName
+from bartendro.model.ingredient import Ingredient
+
+
+class FakeCache(dict):
+    def get(self, key):
+        return None
+
+    def set(self, key, value):
+        self[key] = value
+
+    def delete(self, key):
+        self.pop(key, None)
+
+
+@pytest.fixture
+def bar(tree, options, globals_stub):
+    """Stock the machine, write a menu, and ask what can be made."""
+    state = {}
+
+    def stock(loadout):
+        for number, (ingredient_id, level) in enumerate(loadout, start=1):
+            dispenser = Dispenser(db.session.get(Ingredient, ingredient_id))
+            dispenser.id = number
+            dispenser.level_state = level
+            db.session.add(dispenser)
+        db.session.commit()
+        state['count'] = len(loadout)
+
+    def menu(recipes):
+        """{drink name: [ingredient_id]} -> {name: drink id}."""
+        ids = {}
+        for name, ingredient_ids in recipes.items():
+            drink = Drink()
+            drink.name = DrinkName(name, name)
+            drink.desc = ''
+            db.session.add(drink)
+            db.session.flush()
+            for ingredient_id in ingredient_ids:
+                db.session.add(DrinkIngredient(
+                    drink=drink, ingredient=db.session.get(Ingredient, ingredient_id), value=1))
+            ids[name] = drink.id
+        db.session.commit()
+        state['ids'] = ids
+        return ids
+
+    def available():
+        bot = Mixer.__new__(Mixer)
+        bot.mc = FakeCache()
+        bot.disp_count = state['count']
+        makeable = set(bot.get_available_drink_list())
+        return {name for name, drink_id in state['ids'].items() if drink_id in makeable}
+
+    return type('Bar', (), {'stock': staticmethod(stock), 'menu': staticmethod(menu),
+                            'available': staticmethod(available)})
+
+
+# --- what the tree makes available -----------------------------------------
+
+def test_a_loaded_bottle_answers_for_its_category(bar):
+    bar.stock([(13, LEVEL_OK)])                       # Absolut Citron only
+    bar.menu({'cosmo': [12]})                         # recipe asks for Citrus Vodka
+    assert bar.available() == {'cosmo'}
+
+
+def test_it_answers_two_levels_up(bar):
+    bar.stock([(3, LEVEL_OK)])                        # Eagle Rare only
+    bar.menu({'old fashioned': [1]})                  # recipe asks for Whiskey
+    assert bar.available() == {'old fashioned'}
+
+
+def test_a_cut_edge_stops_it_answering_higher(bar):
+    bar.stock([(13, LEVEL_OK)])                       # Absolut Citron only
+    bar.menu({'cosmo': [12], 'vodka soda': [10]})     # Citrus Vodka, then plain Vodka
+    assert bar.available() == {'cosmo'}, "citrus vodka is not plain vodka"
+
+
+def test_an_empty_bottle_makes_nothing(bar):
+    bar.stock([(13, LEVEL_OUT)])
+    bar.menu({'cosmo': [12]})
+    assert bar.available() == set()
+
+
+def test_a_spare_bottle_keeps_the_drink_on(bar):
+    bar.stock([(13, LEVEL_OUT), (13, LEVEL_OK)])
+    bar.menu({'cosmo': [12]})
+    assert bar.available() == {'cosmo'}
+
+
+def test_a_recipe_naming_a_product_is_not_satisfied_by_its_category(bar):
+    bar.stock([(12, LEVEL_OK)])                       # the generic bottle
+    bar.menu({'citron martini': [13]})                # recipe insists on Absolut Citron
+    assert bar.available() == set()
+
+
+# --- the generic bottle and the specific one, side by side -----------------
+
+@pytest.fixture
+def pair(bar):
+    """Dispenser 1 holds Absolut Citron, dispenser 2 the generic Citrus Vodka."""
+    return bar
+
+
+def test_the_exact_bottle_is_preferred_when_both_are_full(pair):
+    pair.stock([(13, LEVEL_OK), (12, LEVEL_OK)])
+    loaded = _dispensers()
+    assert substitution.resolve(_ingredient(12), loaded).id == 12
+
+
+def test_an_empty_generic_falls_through_to_the_specific_one(pair):
+    pair.stock([(13, LEVEL_OK), (12, LEVEL_OUT)])
+    assert substitution.resolve(_ingredient(12), _dispensers()).id == 13
+
+
+def test_an_empty_specific_does_not_climb_to_the_generic(pair):
+    pair.stock([(13, LEVEL_OUT), (12, LEVEL_OK)])
+    assert substitution.resolve(_ingredient(13), _dispensers()) is None
+
+
+def test_both_empty_resolves_to_nothing(pair):
+    pair.stock([(13, LEVEL_OUT), (12, LEVEL_OUT)])
+    assert substitution.resolve(_ingredient(12), _dispensers()) is None
+
+
+# --- what a loaded bottle stands in for ------------------------------------
+
+def test_satisfied_by_walks_up_until_an_edge_is_cut(tree):
+    assert substitution.satisfied_by(_ingredient(3)) == [3, 2, 1]
+    assert substitution.satisfied_by(_ingredient(13)) == [13, 12]
+    assert substitution.satisfied_by(_ingredient(11)) == [11, 10]
+
+
+def _ingredient(id):
+    return db.session.get(Ingredient, id)
+
+
+def _dispensers():
+    from bartendro.view.ws.drink import _dispenser_map
+    return _dispenser_map()
+
+
+# --- what the pour endpoint says when it cannot ----------------------------
+
+def test_an_empty_bottle_is_reported_as_empty_not_missing(bar, client):
+    bar.stock([(13, LEVEL_OUT)])
+    res = client.post('/ws/drink/0/pour', json={'volumes': {'13': 44}})
+    assert res.status_code == 400
+    assert 'empty' in res.get_data(as_text=True)
+
+
+def test_an_ingredient_with_no_dispenser_is_reported_as_missing(bar, client):
+    bar.stock([(11, LEVEL_OK)])
+    res = client.post('/ws/drink/0/pour', json={'volumes': {'13': 44}})
+    assert res.status_code == 400
+    body = res.get_data(as_text=True)
+    assert 'not loaded' in body and 'empty' not in body
+
+
+def test_the_generic_bottle_drains_then_the_specific_one_takes_over(bar):
+    """The case of one dispenser set to a category and another to a product.
+
+    Both hold citrus vodka. The recipe asks for the category, so the bottle
+    labelled with the category pours until it is dry; only then does the drink
+    fall through to the specific bottle. One runs out completely and can be
+    swapped, and the drink stays on the menu throughout.
+    """
+    bar.stock([(12, LEVEL_OK), (13, LEVEL_OK)])
+    bar.menu({'cosmo': [12]})
+
+    generic, specific = _dispenser(1), _dispenser(2)
+
+    assert bar.available() == {'cosmo'}
+    assert substitution.resolve(_ingredient(12), _dispensers()).id == 12
+
+    generic.level_state = LEVEL_OUT
+    db.session.commit()
+
+    assert bar.available() == {'cosmo'}, "the spare keeps it on the menu"
+    assert substitution.resolve(_ingredient(12), _dispensers()).id == 13
+
+    specific.level_state = LEVEL_OUT
+    db.session.commit()
+
+    assert bar.available() == set()
+    assert substitution.resolve(_ingredient(12), _dispensers()) is None
+
+
+def _dispenser(id):
+    return db.session.get(Dispenser, id)
