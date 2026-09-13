@@ -7,6 +7,7 @@ decides which of the two is used; either may be absent, and the other stands in.
 """
 
 import glob
+import hashlib
 import io
 import logging
 import os
@@ -97,7 +98,12 @@ def _store(subdir, key, mode, source, ext):
     with open(os.path.join(directory, filename), 'wb') as fh:
         fh.write(data)
 
-    return "/static/images/%s/%s" % (subdir, filename)
+    # A fingerprint of the contents, because replacing a picture writes the
+    # same filename and so hands back the same address. An <img> whose src has
+    # not changed never asks again, so the old picture stayed on screen while
+    # the new one sat on disk. Same bytes, same address -- so re-saving an
+    # unchanged picture still costs nothing.
+    return "/static/images/%s/%s?v=%s" % (subdir, filename, _fingerprint(data))
 
 
 def fetch_url(url):
@@ -225,12 +231,20 @@ def _shrink(file_storage, ext):
         return file_storage.read(), ext
 
 
+def _fingerprint(data):
+    return hashlib.sha1(data).hexdigest()[:8]
+
+
 def remove_upload(url):
     """Delete a stored picture. Missing files are not an error."""
     if not url or not url.startswith("/static/images/"):
         return
-    path = os.path.join(os.path.dirname(__file__), '..', 'content',
-                        url.lstrip('/'))
+    # Off the same root the picture was written under, rather than rebuilt from
+    # the module's location a second time: two ways of naming one directory is
+    # one way too many.
+    # Stored addresses carry a ?v= fingerprint; the file on disk does not.
+    name = url.split('?', 1)[0][len("/static/images/"):]
+    path = os.path.join(STATIC_IMAGE_ROOT, *name.split('/'))
     try:
         os.remove(path)
     except OSError:
