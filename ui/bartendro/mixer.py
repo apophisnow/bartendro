@@ -24,6 +24,9 @@ HALF_SPEED = 166
 SLOW_DISPENSE_THRESHOLD = 20  # ml
 MAX_DISPENSE = 120  # ml max dispense per call. Just for sanity. :)
 
+# Fallback only, for a dispenser that will not report its own calibration.
+# The real thresholds are per-dispenser, held in the dispenser's EEPROM and set
+# from the liquid level admin page. The firmware's own defaults are 90 and 140.
 LIQUID_OUT_THRESHOLD = 75
 LIQUID_LOW_THRESHOLD = 120
 
@@ -409,7 +412,12 @@ class Mixer(object):
                                                         WHERE bgb.ingredient_id = dispenser.ingredient_id)"""))
 
         if app.options.use_liquid_level_sensors:
-            sql = text("SELECT ingredient_id FROM dispenser WHERE out == 1 or out == 2 ORDER BY id LIMIT :d")
+            # level_state: 0 out, 1 ok, 2 low -- so this is "anything not empty".
+            # The column was called `out` until migration 0003 renamed it, and
+            # this raw SQL was missed, so switching the sensors on took the
+            # server down with "no such column: out".
+            sql = text("SELECT ingredient_id FROM dispenser "
+                       "WHERE level_state == 1 or level_state == 2 ORDER BY id LIMIT :d")
         else:
             sql = text("SELECT ingredient_id FROM dispenser ORDER BY id LIMIT :d")
 
@@ -484,15 +492,36 @@ class Mixer(object):
             if level < 0:
                 raise BartendroLiquidLevelReadError("Failed to read liquid levels from dispenser %d" % (i+1))
 
-            log.info("dispenser %d level: %d (stored: %d)" % (i, level, dispenser.level_state))
+            # Use this dispenser's own calibration rather than one pair of
+            # numbers for the whole machine. The thresholds live in each
+            # dispenser's EEPROM and are what the calibration page writes, so
+            # comparing against module constants here meant calibrating a
+            # dispenser changed what the firmware thought but not what the
+            # server decided. Costs one extra round trip per dispenser.
+            low_threshold, out_threshold = self.driver.get_liquid_level_thresholds(i)
+            if low_threshold < 0 or out_threshold < 0:
+                log.warning("dispenser %d would not report its thresholds; "
+                            "falling back to the defaults" % (i + 1))
+                low_threshold = LIQUID_LOW_THRESHOLD
+                out_threshold = LIQUID_OUT_THRESHOLD
+            elif out_threshold >= low_threshold:
+                # Not fatal -- the checks below still err towards refusing to
+                # pour -- but the "low" warning band is unreachable like this,
+                # so say so rather than letting it look like it works.
+                log.warning("dispenser %d has out(%d) >= low(%d); it will never "
+                            "report low, only ok or out"
+                            % (i + 1, out_threshold, low_threshold))
 
-            if level <= LIQUID_OUT_THRESHOLD:
+            log.info("dispenser %d level: %d (low: %d out: %d, stored: %d)"
+                     % (i, level, low_threshold, out_threshold, dispenser.level_state))
+
+            if level <= out_threshold:
                 ll_state = LEVEL_OUT
                 if dispenser.level_state != LEVEL_OUT:
                     clear_cache = True
                 dispenser.level_state = LEVEL_OUT
 
-            elif level <= LIQUID_LOW_THRESHOLD:
+            elif level <= low_threshold:
                 if ll_state == LEVEL_OK:
                     ll_state = LEVEL_LOW
 

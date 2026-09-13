@@ -18,13 +18,19 @@ ROUTER_CMD_RESET = 255
 
 log = logging.getLogger('bartendro')
 
+# `smbus` ships with i2c-tools as a distro package, which cannot be installed
+# into the project venv. `smbus2` is a pure-Python drop-in offering the same
+# SMBus(bus) / write_byte(addr, value) calls this module uses, and does install
+# from PyPI -- so prefer the system one where it exists and fall back to it.
 try:
     import smbus
     smbus_missing = 0
-except ImportError as e:
-    if str(e) != "No module named 'smbus'":
-        raise
-    smbus_missing = 1
+except ImportError:
+    try:
+        import smbus2 as smbus
+        smbus_missing = 0
+    except ImportError:
+        smbus_missing = 1
 
 
 class DispenserSelect(object):
@@ -43,7 +49,9 @@ class DispenserSelect(object):
         except IOError as e:
             # if we get an error, try again, just once
             try:
-                log.error("*** router send: error while sending. Retrying. " + e)
+                # Was `+ e`, which raised TypeError inside the error path and
+                # masked the actual I2C failure with a confusing traceback.
+                log.error("*** router send: error while sending. Retrying. %s", e)
                 self.router.write_byte(address, byte)
             except IOError:
                 app.globals.set_state(fsm.STATE_ERROR)

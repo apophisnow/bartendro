@@ -3,7 +3,7 @@ import os
 import json
 import logging
 from werkzeug.exceptions import ServiceUnavailable, InternalServerError
-from bartendro import app, db, fsm, STATIC_FOLDER
+from bartendro import app, db, SQLALCHEMY_DATABASE_FILE, fsm, STATIC_FOLDER
 from flask import Flask, request, Response
 from flask_login import login_required, current_user
 from bartendro.model.drink import Drink
@@ -11,6 +11,7 @@ from bartendro.model.ingredient import Ingredient
 from bartendro.form.ingredient import IngredientForm
 from bartendro.error import BartendroBusyError, BartendroBrokenError, BartendroCantPourError, BartendroCurrentSenseError
 import codecs
+import sqlite3
 
 log = logging.getLogger('bartendro')
 
@@ -56,18 +57,27 @@ def ws_check_levels():
 @login_required
 def ws_download_db():
 
-    # close the connection to the database to flush anything that might still be in a cache somewhere
-    db.session.bind.dispose()
+    # Flush anything the ORM is still holding, so the snapshot below includes
+    # it. The old code called db.session.bind.dispose(), but `bind` is None on
+    # SQLAlchemy 2.x and that raised AttributeError before reading a byte.
+    db.session.commit()
 
-    # Now read the database into memory
+    # Take the copy through SQLite's own serializer rather than reading the
+    # file: it yields a consistent snapshot even if a write lands mid-backup,
+    # where a plain read can catch the file torn between pages.
     try:
-        with codecs.open("bartendro.db", "r", encoding='utf-8') as fh:
-            db_data = fh.read()
-
-    except IOError as e:
+        con = sqlite3.connect(SQLALCHEMY_DATABASE_FILE)
+        try:
+            db_data = con.serialize()
+        finally:
+            con.close()
+    except (sqlite3.Error, OSError) as e:
         raise ServiceUnavailable("Error: downloading database failed: %s" % e)
 
-    r = Response(db_data, mimetype='application/x-sqlite')
+    r = Response(db_data, mimetype='application/x-sqlite3')
+    # Without this the browser renders the bytes instead of saving them.
+    r.headers['Content-Disposition'] = 'attachment; filename="bartendro.db"'
+    r.headers['Content-Length'] = str(len(db_data))
     r.set_cookie("fileDownload", "true")
     return r
 

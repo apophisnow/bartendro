@@ -11,20 +11,30 @@ class User(object):
     def __init__(self, username):
         self.username = username
 
+    # Flask-Login 0.6 expects these as properties, not methods. Defined as
+    # methods they were always truthy on a real user, and calling them on the
+    # anonymous user -- whose versions ARE properties -- raised
+    # "'bool' object is not callable" instead of answering the question.
+    @property
     def is_authenticated(self):
         return self.username != ""
 
+    @property
     def is_active(self):
         return True
 
+    @property
     def is_anonymous(self):
         return self.username == ""
 
+    # Stays a method: Flask-Login calls get_id() to serialise the session.
     def get_id(self):
         return self.username
 
     def __repr__(self):
-        return '<User %d>' % self.username
+        # %d on a username string raised TypeError the moment anything tried
+        # to log a user.
+        return "<User %s>" % self.username
 
 @login_manager.user_loader
 def load_user(userid):

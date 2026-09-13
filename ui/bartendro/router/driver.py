@@ -14,6 +14,16 @@ BAUD_RATE = 9600
 DEFAULT_TIMEOUT = 2  # in seconds
 
 MAX_DISPENSERS = 15
+
+# Stand-in readings for software-only mode. The sensor reads HIGHER the more
+# liquid there is -- check_levels() calls it out at `level <= out` and low at
+# `level <= low` -- so low sits above out, and a healthy bottle reads above
+# both. These mirror the dispenser firmware's own defaults
+# (DEFAULT_LIQUID_LOW_THRESHOLD 140, DEFAULT_LIQUID_OUT_THRESHOLD 90) rather
+# than being invented, so simulated hardware behaves like the real thing.
+SIMULATED_LEVEL_FULL = 200
+SIMULATED_LEVEL_LOW = 140
+SIMULATED_LEVEL_OUT = 90
 SHOT_TICKS = 20
 
 RAW_PACKET_SIZE = 10
@@ -388,7 +398,7 @@ class RouterDriver(object):
 
     def get_liquid_level(self, dispenser):
         if self.software_only:
-            return 100
+            return SIMULATED_LEVEL_FULL
         if self._send_packet8(dispenser, PACKET_LIQUID_LEVEL, 0):
             ack, value, dummy = self._receive_packet16()
             if ack == PACKET_ACK_OK:
@@ -401,7 +411,10 @@ class RouterDriver(object):
 
     def get_liquid_level_thresholds(self, dispenser):
         if self.software_only:
-            return True
+            # Must be a (low, out) pair: every caller unpacks two values, and
+            # returning a bool here raised TypeError the moment anything asked
+            # for thresholds on a machine with no router board.
+            return (SIMULATED_LEVEL_LOW, SIMULATED_LEVEL_OUT)
         if self._send_packet8(dispenser, PACKET_GET_LIQUID_THRESHOLDS, 0):
             ack, low, out = self._receive_packet16()
             if ack == PACKET_ACK_OK:

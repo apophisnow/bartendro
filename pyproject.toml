@@ -14,6 +14,16 @@ dependencies = [
     "python-memcached>=1.62",
 ]
 
+[project.optional-dependencies]
+# Installed on the robot only; a dev machine runs with --software-only and
+# needs none of it. rpi-lgpio is the Pi 5 replacement for RPi.GPIO and exposes
+# the same `RPi.GPIO` import, so scripts/provision.sh picks one or the other
+# by board revision -- never both, they collide on the same module name.
+# The platform markers keep `uv lock` working on a macOS dev machine, where
+# neither GPIO package can build.
+hardware = ["smbus2>=0.5", "RPi.GPIO>=0.7.1 ; sys_platform == 'linux'"]
+hardware-pi5 = ["smbus2>=0.5", "rpi-lgpio>=0.6 ; sys_platform == 'linux'"]
+
 [dependency-groups]
 dev = ["flake8"]
 

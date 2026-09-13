@@ -57,14 +57,14 @@ def ws_dispensers_save():
 
 @app.route('/ws/dispenser/<int:disp>/on')
 def ws_dispenser_on(disp):
-    if app.options.must_login_to_dispense and not current_user.is_authenticated():
+    if app.options.must_login_to_dispense and not current_user.is_authenticated:
         return "login required"
 
     return run_dispenser(disp, True)
 
 @app.route('/ws/dispenser/<int:disp>/on/reverse')
 def ws_dispenser_reverse(disp):
-    if app.options.must_login_to_dispense and not current_user.is_authenticated():
+    if app.options.must_login_to_dispense and not current_user.is_authenticated:
         return "login required"
 
     return run_dispenser(disp, False)
@@ -84,7 +84,7 @@ def run_dispenser(disp, forward):
 
 @app.route('/ws/dispenser/<int:disp>/off')
 def ws_dispenser_off(disp):
-    if app.options.must_login_to_dispense and not current_user.is_authenticated():
+    if app.options.must_login_to_dispense and not current_user.is_authenticated:
         return "login required"
 
     err = ""
@@ -98,7 +98,7 @@ def ws_dispenser_off(disp):
 
 @app.route('/ws/dispenser/<int:disp>/test')
 def ws_dispenser_test(disp):
-    if app.options.must_login_to_dispense and not current_user.is_authenticated():
+    if app.options.must_login_to_dispense and not current_user.is_authenticated:
         return "login required"
 
     if app.globals.get_state() == fsm.STATE_ERROR:
@@ -117,7 +117,7 @@ def ws_dispenser_test(disp):
 
 @app.route('/ws/clean')
 def ws_dispenser_clean():
-    if app.options.must_login_to_dispense and not current_user.is_authenticated():
+    if app.options.must_login_to_dispense and not current_user.is_authenticated:
         return "login required"
 
     if app.globals.get_state() == fsm.STATE_ERROR:
@@ -136,7 +136,7 @@ def ws_dispenser_clean():
 
 @app.route('/ws/clean/right')
 def ws_dispenser_clean_right():
-    if app.options.must_login_to_dispense and not current_user.is_authenticated():
+    if app.options.must_login_to_dispense and not current_user.is_authenticated:
         return "login required"
 
     if app.globals.get_state() == fsm.STATE_ERROR:
@@ -154,7 +154,7 @@ def ws_dispenser_clean_right():
 
 @app.route('/ws/clean/left')
 def ws_dispenser_clean_left():
-    if app.options.must_login_to_dispense and not current_user.is_authenticated():
+    if app.options.must_login_to_dispense and not current_user.is_authenticated:
         return "login required"
 
     if app.globals.get_state() == fsm.STATE_ERROR:

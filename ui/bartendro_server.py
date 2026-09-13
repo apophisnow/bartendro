@@ -16,6 +16,7 @@ except ImportError:
 from bartendro.global_lock import BartendroGlobalLock
 from bartendro.router import driver
 from bartendro import mixer
+from bartendro import network
 from bartendro.error import BartendroBrokenError, SerialIOError
 from bartendro.options import load_options
 
@@ -47,15 +48,29 @@ def determine_serial_device():
     return DEFAULT_SERIAL_DEVICE
 
 
-if os.path.exists("version.txt"):
-    with open("version.txt", "r") as f:
-        version = f.read()
-else:
-    version = subprocess.check_output(["git", "rev-parse", "HEAD"])
-    if version:
-        version = "git commit " + str(version[:10])
-    else:
-        version = "[unknown]"
+def determine_version():
+    """Best-effort build identifier, shown on the admin options page.
+
+    A deployed copy is rsynced without its .git directory, so asking git is
+    expected to fail there -- and a missing version string is no reason to
+    refuse to pour drinks. deploy.sh writes version.txt for exactly this case.
+    """
+
+    if os.path.exists("version.txt"):
+        with open("version.txt", "r") as f:
+            return f.read().strip() or "[unknown]"
+
+    try:
+        out = subprocess.check_output(["git", "rev-parse", "HEAD"],
+                                      stderr=subprocess.DEVNULL)
+    except (subprocess.CalledProcessError, OSError):
+        return "[unknown]"
+
+    sha = out.decode("utf-8", "replace").strip()
+    return "git commit " + sha[:10] if sha else "[unknown]"
+
+
+version = determine_version()
 
 LOG_SIZE = 1024 * 500  # 500k maximum log file size
 LOG_FILES_SAVED = 3    # number of log files to compress and save
@@ -187,6 +202,15 @@ with app.app_context():
         logger.error(err)
     else:
         app.options = load_options()
+
+        # Bring up whichever network the operator configured. Skipped in
+        # software-only mode: that is the bench case, where the machine is
+        # reached over the very wifi this call would tear down and replace.
+        # The admin Network page still drives the real radio there -- only the
+        # automatic boot-time switch is withheld.
+        if not app.software_only:
+            network.apply_boot_config(app.options)
+
         app.mixer = mixer.Mixer(app.driver, app.mc)
         if app.software_only:
             logging.info("Running SOFTWARE ONLY VERSION. No communication between software and hardware chain will happen!")

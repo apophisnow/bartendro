@@ -6,9 +6,11 @@ import logging
 try:
     import RPi.GPIO as gpio
     gpio_missing = 0
-except ImportError as e:
-    if e.message != 'No module named RPi.GPIO':
-        raise
+except ImportError:
+    # Python 2 left `e.message` here, which does not exist on Python 3, so the
+    # guard itself raised AttributeError instead of setting the flag. Record
+    # the miss the way the rest of the router package does; StatusLED.__init__
+    # still refuses to run without GPIO, but now it says so intelligibly.
     gpio_missing = 1
 
 log = logging.getLogger('bartendro')
