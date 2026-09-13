@@ -6,7 +6,7 @@ from flask import Flask, request, jsonify
 from flask_login import login_required
 from werkzeug.exceptions import BadRequest, NotFound
 from bartendro.model.drink import Drink
-from bartendro.model.ingredient import Ingredient
+from bartendro.model.ingredient import Ingredient, CHARACTER_GARNISH
 from bartendro.model.ingredient_group import IngredientGroup
 from bartendro.model.ingredient_group_member import IngredientGroupMember
 from bartendro.form.ingredient import IngredientForm
@@ -61,6 +61,11 @@ def ws_ingredient_save_json():
     ingredient.character = int(data.get('character', 0))
     if 'external' in data:
         ingredient.external = bool(data['external'])
+    # Nothing perches a lime wheel on a glass through a length of tubing. Held
+    # here rather than checked wherever it matters, so the stored row is true
+    # on its own and no read path needs to know about the exception.
+    if ingredient.character == CHARACTER_GARNISH:
+        ingredient.external = True
     if 'image_light' in data:
         ingredient.image_light = data.get('image_light') or ''
     if 'image_dark' in data:

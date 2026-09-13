@@ -71,3 +71,30 @@ def test_filing_under_an_ingredient_that_does_not_exist_is_refused(tree):
     code, _ = save(tree, {"id": 5, "name": "Rye", "brand": "", "desc": "",
                           "abv": 45, "character": 1, "parent_id": 999999})
     assert code == 400
+
+
+def test_a_garnish_is_always_added_by_hand(tree):
+    """Not a default the form fills in: a fact the row has to hold on its own.
+
+    Kept true at the point of writing so no read path has to remember the
+    exception -- the mixer asks whether something is external and gets the
+    right answer without knowing what a garnish is.
+    """
+    from bartendro.model.ingredient import CHARACTER_GARNISH
+
+    code, _ = save(tree, {"id": 11, "name": "Lime Wheel", "brand": "", "desc": "",
+                          "abv": 0, "character": CHARACTER_GARNISH, "external": False})
+    assert code == 200
+    assert get(11).external is True
+
+
+def test_anything_else_keeps_the_answer_it_was_given(tree):
+    from bartendro.model.ingredient import CHARACTER_ALCOHOL
+
+    save(tree, {"id": 11, "name": "Chartreuse", "brand": "", "desc": "", "abv": 55,
+                "character": CHARACTER_ALCOHOL, "external": True})
+    assert get(11).external is True
+
+    save(tree, {"id": 11, "name": "Chartreuse", "brand": "", "desc": "", "abv": 55,
+                "character": CHARACTER_ALCOHOL, "external": False})
+    assert get(11).external is False

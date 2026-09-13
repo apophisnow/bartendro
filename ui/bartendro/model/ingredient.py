@@ -85,6 +85,8 @@ class Ingredient(db.Model):
         self.character = int(data['character'])
         if 'external' in data:
             self.external = bool(data['external'])
+        if self.character == CHARACTER_GARNISH:
+            self.external = True
         if 'parent_id' in data:
             parent = int(data['parent_id'] or 0)
             # Nothing may be its own parent; the rest of the cycle check lives
