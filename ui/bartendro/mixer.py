@@ -9,8 +9,9 @@ from bartendro.clean import CleanCycle
 from bartendro.pourcomplete import PourCompleteDelay
 from bartendro.router.driver import MOTOR_DIRECTION_FORWARD
 from bartendro.model.ingredient import Ingredient
-from bartendro import substitution
+from bartendro import substitution, composition
 from bartendro.model.dispenser import Dispenser
+from bartendro.model.ingredient_component import IngredientComponent
 from bartendro.model.drink_log import DrinkLog
 from bartendro.model.shot_log import ShotLog
 from bartendro.global_lock import BartendroLock
@@ -109,7 +110,9 @@ class Mixer(object):
                 for k in list(recipe.keys()):
                     size += recipe[k]
                 t = int(time())
-                dlog = DrinkLog(drink.id, t, size)
+                # The log holds whole millilitres; a mix divides amounts finer
+                # than that between its parts.
+                dlog = DrinkLog(drink.id, t, int(round(size)))
                 db.session.add(dlog)
                 db.session.commit()
 
@@ -439,6 +442,15 @@ class Mixer(object):
         for row in ext_ingredients:
             ingredient_dict[row[0]] = 1
 
+        # And the ones that are made rather than poured. Sweet and sour counts
+        # as available when syrup and a citrus are, so a bar that can make it
+        # is offered the sours it can make.
+        available = set(ingredient_dict)
+        for mix in db.session.query(Ingredient).filter(
+                Ingredient.id.in_(db.session.query(IngredientComponent.ingredient_id))).all():
+            if composition.can_make(mix, available):
+                ingredient_dict[mix.id] = 1
+
         drinks = db.session.query(text("drink_id"), text("ingredient_id")) \
             .from_statement(text("SELECT d.id AS drink_id, db.ingredient_id AS ingredient_id FROM drink d, drink_ingredient db WHERE db.drink_id = d.id ORDER BY d.id, db.ingredient_id")) \
             .all()
@@ -587,7 +599,11 @@ class Mixer(object):
         for disp in recipe:
             if not recipe[disp]:
                 continue
-            ticks = int(recipe[disp] * TICKS_PER_ML)
+            # Rounded, not truncated. Truncating threw away up to a whole
+            # tick on every pour, always downwards, so every drink came out
+            # very slightly short and a mix shared between pumps lost a little
+            # from each part.
+            ticks = int(round(recipe[disp] * TICKS_PER_ML))
             if recipe[disp] < SLOW_DISPENSE_THRESHOLD and not always_fast:
                 speed = HALF_SPEED
             else:

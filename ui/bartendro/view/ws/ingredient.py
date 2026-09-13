@@ -7,6 +7,7 @@ from flask_login import login_required
 from werkzeug.exceptions import BadRequest, NotFound
 from bartendro.model.drink import Drink
 from bartendro.model.ingredient import Ingredient, CHARACTER_GARNISH
+from bartendro.model.ingredient_component import IngredientComponent
 from bartendro.form.ingredient import IngredientForm
 
 @app.route('/ws/ingredients/match/<str>')
@@ -35,6 +36,9 @@ def ws_ingredient_list():
             'parent_id': b.parent_id or 0,
             'substitute_rank': b.substitute_rank or 0,
             'can_substitute': bool(b.can_substitute),
+            # An ingredient with a recipe is a mix: made from what is loaded
+            # rather than poured from a bottle of its own.
+            'components': [c.json() for c in b.components],
         })
     return json.dumps(result), 200, {'Content-Type': 'application/json'}
 
@@ -227,3 +231,79 @@ def ws_ingredient_image_delete(ingredient_id):
         ingredient.image_light = ''
     db.session.commit()
     return "ok\n"
+
+
+@app.route('/ws/ingredients/<int:ingredient_id>/components', methods=['POST'])
+@login_required
+def ws_ingredient_components(ingredient_id):
+    """What an ingredient is made of, replaced wholesale.
+
+    Body: [{"component_id": 12, "parts": 2, "split": false}, ...]
+
+    Replaced rather than merged because the proportions only mean anything
+    together -- a partial update would leave a recipe that was never written.
+    An empty list makes it an ordinary ingredient again.
+    """
+    ingredient = db.session.get(Ingredient, ingredient_id)
+    if ingredient is None:
+        raise NotFound("No such ingredient: %d" % ingredient_id)
+
+    rows = request.json
+    if not isinstance(rows, list):
+        raise BadRequest("Expected a list of components")
+
+    seen = set()
+    wanted = []
+    for index, row in enumerate(rows):
+        component_id = int(row.get('component_id') or 0)
+        component = db.session.get(Ingredient, component_id)
+        if component is None:
+            raise BadRequest("No such ingredient: %s" % row.get('component_id'))
+        if component_id in seen:
+            raise BadRequest("%s is listed twice" % component.name)
+        seen.add(component_id)
+
+        parts = float(row.get('parts', 1) or 0)
+        if parts <= 0:
+            raise BadRequest("%s needs a share bigger than nothing" % component.name)
+        if _would_loop(ingredient_id, component_id):
+            raise BadRequest(
+                "%s is made from %s, so it cannot go into it"
+                % (component.name, ingredient.name))
+        wanted.append((component_id, parts, bool(row.get('split')), index))
+
+    for old in list(ingredient.components):
+        db.session.delete(old)
+    db.session.flush()
+
+    for component_id, parts, split, sequence in wanted:
+        db.session.add(IngredientComponent(ingredient_id, component_id, parts, split, sequence))
+
+    db.session.commit()
+    _invalidate_menu_cache()
+
+    db.session.refresh(ingredient)
+    return json.dumps([c.json() for c in ingredient.components]), \
+        200, {'Content-Type': 'application/json'}
+
+
+def _would_loop(ingredient_id, component_id, seen=None):
+    """Would making `ingredient_id` out of `component_id` eat itself.
+
+    Refused at the point someone could write it. The resolver guards against a
+    loop as well, but a recipe that quietly makes nothing is a worse answer
+    than being told why it cannot be saved.
+    """
+    if component_id == ingredient_id:
+        return True
+
+    seen = seen if seen is not None else set()
+    if component_id in seen:
+        return False
+    seen.add(component_id)
+
+    component = db.session.get(Ingredient, component_id)
+    if component is None:
+        return False
+    return any(_would_loop(ingredient_id, c.component_id, seen)
+               for c in component.components)

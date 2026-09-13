@@ -23,7 +23,7 @@ from bartendro.model.ingredient import (
     Ingredient, CHARACTER_ALCOHOL, CHARACTER_TART, CHARACTER_SWEET,
     CHARACTER_BITTER, CHARACTER_GARNISH)
 from bartendro.mixer import LEVEL_OUT
-from bartendro import substitution
+from bartendro import substitution, composition
 
 # Who delivers a given ingredient for this drink, on this machine, right now.
 ROLE_MACHINE = 'machine'
@@ -104,10 +104,14 @@ def _line_json(line, total_ml, total_parts, dispensers):
     # reporting one as pumpable would have the editor calling a drink
     # unmakeable while the menu was still offering it.
     external = bool(line.ingredient.external)
-    poured = substitution.resolve(line.ingredient, dispensers) \
+    # A plan rather than a single answer, because an ingredient can be made
+    # from others: one recipe line becomes several pours in proportion.
+    plan = composition.plan(line.ingredient, dispensers, ml or 0) \
         if line.is_dispensable and not external else None
-    dispensed = poured is not None
-    substituted = dispensed and poured.id != line.ingredient_id
+    dispensed = plan is not None
+    made = dispensed and len(plan) > 1
+    poured = plan[0][0] if dispensed else None
+    substituted = dispensed and not made and poured.id != line.ingredient_id
 
     if external or not line.is_dispensable:
         # A garnish, a dash, or something that was never going through a pump:
@@ -128,7 +132,12 @@ def _line_json(line, total_ml, total_parts, dispensers):
         # recipe asked for.
         'poured_as': ({'ingredient_id': poured.id, 'name': poured.name}
                       if substituted else None),
-        'abv': (poured.abv if dispensed else line.ingredient.abv) or 0,
+        # What it is being made from, when nothing on the shelf is it. Sent
+        # separately from poured_as: standing in for something and being built
+        # out of several things are different facts about a drink.
+        'made_from': ([{'ingredient_id': i.id, 'name': i.name, 'ml': round(v, 2)}
+                       for i, v in plan] if made else None),
+        'abv': _plan_abv(plan, ml) if dispensed else (line.ingredient.abv or 0),
         # What it tastes of, and whether anyone pumps it: two questions, and
         # an egg white that is also a spirit has to be able to answer both.
         'character': CHARACTER_NAMES.get(line.ingredient.character, 'unknown'),
@@ -199,6 +208,53 @@ def _drink_json(drink, dispensers, pour_counts):
         'ingredients': lines,
         'steps': [s.json() for s in drink.steps],
     }
+
+
+def _shared_ml(plan, total_ml):
+    """Split a plan into amounts the pumps can actually deliver.
+
+    A pump turns in ticks, not millilitres -- about 2.8 of them to the
+    millilitre -- so a tick is the smallest thing the machine can be asked for
+    and the right unit to be accurate to. Rounding a split to whole millilitres
+    would throw away two thirds of the resolution the hardware has.
+
+    Shared out in ticks, then: each part floored, and the ticks left over given
+    to whichever parts were cut hardest, so the pieces still add up to what was
+    asked for. 30 ml of sweet and sour is 15 plus 7.5 plus 7.5, and three
+    separate roundings would make 31.
+    """
+    # Nothing to share out, nothing to restate: one pour gets the amount that
+    # was asked for, and the mixer rounds it to the same tick either way.
+    if len(plan) == 1:
+        return [(plan[0][0], float(total_ml))]
+
+    per_ml = mixer.TICKS_PER_ML
+    target = int(round(total_ml * per_ml))
+    ticks = [[part, int(value * per_ml)] for part, value in plan]
+    short = target - sum(count for _, count in ticks)
+
+    if short > 0:
+        cut_hardest = sorted(
+            range(len(plan)),
+            key=lambda k: (plan[k][1] * per_ml) - int(plan[k][1] * per_ml),
+            reverse=True)
+        for index in cut_hardest[:short]:
+            ticks[index][1] += 1
+
+    return [(part, count / per_ml) for part, count in ticks if count > 0]
+
+
+def _plan_abv(plan, ml):
+    """The strength of what will actually be poured.
+
+    A mix is only as strong as its parts in the proportions they go in, so
+    sweet and sour made from syrup and juice is nothing at all -- reporting
+    the mix's own stored abv would describe a bottle nobody owns.
+    """
+    total = sum(v for _, v in plan)
+    if total <= 0:
+        return 0
+    return int(round(sum((i.abv or 0) * v for i, v in plan) / total))
 
 
 def _all_drinks(include_off_menu=False):
@@ -276,15 +332,16 @@ def ws_drink_pour(drink_id):
             ingredient = by_name.get(str(key).lower().strip())
         if ingredient is None:
             raise BadRequest("Unknown ingredient: %s" % key)
-        poured = substitution.resolve(ingredient, dispensers)
-        if poured is None:
+        plan = composition.plan(ingredient, dispensers, ml)
+        if plan is None:
             # Empty and absent are different problems with different fixes --
             # one wants a new bottle, the other wants the plumbing changed.
             raise BadRequest("%s: %s" % (
                 "every bottle of it is empty" if _is_loaded_but_empty(ingredient)
                 else "not loaded", ingredient.name))
 
-        recipe[poured.id] = recipe.get(poured.id, 0) + ml
+        for part, amount in _shared_ml(plan, ml):
+            recipe[part.id] = recipe.get(part.id, 0) + amount
         total_ml += ml
 
     if not recipe:

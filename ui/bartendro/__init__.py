@@ -39,6 +39,7 @@ from bartendro.model.drink_ingredient import DrinkIngredient
 from bartendro.model.drink_step import DrinkStep
 
 from bartendro.model.ingredient import Ingredient
+from bartendro.model.ingredient_component import IngredientComponent
 
 from bartendro.model.dispenser import Dispenser
 from bartendro.model.drink_log import DrinkLog
@@ -59,6 +60,17 @@ DrinkIngredient.ingredient = relationship(Ingredient, backref=backref("drink_ing
 #DrinkIngredient.drink= relationship(Drink, backref=backref("drink_ingredient"))
 
 Dispenser.ingredient = relationship(Ingredient, backref=backref("dispenser"))
+
+# What an ingredient is made of, when it is made rather than poured. Ordered,
+# because a recipe for it reads in an order even though the pour does not care.
+Ingredient.components = relationship(
+    IngredientComponent,
+    primaryjoin=Ingredient.id == IngredientComponent.ingredient_id,
+    order_by=IngredientComponent.sequence,
+    backref=backref("made_into"),
+)
+IngredientComponent.component = relationship(
+    Ingredient, primaryjoin=Ingredient.id == IngredientComponent.component_id)
 
 # A category and the ingredients filed under it. Self-referential, so the tree
 # can be any depth: Eagle Rare under Bourbon under Whiskey.
