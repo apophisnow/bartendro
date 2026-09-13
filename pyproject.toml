@@ -29,7 +29,13 @@ hardware = ["smbus2>=0.5", "RPi.GPIO>=0.7.1 ; sys_platform == 'linux'"]
 hardware-pi5 = ["smbus2>=0.5", "rpi-lgpio>=0.6 ; sys_platform == 'linux'"]
 
 [dependency-groups]
-dev = ["flake8"]
+dev = ["flake8", "pytest>=8"]
 
 [tool.uv]
 package = false
+
+[tool.pytest.ini_options]
+# So `uv run pytest` works from the repo root: the app is imported as a
+# top-level `bartendro` package living under ui/.
+testpaths = ["ui/tests"]
+pythonpath = ["ui"]

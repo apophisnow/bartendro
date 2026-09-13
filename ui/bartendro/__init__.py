@@ -7,7 +7,12 @@ from flask_login import LoginManager
 from sqlalchemy.orm import relationship, backref
 
 SQLALCHEMY_DATABASE_FILE = 'bartendro.db'
-SQLALCHEMY_DATABASE_URI = 'sqlite:///../' + SQLALCHEMY_DATABASE_FILE
+# Overridable so a test run, or a second instance, can be pointed somewhere
+# disposable. Without this the only database reachable from an import is the
+# one the robot is pouring from, and anything that creates or drops tables
+# does it there.
+SQLALCHEMY_DATABASE_URI = os.environ.get(
+    'BARTENDRO_DATABASE_URI', 'sqlite:///../' + SQLALCHEMY_DATABASE_FILE)
 SECRET_KEY = 'let our bot get you drunk!'
 
 STATIC_PATH = "/static"

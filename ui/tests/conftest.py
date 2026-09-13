@@ -1,0 +1,76 @@
+# -*- coding: utf-8 -*-
+"""A Bartendro with no hardware, no login, and a database of its own.
+
+The app resolves its database when it is imported, and Flask-SQLAlchemy then
+builds one engine and keeps it. So the database has to be chosen before the
+import rather than adjusted afterwards -- a fixture that sets the config later
+is already too late, and create_all/drop_all would run against the real one.
+"""
+import os
+import tempfile
+
+import pytest
+
+# Both must precede the import: the router picks its driver from the first and
+# the engine is built from the second.
+os.environ.setdefault('BARTENDRO_SOFTWARE_ONLY', '1')
+SANDBOX = tempfile.mkdtemp(prefix='bartendro-tests-')
+os.environ['BARTENDRO_DATABASE_URI'] = 'sqlite:///%s/test.db' % SANDBOX
+
+
+@pytest.fixture
+def client():
+    from bartendro import app, db
+
+    app.config['LOGIN_DISABLED'] = True
+    app.config['WTF_CSRF_ENABLED'] = False
+    # bartendro_server.py sets this at boot; before_request reads it on every
+    # request, so without it every route raises.
+    app.startup_err = None
+
+    with app.app_context():
+        # Belt and braces. Dropping tables is destructive and irreversible, and
+        # the file it would do it to is decided far from here.
+        url = str(db.engine.url)
+        assert SANDBOX in url, 'tests would have written to %s' % url
+
+        db.drop_all()
+        db.create_all()
+        try:
+            yield app.test_client()
+        finally:
+            db.session.remove()
+
+
+@pytest.fixture
+def tree(client):
+    """The two shapes the substitution rules turn on.
+
+    Whiskey holds bourbons and a rye, so asking for whiskey reaches any of
+    them. Vodka holds plain vodkas and a citrus vodka whose edge is cut: still
+    a vodka, but a recipe asking for plain vodka did not ask for the flavour.
+    """
+    from bartendro import db
+    from bartendro.model.ingredient import Ingredient
+
+    def add(id, name, parent=None, category=False, rank=0, substitutes=True):
+        row = Ingredient(name=name, desc='')
+        row.id = id
+        row.parent_id = parent
+        row.is_category = category
+        row.substitute_rank = rank
+        row.can_substitute = substitutes
+        db.session.add(row)
+
+    add(1, 'Whiskey', category=True)
+    add(2, 'Bourbon', parent=1, category=True)
+    add(3, 'Eagle Rare', parent=2, rank=1)
+    add(4, 'Buffalo Trace', parent=2, rank=0)
+    add(5, 'Rye', parent=1, category=True)
+    add(10, 'Vodka', category=True)
+    add(11, "Tito's", parent=10)
+    add(12, 'Citrus Vodka', parent=10, category=True, substitutes=False)
+    add(13, 'Absolut Citron', parent=12)
+    db.session.commit()
+
+    return client
