@@ -30,7 +30,8 @@ def ws_ingredient_list():
             'brand': b.brand or '',
             'desc': b.desc or '',
             'abv': b.abv,
-            'type': b.type,
+            'character': b.character,
+            'external': bool(b.external),
             'image_light': b.image_light or '',
             'image_dark': b.image_dark or '',
             'parent_id': b.parent_id or 0,
@@ -57,7 +58,9 @@ def ws_ingredient_save_json():
     ingredient.brand = data.get('brand', '')
     ingredient.desc = data.get('desc', '')
     ingredient.abv = int(data.get('abv', 0))
-    ingredient.type = int(data.get('type', 0))
+    ingredient.character = int(data.get('character', 0))
+    if 'external' in data:
+        ingredient.external = bool(data['external'])
     if 'image_light' in data:
         ingredient.image_light = data.get('image_light') or ''
     if 'image_dark' in data:

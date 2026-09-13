@@ -46,7 +46,7 @@ class Drink(db.Model):
         self.display_ingredients = [{'name': txt,
                              'id': 0,
                              'parts': 1,
-                             'type': 0
+                             'character': 0
                              }]
 
     def process_ingredients(self):
@@ -63,7 +63,7 @@ class Drink(db.Model):
                                      'parts': r.value,
                                      'unit': r.unit,
                                      'manual': bool(r.manual),
-                                     'type': r.ingredient.type,
+                                     'character': r.ingredient.character,
                                      } for r in rows]
 
     def set_lucky(self, lucky):

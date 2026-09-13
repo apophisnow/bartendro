@@ -3,17 +3,23 @@ from bartendro import db
 from sqlalchemy import (Column, Integer, UnicodeText, UniqueConstraint, Index,
                         Boolean, ForeignKey)
 
-INGREDIENT_TYPE_UNKNOWN = 0
-INGREDIENT_TYPE_ALCOHOL = 1
-INGREDIENT_TYPE_TART = 2
-INGREDIENT_TYPE_SWEET = 3
-INGREDIENT_TYPE_EXTERNAL = 4
-ingredient_types = [
+# What an ingredient contributes to a drink -- what it tastes of and whether it
+# carries alcohol. Whether anyone pumps it is a separate question; see
+# `external` on the model below.
+CHARACTER_UNKNOWN = 0
+CHARACTER_ALCOHOL = 1
+CHARACTER_TART = 2
+CHARACTER_SWEET = 3
+# 4 was External before it became a column of its own. Left retired rather than
+# reused: a database stepped back to 0006 would otherwise read every bitter as
+# something nobody pumps.
+CHARACTER_BITTER = 5
+ingredient_characters = [
                (0, "Unknown"),
                (1, "Alcohol"),
                (2, "Tart"),
                (3, "Sweet"),
-               (4, "External")
+               (5, "Bitter"),
               ]
 
 
@@ -28,11 +34,17 @@ class Ingredient(db.Model):
     brand = Column(UnicodeText, nullable=True)
     desc = Column(UnicodeText, nullable=False)
     abv = Column(Integer, default=0)
-    type = Column(Integer, default=0)
+    character = Column(Integer, default=0)
     # A picture that reads on a light card and one that reads on a dark
     # one; either may be blank and the other stands in.
     image_light = Column(UnicodeText, default='')
     image_dark = Column(UnicodeText, default='')
+
+    # Nobody pumps this one: an egg white, a sprig of mint, or a bottle that
+    # is on the bar but not plumbed in. The mixer skips it and never counts it
+    # against a drink's availability, while character still says what it tastes
+    # like, so the amounts a person is asked for stay right.
+    external = Column(Boolean, default=False)
 
     # What this sits under. Any ingredient may hold others, so "Citrus Vodka"
     # is just an ingredient that happens to have bottles filed beneath it --
@@ -50,7 +62,7 @@ class Ingredient(db.Model):
 
     query = db.session.query_property()
 
-    def __init__(self, name='', brand='', desc='', abv=0, type=0, data=None):
+    def __init__(self, name='', brand='', desc='', abv=0, character=0, data=None):
         if data:
             self.update(data)
             return
@@ -58,14 +70,16 @@ class Ingredient(db.Model):
         self.brand = brand
         self.desc = desc
         self.abv = abv
-        self.type = type
+        self.character = character
 
     def update(self, data):
         self.name = data['name']
         self.desc = data['desc']
         self.brand = data['brand']
         self.abv = int(data['abv'])
-        self.type = int(data['type'])
+        self.character = int(data['character'])
+        if 'external' in data:
+            self.external = bool(data['external'])
         if 'parent_id' in data:
             parent = int(data['parent_id'] or 0)
             # Nothing may be its own parent; the rest of the cycle check lives

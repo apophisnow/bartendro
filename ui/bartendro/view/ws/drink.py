@@ -19,8 +19,8 @@ from bartendro.model.drink_log import DrinkLog
 from bartendro.model.drink_name import DrinkName
 from bartendro.model.drink_step import DrinkStep
 from bartendro.model.ingredient import (
-    Ingredient, INGREDIENT_TYPE_ALCOHOL, INGREDIENT_TYPE_TART,
-    INGREDIENT_TYPE_SWEET, INGREDIENT_TYPE_EXTERNAL)
+    Ingredient, CHARACTER_ALCOHOL, CHARACTER_TART, CHARACTER_SWEET,
+    CHARACTER_BITTER)
 from bartendro.mixer import LEVEL_OUT
 from bartendro import substitution
 
@@ -29,11 +29,11 @@ ROLE_MACHINE = 'machine'
 ROLE_HAND = 'hand'
 ROLE_MISSING = 'missing'
 
-TYPE_NAMES = {
-    INGREDIENT_TYPE_ALCOHOL: 'alcohol',
-    INGREDIENT_TYPE_TART: 'tart',
-    INGREDIENT_TYPE_SWEET: 'sweet',
-    INGREDIENT_TYPE_EXTERNAL: 'external',
+CHARACTER_NAMES = {
+    CHARACTER_ALCOHOL: 'alcohol',
+    CHARACTER_TART: 'tart',
+    CHARACTER_SWEET: 'sweet',
+    CHARACTER_BITTER: 'bitter',
 }
 
 
@@ -101,7 +101,7 @@ def _line_json(line, total_ml, total_parts, dispensers):
     # The mixer skips external ingredients outright, whatever the line says, so
     # reporting one as pumpable would have the editor calling a drink
     # unmakeable while the menu was still offering it.
-    external = line.ingredient.type == INGREDIENT_TYPE_EXTERNAL
+    external = bool(line.ingredient.external)
     poured = substitution.resolve(line.ingredient, dispensers) \
         if line.is_dispensable and not external else None
     dispensed = poured is not None
@@ -127,7 +127,10 @@ def _line_json(line, total_ml, total_parts, dispensers):
         'poured_as': ({'ingredient_id': poured.id, 'name': poured.name}
                       if substituted else None),
         'abv': (poured.abv if dispensed else line.ingredient.abv) or 0,
-        'type': TYPE_NAMES.get(line.ingredient.type, 'unknown'),
+        # What it tastes of, and whether anyone pumps it: two questions, and
+        # an egg white that is also a spirit has to be able to answer both.
+        'character': CHARACTER_NAMES.get(line.ingredient.character, 'unknown'),
+        'external': external,
         'value': line.value,
         'unit': units.UNIT_NAMES.get(line.unit, 'parts'),
         'amount': units.format_amount(line.value, line.unit),

@@ -8,7 +8,7 @@ from bartendro import fsm
 from bartendro.clean import CleanCycle
 from bartendro.pourcomplete import PourCompleteDelay
 from bartendro.router.driver import MOTOR_DIRECTION_FORWARD
-from bartendro.model.ingredient import Ingredient, INGREDIENT_TYPE_EXTERNAL
+from bartendro.model.ingredient import Ingredient
 from bartendro import substitution
 from bartendro.model.dispenser import Dispenser
 from bartendro.model.drink_log import DrinkLog
@@ -281,10 +281,8 @@ class Mixer(object):
         recipe = {}
         size = 0
         log_lines = {}
-        sql = text("SELECT id FROM ingredient WHERE type = :d")
-        ext_ingredient_list = db.session.query(text("id")) \
-            .from_statement(sql) \
-            .params(d=INGREDIENT_TYPE_EXTERNAL).all()
+        sql = text("SELECT id FROM ingredient WHERE external = 1")
+        ext_ingredient_list = db.session.query(text("id")).from_statement(sql).all()
         ext_ingredients = {}
         for ingredient in ext_ingredient_list:
             ext_ingredients[ingredient[0]] = 1
@@ -435,11 +433,9 @@ class Mixer(object):
             for satisfied in substitution.satisfied_by(loaded):
                 ingredient_dict[satisfied] = 1
 
-        # External ingredients are never dispensed, so they are always "available"
-        sql = text("SELECT id FROM ingredient WHERE type = :d")
-        ext_ingredients = db.session.query(text("id")) \
-            .from_statement(sql) \
-            .params(d=INGREDIENT_TYPE_EXTERNAL).all()
+        # Nobody pumps these, so nothing can be out of them
+        sql = text("SELECT id FROM ingredient WHERE external = 1")
+        ext_ingredients = db.session.query(text("id")).from_statement(sql).all()
         for row in ext_ingredients:
             ingredient_dict[row[0]] = 1
 

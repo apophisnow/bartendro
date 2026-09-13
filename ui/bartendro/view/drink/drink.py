@@ -4,8 +4,8 @@ from flask import Flask, request, render_template
 from bartendro.model.drink import Drink
 from bartendro.model.drink_ingredient import DrinkIngredient
 from bartendro.model.custom_drink import CustomDrink
-from bartendro.model.ingredient import Ingredient, ingredient_types
-from bartendro.model.ingredient import INGREDIENT_TYPE_UNKNOWN, INGREDIENT_TYPE_ALCOHOL, INGREDIENT_TYPE_TART, INGREDIENT_TYPE_SWEET
+from bartendro.model.ingredient import Ingredient, ingredient_characters
+from bartendro.model.ingredient import CHARACTER_UNKNOWN, CHARACTER_ALCOHOL, CHARACTER_TART, CHARACTER_SWEET
 from bartendro.model.ingredient_group import IngredientGroup
 from bartendro.model.ingredient_group_member import IngredientGroupMember
 from bartendro.model.drink_name import DrinkName
@@ -45,12 +45,12 @@ def drink(id, go):
     has_tart = False
     show_sobriety = 0 #drink.id == 46
     for ingredient in ingredients:
-        if ingredient.type == INGREDIENT_TYPE_ALCOHOL: 
+        if ingredient.character == CHARACTER_ALCOHOL: 
             has_alcohol = True
         else:
             has_non_alcohol = True
-        if ingredient.type == INGREDIENT_TYPE_SWEET: has_sweet = True
-        if ingredient.type == INGREDIENT_TYPE_TART: has_tart = True
+        if ingredient.character == CHARACTER_SWEET: has_sweet = True
+        if ingredient.character == CHARACTER_TART: has_tart = True
 
     show_sweet_tart = has_sweet and has_tart
     show_strength = has_alcohol and has_non_alcohol

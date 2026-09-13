@@ -211,11 +211,9 @@ def test_an_external_ingredient_is_always_a_person_s_job(bar, client):
     Nothing is ever plumbed for an egg white or a sprig of mint, and a recipe
     saying so is complete rather than short of something.
     """
-    from bartendro.model.ingredient import INGREDIENT_TYPE_EXTERNAL
-
     mint = db.session.get(Ingredient, 11)
     mint.name = 'Mint'
-    mint.type = INGREDIENT_TYPE_EXTERNAL
+    mint.external = True
     db.session.commit()
 
     bar.stock([(3, LEVEL_OK)])

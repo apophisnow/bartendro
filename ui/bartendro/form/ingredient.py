@@ -12,8 +12,8 @@ class IngredientForm(Form):
     abv = DecimalField("ABV", [validators.NumberRange(0, 97)], default=0, places=0)
     type = SelectField(
         "Type",
-        [validators.NumberRange(0, len(ingredient.ingredient_types))],
-        choices=ingredient.ingredient_types,
+        [validators.NumberRange(0, len(ingredient.ingredient_characters))],
+        choices=ingredient.ingredient_characters,
         coerce=int
     )
     save = SubmitField("save")
