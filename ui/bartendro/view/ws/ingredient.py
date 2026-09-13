@@ -33,6 +33,10 @@ def ws_ingredient_list():
             'type': b.type,
             'image_light': b.image_light or '',
             'image_dark': b.image_dark or '',
+            'is_category': bool(b.is_category),
+            'parent_id': b.parent_id or 0,
+            'substitute_rank': b.substitute_rank or 0,
+            'can_substitute': bool(b.can_substitute),
         })
     return json.dumps(result), 200, {'Content-Type': 'application/json'}
 
@@ -60,6 +64,29 @@ def ws_ingredient_save_json():
     if 'image_dark' in data:
         ingredient.image_dark = data.get('image_dark') or ''
 
+    if 'is_category' in data:
+        ingredient.is_category = bool(data['is_category'])
+    if 'substitute_rank' in data:
+        ingredient.substitute_rank = int(data.get('substitute_rank') or 0)
+    if 'can_substitute' in data:
+        ingredient.can_substitute = bool(data['can_substitute'])
+
+    if 'parent_id' in data:
+        parent_id = int(data.get('parent_id') or 0)
+        if parent_id:
+            parent = Ingredient.query.get(parent_id)
+            if parent is None:
+                raise BadRequest("No such category: %d" % parent_id)
+            if not parent.is_category:
+                raise BadRequest("%s is not a category" % parent.name)
+            if ingredient.id and _would_cycle(ingredient, parent):
+                raise BadRequest(
+                    "%s already sits under %s, so it cannot also contain it"
+                    % (parent.name, ingredient.name))
+            ingredient.parent_id = parent_id
+        else:
+            ingredient.parent_id = None
+
     db.session.commit()
 
     try:
@@ -70,6 +97,24 @@ def ws_ingredient_save_json():
         pass
 
     return json.dumps({"id": ingredient.id}), 200, {'Content-Type': 'application/json'}
+
+
+def _would_cycle(ingredient, parent):
+    """Would filing `ingredient` under `parent` make a loop.
+
+    Walks up from the proposed parent looking for the ingredient itself. A
+    cycle here would hang the resolver, so it is refused at the point someone
+    could create it rather than defended against forever afterwards.
+    """
+
+    seen = set()
+    node = parent
+    while node is not None and node.id not in seen:
+        if node.id == ingredient.id:
+            return True
+        seen.add(node.id)
+        node = node.parent
+    return False
 
 
 # --- substitution classes --------------------------------------------------
@@ -160,8 +205,13 @@ def ws_ingredient_image_upload(ingredient_id):
         raise NotFound("No such ingredient: %d" % ingredient_id)
 
     mode = request.form.get('mode', 'light')
-    url = images.save_upload('ingredients', ingredient_id, mode,
-                             request.files.get('file'))
+    source_url = request.form.get('url')
+    if source_url:
+        url = images.save_from_url('ingredients', ingredient_id, mode,
+                                   source_url)
+    else:
+        url = images.save_upload('ingredients', ingredient_id, mode,
+                                 request.files.get('file'))
     if mode == 'dark':
         ingredient.image_dark = url
     else:

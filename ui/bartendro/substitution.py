@@ -29,12 +29,38 @@ def resolve(ingredient, dispensers):
     if ingredient.id in dispensers:
         return ingredient
 
-    for group in ingredient.heads_groups:
-        for member in sorted(group.members, key=lambda m: (m.sequence, m.id)):
-            if member.ingredient_id in dispensers:
-                return member.ingredient
+    for child in _descendants(ingredient):
+        if child.id in dispensers:
+            return child
 
     return None
+
+
+def _descendants(ingredient, seen=None):
+    """Everything under `ingredient`, nearest and most-preferred first.
+
+    Depth first, so a specific bottle is reached through its own category
+    rather than by scanning every category at once: Eagle Rare sits under
+    Bourbon under Whiskey, and asking for Whiskey should find it without
+    anyone having listed it under Whiskey by hand.
+
+    `seen` guards against a cycle. The editor refuses to create one, but a
+    database edited by hand should not be able to hang the machine.
+    """
+
+    seen = seen if seen is not None else {ingredient.id}
+    children = sorted(
+        (c for c in getattr(ingredient, 'children', []) if c.can_substitute),
+        key=lambda c: (c.substitute_rank or 0, c.name or ''),
+    )
+
+    for child in children:
+        if child.id in seen:
+            continue
+        seen.add(child.id)
+        yield child
+        for deeper in _descendants(child, seen):
+            yield deeper
 
 
 def candidates(ingredient):
@@ -44,8 +70,7 @@ def candidates(ingredient):
     unavailable drink is waiting on.
     """
     out = [ingredient]
-    for group in ingredient.heads_groups:
-        for member in sorted(group.members, key=lambda m: (m.sequence, m.id)):
-            if member.ingredient not in out:
-                out.append(member.ingredient)
+    for child in _descendants(ingredient):
+        if child not in out:
+            out.append(child)
     return out

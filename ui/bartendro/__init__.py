@@ -55,6 +55,14 @@ DrinkIngredient.ingredient = relationship(Ingredient, backref=backref("drink_ing
 
 Dispenser.ingredient = relationship(Ingredient, backref=backref("dispenser"))
 IngredientGroup.abstract_ingredient = relationship(Ingredient, backref=backref("heads_groups"))
+
+# A category and the ingredients filed under it. Self-referential, so the tree
+# can be any depth: Eagle Rare under Bourbon under Whiskey.
+Ingredient.children = relationship(
+    Ingredient,
+    backref=backref("parent", remote_side=[Ingredient.id]),
+    foreign_keys=[Ingredient.parent_id],
+)
 IngredientGroupMember.ingredient_group = relationship(IngredientGroup, backref=backref("members"))
 IngredientGroupMember.ingredient = relationship(Ingredient, backref=backref("group_memberships"))
 CustomDrink.drink = relationship(Drink, backref=backref("custom_drink"))

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 from bartendro import db
-from sqlalchemy import Column, Integer, UnicodeText, UniqueConstraint, Index
+from sqlalchemy import (Column, Integer, UnicodeText, UniqueConstraint, Index,
+                        Boolean, ForeignKey)
 
 INGREDIENT_TYPE_UNKNOWN = 0
 INGREDIENT_TYPE_ALCOHOL = 1
@@ -33,6 +34,19 @@ class Ingredient(db.Model):
     image_light = Column(UnicodeText, default='')
     image_dark = Column(UnicodeText, default='')
 
+    # A category is an ingredient a recipe can name and have something else
+    # poured for: "Citrus Vodka" rather than the particular bottle loaded
+    # tonight. It is a normal ingredient otherwise -- it can be assigned to a
+    # dispenser and poured on its own if that is really what is loaded.
+    is_category = Column(Boolean, default=False)
+    # The category this sits under. Categories may sit under categories, so
+    # Eagle Rare under Bourbon under Whiskey all resolve.
+    parent_id = Column(Integer, ForeignKey('ingredient.id'), nullable=True)
+    # Preference order among siblings; lowest is reached for first.
+    substitute_rank = Column(Integer, default=0)
+    # Cleared for a bottle that should never stand in for its category.
+    can_substitute = Column(Boolean, default=True)
+
     # add unique constraint for name
     UniqueConstraint('name', name='ingredient_name_undx')
 
@@ -54,15 +68,26 @@ class Ingredient(db.Model):
         self.brand = data['brand']
         self.abv = int(data['abv'])
         self.type = int(data['type'])
+        if 'is_category' in data:
+            self.is_category = bool(data['is_category'])
+        if 'parent_id' in data:
+            parent = int(data['parent_id'] or 0)
+            # Nothing may be its own parent; the rest of the cycle check lives
+            # in the save endpoint, which can see the other ingredients.
+            self.parent_id = parent if parent and parent != self.id else None
+        if 'substitute_rank' in data:
+            self.substitute_rank = int(data['substitute_rank'] or 0)
+        if 'can_substitute' in data:
+            self.can_substitute = bool(data['can_substitute'])
 
     @property
     def is_abstract(self):
-        """True when this ingredient heads a substitution class.
+        """True when a recipe naming this may be poured with something else.
 
-        An abstract ingredient is one a recipe asks for by category -- Vodka,
-        Bourbon -- and which a loaded product stands in for.
+        Either it is marked a category, or -- for databases not yet migrated --
+        it heads one of the old substitution groups.
         """
-        return bool(self.heads_groups)
+        return bool(self.is_category) or bool(getattr(self, 'heads_groups', None))
 
     def __repr__(self):
         return "<Ingredient('%s','%s')>" % (self.id, self.name)
