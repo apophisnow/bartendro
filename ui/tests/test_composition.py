@@ -10,7 +10,8 @@ from bartendro import composition, db
 from bartendro.model.ingredient import Ingredient
 from bartendro.model.ingredient_component import IngredientComponent
 
-SYRUP, CITRUS, LEMON, LIME, SOUR, COLA = 20, 21, 22, 23, 24, 25
+SYRUP, CITRUS, LEMON, LIME, SOUR, COLA, ORANGE = 20, 21, 22, 23, 24, 25, 26
+CITRUS_SHARE = 1
 
 
 @pytest.fixture
@@ -29,10 +30,14 @@ def bar(client):
     add(LIME, 'Lime Juice', parent=CITRUS)
     add(SOUR, 'Sweet and Sour')
     add(COLA, 'Cola')
+    # A citrus juice by any honest classification, and no part of a sour.
+    add(ORANGE, 'Orange Juice', parent=CITRUS)
     db.session.flush()
 
     db.session.add(IngredientComponent(SOUR, SYRUP, parts=2, sequence=0))
-    db.session.add(IngredientComponent(SOUR, CITRUS, parts=2, split=True, sequence=1))
+    # Lemon and lime, named, sharing two parts between them.
+    db.session.add(IngredientComponent(SOUR, LEMON, parts=1, share_group=CITRUS_SHARE, sequence=1))
+    db.session.add(IngredientComponent(SOUR, LIME, parts=1, share_group=CITRUS_SHARE, sequence=2))
     db.session.commit()
     return client
 
@@ -104,6 +109,50 @@ def test_the_menu_agrees_with_the_pour(bar):
         assert poured(SOUR, loaded(*ids)) is None
 
 
+def test_a_citrus_the_mix_never_named_stays_out_of_it(bar):
+    """Orange juice is a citrus juice. It is not a sweet and sour.
+
+    The tree says what a thing is; a mix says what goes into it. Borrowing the
+    first to answer the second put orange in every sour the moment someone
+    filed it where it honestly belongs.
+    """
+    assert poured(SOUR, loaded(SYRUP, LEMON, LIME, ORANGE)) == [
+        ('Lemon Juice', 7.5), ('Lime Juice', 7.5), ('Simple Syrup', 15)]
+
+
+def test_orange_alone_cannot_stand_in_for_the_sour_citrus(bar):
+    assert poured(SOUR, loaded(SYRUP, ORANGE)) is None
+    assert composition.can_make(get(SOUR), (SYRUP, ORANGE)) is False
+
+
+def test_alternatives_can_be_weighted_against_each_other(bar):
+    """Every row is parts of the whole, grouped or not.
+
+    Lemon raised to two makes the mix 2 syrup : 2 lemon : 1 lime -- five parts,
+    not four. Grouping does not fence a share off from the rest of the recipe;
+    it says only that these rows cover for each other.
+    """
+    for row in list(get(SOUR).components):
+        if row.component_id == LEMON:
+            row.parts = 2
+    db.session.commit()
+
+    assert poured(SOUR, loaded(SYRUP, LEMON, LIME), ml=60) == [
+        ('Lemon Juice', 24), ('Lime Juice', 12), ('Simple Syrup', 24)]
+
+
+def test_a_missing_alternative_leaves_its_share_to_the_others(bar):
+    """Which is what keeps the sour a sour when only one citrus is loaded."""
+    for row in list(get(SOUR).components):
+        if row.component_id == LEMON:
+            row.parts = 2
+    db.session.commit()
+
+    # Lemon covers the whole citrus share: three parts of five.
+    assert poured(SOUR, loaded(SYRUP, LEMON), ml=50) == [
+        ('Lemon Juice', 30), ('Simple Syrup', 20)]
+
+
 def test_a_mix_of_a_mix_is_made_too(bar):
     """A component that is itself made from things gets made as well."""
     punch = Ingredient(name='House Punch', desc='')
@@ -127,7 +176,7 @@ def test_a_mix_that_contains_itself_does_not_hang(bar):
 
 
 def test_a_component_with_no_parts_is_ignored(bar):
-    db.session.add(IngredientComponent(SOUR, COLA, parts=0, sequence=2))
+    db.session.add(IngredientComponent(SOUR, COLA, parts=0, sequence=9))
     db.session.commit()
     assert poured(SOUR, loaded(SYRUP, LEMON)) == [('Lemon Juice', 15), ('Simple Syrup', 15)]
 
@@ -262,10 +311,10 @@ def components(client, id):
 def test_a_recipe_can_be_written_and_read_back(bar):
     res = bar.post('/ws/ingredients/%d/components' % COLA,
                    json=[{'component_id': SYRUP, 'parts': 1},
-                         {'component_id': CITRUS, 'parts': 3, 'split': True}])
+                         {'component_id': LEMON, 'parts': 3, 'share_group': 4}])
     assert res.status_code == 200
-    assert [(c['component_id'], c['parts'], c['split']) for c in components(bar, COLA)] == [
-        (SYRUP, 1.0, False), (CITRUS, 3.0, True)]
+    assert [(c['component_id'], c['parts'], c['share_group']) for c in components(bar, COLA)] == [
+        (SYRUP, 1.0, 0), (LEMON, 3.0, 4)]
 
 
 def test_an_empty_recipe_makes_it_an_ordinary_ingredient_again(bar):

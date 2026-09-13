@@ -23,7 +23,7 @@ def plan(ingredient, dispensers, ml):
     """
     if ingredient is None:
         return None
-    return _deliver(ingredient, dispensers, ml, seen=frozenset(), split=False)
+    return _deliver(ingredient, dispensers, ml, seen=frozenset())
 
 
 def can_make(ingredient, available_ids):
@@ -37,22 +37,30 @@ def can_make(ingredient, available_ids):
     return _reachable(ingredient, set(available_ids), seen=frozenset())
 
 
-def _deliver(node, dispensers, ml, seen, split):
-    """One component's share, as pours. None when nothing can provide it."""
-    if split:
-        # Everything loaded at or under it, sharing the work evenly. Lemon and
-        # lime both plumbed is half each; only lemon and lemon does all of it.
-        loaded = [n for n in substitution.candidates(node) if n.id in dispensers]
-        if not loaded:
-            return None
-        each = float(ml) / len(loaded)
-        return [(n, each) for n in loaded]
-
+def _deliver(node, dispensers, ml, seen):
+    """What to pour for one thing: itself, a substitute, or its recipe."""
     poured = substitution.resolve(node, dispensers)
     if poured is not None:
         return [(poured, float(ml))]
-
     return _compose(node, dispensers, ml, seen)
+
+
+def _groups(components):
+    """Alternatives gathered together, everything else standing alone.
+
+    In written order, so a recipe reads the way it was typed.
+    """
+    out = []
+    seen = {}
+    for component in components:
+        key = component.share_group or 0
+        if key and key in seen:
+            out[seen[key]].append(component)
+            continue
+        if key:
+            seen[key] = len(out)
+        out.append([component])
+    return out
 
 
 def _compose(ingredient, dispensers, ml, seen):
@@ -66,17 +74,30 @@ def _compose(ingredient, dispensers, ml, seen):
         return None
 
     out = []
-    for component in wanted:
-        if component.component is None:
+    for members in _groups(wanted):
+        share = float(ml) * (sum(float(c.parts) for c in members) / total)
+
+        # Each alternative is delivered at unit volume and then scaled. The
+        # plan is linear in the amount, so this weighs them against each other
+        # without working any of them out twice.
+        offers = []
+        for component in members:
+            if component.component is None:
+                continue
+            unit = _deliver(component.component, dispensers, 1.0, seen)
+            if unit is not None:
+                offers.append((float(component.parts), unit))
+
+        if not offers:
+            # A part with nothing to answer for it, and the thing cannot be
+            # made. Pouring three of its four ingredients would be a different
+            # drink, served without comment.
             return None
-        share = float(ml) * (float(component.parts) / total)
-        pours = _deliver(component.component, dispensers, share, seen, bool(component.split))
-        if pours is None:
-            # One missing part and the thing cannot be made. Pouring three of
-            # its four ingredients would be a different drink, served without
-            # comment.
-            return None
-        out.extend(pours)
+
+        weight = sum(parts for parts, _ in offers)
+        for parts, unit in offers:
+            amount = share * (parts / weight)
+            out.extend((target, unit_ml * amount) for target, unit_ml in unit)
 
     return out
 
@@ -93,5 +114,9 @@ def _reachable(ingredient, available, seen):
     if not wanted:
         return False
 
-    return all(c.component is not None and _reachable(c.component, available, seen)
-               for c in wanted)
+    # Every part must be answerable; alternatives need only one of them to be.
+    return all(
+        any(c.component is not None and _reachable(c.component, available, seen)
+            for c in members)
+        for members in _groups(wanted)
+    )

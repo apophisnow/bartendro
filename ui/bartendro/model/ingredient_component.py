@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 from bartendro import db
-from sqlalchemy import Boolean, Column, Float, ForeignKey, Index, Integer
+from sqlalchemy import Column, Float, ForeignKey, Index, Integer
 
 
 class IngredientComponent(db.Model):
@@ -16,27 +16,28 @@ class IngredientComponent(db.Model):
     ingredient_id = Column(Integer, ForeignKey('ingredient.id'), nullable=False)
     component_id = Column(Integer, ForeignKey('ingredient.id'), nullable=False)
     parts = Column(Float, default=1)
-    # Divide these parts between everything loaded under the component. Citrus
-    # with lemon and lime plumbed in is half of each; with only lemon, lemon
-    # does all of it.
-    split = Column(Boolean, default=False)
+    # Rows sharing a group are alternatives to each other: they divide the
+    # group's combined share between whichever of them are loaded, weighted by
+    # their own parts. Lemon and lime sharing two parts is one each when both
+    # are plumbed in and two of whichever one is. Zero stands alone.
+    share_group = Column(Integer, default=0)
     sequence = Column(Integer, default=0)
 
     query = db.session.query_property()
 
     def __init__(self, ingredient_id=None, component_id=None, parts=1,
-                 split=False, sequence=0):
+                 share_group=0, sequence=0):
         self.ingredient_id = ingredient_id
         self.component_id = component_id
         self.parts = float(parts)
-        self.split = bool(split)
+        self.share_group = int(share_group or 0)
         self.sequence = int(sequence)
 
     def json(self):
         return {
             'component_id': self.component_id,
             'parts': self.parts,
-            'split': bool(self.split),
+            'share_group': self.share_group or 0,
             'sequence': self.sequence or 0,
         }
 

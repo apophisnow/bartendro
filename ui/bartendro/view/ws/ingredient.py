@@ -238,7 +238,10 @@ def ws_ingredient_image_delete(ingredient_id):
 def ws_ingredient_components(ingredient_id):
     """What an ingredient is made of, replaced wholesale.
 
-    Body: [{"component_id": 12, "parts": 2, "split": false}, ...]
+    Body: [{"component_id": 12, "parts": 2, "share_group": 0}, ...]
+
+    Rows sharing a group are alternatives: they divide that group's share
+    between whichever of them are loaded.
 
     Replaced rather than merged because the proportions only mean anything
     together -- a partial update would leave a recipe that was never written.
@@ -270,14 +273,15 @@ def ws_ingredient_components(ingredient_id):
             raise BadRequest(
                 "%s is made from %s, so it cannot go into it"
                 % (component.name, ingredient.name))
-        wanted.append((component_id, parts, bool(row.get('split')), index))
+        wanted.append((component_id, parts, int(row.get('share_group') or 0), index))
 
     for old in list(ingredient.components):
         db.session.delete(old)
     db.session.flush()
 
-    for component_id, parts, split, sequence in wanted:
-        db.session.add(IngredientComponent(ingredient_id, component_id, parts, split, sequence))
+    for component_id, parts, share_group, sequence in wanted:
+        db.session.add(
+            IngredientComponent(ingredient_id, component_id, parts, share_group, sequence))
 
     db.session.commit()
     _invalidate_menu_cache()
