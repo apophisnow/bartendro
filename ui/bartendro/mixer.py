@@ -50,6 +50,10 @@ class Recipe(object):
         self.data = {}
         self.drink = None   # Use for dispensing drinks
         self.ingredient = None  # Use for dispensing single shots of one ingredient
+        # Set only when a particular pump was asked for by name, as the test
+        # button on the dispenser screen does. Everything else names an
+        # ingredient and lets the mixer pick which bottle of it to use.
+        self.dispenser = None
 
 
 class Mixer(object):
@@ -85,6 +89,7 @@ class Mixer(object):
         r = Recipe()
         r.data = {dispenser.ingredient.id: ml}
         r.ingredient = dispenser.ingredient
+        r.dispenser = dispenser
         self.recipe = r
 
         with BartendroLock(app.globals):
@@ -224,20 +229,20 @@ class Mixer(object):
 
         ingredient_id = list(self.recipe.data.keys())[0]
         dispensers = db.session.query(Dispenser).order_by(Dispenser.id).all()
-        for i, disp in enumerate(dispensers):
-            if disp.ingredient_id == ingredient_id:
-                if disp.level_state == LEVEL_OUT:
-                    if ll == LEVEL_OK:
-                        app.globals.set_state(fsm.STATE_OK)
-                    elif ll == LEVEL_LOW:
-                        app.globals.set_state(fsm.STATE_LOW)
-                    elif ll == LEVEL_OUT:
-                        app.globals.set_state(fsm.STATE_OUT)
-                    else:
-                        app.globals.set_state(fsm.STATE_HARD_OUT)
-
-                    raise BartendroCantPourError("Cannot make drink: Dispenser %d is out of ingredient." % (i+1))
-                break
+        try:
+            # Only to find out whether anything can pour it; a shot refuses
+            # solely when every bottle of it is empty, not when the first is.
+            self._choose_dispenser(dispensers, ingredient_id)
+        except BartendroCantPourError:
+            if ll == LEVEL_OK:
+                app.globals.set_state(fsm.STATE_OK)
+            elif ll == LEVEL_LOW:
+                app.globals.set_state(fsm.STATE_LOW)
+            elif ll == LEVEL_OUT:
+                app.globals.set_state(fsm.STATE_OUT)
+            else:
+                app.globals.set_state(fsm.STATE_HARD_OUT)
+            raise
 
         return fsm.EVENT_LEVEL_OK
 
@@ -289,32 +294,21 @@ class Mixer(object):
             if ingredient_id in ext_ingredients:
                 continue
 
-            found = False
-            for i in range(self.disp_count):
-                disp = dispensers[i]
+            i = self._choose_dispenser(dispensers, ingredient_id)
+            disp = dispensers[i]
 
-                if ingredient_id == disp.ingredient_id:
-                    # if we're out of ingredient, don't consider this drink
-                    if app.options.use_liquid_level_sensors and disp.level_state == LEVEL_OUT:
-                        raise BartendroCantPourError("Cannot make drink: Dispenser %d is out of ingredient." % (i+1))
+            ml = self.recipe.data[ingredient_id]
+            if ml <= 0:
+                log_lines[i] = "  %-2d %-32s %d ml (not dispensed)" % (i, "%s (%d)" % (disp.ingredient.name, disp.ingredient.id), ml)
+                continue
 
-                    found = True
-                    ml = self.recipe.data[ingredient_id]
-                    if ml <= 0:
-                        log_lines[i] = "  %-2d %-32s %d ml (not dispensed)" % (i, "%s (%d)" % (disp.ingredient.name, disp.ingredient.id), ml)
-                        continue
+            if ml > MAX_DISPENSE:
+                raise BartendroCantPourError("Cannot make drink. Invalid dispense quantity: %d ml. (Max %d ml)" % (ml, MAX_DISPENSE))
 
-                    if ml > MAX_DISPENSE:
-                        raise BartendroCantPourError("Cannot make drink. Invalid dispense quantity: %d ml. (Max %d ml)" % (ml, MAX_DISPENSE))
-
-                    recipe[i] = ml
-                    size += ml
-                    log_lines[i] = "  %-2d %-32s %d ml" % (i, "%s (%d)" % (disp.ingredient.name, disp.ingredient.id), ml)
-                    self.driver.set_motor_direction(i, MOTOR_DIRECTION_FORWARD)
-                    continue
-
-            if not found:
-                raise BartendroCantPourError("Cannot make drink. I don't have the required ingredient: %d" % ingredient_id)
+            recipe[i] = ml
+            size += ml
+            log_lines[i] = "  %-2d %-32s %d ml" % (i, "%s (%d)" % (disp.ingredient.name, disp.ingredient.id), ml)
+            self.driver.set_motor_direction(i, MOTOR_DIRECTION_FORWARD)
 
         self._dispense_recipe(recipe)
 
@@ -333,13 +327,21 @@ class Mixer(object):
         ingredient_id = list(self.recipe.data.keys())[0]
         ml = self.recipe.data[ingredient_id]
 
-        recipe = {}
         dispensers = db.session.query(Dispenser).order_by(Dispenser.id).all()
-        for i in range(self.disp_count):
-            if ingredient_id == dispensers[i].ingredient_id:
-                recipe[i] = ml
-                self._dispense_recipe(recipe, True)
-                break
+        wanted = self.recipe.dispenser
+        if wanted is not None:
+            # Test runs the pump that was pressed. Looking it up by ingredient
+            # instead would run the first bottle of that thing, which is the
+            # wrong pump whenever two of them hold the same bottle -- and the
+            # point of the test is to watch a particular one turn.
+            index = next((i for i, d in enumerate(dispensers) if d.id == wanted.id), None)
+        else:
+            index = self._choose_dispenser(dispensers, ingredient_id)
+
+        if index is None or index >= self.disp_count:
+            raise BartendroCantPourError("Cannot test dispenser. Incorrect dispenser.")
+
+        self._dispense_recipe({index: ml}, True)
 
         return fsm.EVENT_POUR_DONE
 
@@ -465,6 +467,39 @@ class Mixer(object):
     # ----------------------------------------
     # Private methods
     # ----------------------------------------
+
+    def _choose_dispenser(self, dispensers, ingredient_id):
+        """The one dispenser that pours this ingredient. Index, not id.
+
+        A bar may have two bottles of the same thing plumbed in. Exactly one of
+        them pours: asking for 44 ml has to mean 44 ml leaves the machine,
+        however many bottles are behind it.
+
+        Which one is picked is a restocking decision. The emptiest bottle goes
+        first, so one runs dry and can be swapped, instead of both ending the
+        night half full with neither worth changing. A bottle the sensors call
+        empty is passed over rather than taking the drink down with it.
+        """
+        held = [i for i in range(min(self.disp_count, len(dispensers)))
+                if dispensers[i].ingredient_id == ingredient_id]
+        if not held:
+            raise BartendroCantPourError(
+                "Cannot make drink. I don't have the required ingredient: %d" % ingredient_id)
+
+        if not app.options.use_liquid_level_sensors:
+            return held[0]
+
+        usable = [i for i in held if dispensers[i].level_state != LEVEL_OUT]
+        if not usable:
+            raise BartendroCantPourError(
+                "Cannot make drink: Dispenser %s is out of ingredient."
+                % " and ".join(str(i + 1) for i in held))
+
+        # LEVEL_LOW ahead of LEVEL_OK on purpose. Ties go to the lower numbered
+        # dispenser, so the same bottle keeps being chosen until it is dry
+        # rather than the pour wandering between them.
+        drain_first = {LEVEL_LOW: 0, LEVEL_OK: 1}
+        return min(usable, key=lambda i: (drain_first.get(dispensers[i].level_state, 2), i))
 
     def _check_liquid_levels(self):
         """ Ask the dispense to update their own liquid levels and then fetch the levels
