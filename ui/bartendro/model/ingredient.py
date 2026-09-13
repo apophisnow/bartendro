@@ -14,12 +14,17 @@ CHARACTER_SWEET = 3
 # reused: a database stepped back to 0006 would otherwise read every bitter as
 # something nobody pumps.
 CHARACTER_BITTER = 5
+# Contributes nothing to the drink but the look and smell of it. Kept here
+# rather than inferred from the unit, because a sugar cube is also counted in
+# pieces and is muddled in rather than perched on the rim.
+CHARACTER_GARNISH = 6
 ingredient_characters = [
                (0, "Unknown"),
                (1, "Alcohol"),
                (2, "Tart"),
                (3, "Sweet"),
                (5, "Bitter"),
+               (6, "Garnish"),
               ]
 
 

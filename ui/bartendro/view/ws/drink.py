@@ -20,7 +20,7 @@ from bartendro.model.drink_name import DrinkName
 from bartendro.model.drink_step import DrinkStep
 from bartendro.model.ingredient import (
     Ingredient, CHARACTER_ALCOHOL, CHARACTER_TART, CHARACTER_SWEET,
-    CHARACTER_BITTER)
+    CHARACTER_BITTER, CHARACTER_GARNISH)
 from bartendro.mixer import LEVEL_OUT
 from bartendro import substitution
 
@@ -34,6 +34,7 @@ CHARACTER_NAMES = {
     CHARACTER_TART: 'tart',
     CHARACTER_SWEET: 'sweet',
     CHARACTER_BITTER: 'bitter',
+    CHARACTER_GARNISH: 'garnish',
 }
 
 
