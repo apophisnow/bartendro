@@ -349,12 +349,12 @@ def ws_recipe_save():
         200, {'Content-Type': 'application/json'}
 
 
-@app.route('/ws/recipe/<int:drink_id>', methods=["DELETE"])
-@login_required
-def ws_recipe_delete(drink_id):
-    drink = db.session.query(Drink).get(drink_id)
-    if not drink:
-        raise NotFound("No such recipe: %d" % drink_id)
+def _delete_drink(drink):
+    """Tear down a recipe and everything hanging off it. Caller commits.
+
+    The name row goes last: the drink holds the foreign key into it, so it has
+    to be gone before the name can be.
+    """
 
     name = drink.name
     for row in list(drink.ingredients):
@@ -365,8 +365,95 @@ def ws_recipe_delete(drink_id):
     db.session.flush()
     if name:
         db.session.delete(name)
+
+
+def _invalidate_menu_cache():
+    """Drop the cached menus after menu membership changes.
+
+    app.mc is a bare dict when memcached is not running, hence the guard.
+    """
+
+    mc = getattr(app, 'mc', None)
+    if not hasattr(mc, 'delete'):
+        return
+    for key in ("top_drinks", "other_drinks", "available_drink_list"):
+        mc.delete(key)
+
+
+def _requested_ids(data):
+    ids = data.get('ids')
+    if not isinstance(ids, list) or not ids:
+        raise BadRequest("ids must be a non-empty list")
+    try:
+        return [int(i) for i in ids]
+    except (TypeError, ValueError):
+        raise BadRequest("ids must all be integers")
+
+
+@app.route('/ws/recipe/<int:drink_id>', methods=["DELETE"])
+@login_required
+def ws_recipe_delete(drink_id):
+    drink = db.session.query(Drink).get(drink_id)
+    if not drink:
+        raise NotFound("No such recipe: %d" % drink_id)
+
+    _delete_drink(drink)
     db.session.commit()
+    _invalidate_menu_cache()
     return "ok\n"
+
+
+@app.route('/ws/recipes/bulk', methods=["POST"])
+@login_required
+def ws_recipes_bulk_update():
+    """Apply one set of changes across many recipes.
+
+    Unknown ids are skipped rather than failing the batch: the admin list can
+    race a delete from another browser, and taking the whole edit down over one
+    stale row would be worse than quietly updating the rest.
+    """
+
+    data = request.json or {}
+    ids = _requested_ids(data)
+    changes = data.get('changes') or {}
+    if not isinstance(changes, dict) or not changes:
+        raise BadRequest("changes must be a non-empty object")
+
+    unknown = set(changes) - {'style', 'available'}
+    if unknown:
+        raise BadRequest("cannot bulk-set: %s" % ", ".join(sorted(unknown)))
+
+    drinks = db.session.query(Drink).filter(Drink.id.in_(ids)).all()
+    for drink in drinks:
+        if 'style' in changes:
+            drink.style = (changes['style'] or '').strip()
+        if 'available' in changes:
+            # The editorial on-menu flag, not whether the hardware can pour it.
+            drink.available = bool(changes['available'])
+
+    db.session.commit()
+    if 'available' in changes:
+        _invalidate_menu_cache()
+
+    return json.dumps({'updated': len(drinks)}), \
+        200, {'Content-Type': 'application/json'}
+
+
+@app.route('/ws/recipes/bulk/delete', methods=["POST"])
+@login_required
+def ws_recipes_bulk_delete():
+    data = request.json or {}
+    ids = _requested_ids(data)
+
+    drinks = db.session.query(Drink).filter(Drink.id.in_(ids)).all()
+    for drink in drinks:
+        _delete_drink(drink)
+
+    db.session.commit()
+    _invalidate_menu_cache()
+
+    return json.dumps({'deleted': len(drinks)}), \
+        200, {'Content-Type': 'application/json'}
 
 
 @app.route('/ws/drink/<int:drink_id>/image', methods=["POST"])

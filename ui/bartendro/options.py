@@ -22,7 +22,15 @@ bartendro_options = {
     'strength_steps': 2,
     'use_shotbot_ui': False,
     'show_feeling_lucky': False,
-    'turbo_mode': False
+    'turbo_mode': False,
+    # Network: run our own access point, or join an existing one. See
+    # bartendro/network.py -- 'client' is only honoured if wifi_ssid is set.
+    'wifi_mode': "ap",
+    'wifi_ssid': "",
+    'wifi_passwd': "",
+    'wifi_hidden': False,
+    'ap_ssid': "bartendro",
+    'ap_passwd': ""
 }
 
 

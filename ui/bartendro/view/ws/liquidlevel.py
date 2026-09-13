@@ -10,6 +10,42 @@ from flask_login import login_required
 
 log = logging.getLogger('bartendro')
 
+@app.route('/ws/liquidlevel')
+@login_required
+def ws_liquidlevel():
+    """Per-dispenser calibration: the two thresholds and the live reading.
+
+    The old Jinja page read these server-side while rendering, so there was
+    never a web service for it. Calibrating from the new UI needs one.
+
+    A dispenser that will not answer reports nulls rather than failing the
+    whole request: one dead sensor should not hide the other fourteen.
+    """
+
+    driver = app.driver
+    driver.update_liquid_levels()
+
+    dispensers = []
+    for disp in range(driver.count()):
+        try:
+            low, out = driver.get_liquid_level_thresholds(disp)
+            current = driver.get_liquid_level(disp)
+        except (TypeError, ValueError):
+            low = out = current = -1
+
+        dispensers.append({
+            'id': disp + 1,
+            'low': low if low >= 0 else None,
+            'out': out if out >= 0 else None,
+            'current': current if current >= 0 else None,
+        })
+
+    return json.dumps({
+        'dispensers': dispensers,
+        'enabled': bool(getattr(app.options, 'use_liquid_level_sensors', False)),
+    }), 200, {'Content-Type': 'application/json'}
+
+
 @app.route('/ws/liquidlevel/test/<int:disp>')
 @login_required
 def ws_liquidlevel_test(disp):

@@ -68,7 +68,8 @@ from bartendro.view.admin import ingredient as ingredient_admin, drink as drink_
                                  dispenser as admin_dispenser, report, liquidlevel, user, options, debug
 from bartendro.view.drink import drink
 from bartendro.view.ws import ingredient as ws_ingredient, dispenser as ws_dispenser, drink as ws_drink, \
-                              misc as ws_misc, liquidlevel, option as ws_options
+                              misc as ws_misc, liquidlevel, option as ws_options, \
+                              network as ws_network
 
 @app.before_request
 def before_request(exception=None):
