@@ -12,6 +12,10 @@ dependencies = [
     "alembic>=1.19.1",
     "pyserial>=3.5",
     "python-memcached>=1.62",
+    # Shrinks uploaded photos on the way in. Optional at runtime -- images.py
+    # stores the original if it is missing -- but a phone photo served whole
+    # over the machine's own access point is painful, so ship it by default.
+    "Pillow>=11.0",
 ]
 
 [project.optional-dependencies]
