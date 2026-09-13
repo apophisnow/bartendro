@@ -98,13 +98,18 @@ def _line_json(line, total_ml, total_parts, dispensers):
     only "not dispensed" does -- makes a missing bottle look like a garnish.
     """
     ml = line.volume_ml(total_ml=total_ml, total_parts=total_parts)
+    # The mixer skips external ingredients outright, whatever the line says, so
+    # reporting one as pumpable would have the editor calling a drink
+    # unmakeable while the menu was still offering it.
+    external = line.ingredient.type == INGREDIENT_TYPE_EXTERNAL
     poured = substitution.resolve(line.ingredient, dispensers) \
-        if line.is_dispensable else None
+        if line.is_dispensable and not external else None
     dispensed = poured is not None
     substituted = dispensed and poured.id != line.ingredient_id
 
-    if not line.is_dispensable:
-        # A garnish or a dash: always a person's job, never a shortfall.
+    if external or not line.is_dispensable:
+        # A garnish, a dash, or something that was never going through a pump:
+        # always a person's job, never a shortfall.
         role = ROLE_HAND
     elif dispensed:
         role = ROLE_MACHINE

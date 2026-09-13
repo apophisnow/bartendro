@@ -48,6 +48,8 @@ def bar(tree, options, globals_stub):
             drink = Drink()
             drink.name = DrinkName(name, name)
             drink.desc = ''
+            drink.available = True
+            drink.popular = False
             db.session.add(drink)
             db.session.flush()
             for ingredient_id in ingredient_ids:
@@ -201,3 +203,28 @@ def test_the_generic_bottle_drains_then_the_specific_one_takes_over(bar):
 
 def _dispenser(id):
     return db.session.get(Dispenser, id)
+
+
+def test_an_external_ingredient_is_always_a_person_s_job(bar, client):
+    """The mixer skips them outright, so the editor must not call them missing.
+
+    Nothing is ever plumbed for an egg white or a sprig of mint, and a recipe
+    saying so is complete rather than short of something.
+    """
+    from bartendro.model.ingredient import INGREDIENT_TYPE_EXTERNAL
+
+    mint = db.session.get(Ingredient, 11)
+    mint.name = 'Mint'
+    mint.type = INGREDIENT_TYPE_EXTERNAL
+    db.session.commit()
+
+    bar.stock([(3, LEVEL_OK)])
+    ids = bar.menu({'julep': [3, 11]})
+
+    rows = client.get('/ws/drinks').get_json()
+    julep = next(d for d in rows if d['id'] == ids['julep'])
+    line = next(i for i in julep['ingredients'] if i['ingredient_id'] == 11)
+
+    assert line['role'] == 'hand'
+    assert line['manual'] is True
+    assert bar.available() == {'julep'}, "and the drink stays makeable"
