@@ -18,6 +18,7 @@ from bartendro.model.drink_ingredient import DrinkIngredient
 from bartendro.model.drink_log import DrinkLog
 from bartendro.model.drink_name import DrinkName
 from bartendro.model.drink_step import DrinkStep
+from bartendro.model.drink_style import DrinkStyle
 from bartendro.model.ingredient import (
     Ingredient, CHARACTER_ALCOHOL, CHARACTER_TART, CHARACTER_SWEET,
     CHARACTER_BITTER, CHARACTER_GARNISH)
@@ -178,7 +179,13 @@ def _drink_json(drink, dispensers, pour_counts):
         'id': drink.id,
         'name': drink.name.name,
         'desc': drink.desc or '',
-        'style': drink.style or '',
+        # The name is what a menu prints; the id and rank are what an editor
+        # drags around. Sending all three keeps the customer screen from
+        # needing to know styles are rows now.
+        'style': drink.style.name if drink.style else '',
+        'style_id': drink.style_id or 0,
+        'style_rank': (drink.style.sort_order or 0) if drink.style else 0,
+        'sort_order': drink.sort_order or 0,
         # Can it be poured right now, given what is loaded.
         'available': not blockers,
         # Is it on the menu at all -- an editorial choice, not a fact about
@@ -195,11 +202,25 @@ def _drink_json(drink, dispensers, pour_counts):
 
 
 def _all_drinks(include_off_menu=False):
+    """Every drink, in menu order: section, then position, then name.
+
+    An outer join so a drink with no section still comes back -- unfiled is a
+    normal state, not a broken one, and a menu that silently dropped those
+    would be missing drinks nobody could find a reason for.
+    """
     query = (db.session.query(Drink)
-             .join(DrinkName, Drink.name_id == DrinkName.id))
+             .join(DrinkName, Drink.name_id == DrinkName.id)
+             .outerjoin(DrinkStyle, Drink.style_id == DrinkStyle.id))
     if not include_off_menu:
         query = query.filter(Drink.available == True)  # noqa: E712
-    return query.order_by(db.func.lower(DrinkName.name)).all()
+    return query.order_by(
+        # Unfiled drinks sort after every section rather than before them,
+        # which is where the menu has always shown them.
+        (Drink.style_id == None),  # noqa: E711
+        DrinkStyle.sort_order,
+        Drink.sort_order,
+        db.func.lower(DrinkName.name),
+    ).all()
 
 
 # --- endpoints -------------------------------------------------------------
@@ -376,12 +397,43 @@ def _serving_size(data):
             or 120)
 
 
+def _style_id(data):
+    """The style a payload names, by id or by name, creating it if need be.
+
+    Accepts a name so a recipe can be imported, or typed, without anyone
+    looking up an id first -- matched case-insensitively, because "Classic"
+    and "classic" being two sections of the same menu is what this replaced.
+    """
+    if 'style_id' in data:
+        style_id = int(data.get('style_id') or 0)
+        if not style_id:
+            return None
+        if db.session.get(DrinkStyle, style_id) is None:
+            raise BadRequest("No such style: %d" % style_id)
+        return style_id
+
+    name = (data.get('style') or '').strip()
+    if not name:
+        return None
+
+    existing = (db.session.query(DrinkStyle)
+                .filter(db.func.lower(DrinkStyle.name) == name.lower()).first())
+    if existing:
+        return existing.id
+
+    last = db.session.query(db.func.max(DrinkStyle.sort_order)).scalar()
+    style = DrinkStyle(name, (last or 0) + 1)
+    db.session.add(style)
+    db.session.flush()
+    return style.id
+
+
 def _apply_recipe(drink, data, catalogue):
     """Write a recipe payload onto a Drink, replacing its lines and steps."""
     drink.name.name = data['name']
     drink.name.sortname = data['name'].lower()
     drink.desc = data.get('desc', '')
-    drink.style = data.get('style', '')
+    drink.style_id = _style_id(data)
     drink.sugg_size = _serving_size(data)
     drink.available = bool(data.get('available', True))
     drink.image_light = data.get('image_light', '')
@@ -519,14 +571,14 @@ def ws_recipes_bulk_update():
     if not isinstance(changes, dict) or not changes:
         raise BadRequest("changes must be a non-empty object")
 
-    unknown = set(changes) - {'style', 'available'}
+    unknown = set(changes) - {'style', 'style_id', 'available'}
     if unknown:
         raise BadRequest("cannot bulk-set: %s" % ", ".join(sorted(unknown)))
 
     drinks = db.session.query(Drink).filter(Drink.id.in_(ids)).all()
     for drink in drinks:
-        if 'style' in changes:
-            drink.style = (changes['style'] or '').strip()
+        if 'style' in changes or 'style_id' in changes:
+            drink.style_id = _style_id(changes)
         if 'available' in changes:
             # The editorial on-menu flag, not whether the hardware can pour it.
             drink.available = bool(changes['available'])
@@ -597,3 +649,117 @@ def ws_drink_image_delete(drink_id):
         drink.image_light = ''
     db.session.commit()
     return "ok\n"
+
+
+# --- menu sections ---------------------------------------------------------
+
+@app.route('/ws/styles')
+@login_required
+def ws_styles():
+    """Every menu section, in the order the menu shows them."""
+    styles = (db.session.query(DrinkStyle)
+              .order_by(DrinkStyle.sort_order, db.func.lower(DrinkStyle.name)).all())
+    counts = dict(db.session.query(Drink.style_id, db.func.count(Drink.id))
+                  .group_by(Drink.style_id).all())
+    return json.dumps([dict(s.json(), drinks=counts.get(s.id, 0)) for s in styles]), \
+        200, {'Content-Type': 'application/json'}
+
+
+@app.route('/ws/styles/save', methods=['POST'])
+@login_required
+def ws_styles_save():
+    """Create, rename and reorder sections in one write.
+
+    Body: [{"id": 0, "name": "Tiki", "sort_order": 2}, ...] -- id 0 creates.
+
+    The whole list travels because dragging one section past another renumbers
+    both, and sending them separately walks the menu through orders nobody
+    asked for.
+    """
+    rows = request.json
+    if not isinstance(rows, list):
+        raise BadRequest("Expected a list of styles")
+
+    seen = set()
+    for row in rows:
+        name = (row.get('name') or '').strip()
+        if not name:
+            raise BadRequest("A section needs a name")
+        if name.lower() in seen:
+            raise BadRequest("Two sections cannot both be called %s" % name)
+        seen.add(name.lower())
+
+    out = []
+    for index, row in enumerate(rows):
+        style_id = int(row.get('id') or 0)
+        if style_id:
+            style = db.session.get(DrinkStyle, style_id)
+            if style is None:
+                raise BadRequest("No such style: %d" % style_id)
+        else:
+            style = DrinkStyle()
+            db.session.add(style)
+        style.name = (row['name'] or '').strip()
+        style.sort_order = int(row.get('sort_order', index) or 0)
+        out.append(style)
+
+    db.session.commit()
+    _invalidate_menu_cache()
+    return json.dumps([s.json() for s in out]), 200, {'Content-Type': 'application/json'}
+
+
+@app.route('/ws/styles/<int:style_id>', methods=['DELETE'])
+@login_required
+def ws_style_delete(style_id):
+    """Remove a section. Its drinks stay, unfiled.
+
+    Deleting a heading is not a way to delete the drinks under it, and asking
+    for confirmation about that is a worse answer than simply not doing it.
+    """
+    style = db.session.get(DrinkStyle, style_id)
+    if style is None:
+        raise NotFound("No such style: %d" % style_id)
+
+    orphaned = (db.session.query(Drink).filter(Drink.style_id == style_id)
+                .update({'style_id': None}, synchronize_session=False))
+    db.session.delete(style)
+    db.session.commit()
+    _invalidate_menu_cache()
+    return json.dumps({'unfiled': orphaned}), 200, {'Content-Type': 'application/json'}
+
+
+@app.route('/ws/recipes/arrange', methods=['POST'])
+@login_required
+def ws_recipes_arrange():
+    """Where drinks sit on the menu: which section, and in what order.
+
+    Body: [{"id": 12, "style_id": 3, "sort_order": 0}, ...]
+
+    One drag moves a drink and renumbers whichever drinks it landed among, so
+    a single gesture is several rows changing at once -- the same reason the
+    ingredient tree writes in bulk.
+    """
+    rows = request.json
+    if not isinstance(rows, list):
+        raise BadRequest("Expected a list of drinks")
+
+    known = {s.id for s in db.session.query(DrinkStyle).all()}
+    drinks = {d.id: d for d in db.session.query(Drink).all()}
+
+    pending = []
+    for row in rows:
+        drink = drinks.get(int(row.get('id') or 0))
+        if drink is None:
+            raise BadRequest("Unknown drink: %s" % row.get('id'))
+        style_id = int(row.get('style_id') or 0) or None
+        if style_id is not None and style_id not in known:
+            raise BadRequest("No such style: %d" % style_id)
+        pending.append((drink, style_id, int(row.get('sort_order') or 0)))
+
+    for drink, style_id, order in pending:
+        drink.style_id = style_id
+        drink.sort_order = order
+
+    db.session.commit()
+    _invalidate_menu_cache()
+    return json.dumps({'arranged': len(pending)}), 200, {'Content-Type': 'application/json'}

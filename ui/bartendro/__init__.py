@@ -34,6 +34,7 @@ login_manager.setup_app(app)
 from bartendro.model.drink import Drink
 from bartendro.model.custom_drink import CustomDrink
 from bartendro.model.drink_name import DrinkName
+from bartendro.model.drink_style import DrinkStyle
 from bartendro.model.drink_ingredient import DrinkIngredient
 from bartendro.model.drink_step import DrinkStep
 
@@ -46,6 +47,7 @@ from bartendro.model.version import DatabaseVersion
 from bartendro.model.option import Option
 
 Drink.name = relationship(DrinkName, backref=backref("drink"))
+Drink.style = relationship(DrinkStyle, backref=backref("drinks"))
 
 Drink.ingredients = relationship(DrinkIngredient, backref=backref("drink"))
 Drink.steps = relationship(DrinkStep, backref=backref("drink"),

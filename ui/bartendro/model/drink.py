@@ -19,7 +19,9 @@ class Drink(db.Model):
     desc = Column(UnicodeText, nullable=False)
     name_id = Column(Integer, ForeignKey('drink_name.id'), nullable=False)
     sugg_size = Column(Integer)
-    style = Column(UnicodeText, default='')
+    # The menu section this belongs to, and where it sits within it.
+    style_id = Column(Integer, ForeignKey('drink_style.id'), nullable=True)
+    sort_order = Column(Integer, default=0)
     image_light = Column(UnicodeText, default='')
     image_dark = Column(UnicodeText, default='')
     popular = Column(Boolean)
