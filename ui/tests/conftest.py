@@ -54,23 +54,22 @@ def tree(client):
     from bartendro import db
     from bartendro.model.ingredient import Ingredient
 
-    def add(id, name, parent=None, category=False, rank=0, substitutes=True):
+    def add(id, name, parent=None, rank=0, substitutes=True):
         row = Ingredient(name=name, desc='')
         row.id = id
         row.parent_id = parent
-        row.is_category = category
         row.substitute_rank = rank
         row.can_substitute = substitutes
         db.session.add(row)
 
-    add(1, 'Whiskey', category=True)
-    add(2, 'Bourbon', parent=1, category=True)
+    add(1, 'Whiskey')
+    add(2, 'Bourbon', parent=1)
     add(3, 'Eagle Rare', parent=2, rank=1)
     add(4, 'Buffalo Trace', parent=2, rank=0)
-    add(5, 'Rye', parent=1, category=True)
-    add(10, 'Vodka', category=True)
+    add(5, 'Rye', parent=1)
+    add(10, 'Vodka')
     add(11, "Tito's", parent=10)
-    add(12, 'Citrus Vodka', parent=10, category=True, substitutes=False)
+    add(12, 'Citrus Vodka', parent=10, substitutes=False)
     add(13, 'Absolut Citron', parent=12)
     db.session.commit()
 

@@ -30,10 +30,9 @@ def test_a_sort_key_becomes_a_name_and_a_place(tree):
 
 def test_a_category_can_be_created_and_filed_under_in_two_writes(tree):
     code, created = save(tree, {"name": "Vermouth", "desc": "", "brand": "",
-                                "abv": 0, "type": 0, "is_category": True})
+                                "abv": 0, "type": 0})
     assert code == 200
     new_id = created['id']
-    assert get(new_id).is_category is True
 
     code, _ = save(tree, {"id": 11, "name": "Sweet Vermouth", "desc": "", "brand": "",
                           "abv": 16, "type": 1, "parent_id": new_id})
@@ -68,7 +67,7 @@ def test_pictures_survive_a_rename(tree):
     assert get(3).image_light == '/static/ingredients/3-light.jpg'
 
 
-def test_filing_under_something_that_is_not_a_category_is_refused(tree):
+def test_filing_under_an_ingredient_that_does_not_exist_is_refused(tree):
     code, _ = save(tree, {"id": 5, "name": "Rye", "brand": "", "desc": "",
-                          "abv": 45, "type": 1, "parent_id": 3})
+                          "abv": 45, "type": 1, "parent_id": 999999})
     assert code == 400

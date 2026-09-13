@@ -33,7 +33,6 @@ def ws_ingredient_list():
             'type': b.type,
             'image_light': b.image_light or '',
             'image_dark': b.image_dark or '',
-            'is_category': bool(b.is_category),
             'parent_id': b.parent_id or 0,
             'substitute_rank': b.substitute_rank or 0,
             'can_substitute': bool(b.can_substitute),
@@ -64,8 +63,6 @@ def ws_ingredient_save_json():
     if 'image_dark' in data:
         ingredient.image_dark = data.get('image_dark') or ''
 
-    if 'is_category' in data:
-        ingredient.is_category = bool(data['is_category'])
     if 'substitute_rank' in data:
         ingredient.substitute_rank = int(data.get('substitute_rank') or 0)
     if 'can_substitute' in data:
@@ -76,9 +73,7 @@ def ws_ingredient_save_json():
         if parent_id:
             parent = Ingredient.query.get(parent_id)
             if parent is None:
-                raise BadRequest("No such category: %d" % parent_id)
-            if not parent.is_category:
-                raise BadRequest("%s is not a category" % parent.name)
+                raise BadRequest("No such ingredient: %d" % parent_id)
             if ingredient.id and _would_cycle(ingredient, parent):
                 raise BadRequest(
                     "%s already sits under %s, so it cannot also contain it"
@@ -147,12 +142,8 @@ def ws_ingredient_bulk_save():
         if 'parent_id' not in row:
             continue
         parent_id = int(row.get('parent_id') or 0) or None
-        if parent_id is not None:
-            parent = by_id.get(parent_id)
-            if parent is None:
-                raise BadRequest("No such category: %d" % parent_id)
-            if not parent.is_category and not row_makes_category(rows, parent_id):
-                raise BadRequest("%s is not a category" % parent.name)
+        if parent_id is not None and parent_id not in by_id:
+            raise BadRequest("No such ingredient: %d" % parent_id)
         proposed[ingredient.id] = parent_id
 
     for ingredient, _ in pending:
@@ -166,16 +157,6 @@ def ws_ingredient_bulk_save():
             seen.add(node)
             node = proposed.get(node)
 
-    # A category that stops being one would strand whatever it holds.
-    for ingredient, row in pending:
-        if 'is_category' in row and not row['is_category']:
-            held = [by_id[i].name for i, p in proposed.items()
-                    if p == ingredient.id and i in by_id]
-            if held:
-                raise BadRequest(
-                    "%s still holds %s, so it is still a category"
-                    % (ingredient.name, ", ".join(sorted(held))))
-
     for ingredient, row in pending:
         if 'parent_id' in row:
             ingredient.parent_id = proposed[ingredient.id]
@@ -183,25 +164,10 @@ def ws_ingredient_bulk_save():
             ingredient.substitute_rank = int(row.get('substitute_rank') or 0)
         if 'can_substitute' in row:
             ingredient.can_substitute = bool(row['can_substitute'])
-        if 'is_category' in row:
-            ingredient.is_category = bool(row['is_category'])
 
     db.session.commit()
     _invalidate_menu_cache()
     return json.dumps({"saved": len(pending)}), 200, {'Content-Type': 'application/json'}
-
-
-def row_makes_category(rows, ingredient_id):
-    """True when this same request promotes `ingredient_id` to a category.
-
-    Dropping a bottle onto another bottle promotes the target and files the
-    dragged row under it in one gesture; the promotion must count even though
-    it has not been written yet.
-    """
-    for row in rows:
-        if int(row.get('id') or 0) == ingredient_id:
-            return bool(row.get('is_category'))
-    return False
 
 
 def _invalidate_menu_cache():

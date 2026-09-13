@@ -37,33 +37,18 @@ def test_nothing_may_be_filed_under_itself(tree):
     assert code == 400
 
 
-def test_a_bottle_cannot_hold_things(tree):
-    code, body = post(tree, [{"id": 5, "parent_id": 3}])
-    assert code == 400
-    assert 'not a category' in body
-
-
-def test_but_the_same_gesture_may_promote_it(tree):
-    # Dropping a row onto a bottle promotes the target and files the row under
-    # it at once; the promotion counts even though it is not yet written.
-    code, _ = post(tree, [{"id": 3, "is_category": True},
-                          {"id": 5, "parent_id": 3, "substitute_rank": 0}])
+def test_anything_may_hold_anything(tree):
+    # Filing a bottle under another bottle is a mistake, but an ordinary one:
+    # as visible as any other misplaced row and as easy to drag back out.
+    code, _ = post(tree, [{"id": 5, "parent_id": 3}])
     assert code == 200
-    assert get(3).is_category is True
     assert get(5).parent_id == 3
 
 
-def test_a_category_holding_things_cannot_stop_being_one(tree):
-    code, body = post(tree, [{"id": 2, "is_category": False}])
+def test_a_parent_that_does_not_exist_is_refused(tree):
+    code, body = post(tree, [{"id": 5, "parent_id": 999999}])
     assert code == 400
-    assert 'Eagle Rare' in body
-
-
-def test_an_emptied_category_may_stop_being_one(tree):
-    code, _ = post(tree, [{"id": 3, "parent_id": 1}, {"id": 4, "parent_id": 1},
-                          {"id": 2, "is_category": False}])
-    assert code == 200
-    assert get(2).is_category is False
+    assert 'No such ingredient' in body
 
 
 def test_an_unknown_id_takes_the_whole_request_down(tree):
