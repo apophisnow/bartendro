@@ -22,7 +22,10 @@ CALIBRATION_TICKS = TICKS_PER_ML * CALIBRATE_ML
 FULL_SPEED = 255
 HALF_SPEED = 166
 SLOW_DISPENSE_THRESHOLD = 20  # ml
-MAX_DISPENSE = 120  # ml max dispense per call. Just for sanity. :)
+# Absolute failsafe against a corrupt recipe emptying a bottle, not a limit on
+# how big a drink may be. Everyday pours are bounded by the max_ingredient_ml
+# option instead, which the pour endpoint applies and a batch pour skips.
+MAX_DISPENSE = 1000  # ml max dispense per call, per ingredient
 
 # Fallback only, for a dispenser that will not report its own calibration.
 # The real thresholds are per-dispenser, held in the dispenser's EEPROM and set

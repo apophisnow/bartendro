@@ -15,14 +15,28 @@ bartendro_options = {
     'drink_size': 150,
     'taster_size': 30,
     'shot_size': 30,
+    # The measure of one spirit inside a mixed drink, which is not the same
+    # number as a shot poured on its own -- a bar may build cocktails on 1.5 oz
+    # and still serve a 2 oz shot. Used as the starting amount when adding an
+    # ingredient to a recipe written in real measures.
+    'standard_pour_ml': 44,
     'test_dispense_ml': 10,
     'show_strength': True,
+    # The plain Double switch: twice the standard pour of the base spirit and
+    # nothing else. Separate from show_strength, which is the finer-grained
+    # strength control -- a bar wants one or the other, rarely both.
+    'show_double': True,
     'show_size': True,
     'show_taster': False,
     'strength_steps': 2,
     'use_shotbot_ui': False,
     'show_feeling_lucky': False,
     'turbo_mode': False,
+    # Largest amount of any one ingredient an ordinary drink may pour. This is
+    # the everyday sanity check -- a recipe asking for half a litre of gin is
+    # a mistake, not an order. Batch pours deliberately bypass it; the hard
+    # failsafe in mixer.MAX_DISPENSE still applies to everything.
+    'max_ingredient_ml': 120,
     # Network: run our own access point, or join an existing one. See
     # bartendro/network.py -- 'client' is only honoured if wifi_ssid is set.
     'wifi_mode': "ap",

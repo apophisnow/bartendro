@@ -4,7 +4,9 @@ from sqlalchemy import Column, Integer, UnicodeText, ForeignKey, Boolean
 from bartendro.model.drink_name import DrinkName
 from operator import attrgetter
 
-DEFAULT_SUGGESTED_DRINK_SIZE = 118  # ml (4 oz)
+# Last-resort default only. The serving size a drink actually pours comes from
+# its own sugg_size, falling back to the drink_size option -- see _drink_json.
+DEFAULT_SUGGESTED_DRINK_SIZE = 120  # ml
 
 
 class Drink(db.Model):

@@ -45,6 +45,18 @@ MIN_MEANINGFUL_ML = 2.0
 MIN_BLOCKING_ML = 5.0
 
 
+def by_name(name, default=UNIT_PARTS):
+    """The unit constant for a name as it travels over the wire.
+
+    Callers receive units as strings from JSON but compare them as constants,
+    so this is the one place that mapping lives.
+    """
+
+    if isinstance(name, int):
+        return name
+    return {v: k for k, v in UNIT_NAMES.items()}.get(name, default)
+
+
 def is_dispensable(unit):
     """Can the hardware be asked to deliver this unit at all?"""
     return unit not in NON_DISPENSABLE_UNITS

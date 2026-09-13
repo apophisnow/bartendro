@@ -99,7 +99,10 @@ def _line_json(line, total_ml, total_parts, dispensers):
 
 
 def _drink_json(drink, dispensers, pour_counts):
-    serving_ml = drink.sugg_size or 120
+    # A recipe's own serving size wins: a Negroni and a highball are not the
+    # same drink and should not pour the same amount. The option is only the
+    # fallback for a recipe that never had one set.
+    serving_ml = drink.sugg_size or int(getattr(app.options, 'drink_size', 0) or 0) or 120
 
     # Absolute amounts answer for themselves; parts divide up whatever volume
     # is left. Letting parts claim the whole serving would double-count, so a
@@ -214,6 +217,19 @@ def ws_drink_pour(drink_id):
     if not recipe:
         raise BadRequest("Nothing to pour")
 
+    # A batch is a deliberate request for a lot of liquid, so it is exempt from
+    # the everyday ceiling. It is still bounded by mixer.MAX_DISPENSE, which is
+    # there to stop a corrupt recipe emptying a bottle.
+    if not data.get('batch'):
+        limit = int(getattr(app.options, 'max_ingredient_ml', 0) or 0)
+        if limit > 0:
+            for ingredient_id, ml in recipe.items():
+                if ml > limit:
+                    raise BadRequest(
+                        "That is %d ml of one ingredient; a single drink is "
+                        "limited to %d ml. Use a batch pour for more."
+                        % (ml, limit))
+
     try:
         app.mixer.make_drink(None, recipe)
     except mixer.BartendroCantPourError as err:
@@ -274,13 +290,47 @@ def ws_shots(ingredient_id):
     return ""
 
 
+def _serving_size(data):
+    """How much one serving of this recipe makes.
+
+    A recipe written in real amounts already says how big it is: two ounces of
+    gin and one of vermouth is a three ounce drink, and asking for a serving
+    size on top of that invites the two to disagree. So when every line is an
+    absolute amount, the size is their sum.
+
+    Parts are a ratio and mean nothing on their own -- 5:3:3:2 is the same
+    recipe at any volume -- so those recipes do need a size, and use whatever
+    the editor sent, falling back to the house default.
+    """
+
+    lines = data.get('ingredients') or []
+    absolute_ml = 0.0
+    has_parts = False
+
+    for item in lines:
+        unit = units.by_name(item.get('unit'))
+        if unit == units.UNIT_PARTS:
+            has_parts = True
+            continue
+        ml = units.to_ml(float(item.get('value') or 0), unit)
+        if ml:
+            absolute_ml += ml
+
+    if not has_parts and absolute_ml > 0:
+        return int(round(absolute_ml))
+
+    return (int(data.get('sugg_size') or 0)
+            or int(getattr(app.options, 'drink_size', 0) or 0)
+            or 120)
+
+
 def _apply_recipe(drink, data, catalogue):
     """Write a recipe payload onto a Drink, replacing its lines and steps."""
     drink.name.name = data['name']
     drink.name.sortname = data['name'].lower()
     drink.desc = data.get('desc', '')
     drink.style = data.get('style', '')
-    drink.sugg_size = int(data.get('sugg_size', 120))
+    drink.sugg_size = _serving_size(data)
     drink.available = bool(data.get('available', True))
     drink.image_light = data.get('image_light', '')
     drink.image_dark = data.get('image_dark', '')
@@ -306,9 +356,7 @@ def _apply_recipe(drink, data, catalogue):
         if ingredient is None:
             raise BadRequest("Unknown ingredient: %s" % item.get('name', item.get('ingredient_id')))
 
-        unit = item.get('unit', units.UNIT_PARTS)
-        if isinstance(unit, str):
-            unit = {v: k for k, v in units.UNIT_NAMES.items()}.get(unit, units.UNIT_PARTS)
+        unit = units.by_name(item.get('unit'))
 
         step_index = item.get('step')
         step = steps[step_index] if (isinstance(step_index, int)
@@ -465,7 +513,13 @@ def ws_drink_image_upload(drink_id):
         raise NotFound("No such recipe: %d" % drink_id)
 
     mode = request.form.get('mode', 'light')
-    url = images.save_upload('drinks', drink_id, mode, request.files.get('file'))
+    # Either a file, or an address to fetch it from -- saving a download and
+    # re-upload just to get a picture off the web.
+    source_url = request.form.get('url')
+    if source_url:
+        url = images.save_from_url('drinks', drink_id, mode, source_url)
+    else:
+        url = images.save_upload('drinks', drink_id, mode, request.files.get('file'))
     if mode == 'dark':
         drink.image_dark = url
     else:
