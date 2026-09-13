@@ -88,13 +88,7 @@ def ws_ingredient_save_json():
             ingredient.parent_id = None
 
     db.session.commit()
-
-    try:
-        app.mc.delete("top_drinks")
-        app.mc.delete("other_drinks")
-        app.mc.delete("available_drink_list")
-    except Exception:
-        pass
+    _invalidate_menu_cache()
 
     return json.dumps({"id": ingredient.id}), 200, {'Content-Type': 'application/json'}
 
@@ -115,6 +109,109 @@ def _would_cycle(ingredient, parent):
         seen.add(node.id)
         node = node.parent
     return False
+
+
+@app.route('/ws/ingredients/bulk', methods=['POST'])
+@login_required
+def ws_ingredient_bulk_save():
+    """Re-file and reorder several ingredients in one write.
+
+    Body: [{"id": 70, "parent_id": 64, "substitute_rank": 0}, ...]
+
+    One drag in the tree moves a row and renumbers whichever siblings it landed
+    among, so a single gesture is several rows changing at once. Sent one at a
+    time they would pass through states where two siblings share a rank, and a
+    page that died midway would leave the tree permanently in one of them.
+
+    Only structure is written here -- names and pictures go through the usual
+    save. A field absent from an entry is left as it was.
+    """
+    rows = request.json
+    if not isinstance(rows, list):
+        raise BadRequest("Expected a list of ingredients")
+
+    by_id = {i.id: i for i in db.session.query(Ingredient).all()}
+
+    pending = []
+    for row in rows:
+        ingredient = by_id.get(int(row.get('id') or 0))
+        if ingredient is None:
+            raise BadRequest("Unknown ingredient: %s" % row.get('id'))
+        pending.append((ingredient, row))
+
+    # Where everything would sit once the whole gesture lands. Checking each
+    # move against the stored tree alone would admit two rows that are each
+    # other's new parent, since neither is a loop until the other is written.
+    proposed = {i.id: i.parent_id for i in by_id.values()}
+    for ingredient, row in pending:
+        if 'parent_id' not in row:
+            continue
+        parent_id = int(row.get('parent_id') or 0) or None
+        if parent_id is not None:
+            parent = by_id.get(parent_id)
+            if parent is None:
+                raise BadRequest("No such category: %d" % parent_id)
+            if not parent.is_category and not row_makes_category(rows, parent_id):
+                raise BadRequest("%s is not a category" % parent.name)
+        proposed[ingredient.id] = parent_id
+
+    for ingredient, _ in pending:
+        seen = set()
+        node = proposed.get(ingredient.id)
+        while node is not None and node not in seen:
+            if node == ingredient.id:
+                raise BadRequest(
+                    "%s cannot be filed under something already inside it"
+                    % ingredient.name)
+            seen.add(node)
+            node = proposed.get(node)
+
+    # A category that stops being one would strand whatever it holds.
+    for ingredient, row in pending:
+        if 'is_category' in row and not row['is_category']:
+            held = [by_id[i].name for i, p in proposed.items()
+                    if p == ingredient.id and i in by_id]
+            if held:
+                raise BadRequest(
+                    "%s still holds %s, so it is still a category"
+                    % (ingredient.name, ", ".join(sorted(held))))
+
+    for ingredient, row in pending:
+        if 'parent_id' in row:
+            ingredient.parent_id = proposed[ingredient.id]
+        if 'substitute_rank' in row:
+            ingredient.substitute_rank = int(row.get('substitute_rank') or 0)
+        if 'can_substitute' in row:
+            ingredient.can_substitute = bool(row['can_substitute'])
+        if 'is_category' in row:
+            ingredient.is_category = bool(row['is_category'])
+
+    db.session.commit()
+    _invalidate_menu_cache()
+    return json.dumps({"saved": len(pending)}), 200, {'Content-Type': 'application/json'}
+
+
+def row_makes_category(rows, ingredient_id):
+    """True when this same request promotes `ingredient_id` to a category.
+
+    Dropping a bottle onto another bottle promotes the target and files the
+    dragged row under it in one gesture; the promotion must count even though
+    it has not been written yet.
+    """
+    for row in rows:
+        if int(row.get('id') or 0) == ingredient_id:
+            return bool(row.get('is_category'))
+    return False
+
+
+def _invalidate_menu_cache():
+    """The menu is cached by availability, which a re-filing can change."""
+    try:
+        app.mc.delete("top_drinks")
+        app.mc.delete("other_drinks")
+        app.mc.delete("available_drink_list")
+    except Exception:
+        pass
 
 
 # --- substitution classes --------------------------------------------------
