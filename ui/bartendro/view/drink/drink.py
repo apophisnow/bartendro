@@ -6,8 +6,6 @@ from bartendro.model.drink_ingredient import DrinkIngredient
 from bartendro.model.custom_drink import CustomDrink
 from bartendro.model.ingredient import Ingredient, ingredient_characters
 from bartendro.model.ingredient import CHARACTER_UNKNOWN, CHARACTER_ALCOHOL, CHARACTER_TART, CHARACTER_SWEET
-from bartendro.model.ingredient_group import IngredientGroup
-from bartendro.model.ingredient_group_member import IngredientGroupMember
 from bartendro.model.drink_name import DrinkName
 from bartendro.model.dispenser import Dispenser
 from bartendro import constant 
@@ -72,28 +70,12 @@ def drink(id, go):
     for dispenser in dispensers:
         disp_ingredients[dispenser.ingredient_id] = 1
 
-    ingredient_group = db.session.query(IngredientGroup) \
-                          .join(DrinkIngredient, DrinkIngredient.ingredient_id == IngredientGroup.abstract_ingredient_id) \
-                          .join(IngredientGroupMember) \
-                          .filter(Drink.id == id) \
-                          .first()
-
-    filtered = []
-    for bgb in ingredient_group.ingredient_group_members:
-        try:
-            dummy = disp_ingredients[bgb.ingredient_id]
-            filtered.append(bgb)
-        except KeyError:
-            pass
-
-    ingredient_group.ingredient_group_members = sorted(filtered, key=lambda ingredient: ingredient.sequence ) 
     return render_template("drink/index", 
                            drink=drink, 
                            options=app.options,
                            title=drink.name.name,
                            is_custom=1,
                            custom_drink=drink.custom_drink[0],
-                           ingredient_group=ingredient_group,
                            show_sweet_tart=show_sweet_tart,
                            show_sobriety=show_sobriety,
                            can_change_strength=show_strength,

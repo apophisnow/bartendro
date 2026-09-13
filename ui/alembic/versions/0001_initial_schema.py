@@ -12,7 +12,8 @@ behind goes with it: an index still called booze_name_ndx, a foreign key
 called fk_drink_booze_step, tables rebuilt as `IF NOT EXISTS "drink"` by
 batch operations, and two tables -- wanted_drink_list and
 custom_drink_ingredient -- that no model declares and no code has mentioned in
-years.
+years. The substitution-group tables go too: migration 0002 takes them off a
+database that already has them.
 
 Revision ID: 0001
 Revises:
@@ -88,13 +89,6 @@ def upgrade():
     sa.ForeignKeyConstraint(['name_id'], ['drink_name.id'], ),
     sa.PrimaryKeyConstraint('id')
     )
-    op.create_table('ingredient_group',
-    sa.Column('id', sa.Integer(), nullable=False),
-    sa.Column('abstract_ingredient_id', sa.Integer(), nullable=False),
-    sa.Column('name', sa.UnicodeText(), nullable=False),
-    sa.ForeignKeyConstraint(['abstract_ingredient_id'], ['ingredient.id'], ),
-    sa.PrimaryKeyConstraint('id')
-    )
     op.create_table('shot_log',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('ingredient_id', sa.Integer(), nullable=False),
@@ -129,15 +123,6 @@ def upgrade():
     with op.batch_alter_table('drink_step', schema=None) as batch_op:
         batch_op.create_index('drink_step_drink_ndx', ['drink_id', 'seq'], unique=False)
 
-    op.create_table('ingredient_group_member',
-    sa.Column('id', sa.Integer(), nullable=False),
-    sa.Column('ingredient_group_id', sa.Integer(), nullable=False),
-    sa.Column('ingredient_id', sa.Integer(), nullable=False),
-    sa.Column('sequence', sa.Integer(), nullable=True),
-    sa.ForeignKeyConstraint(['ingredient_group_id'], ['ingredient_group.id'], ),
-    sa.ForeignKeyConstraint(['ingredient_id'], ['ingredient.id'], ),
-    sa.PrimaryKeyConstraint('id')
-    )
     op.create_table('drink_ingredient',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('drink_id', sa.Integer(), nullable=False),
@@ -160,7 +145,6 @@ def downgrade():
         batch_op.drop_index('drink_ingredient_drink_ndx')
 
     op.drop_table('drink_ingredient')
-    op.drop_table('ingredient_group_member')
     with op.batch_alter_table('drink_step', schema=None) as batch_op:
         batch_op.drop_index('drink_step_drink_ndx')
 
@@ -168,7 +152,6 @@ def downgrade():
     op.drop_table('drink_log')
     op.drop_table('custom_drink')
     op.drop_table('shot_log')
-    op.drop_table('ingredient_group')
     op.drop_table('drink')
     op.drop_table('dispenser')
     op.drop_table('version')

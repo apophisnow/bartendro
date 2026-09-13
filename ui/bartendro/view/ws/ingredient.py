@@ -7,8 +7,6 @@ from flask_login import login_required
 from werkzeug.exceptions import BadRequest, NotFound
 from bartendro.model.drink import Drink
 from bartendro.model.ingredient import Ingredient, CHARACTER_GARNISH
-from bartendro.model.ingredient_group import IngredientGroup
-from bartendro.model.ingredient_group_member import IngredientGroupMember
 from bartendro.form.ingredient import IngredientForm
 
 @app.route('/ws/ingredients/match/<str>')
@@ -186,85 +184,6 @@ def _invalidate_menu_cache():
         app.mc.delete("available_drink_list")
     except Exception:
         pass
-
-
-# --- substitution classes --------------------------------------------------
-
-@app.route('/ws/ingredient-groups')
-@login_required
-def ws_ingredient_groups():
-    """Every substitution class, with its members in preference order."""
-    groups = db.session.query(IngredientGroup).order_by(
-        asc(func.lower(IngredientGroup.name))).all()
-    return json.dumps([g.json() for g in groups]), 200, \
-        {'Content-Type': 'application/json'}
-
-
-@app.route('/ws/ingredient-groups/save', methods=['POST'])
-@login_required
-def ws_ingredient_group_save():
-    """Create or replace a substitution class.
-
-    Body: {"id": 0, "name": "Bourbon", "abstract_ingredient_id": 65,
-           "members": [{"ingredient_id": 68, "sequence": 0}, ...]}
-
-    Members are replaced wholesale rather than merged -- the ordering is the
-    point, and a partial update would leave it ambiguous.
-    """
-    data = request.json or {}
-    name = (data.get('name') or '').strip()
-    if not name:
-        raise BadRequest("A substitution class needs a name")
-
-    abstract = db.session.query(Ingredient).get(data.get('abstract_ingredient_id') or 0)
-    if abstract is None:
-        raise BadRequest("abstract_ingredient_id must name an ingredient")
-
-    group_id = int(data.get('id') or 0)
-    if group_id:
-        group = db.session.query(IngredientGroup).get(group_id)
-        if group is None:
-            raise NotFound("No such substitution class: %d" % group_id)
-    else:
-        group = IngredientGroup()
-        db.session.add(group)
-
-    group.name = name
-    group.abstract_ingredient = abstract
-    group.abstract_ingredient_id = abstract.id
-    db.session.flush()
-
-    for old in list(group.members):
-        db.session.delete(old)
-    db.session.flush()
-
-    for i, member in enumerate(data.get('members', [])):
-        ingredient = db.session.query(Ingredient).get(member.get('ingredient_id') or 0)
-        if ingredient is None:
-            raise BadRequest("Unknown ingredient: %s" % member.get('ingredient_id'))
-        if ingredient.id == abstract.id:
-            # The abstract ingredient always satisfies itself; listing it as
-            # its own member would just make the ordering confusing.
-            continue
-        db.session.add(IngredientGroupMember(
-            group=group, ingredient=ingredient,
-            sequence=int(member.get('sequence', i))))
-
-    db.session.commit()
-    return json.dumps(group.json()), 200, {'Content-Type': 'application/json'}
-
-
-@app.route('/ws/ingredient-groups/<int:group_id>', methods=['DELETE'])
-@login_required
-def ws_ingredient_group_delete(group_id):
-    group = db.session.query(IngredientGroup).get(group_id)
-    if group is None:
-        raise NotFound("No such substitution class: %d" % group_id)
-    for member in list(group.members):
-        db.session.delete(member)
-    db.session.delete(group)
-    db.session.commit()
-    return "ok\n"
 
 
 @app.route('/ws/ingredient/<int:ingredient_id>/image', methods=["POST"])

@@ -5,7 +5,6 @@ from flask import Flask, request, redirect, render_template
 from flask_login import login_required
 from bartendro.model.drink import Drink
 from bartendro.model.ingredient import Ingredient
-from bartendro.model.ingredient_group import IngredientGroup
 from bartendro.form.ingredient import IngredientForm
 
 @app.route('/admin/ingredient')
