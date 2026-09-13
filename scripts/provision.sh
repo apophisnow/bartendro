@@ -94,6 +94,13 @@ cd "$REPO"
 # --extra pulls in smbus2 plus whichever GPIO package suits this board.
 uv sync --extra "$GPIO_EXTRA"
 
+# This script runs as root, so the venv it just built is root-owned -- and
+# deploy.sh runs as the login user, whose `uv sync` would then fail with a
+# permission error. The service runs as root and reads it either way.
+if [ -n "${SUDO_USER:-}" ] && [ -d "$REPO/.venv" ]; then
+    chown -R "$SUDO_USER":"$(id -gn "$SUDO_USER")" "$REPO/.venv"
+fi
+
 # --- database ---------------------------------------------------------------
 
 say "Preparing the database"
