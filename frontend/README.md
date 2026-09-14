@@ -45,19 +45,41 @@ since Flask has no such routes.
 
 ## The API contract
 
-Every call goes through [src/api.ts](src/api.ts), and every shape it returns is
-declared in [src/types.ts](src/types.ts), written against the Flask endpoints in
-[`../ui/bartendro/view/ws/`](../ui/bartendro/view/ws).
+Response types are **generated, not written**. The chain runs one way:
+
+```
+ui/bartendro/schema.py     pydantic models -- the single source of truth
+  -> ui/openapi.json       uv run scripts/gen-openapi.py
+  -> src/schema.d.ts       npm run gen:api
+  -> src/types.ts          readable names for the above
+```
+
+The endpoints serialise _through_ those models, so a response cannot disagree
+with the spec: where the two differ the request fails rather than quietly
+sending something else. CI then checks the committed `openapi.json` and
+`schema.d.ts` are current, so a response that changes without being
+regenerated fails the build instead of the browser.
+
+After changing a response shape:
+
+```sh
+cd .. && uv run scripts/gen-openapi.py && cd frontend && npm run gen:api
+```
+
+[src/types.ts](src/types.ts) is now just names for the generated shapes, plus
+the request bodies and UI-only types the server does not model yet. Every call
+still goes through [src/api.ts](src/api.ts).
 
 `API_BASE` is the empty string, so every request is relative. The same bundle
 works behind the Vite dev proxy and behind nginx on the robot, with no
 build-time switch and nothing to configure at runtime.
 
-**`types.ts` is currently a hand transcription, and nothing checks it against
-the server.** A field renamed in Flask fails at runtime, not at `tsc`. Until
-that is replaced by types generated from the backend's OpenAPI spec, treat a
-change on either side as a change to both — which is the whole reason this
-lives in the same repo now.
+Two conventions hold across the API. Every `/ws/` endpoint answers with JSON,
+never a bare string. And real failures are HTTP status codes — 400 for a bad
+ask, 401 for logged out, 503 for busy, 500 for broken — while something that
+can fail without being an error, such as a pump that will not answer a ping,
+comes back as `{ok: false, message}` at 200.
+
 
 ## Deploying
 
@@ -76,7 +98,8 @@ where nginx serves it straight off disk.
 ```
 src/
   api.ts          Every call to the backend, in one file.
-  types.ts        The API contract as TypeScript, written by hand.
+  schema.d.ts     Generated from ../ui/openapi.json. Do not edit.
+  types.ts        Readable names for the generated shapes, plus requests.
   formula.ts      Recipe arithmetic: parts -> ml, strength, sizing.
   main.tsx        Routes. Admin pages are lazy so the kiosk never loads them.
   pages/          One file per screen. pages/admin/ is the staff side.

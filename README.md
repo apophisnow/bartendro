@@ -18,6 +18,26 @@ They talk over HTTP and nothing else, but they live together so that a change
 to the API and the change to its caller are one commit. Keeping them apart is
 what let the frontend describe fields the server did not have.
 
+## The contract between them
+
+`ui/bartendro/schema.py` holds a pydantic model per response, and the endpoints
+serialise through them. Everything else is generated from there:
+
+```
+ui/bartendro/schema.py   ->   ui/openapi.json   ->   frontend/src/schema.d.ts
+                    uv run scripts/gen-openapi.py    npm run gen:api
+```
+
+Two guards keep it honest. A response that does not match its model fails the
+request instead of quietly sending something else, and CI checks the committed
+spec and types are current -- so changing a response without regenerating
+breaks the build rather than the browser.
+
+Every `/ws/` endpoint answers with JSON. Real failures are status codes (400
+bad ask, 401 logged out, 503 busy, 500 broken); something that can fail without
+being an error, like a pump that will not answer a ping, comes back as
+`{ok: false, message}` at 200.
+
 ## Quick start
 
 ```sh
@@ -73,8 +93,9 @@ robot's copies are the real ones: `ui/bartendro.db`, `ui/dispensers.json`
 ## Tests
 
 ```sh
-uv run pytest                      # the server
-cd frontend && npm test            # the frontend
+uv run pytest                        # the server
+cd frontend && npm test              # the frontend
+uv run scripts/gen-openapi.py --check  # the spec still matches the endpoints
 ```
 
 ## Layout
@@ -84,7 +105,7 @@ ui/          Flask server, the database, and the pump driver.
 frontend/    React web interface.
 firmware/    C for the dispenser and router boards.
 hardware/    Schematics and layouts for those boards.
-scripts/     dev, bootstrap, deploy, and the systemd and nginx config.
+scripts/     dev, bootstrap, deploy, gen-openapi, and the systemd and nginx config.
 docs/        Notes on the dispenser boards and the SD card image.
 ```
 

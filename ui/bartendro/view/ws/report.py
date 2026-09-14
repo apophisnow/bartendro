@@ -13,11 +13,17 @@ import time
 
 from flask import request
 from flask_login import login_required
+from werkzeug.exceptions import BadRequest
 from sqlalchemy import text
 
 from bartendro import app, db
 from bartendro.model.drink_log import DrinkLog
 from bartendro.model.shot_log import ShotLog
+from spectree import Response as Spec
+from bartendro.spec import api
+from bartendro.schema import (PourReport, Tally, DrinkTally, IngredientTally,
+                              DayTally, Trending, TrendingDrink, DebugInfo,
+                              DebugCounts, DebugSystem)
 from bartendro.view.ws.misc import STATE_NAMES
 
 # How much of the log to hand over. Enough to see a failure and what led to it,
@@ -69,6 +75,7 @@ def _rows(sql, **params):
 
 @app.route('/ws/reports/pours')
 @login_required
+@api.validate(resp=Spec(HTTP_200=PourReport))
 def ws_report_pours():
     """Everything poured in a period, by drink, by ingredient and by day.
 
@@ -82,7 +89,7 @@ def ws_report_pours():
     try:
         begin, end = _window()
     except ValueError as err:
-        return json.dumps({'error': str(err)}), 400, {'Content-Type': 'application/json'}
+        raise BadRequest(str(err))
 
     drinks = _rows(
         "SELECT COUNT(*) AS n, COALESCE(SUM(size), 0) AS ml FROM drink_log "
@@ -135,20 +142,22 @@ def ws_report_pours():
       ORDER BY day ASC
     """, begin=begin, end=end)
 
-    return json.dumps({
-        'begin': begin,
-        'end': end,
-        'drinks': {'count': drinks.n, 'volume_ml': int(drinks.ml)},
-        'shots': {'count': shots.n, 'volume_ml': int(shots.ml)},
-        'top_drinks': [{'drink_id': r.id, 'name': r.name,
-                        'count': r.n, 'volume_ml': int(r.ml)} for r in top_drinks],
-        'top_ingredients': [{'ingredient_id': r.id, 'name': r.name,
-                             'count': int(r.n), 'volume_ml': int(r.ml)} for r in top_ingredients],
-        'by_day': [{'date': r.day, 'count': r.n, 'volume_ml': int(r.ml)} for r in by_day],
-    }), 200, {'Content-Type': 'application/json'}
+    return PourReport(
+        begin=begin,
+        end=end,
+        drinks=Tally(count=drinks.n, volume_ml=int(drinks.ml)),
+        shots=Tally(count=shots.n, volume_ml=int(shots.ml)),
+        top_drinks=[DrinkTally(drink_id=r.id, name=r.name,
+                               count=r.n, volume_ml=int(r.ml)) for r in top_drinks],
+        top_ingredients=[IngredientTally(ingredient_id=r.id, name=r.name,
+                                         count=int(r.n), volume_ml=int(r.ml))
+                         for r in top_ingredients],
+        by_day=[DayTally(date=r.day, count=r.n, volume_ml=int(r.ml)) for r in by_day],
+    )
 
 
 @app.route('/ws/trending')
+@api.validate(resp=Spec(HTTP_200=Trending))
 def ws_trending():
     """What has been poured lately, for a screen nobody is logged into.
 
@@ -160,7 +169,7 @@ def ws_trending():
     try:
         begin, end = _window()
     except ValueError as err:
-        return json.dumps({'error': str(err)}), 400, {'Content-Type': 'application/json'}
+        raise BadRequest(str(err))
 
     rows = _rows("""
         SELECT d.id AS id, n.name AS name, COUNT(l.id) AS n
@@ -173,15 +182,16 @@ def ws_trending():
          LIMIT 20
     """, begin=begin, end=end)
 
-    return json.dumps({
-        'begin': begin,
-        'end': end,
-        'drinks': [{'drink_id': r.id, 'name': r.name, 'count': r.n} for r in rows],
-    }), 200, {'Content-Type': 'application/json'}
+    return Trending(
+        begin=begin,
+        end=end,
+        drinks=[TrendingDrink(drink_id=r.id, name=r.name, count=r.n) for r in rows],
+    )
 
 
 @app.route('/ws/debug')
 @login_required
+@api.validate(resp=Spec(HTTP_200=DebugInfo))
 def ws_debug():
     """The machine's own account of itself, for when it is misbehaving.
 
@@ -202,19 +212,19 @@ def ws_debug():
         with open(log_path, 'r', errors='replace') as handle:
             return "".join(handle.readlines()[-LOG_LINES:])
 
-    return json.dumps({
-        'version': attempt(_version, ''),
-        'state': attempt(lambda: STATE_NAMES.get(app.globals.get_state(), 'unknown')),
-        'startup_error': getattr(app, 'startup_err', '') or '',
-        'software_only': bool(getattr(app, 'software_only', 0)),
-        'dispensers': attempt(lambda: app.driver.found(), 0),
-        'dispenser_positions': attempt(lambda: app.driver.count(), 0),
-        'startup_log': attempt(lambda: app.driver.get_startup_log(), ''),
-        'log': attempt(tail),
-        'log_path': os.path.normpath(log_path),
-        'counts': attempt(_counts, {}),
-        'system': attempt(_system, {}),
-    }), 200, {'Content-Type': 'application/json'}
+    return DebugInfo(
+        version=attempt(_version, ''),
+        state=attempt(lambda: STATE_NAMES.get(app.globals.get_state(), 'unknown')),
+        startup_error=getattr(app, 'startup_err', '') or '',
+        software_only=bool(getattr(app, 'software_only', 0)),
+        dispensers=attempt(lambda: app.driver.found(), 0),
+        dispenser_positions=attempt(lambda: app.driver.count(), 0),
+        startup_log=attempt(lambda: app.driver.get_startup_log(), ''),
+        log=attempt(tail),
+        log_path=os.path.normpath(log_path),
+        counts=DebugCounts(**attempt(_counts, {})),
+        system=DebugSystem(**attempt(_system, {})),
+    )
 
 
 def _version():

@@ -16,6 +16,12 @@ from bartendro.model.dispenser import Dispenser
 from bartendro.model.drink import Drink
 from bartendro.model.drink_ingredient import DrinkIngredient
 from bartendro.model.drink_log import DrinkLog
+from typing import List
+from spectree import Response as Spec
+from bartendro.spec import api
+from bartendro.schema import (Ok, Outcome, Poured, Deleted, BulkUpdated,
+                              Unfiled, Arranged, ImageSaved,
+                              Drink as DrinkOut, DrinkStyle as StyleOut)
 from bartendro.model.drink_name import DrinkName
 from bartendro.model.drink_step import DrinkStep
 from bartendro.model.drink_style import DrinkStyle
@@ -313,6 +319,7 @@ def _all_drinks(include_off_menu=False):
 # --- endpoints -------------------------------------------------------------
 
 @app.route('/ws/drinks')
+@api.validate(resp=Spec(HTTP_200=List[DrinkOut]))
 def ws_drinks_list():
     """Drinks on the menu, with pourability resolved against the hardware.
 
@@ -326,11 +333,11 @@ def ws_drinks_list():
     dispensers = _dispenser_map()
     counts = _pour_counts()
     drinks = _all_drinks(include_off_menu=include_off_menu)
-    return json.dumps([_drink_json(d, dispensers, counts) for d in drinks]), \
-        200, {'Content-Type': 'application/json'}
+    return [DrinkOut(**_drink_json(d, dispensers, counts)) for d in drinks]
 
 
 @app.route('/ws/drink/<int:drink_id>/pour', methods=["POST"])
+@api.validate(resp=Spec(HTTP_200=Poured))
 def ws_drink_pour(drink_id):
     """Pour a drink.
 
@@ -339,7 +346,7 @@ def ws_drink_pour(drink_id):
     a name stops matching the moment someone renames an ingredient.
     """
     if app.options.must_login_to_dispense and not current_user.is_authenticated:
-        return "login required"
+        raise Unauthorized("Log in to pour")
 
     data = request.json
     if not data or 'volumes' not in data:
@@ -415,14 +422,15 @@ def ws_drink_pour(drink_id):
         db.session.add(DrinkLog(poured.id, int(time()), total_ml))
         db.session.commit()
 
-    return "ok\n"
+    return Poured(ml=total_ml)
 
 
 @app.route('/ws/drink/<int:drink_id>')
+@api.validate(resp=Spec(HTTP_200=Poured))
 def ws_drink_legacy(drink_id):
     """Original query-string pour, kept for the legacy Jinja UI."""
     if app.options.must_login_to_dispense and not current_user.is_authenticated:
-        return "login required"
+        raise Unauthorized("Log in to pour")
 
     recipe = {}
     for arg in request.args:
@@ -437,18 +445,19 @@ def ws_drink_legacy(drink_id):
     except mixer.BartendroBusyError as err:
         raise ServiceUnavailable(err)
 
-    return "ok\n"
+    return Poured(ml=sum(recipe.values()))
 
 
 @app.route('/ws/shots/<int:ingredient_id>')
+@api.validate(resp=Spec(HTTP_200=Outcome))
 def ws_shots(ingredient_id):
     if app.options.must_login_to_dispense and not current_user.is_authenticated:
-        return "login required"
+        raise Unauthorized("Log in to pour")
 
     dispenser = (db.session.query(Dispenser)
                  .filter(Dispenser.ingredient_id == ingredient_id).first())
     if not dispenser:
-        return "this ingredient is not available"
+        return Outcome(ok=False, message="Nothing on the machine holds that.")
 
     try:
         app.mixer.dispense_shot(dispenser, app.options.shot_size)
@@ -459,7 +468,7 @@ def ws_shots(ingredient_id):
     except mixer.BartendroBusyError as err:
         raise ServiceUnavailable(err)
 
-    return ""
+    return Outcome(ok=True)
 
 
 def _serving_size(data):
@@ -573,6 +582,7 @@ def _apply_recipe(drink, data, catalogue):
 
 @app.route('/ws/recipe/save', methods=["POST"])
 @login_required
+@api.validate(resp=Spec(HTTP_200=DrinkOut))
 def ws_recipe_save():
     data = request.json
     if not data or not data.get('name', '').strip():
@@ -596,8 +606,7 @@ def ws_recipe_save():
     db.session.commit()
 
     dispensers = _dispenser_map()
-    return json.dumps(_drink_json(drink, dispensers, _pour_counts())), \
-        200, {'Content-Type': 'application/json'}
+    return DrinkOut(**_drink_json(drink, dispensers, _pour_counts()))
 
 
 def _delete_drink(drink):
@@ -643,6 +652,7 @@ def _requested_ids(data):
 
 @app.route('/ws/recipe/<int:drink_id>', methods=["DELETE"])
 @login_required
+@api.validate(resp=Spec(HTTP_200=Ok))
 def ws_recipe_delete(drink_id):
     drink = db.session.query(Drink).get(drink_id)
     if not drink:
@@ -651,11 +661,12 @@ def ws_recipe_delete(drink_id):
     _delete_drink(drink)
     db.session.commit()
     _invalidate_menu_cache()
-    return "ok\n"
+    return Ok()
 
 
 @app.route('/ws/recipes/bulk', methods=["POST"])
 @login_required
+@api.validate(resp=Spec(HTTP_200=BulkUpdated))
 def ws_recipes_bulk_update():
     """Apply one set of changes across many recipes.
 
@@ -686,12 +697,12 @@ def ws_recipes_bulk_update():
     if 'available' in changes:
         _invalidate_menu_cache()
 
-    return json.dumps({'updated': len(drinks)}), \
-        200, {'Content-Type': 'application/json'}
+    return BulkUpdated(updated=len(drinks))
 
 
 @app.route('/ws/recipes/bulk/delete', methods=["POST"])
 @login_required
+@api.validate(resp=Spec(HTTP_200=Deleted))
 def ws_recipes_bulk_delete():
     data = request.json or {}
     ids = _requested_ids(data)
@@ -703,12 +714,12 @@ def ws_recipes_bulk_delete():
     db.session.commit()
     _invalidate_menu_cache()
 
-    return json.dumps({'deleted': len(drinks)}), \
-        200, {'Content-Type': 'application/json'}
+    return Deleted(deleted=len(drinks))
 
 
 @app.route('/ws/drink/<int:drink_id>/image', methods=["POST"])
 @login_required
+@api.validate(resp=Spec(HTTP_200=ImageSaved))
 def ws_drink_image_upload(drink_id):
     """Attach a picture to a drink for one theme."""
     drink = db.session.query(Drink).get(drink_id)
@@ -729,11 +740,12 @@ def ws_drink_image_upload(drink_id):
         drink.image_light = url
     db.session.commit()
 
-    return json.dumps({'url': url}), 200, {'Content-Type': 'application/json'}
+    return ImageSaved(url=url)
 
 
 @app.route('/ws/drink/<int:drink_id>/image', methods=["DELETE"])
 @login_required
+@api.validate(resp=Spec(HTTP_200=Ok))
 def ws_drink_image_delete(drink_id):
     drink = db.session.query(Drink).get(drink_id)
     if not drink:
@@ -747,25 +759,26 @@ def ws_drink_image_delete(drink_id):
         images.remove_upload(drink.image_light)
         drink.image_light = ''
     db.session.commit()
-    return "ok\n"
+    return Ok()
 
 
 # --- menu sections ---------------------------------------------------------
 
 @app.route('/ws/styles')
 @login_required
+@api.validate(resp=Spec(HTTP_200=List[StyleOut]))
 def ws_styles():
     """Every menu section, in the order the menu shows them."""
     styles = (db.session.query(DrinkStyle)
               .order_by(DrinkStyle.sort_order, db.func.lower(DrinkStyle.name)).all())
     counts = dict(db.session.query(Drink.style_id, db.func.count(Drink.id))
                   .group_by(Drink.style_id).all())
-    return json.dumps([dict(s.json(), drinks=counts.get(s.id, 0)) for s in styles]), \
-        200, {'Content-Type': 'application/json'}
+    return [StyleOut(**dict(s.json(), drinks=counts.get(s.id, 0))) for s in styles]
 
 
 @app.route('/ws/styles/save', methods=['POST'])
 @login_required
+@api.validate(resp=Spec(HTTP_200=List[StyleOut]))
 def ws_styles_save():
     """Create, rename and reorder sections in one write.
 
@@ -804,11 +817,12 @@ def ws_styles_save():
 
     db.session.commit()
     _invalidate_menu_cache()
-    return json.dumps([s.json() for s in out]), 200, {'Content-Type': 'application/json'}
+    return [StyleOut(**s.json()) for s in out]
 
 
 @app.route('/ws/styles/<int:style_id>', methods=['DELETE'])
 @login_required
+@api.validate(resp=Spec(HTTP_200=Unfiled))
 def ws_style_delete(style_id):
     """Remove a section. Its drinks stay, unfiled.
 
@@ -824,11 +838,12 @@ def ws_style_delete(style_id):
     db.session.delete(style)
     db.session.commit()
     _invalidate_menu_cache()
-    return json.dumps({'unfiled': orphaned}), 200, {'Content-Type': 'application/json'}
+    return Unfiled(unfiled=orphaned)
 
 
 @app.route('/ws/recipes/arrange', methods=['POST'])
 @login_required
+@api.validate(resp=Spec(HTTP_200=Arranged))
 def ws_recipes_arrange():
     """Where drinks sit on the menu: which section, and in what order.
 
@@ -861,4 +876,4 @@ def ws_recipes_arrange():
 
     db.session.commit()
     _invalidate_menu_cache()
-    return json.dumps({'arranged': len(pending)}), 200, {'Content-Type': 'application/json'}
+    return Arranged(arranged=len(pending))

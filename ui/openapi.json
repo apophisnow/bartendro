@@ -1,0 +1,3907 @@
+{
+  "components": {
+    "schemas": {
+      "Arranged": {
+        "properties": {
+          "arranged": {
+            "title": "Arranged",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "arranged"
+        ],
+        "title": "Arranged",
+        "type": "object"
+      },
+      "BulkSaved": {
+        "properties": {
+          "saved": {
+            "title": "Saved",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "saved"
+        ],
+        "title": "BulkSaved",
+        "type": "object"
+      },
+      "BulkUpdated": {
+        "properties": {
+          "updated": {
+            "title": "Updated",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "updated"
+        ],
+        "title": "BulkUpdated",
+        "type": "object"
+      },
+      "ColoursAssigned": {
+        "properties": {
+          "assigned": {
+            "title": "Assigned",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "assigned"
+        ],
+        "title": "ColoursAssigned",
+        "type": "object"
+      },
+      "DayTally": {
+        "properties": {
+          "count": {
+            "default": 0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "volume_ml": {
+            "default": 0,
+            "title": "Volume Ml",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "date",
+          "volume_ml"
+        ],
+        "title": "DayTally",
+        "type": "object"
+      },
+      "DebugCounts": {
+        "properties": {
+          "drinks_poured": {
+            "default": 0,
+            "title": "Drinks Poured",
+            "type": "integer"
+          },
+          "shots_poured": {
+            "default": 0,
+            "title": "Shots Poured",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "drinks_poured",
+          "shots_poured"
+        ],
+        "title": "DebugCounts",
+        "type": "object"
+      },
+      "DebugInfo": {
+        "description": "The machine's own account of itself, for when it is misbehaving.",
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/DebugCounts"
+          },
+          "dispenser_positions": {
+            "default": 0,
+            "title": "Dispenser Positions",
+            "type": "integer"
+          },
+          "dispensers": {
+            "default": 0,
+            "title": "Dispensers",
+            "type": "integer"
+          },
+          "log": {
+            "default": "",
+            "title": "Log",
+            "type": "string"
+          },
+          "log_path": {
+            "default": "",
+            "title": "Log Path",
+            "type": "string"
+          },
+          "software_only": {
+            "default": false,
+            "title": "Software Only",
+            "type": "boolean"
+          },
+          "startup_error": {
+            "default": "",
+            "title": "Startup Error",
+            "type": "string"
+          },
+          "startup_log": {
+            "default": "",
+            "title": "Startup Log",
+            "type": "string"
+          },
+          "state": {
+            "default": "unknown",
+            "title": "State",
+            "type": "string"
+          },
+          "system": {
+            "$ref": "#/components/schemas/DebugSystem"
+          },
+          "version": {
+            "default": "",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "counts",
+          "dispenser_positions",
+          "dispensers",
+          "log",
+          "log_path",
+          "software_only",
+          "startup_error",
+          "startup_log",
+          "state",
+          "system",
+          "version"
+        ],
+        "title": "DebugInfo",
+        "type": "object"
+      },
+      "DebugSystem": {
+        "properties": {
+          "disk_free_mb": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Disk Free Mb"
+          },
+          "hostname": {
+            "default": "",
+            "title": "Hostname",
+            "type": "string"
+          },
+          "load": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Load"
+          },
+          "platform": {
+            "default": "",
+            "title": "Platform",
+            "type": "string"
+          },
+          "python": {
+            "default": "",
+            "title": "Python",
+            "type": "string"
+          },
+          "uptime_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Uptime Seconds"
+          }
+        },
+        "required": [
+          "disk_free_mb",
+          "hostname",
+          "load",
+          "platform",
+          "python",
+          "uptime_seconds"
+        ],
+        "title": "DebugSystem",
+        "type": "object"
+      },
+      "Deleted": {
+        "properties": {
+          "deleted": {
+            "title": "Deleted",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "deleted"
+        ],
+        "title": "Deleted",
+        "type": "object"
+      },
+      "DispenserInfo": {
+        "properties": {
+          "connected": {
+            "default": true,
+            "title": "Connected",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "ingredient_id": {
+            "default": 0,
+            "title": "Ingredient Id",
+            "type": "integer"
+          },
+          "ingredient_name": {
+            "default": "",
+            "title": "Ingredient Name",
+            "type": "string"
+          },
+          "led_color": {
+            "default": "",
+            "title": "Led Color",
+            "type": "string"
+          },
+          "level_reading": {
+            "default": 0,
+            "title": "Level Reading",
+            "type": "integer"
+          },
+          "level_state": {
+            "default": 0,
+            "title": "Level State",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "connected",
+          "id",
+          "ingredient_id",
+          "ingredient_name",
+          "led_color",
+          "level_reading",
+          "level_state"
+        ],
+        "title": "DispenserInfo",
+        "type": "object"
+      },
+      "DispenserInfoList": {
+        "items": {
+          "$ref": "#/components/schemas/DispenserInfo"
+        },
+        "title": "DispenserInfoList",
+        "type": "array"
+      },
+      "DispenserTicks": {
+        "description": "Raw hall-sensor counts, for working out why a pump will not stop.",
+        "properties": {
+          "dispenser": {
+            "title": "Dispenser",
+            "type": "integer"
+          },
+          "dispensing": {
+            "title": "Dispensing",
+            "type": "integer"
+          },
+          "over_current": {
+            "title": "Over Current",
+            "type": "integer"
+          },
+          "ticks": {
+            "title": "Ticks",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dispenser",
+          "dispensing",
+          "over_current",
+          "ticks"
+        ],
+        "title": "DispenserTicks",
+        "type": "object"
+      },
+      "DisplayOptions": {
+        "description": "What the drinks screen is allowed to know.\n\nAn allowlist, not a filtered copy of the options table: that table holds\nthe admin password, and an option added later must not leak simply because\nnobody remembered to exclude it.",
+        "properties": {
+          "drink_size": {
+            "default": 150,
+            "title": "Drink Size",
+            "type": "integer"
+          },
+          "max_dispense_ml": {
+            "title": "Max Dispense Ml",
+            "type": "integer"
+          },
+          "max_ingredient_ml": {
+            "default": 120,
+            "title": "Max Ingredient Ml",
+            "type": "integer"
+          },
+          "metric": {
+            "default": false,
+            "title": "Metric",
+            "type": "boolean"
+          },
+          "must_login_to_dispense": {
+            "default": false,
+            "title": "Must Login To Dispense",
+            "type": "boolean"
+          },
+          "shot_size": {
+            "default": 30,
+            "title": "Shot Size",
+            "type": "integer"
+          },
+          "show_double": {
+            "default": true,
+            "title": "Show Double",
+            "type": "boolean"
+          },
+          "show_feeling_lucky": {
+            "default": false,
+            "title": "Show Feeling Lucky",
+            "type": "boolean"
+          },
+          "show_size": {
+            "default": true,
+            "title": "Show Size",
+            "type": "boolean"
+          },
+          "show_strength": {
+            "default": true,
+            "title": "Show Strength",
+            "type": "boolean"
+          },
+          "show_taster": {
+            "default": false,
+            "title": "Show Taster",
+            "type": "boolean"
+          },
+          "standard_pour_ml": {
+            "default": 44,
+            "title": "Standard Pour Ml",
+            "type": "integer"
+          },
+          "strength_steps": {
+            "default": 2,
+            "title": "Strength Steps",
+            "type": "integer"
+          },
+          "taster_size": {
+            "default": 30,
+            "title": "Taster Size",
+            "type": "integer"
+          },
+          "use_shotbot_ui": {
+            "default": false,
+            "title": "Use Shotbot Ui",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "drink_size",
+          "max_dispense_ml",
+          "max_ingredient_ml",
+          "metric",
+          "must_login_to_dispense",
+          "shot_size",
+          "show_double",
+          "show_feeling_lucky",
+          "show_size",
+          "show_strength",
+          "show_taster",
+          "standard_pour_ml",
+          "strength_steps",
+          "taster_size",
+          "use_shotbot_ui"
+        ],
+        "title": "DisplayOptions",
+        "type": "object"
+      },
+      "Drink": {
+        "properties": {
+          "available": {
+            "default": false,
+            "title": "Available",
+            "type": "boolean"
+          },
+          "desc": {
+            "default": "",
+            "title": "Desc",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "image_dark": {
+            "default": "",
+            "title": "Image Dark",
+            "type": "string"
+          },
+          "image_light": {
+            "default": "",
+            "title": "Image Light",
+            "type": "string"
+          },
+          "ingredients": {
+            "items": {
+              "$ref": "#/components/schemas/DrinkIngredient"
+            },
+            "title": "Ingredients",
+            "type": "array"
+          },
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
+          },
+          "on_menu": {
+            "default": false,
+            "title": "On Menu",
+            "type": "boolean"
+          },
+          "pour_count": {
+            "default": 0,
+            "title": "Pour Count",
+            "type": "integer"
+          },
+          "sort_order": {
+            "default": 0,
+            "title": "Sort Order",
+            "type": "integer"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/DrinkStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "style": {
+            "default": "",
+            "title": "Style",
+            "type": "string"
+          },
+          "style_id": {
+            "default": 0,
+            "title": "Style Id",
+            "type": "integer"
+          },
+          "style_rank": {
+            "default": 0,
+            "title": "Style Rank",
+            "type": "integer"
+          },
+          "sugg_size": {
+            "default": 0,
+            "title": "Sugg Size",
+            "type": "integer"
+          },
+          "unavailable_because": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unavailable Because",
+            "type": "array"
+          }
+        },
+        "required": [
+          "available",
+          "desc",
+          "id",
+          "image_dark",
+          "image_light",
+          "ingredients",
+          "name",
+          "on_menu",
+          "pour_count",
+          "sort_order",
+          "steps",
+          "style",
+          "style_id",
+          "style_rank",
+          "sugg_size",
+          "unavailable_because"
+        ],
+        "title": "Drink",
+        "type": "object"
+      },
+      "DrinkIngredient": {
+        "description": "One line of a recipe: an ingredient, how much, and who delivers it.",
+        "properties": {
+          "abv": {
+            "default": 0,
+            "title": "Abv",
+            "type": "number"
+          },
+          "amount": {
+            "default": "",
+            "title": "Amount",
+            "type": "string"
+          },
+          "character": {
+            "default": "unknown",
+            "enum": [
+              "alcohol",
+              "sweet",
+              "tart",
+              "bitter",
+              "garnish",
+              "unknown"
+            ],
+            "title": "Character",
+            "type": "string"
+          },
+          "dispensed": {
+            "default": false,
+            "title": "Dispensed",
+            "type": "boolean"
+          },
+          "external": {
+            "default": false,
+            "title": "External",
+            "type": "boolean"
+          },
+          "ingredient_id": {
+            "title": "Ingredient Id",
+            "type": "integer"
+          },
+          "led_color": {
+            "default": "",
+            "title": "Led Color",
+            "type": "string"
+          },
+          "made_from": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MadeFrom"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Made From"
+          },
+          "manual": {
+            "default": true,
+            "title": "Manual",
+            "type": "boolean"
+          },
+          "ml": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Ml"
+          },
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
+          },
+          "parts": {
+            "default": 0,
+            "title": "Parts",
+            "type": "number"
+          },
+          "poured_as": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IngredientRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "role": {
+            "default": "missing",
+            "enum": [
+              "machine",
+              "hand",
+              "missing"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "short_name": {
+            "default": "",
+            "title": "Short Name",
+            "type": "string"
+          },
+          "step_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Step Id"
+          },
+          "unit": {
+            "default": "parts",
+            "enum": [
+              "parts",
+              "ml",
+              "oz",
+              "dash",
+              "pcs"
+            ],
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "default": 0,
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "abv",
+          "amount",
+          "character",
+          "dispensed",
+          "external",
+          "ingredient_id",
+          "led_color",
+          "made_from",
+          "manual",
+          "ml",
+          "name",
+          "parts",
+          "poured_as",
+          "role",
+          "short_name",
+          "step_id",
+          "unit",
+          "value"
+        ],
+        "title": "DrinkIngredient",
+        "type": "object"
+      },
+      "DrinkList": {
+        "items": {
+          "$ref": "#/components/schemas/Drink"
+        },
+        "title": "DrinkList",
+        "type": "array"
+      },
+      "DrinkStep": {
+        "description": "One instruction in a recipe's method.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "seq": {
+            "default": 0,
+            "title": "Seq",
+            "type": "integer"
+          },
+          "text": {
+            "default": "",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "seq",
+          "text"
+        ],
+        "title": "DrinkStep",
+        "type": "object"
+      },
+      "DrinkStyle": {
+        "description": "A section of the menu, with how many drinks are filed under it.",
+        "properties": {
+          "drinks": {
+            "default": 0,
+            "title": "Drinks",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
+          },
+          "sort_order": {
+            "default": 0,
+            "title": "Sort Order",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "drinks",
+          "id",
+          "name",
+          "sort_order"
+        ],
+        "title": "DrinkStyle",
+        "type": "object"
+      },
+      "DrinkStyleList": {
+        "items": {
+          "$ref": "#/components/schemas/DrinkStyle"
+        },
+        "title": "DrinkStyleList",
+        "type": "array"
+      },
+      "DrinkTally": {
+        "properties": {
+          "count": {
+            "default": 0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "drink_id": {
+            "title": "Drink Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "volume_ml": {
+            "default": 0,
+            "title": "Volume Ml",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "drink_id",
+          "name",
+          "volume_ml"
+        ],
+        "title": "DrinkTally",
+        "type": "object"
+      },
+      "ImageSaved": {
+        "description": "Where the picture ended up, ready to put in an <img src>.",
+        "properties": {
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "ImageSaved",
+        "type": "object"
+      },
+      "Ingredient": {
+        "description": "A row in the catalogue: anything that can go in a drink.",
+        "properties": {
+          "abv": {
+            "default": 0,
+            "title": "Abv",
+            "type": "integer"
+          },
+          "brand": {
+            "default": "",
+            "title": "Brand",
+            "type": "string"
+          },
+          "can_substitute": {
+            "default": true,
+            "title": "Can Substitute",
+            "type": "boolean"
+          },
+          "character": {
+            "default": 0,
+            "title": "Character",
+            "type": "integer"
+          },
+          "components": {
+            "items": {
+              "$ref": "#/components/schemas/IngredientComponent"
+            },
+            "title": "Components",
+            "type": "array"
+          },
+          "desc": {
+            "default": "",
+            "title": "Desc",
+            "type": "string"
+          },
+          "external": {
+            "default": false,
+            "title": "External",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "image_dark": {
+            "default": "",
+            "title": "Image Dark",
+            "type": "string"
+          },
+          "image_light": {
+            "default": "",
+            "title": "Image Light",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
+          },
+          "name_pattern": {
+            "default": "",
+            "title": "Name Pattern",
+            "type": "string"
+          },
+          "parent_id": {
+            "default": 0,
+            "title": "Parent Id",
+            "type": "integer"
+          },
+          "short_name": {
+            "default": "",
+            "title": "Short Name",
+            "type": "string"
+          },
+          "substitute_rank": {
+            "default": 0,
+            "title": "Substitute Rank",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "abv",
+          "brand",
+          "can_substitute",
+          "character",
+          "components",
+          "desc",
+          "external",
+          "id",
+          "image_dark",
+          "image_light",
+          "name",
+          "name_pattern",
+          "parent_id",
+          "short_name",
+          "substitute_rank"
+        ],
+        "title": "Ingredient",
+        "type": "object"
+      },
+      "IngredientComponent": {
+        "description": "One thing that goes into a mix, as a share rather than an amount.\n\nRows sharing a group are related, and share_mode says how: \"and\" needs all\nof them, \"or\" takes the first that is loaded, \"and_or\" divides the share\nbetween whichever are there. Group zero stands alone.",
+        "properties": {
+          "component_id": {
+            "title": "Component Id",
+            "type": "integer"
+          },
+          "parts": {
+            "default": 1,
+            "title": "Parts",
+            "type": "number"
+          },
+          "sequence": {
+            "default": 0,
+            "title": "Sequence",
+            "type": "integer"
+          },
+          "share_group": {
+            "default": 0,
+            "title": "Share Group",
+            "type": "integer"
+          },
+          "share_mode": {
+            "default": "and",
+            "enum": [
+              "and",
+              "or",
+              "and_or"
+            ],
+            "title": "Share Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "component_id",
+          "parts",
+          "sequence",
+          "share_group",
+          "share_mode"
+        ],
+        "title": "IngredientComponent",
+        "type": "object"
+      },
+      "IngredientComponentList": {
+        "items": {
+          "$ref": "#/components/schemas/IngredientComponent"
+        },
+        "title": "IngredientComponentList",
+        "type": "array"
+      },
+      "IngredientList": {
+        "items": {
+          "$ref": "#/components/schemas/Ingredient"
+        },
+        "title": "IngredientList",
+        "type": "array"
+      },
+      "IngredientRef": {
+        "description": "An ingredient named in passing: what was poured, or what it was made of.",
+        "properties": {
+          "ingredient_id": {
+            "title": "Ingredient Id",
+            "type": "integer"
+          },
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
+          },
+          "short_name": {
+            "default": "",
+            "title": "Short Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ingredient_id",
+          "name",
+          "short_name"
+        ],
+        "title": "IngredientRef",
+        "type": "object"
+      },
+      "IngredientTally": {
+        "properties": {
+          "count": {
+            "default": 0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "ingredient_id": {
+            "title": "Ingredient Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "volume_ml": {
+            "default": 0,
+            "title": "Volume Ml",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "ingredient_id",
+          "name",
+          "volume_ml"
+        ],
+        "title": "IngredientTally",
+        "type": "object"
+      },
+      "LedsApplied": {
+        "properties": {
+          "lit": {
+            "title": "Lit",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "lit"
+        ],
+        "title": "LedsApplied",
+        "type": "object"
+      },
+      "LevelSet": {
+        "description": "The reading that was just recorded as a threshold.",
+        "properties": {
+          "level": {
+            "title": "Level",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "level"
+        ],
+        "title": "LevelSet",
+        "type": "object"
+      },
+      "LevelsSet": {
+        "description": "The same, for every dispenser that answered, in chain order.",
+        "properties": {
+          "levels": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Levels",
+            "type": "array"
+          }
+        },
+        "required": [
+          "levels"
+        ],
+        "title": "LevelsSet",
+        "type": "object"
+      },
+      "LiquidLevel": {
+        "description": "One dispenser's calibration. Null where the sensor did not answer.",
+        "properties": {
+          "current": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Current"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "low": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Low"
+          },
+          "out": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Out"
+          }
+        },
+        "required": [
+          "current",
+          "id",
+          "low",
+          "out"
+        ],
+        "title": "LiquidLevel",
+        "type": "object"
+      },
+      "LiquidLevelState": {
+        "properties": {
+          "dispensers": {
+            "items": {
+              "$ref": "#/components/schemas/LiquidLevel"
+            },
+            "title": "Dispensers",
+            "type": "array"
+          },
+          "enabled": {
+            "default": false,
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "dispensers",
+          "enabled"
+        ],
+        "title": "LiquidLevelState",
+        "type": "object"
+      },
+      "MadeFrom": {
+        "description": "One part of a mix built in the glass, with its share of the line.",
+        "properties": {
+          "ingredient_id": {
+            "title": "Ingredient Id",
+            "type": "integer"
+          },
+          "led_color": {
+            "default": "",
+            "title": "Led Color",
+            "type": "string"
+          },
+          "ml": {
+            "default": 0,
+            "title": "Ml",
+            "type": "number"
+          },
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
+          },
+          "short_name": {
+            "default": "",
+            "title": "Short Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ingredient_id",
+          "led_color",
+          "ml",
+          "name",
+          "short_name"
+        ],
+        "title": "MadeFrom",
+        "type": "object"
+      },
+      "NetworkApplyResult": {
+        "description": "Outcome of the last mode switch, polled once the box is reachable again.",
+        "properties": {
+          "busy": {
+            "default": false,
+            "title": "Busy",
+            "type": "boolean"
+          },
+          "error": {
+            "default": "",
+            "title": "Error",
+            "type": "string"
+          },
+          "finished_at": {
+            "default": 0,
+            "title": "Finished At",
+            "type": "integer"
+          },
+          "phase": {
+            "default": "idle",
+            "enum": [
+              "idle",
+              "applying",
+              "ok",
+              "failed"
+            ],
+            "title": "Phase",
+            "type": "string"
+          },
+          "target": {
+            "default": "",
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "busy",
+          "error",
+          "finished_at",
+          "phase",
+          "target"
+        ],
+        "title": "NetworkApplyResult",
+        "type": "object"
+      },
+      "NetworkApplying": {
+        "description": "Accepted, and being applied on a worker thread. Poll /ws/network/result.",
+        "properties": {
+          "ap_ip": {
+            "default": "",
+            "title": "Ap Ip",
+            "type": "string"
+          },
+          "applying": {
+            "const": true,
+            "default": true,
+            "title": "Applying",
+            "type": "boolean"
+          },
+          "mode": {
+            "enum": [
+              "ap",
+              "client"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "target": {
+            "default": "",
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ap_ip",
+          "applying",
+          "mode",
+          "target"
+        ],
+        "title": "NetworkApplying",
+        "type": "object"
+      },
+      "NetworkStatus": {
+        "properties": {
+          "ap_ip": {
+            "default": "",
+            "title": "Ap Ip",
+            "type": "string"
+          },
+          "ap_secured": {
+            "default": false,
+            "title": "Ap Secured",
+            "type": "boolean"
+          },
+          "ap_ssid": {
+            "default": "bartendro",
+            "title": "Ap Ssid",
+            "type": "string"
+          },
+          "available": {
+            "default": false,
+            "title": "Available",
+            "type": "boolean"
+          },
+          "configured_mode": {
+            "default": "ap",
+            "enum": [
+              "ap",
+              "client"
+            ],
+            "title": "Configured Mode",
+            "type": "string"
+          },
+          "configured_ssid": {
+            "default": "",
+            "title": "Configured Ssid",
+            "type": "string"
+          },
+          "connected": {
+            "default": false,
+            "title": "Connected",
+            "type": "boolean"
+          },
+          "device": {
+            "default": "",
+            "title": "Device",
+            "type": "string"
+          },
+          "hidden": {
+            "default": false,
+            "title": "Hidden",
+            "type": "boolean"
+          },
+          "ip": {
+            "default": "",
+            "title": "Ip",
+            "type": "string"
+          },
+          "last_result": {
+            "$ref": "#/components/schemas/NetworkApplyResult"
+          },
+          "mode": {
+            "default": "unknown",
+            "enum": [
+              "ap",
+              "client",
+              "unknown"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "title": "Reason",
+            "type": "string"
+          },
+          "ssid": {
+            "default": "",
+            "title": "Ssid",
+            "type": "string"
+          },
+          "wifi_passwd_set": {
+            "default": false,
+            "title": "Wifi Passwd Set",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ap_ip",
+          "ap_secured",
+          "ap_ssid",
+          "available",
+          "configured_mode",
+          "configured_ssid",
+          "connected",
+          "device",
+          "hidden",
+          "ip",
+          "last_result",
+          "mode",
+          "reason",
+          "ssid",
+          "wifi_passwd_set"
+        ],
+        "title": "NetworkStatus",
+        "type": "object"
+      },
+      "Ok": {
+        "description": "An action that either worked or raised. Nothing to report but that.",
+        "properties": {
+          "ok": {
+            "const": true,
+            "default": true,
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "Ok",
+        "type": "object"
+      },
+      "OptionsResponse": {
+        "properties": {
+          "options": {
+            "$ref": "#/components/schemas/SystemOptions"
+          }
+        },
+        "required": [
+          "options"
+        ],
+        "title": "OptionsResponse",
+        "type": "object"
+      },
+      "OptionsSaved": {
+        "properties": {
+          "reload": {
+            "default": false,
+            "title": "Reload",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "reload"
+        ],
+        "title": "OptionsSaved",
+        "type": "object"
+      },
+      "Outcome": {
+        "description": "An action that can fail without it being an HTTP error.\n\nA pump that will not answer a ping is a fact about the hardware, not a bad\nrequest, and the caller wants the sentence rather than a status code.",
+        "properties": {
+          "message": {
+            "default": "",
+            "title": "Message",
+            "type": "string"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "message",
+          "ok"
+        ],
+        "title": "Outcome",
+        "type": "object"
+      },
+      "PourReport": {
+        "description": "Everything poured in a period, by drink, by ingredient and by day.",
+        "properties": {
+          "begin": {
+            "title": "Begin",
+            "type": "integer"
+          },
+          "by_day": {
+            "items": {
+              "$ref": "#/components/schemas/DayTally"
+            },
+            "title": "By Day",
+            "type": "array"
+          },
+          "drinks": {
+            "$ref": "#/components/schemas/Tally"
+          },
+          "end": {
+            "title": "End",
+            "type": "integer"
+          },
+          "shots": {
+            "$ref": "#/components/schemas/Tally"
+          },
+          "top_drinks": {
+            "items": {
+              "$ref": "#/components/schemas/DrinkTally"
+            },
+            "title": "Top Drinks",
+            "type": "array"
+          },
+          "top_ingredients": {
+            "items": {
+              "$ref": "#/components/schemas/IngredientTally"
+            },
+            "title": "Top Ingredients",
+            "type": "array"
+          }
+        },
+        "required": [
+          "begin",
+          "by_day",
+          "drinks",
+          "end",
+          "shots",
+          "top_drinks",
+          "top_ingredients"
+        ],
+        "title": "PourReport",
+        "type": "object"
+      },
+      "Poured": {
+        "description": "A drink that was actually made.",
+        "properties": {
+          "ml": {
+            "default": 0,
+            "title": "Ml",
+            "type": "number"
+          },
+          "ok": {
+            "const": true,
+            "default": true,
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ml",
+          "ok"
+        ],
+        "title": "Poured",
+        "type": "object"
+      },
+      "Restarting": {
+        "properties": {
+          "restarting": {
+            "const": true,
+            "default": true,
+            "title": "Restarting",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "restarting"
+        ],
+        "title": "Restarting",
+        "type": "object"
+      },
+      "SavedId": {
+        "description": "The row that was written, whether it was new or not.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "SavedId",
+        "type": "object"
+      },
+      "Session": {
+        "description": "Whether this browser is logged in.",
+        "properties": {
+          "authenticated": {
+            "title": "Authenticated",
+            "type": "boolean"
+          },
+          "user": {
+            "default": "",
+            "title": "User",
+            "type": "string"
+          }
+        },
+        "required": [
+          "authenticated",
+          "user"
+        ],
+        "title": "Session",
+        "type": "object"
+      },
+      "Status": {
+        "description": "Whether the machine can pour right now, and why not if it cannot.",
+        "properties": {
+          "busy": {
+            "title": "Busy",
+            "type": "boolean"
+          },
+          "dispensers": {
+            "default": 0,
+            "title": "Dispensers",
+            "type": "integer"
+          },
+          "message": {
+            "default": "",
+            "title": "Message",
+            "type": "string"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "simulate_forced": {
+            "default": false,
+            "title": "Simulate Forced",
+            "type": "boolean"
+          },
+          "software_only": {
+            "default": false,
+            "title": "Software Only",
+            "type": "boolean"
+          },
+          "state": {
+            "enum": [
+              "starting",
+              "checking",
+              "ready",
+              "low",
+              "out",
+              "pouring",
+              "error"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "busy",
+          "dispensers",
+          "message",
+          "ok",
+          "simulate_forced",
+          "software_only",
+          "state"
+        ],
+        "title": "Status",
+        "type": "object"
+      },
+      "SystemOptions": {
+        "description": "Everything in the options table, typed.\n\nThe rows are stored as text and read back with `int()`, and because\n`isinstance(True, int)` holds, every flag arrived at the browser as 0 or 1\nwhile the TypeScript claimed a boolean. Declaring them `bool` here makes\npydantic do the conversion once, in the one place that should know.",
+        "properties": {
+          "ap_passwd": {
+            "default": "",
+            "title": "Ap Passwd",
+            "type": "string"
+          },
+          "ap_ssid": {
+            "default": "bartendro",
+            "title": "Ap Ssid",
+            "type": "string"
+          },
+          "drink_size": {
+            "default": 150,
+            "title": "Drink Size",
+            "type": "integer"
+          },
+          "login_name": {
+            "default": "bartendro",
+            "title": "Login Name",
+            "type": "string"
+          },
+          "login_passwd": {
+            "default": "",
+            "title": "Login Passwd",
+            "type": "string"
+          },
+          "max_ingredient_ml": {
+            "default": 120,
+            "title": "Max Ingredient Ml",
+            "type": "integer"
+          },
+          "metric": {
+            "default": false,
+            "title": "Metric",
+            "type": "boolean"
+          },
+          "must_login_to_dispense": {
+            "default": false,
+            "title": "Must Login To Dispense",
+            "type": "boolean"
+          },
+          "shot_size": {
+            "default": 30,
+            "title": "Shot Size",
+            "type": "integer"
+          },
+          "show_double": {
+            "default": true,
+            "title": "Show Double",
+            "type": "boolean"
+          },
+          "show_feeling_lucky": {
+            "default": false,
+            "title": "Show Feeling Lucky",
+            "type": "boolean"
+          },
+          "show_size": {
+            "default": true,
+            "title": "Show Size",
+            "type": "boolean"
+          },
+          "show_strength": {
+            "default": true,
+            "title": "Show Strength",
+            "type": "boolean"
+          },
+          "show_taster": {
+            "default": false,
+            "title": "Show Taster",
+            "type": "boolean"
+          },
+          "simulate_hardware": {
+            "default": false,
+            "title": "Simulate Hardware",
+            "type": "boolean"
+          },
+          "standard_pour_ml": {
+            "default": 44,
+            "title": "Standard Pour Ml",
+            "type": "integer"
+          },
+          "strength_steps": {
+            "default": 2,
+            "title": "Strength Steps",
+            "type": "integer"
+          },
+          "taster_size": {
+            "default": 30,
+            "title": "Taster Size",
+            "type": "integer"
+          },
+          "test_dispense_ml": {
+            "default": 10,
+            "title": "Test Dispense Ml",
+            "type": "integer"
+          },
+          "turbo_mode": {
+            "default": false,
+            "title": "Turbo Mode",
+            "type": "boolean"
+          },
+          "use_liquid_level_sensors": {
+            "default": false,
+            "title": "Use Liquid Level Sensors",
+            "type": "boolean"
+          },
+          "use_shotbot_ui": {
+            "default": false,
+            "title": "Use Shotbot Ui",
+            "type": "boolean"
+          },
+          "wifi_hidden": {
+            "default": false,
+            "title": "Wifi Hidden",
+            "type": "boolean"
+          },
+          "wifi_mode": {
+            "default": "ap",
+            "title": "Wifi Mode",
+            "type": "string"
+          },
+          "wifi_passwd": {
+            "default": "",
+            "title": "Wifi Passwd",
+            "type": "string"
+          },
+          "wifi_ssid": {
+            "default": "",
+            "title": "Wifi Ssid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ap_passwd",
+          "ap_ssid",
+          "drink_size",
+          "login_name",
+          "login_passwd",
+          "max_ingredient_ml",
+          "metric",
+          "must_login_to_dispense",
+          "shot_size",
+          "show_double",
+          "show_feeling_lucky",
+          "show_size",
+          "show_strength",
+          "show_taster",
+          "simulate_hardware",
+          "standard_pour_ml",
+          "strength_steps",
+          "taster_size",
+          "test_dispense_ml",
+          "turbo_mode",
+          "use_liquid_level_sensors",
+          "use_shotbot_ui",
+          "wifi_hidden",
+          "wifi_mode",
+          "wifi_passwd",
+          "wifi_ssid"
+        ],
+        "title": "SystemOptions",
+        "type": "object"
+      },
+      "Tally": {
+        "properties": {
+          "count": {
+            "default": 0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "volume_ml": {
+            "default": 0,
+            "title": "Volume Ml",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "volume_ml"
+        ],
+        "title": "Tally",
+        "type": "object"
+      },
+      "Trending": {
+        "description": "What is being poured lately. Public, so the kiosk can ask.",
+        "properties": {
+          "begin": {
+            "title": "Begin",
+            "type": "integer"
+          },
+          "drinks": {
+            "items": {
+              "$ref": "#/components/schemas/TrendingDrink"
+            },
+            "title": "Drinks",
+            "type": "array"
+          },
+          "end": {
+            "title": "End",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "begin",
+          "drinks",
+          "end"
+        ],
+        "title": "Trending",
+        "type": "object"
+      },
+      "TrendingDrink": {
+        "properties": {
+          "count": {
+            "default": 0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "drink_id": {
+            "title": "Drink Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "count",
+          "drink_id",
+          "name"
+        ],
+        "title": "TrendingDrink",
+        "type": "object"
+      },
+      "Unfiled": {
+        "description": "How many drinks lost their section when it was deleted.",
+        "properties": {
+          "unfiled": {
+            "title": "Unfiled",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "unfiled"
+        ],
+        "title": "Unfiled",
+        "type": "object"
+      },
+      "UploadAccepted": {
+        "description": "A database that parsed. Nothing has been replaced yet.",
+        "properties": {
+          "file_name": {
+            "title": "File Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file_name"
+        ],
+        "title": "UploadAccepted",
+        "type": "object"
+      },
+      "ValidationError": {
+        "description": "Model of a validation error response.",
+        "items": {
+          "$ref": "#/components/schemas/ValidationErrorElement"
+        },
+        "title": "ValidationError",
+        "type": "array"
+      },
+      "ValidationErrorElement": {
+        "description": "Model of a validation error response element.",
+        "properties": {
+          "ctx": {
+            "title": "Error context",
+            "type": "object"
+          },
+          "loc": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing field name",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Error message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationErrorElement",
+        "type": "object"
+      },
+      "WifiNetwork": {
+        "properties": {
+          "secure": {
+            "default": false,
+            "title": "Secure",
+            "type": "boolean"
+          },
+          "signal": {
+            "default": 0,
+            "title": "Signal",
+            "type": "integer"
+          },
+          "ssid": {
+            "title": "Ssid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "secure",
+          "signal",
+          "ssid"
+        ],
+        "title": "WifiNetwork",
+        "type": "object"
+      },
+      "WifiScan": {
+        "properties": {
+          "networks": {
+            "items": {
+              "$ref": "#/components/schemas/WifiNetwork"
+            },
+            "title": "Networks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "networks"
+        ],
+        "title": "WifiScan",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "The drink robot's HTTP API. Consumed by frontend/.",
+    "title": "Bartendro",
+    "version": "1.0.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/ws/checklevels": {
+      "get": {
+        "description": "",
+        "operationId": "get__ws_checklevels",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "ws_check_levels <GET>",
+        "tags": []
+      }
+    },
+    "/ws/clean": {
+      "get": {
+        "description": "",
+        "operationId": "get__ws_clean",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Outcome"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "ws_dispenser_clean <GET>",
+        "tags": []
+      }
+    },
+    "/ws/clean/left": {
+      "get": {
+        "description": "",
+        "operationId": "get__ws_clean_left",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Outcome"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "ws_dispenser_clean_left <GET>",
+        "tags": []
+      }
+    },
+    "/ws/clean/right": {
+      "get": {
+        "description": "",
+        "operationId": "get__ws_clean_right",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Outcome"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "ws_dispenser_clean_right <GET>",
+        "tags": []
+      }
+    },
+    "/ws/debug": {
+      "get": {
+        "description": "Gathered rather than computed: each part is wrapped, because the reason someone is on this page is usually that something here is broken, and a page that cannot render because the driver is unreachable is the one failure it must not have.",
+        "operationId": "get__ws_debug",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DebugInfo"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "The machine's own account of itself, for when it is misbehaving.",
+        "tags": []
+      }
+    },
+    "/ws/dispenser/{disp}/off": {
+      "get": {
+        "description": "",
+        "operationId": "get__ws_dispenser_{disp}_off",
+        "parameters": [
+          {
+            "description": "",
+            "in": "path",
+            "name": "disp",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Outcome"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "ws_dispenser_off <GET>",
+        "tags": []
+      }
+    },
+    "/ws/dispenser/{disp}/on": {
+      "get": {
+        "description": "",
+        "operationId": "get__ws_dispenser_{disp}_on",
+        "parameters": [
+          {
+            "description": "",
+            "in": "path",
+            "name": "disp",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Outcome"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "ws_dispenser_on <GET>",
+        "tags": []
+      }
+    },
+    "/ws/dispenser/{disp}/on/reverse": {
+      "get": {
+        "description": "",
+        "operationId": "get__ws_dispenser_{disp}_on_reverse",
+        "parameters": [
+          {
+            "description": "",
+            "in": "path",
+            "name": "disp",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Outcome"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "ws_dispenser_reverse <GET>",
+        "tags": []
+      }
+    },
+    "/ws/dispenser/{disp}/test": {
+      "get": {
+        "description": "",
+        "operationId": "get__ws_dispenser_{disp}_test",
+        "parameters": [
+          {
+            "description": "",
+            "in": "path",
+            "name": "disp",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Outcome"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "ws_dispenser_test <GET>",
+        "tags": []
+      }
+    },
+    "/ws/dispenser/{disp}/ticks": {
+      "get": {
+        "description": "The board stops a dispense from the interrupt its hall sensor raises and from nowhere else, so when a pump runs and never stops, the question is whether that sensor is reporting at all. Reading this before and after running the motor answers it without anyone having to watch the pump.",
+        "operationId": "get__ws_dispenser_{disp}_ticks",
+        "parameters": [
+          {
+            "description": "",
+            "in": "path",
+            "name": "disp",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispenserTicks"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "How many turns this pump has counted. Read only; moves nothing.",
+        "tags": []
+      }
+    },
+    "/ws/dispensers": {
+      "get": {
+        "description": "",
+        "operationId": "get__ws_dispensers",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispenserInfoList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "ws_dispensers_list <GET>",
+        "tags": []
+      }
+    },
+    "/ws/dispensers/leds": {
+      "post": {
+        "description": "Wanted after a restart, after swapping a board, or after turning the mode on -- the lights live in the dispensers' own memory and a power cycle forgets them.",
+        "operationId": "post__ws_dispensers_leds",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LedsApplied"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Push every stored colour to the pumps.",
+        "tags": []
+      }
+    },
+    "/ws/dispensers/leds/assign": {
+      "post": {
+        "description": "Body: {\"replace\": false} -- true to redo the lot.\n\nFilling the gaps by default, because the usual reason to press this twice is that a pump was added, and the second press should not reshuffle a bar somebody has already learned. Anything chosen by hand is a choice, and choices are kept.",
+        "operationId": "post__ws_dispensers_leds_assign",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ColoursAssigned"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Hand out a colour to every pump that has not been given one.",
+        "tags": []
+      }
+    },
+    "/ws/dispensers/save": {
+      "post": {
+        "description": "",
+        "operationId": "post__ws_dispensers_save",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "ws_dispensers_save <POST>",
+        "tags": []
+      }
+    },
+    "/ws/display-options": {
+      "get": {
+        "description": "Deliberately public: the kiosk is not logged in, so it could not read /ws/options, which is why these settings were being ignored entirely.",
+        "operationId": "get__ws_display-options",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisplayOptions"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Presentation settings for the customer-facing screen.",
+        "tags": []
+      }
+    },
+    "/ws/drink/{drink_id}": {
+      "get": {
+        "description": "",
+        "operationId": "get__ws_drink_{drink_id}",
+        "parameters": [
+          {
+            "description": "",
+            "in": "path",
+            "name": "drink_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Poured"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Original query-string pour, kept for the legacy Jinja UI.",
+        "tags": []
+      }
+    },
+    "/ws/drink/{drink_id}/image": {
+      "delete": {
+        "description": "",
+        "operationId": "delete__ws_drink_{drink_id}_image",
+        "parameters": [
+          {
+            "description": "",
+            "in": "path",
+            "name": "drink_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "ws_drink_image_delete <DELETE>",
+        "tags": []
+      },
+      "post": {
+        "description": "",
+        "operationId": "post__ws_drink_{drink_id}_image",
+        "parameters": [
+          {
+            "description": "",
+            "in": "path",
+            "name": "drink_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageSaved"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Attach a picture to a drink for one theme.",
+        "tags": []
+      }
+    },
+    "/ws/drink/{drink_id}/pour": {
+      "post": {
+        "description": "Body: {\"volumes\": {\"<ingredient_id>\": ml, ...}}. Ingredient names are still accepted as keys so older clients keep working, but ids are preferred -- a name stops matching the moment someone renames an ingredient.",
+        "operationId": "post__ws_drink_{drink_id}_pour",
+        "parameters": [
+          {
+            "description": "",
+            "in": "path",
+            "name": "drink_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Poured"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Pour a drink.",
+        "tags": []
+      }
+    },
+    "/ws/drinks": {
+      "get": {
+        "description": "`?all=1` includes recipes taken off the menu, which the admin screens need in order to put them back. That is not the public menu, so it needs a login.",
+        "operationId": "get__ws_drinks",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrinkList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Drinks on the menu, with pourability resolved against the hardware.",
+        "tags": []
+      }
+    },
+    "/ws/ingredient/{ingredient_id}/image": {
+      "delete": {
+        "description": "",
+        "operationId": "delete__ws_ingredient_{ingredient_id}_image",
+        "parameters": [
+          {
+            "description": "",
+            "in": "path",
+            "name": "ingredient_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "ws_ingredient_image_delete <DELETE>",
+        "tags": []
+      },
+      "post": {
+        "description": "",
+        "operationId": "post__ws_ingredient_{ingredient_id}_image",
+        "parameters": [
+          {
+            "description": "",
+            "in": "path",
+            "name": "ingredient_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageSaved"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Attach a picture to an ingredient for one theme.",
+        "tags": []
+      }
+    },
+    "/ws/ingredients": {
+      "get": {
+        "description": "",
+        "operationId": "get__ws_ingredients",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngredientList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "ws_ingredient_list <GET>",
+        "tags": []
+      }
+    },
+    "/ws/ingredients/bulk": {
+      "post": {
+        "description": "Body: [{\"id\": 70, \"parent_id\": 64, \"substitute_rank\": 0}, ...]\n\nOne drag in the tree moves a row and renumbers whichever siblings it landed among, so a single gesture is several rows changing at once. Sent one at a time they would pass through states where two siblings share a rank, and a page that died midway would leave the tree permanently in one of them.\n\nOnly structure is written here -- names and pictures go through the usual save. A field absent from an entry is left as it was.",
+        "operationId": "post__ws_ingredients_bulk",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkSaved"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Re-file and reorder several ingredients in one write.",
+        "tags": []
+      }
+    },
+    "/ws/ingredients/save": {
+      "post": {
+        "description": "",
+        "operationId": "post__ws_ingredients_save",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedId"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "ws_ingredient_save_json <POST>",
+        "tags": []
+      }
+    },
+    "/ws/ingredients/{ingredient_id}/components": {
+      "post": {
+        "description": "Body: [{\"component_id\": 12, \"parts\": 2, \"share_group\": 0}, ...]\n\nRows sharing a group are related, and share_mode says how: \"and\" needs all of them, \"or\" takes the first one loaded, \"and_or\" divides the share between whichever are there.\n\nReplaced rather than merged because the proportions only mean anything together -- a partial update would leave a recipe that was never written. An empty list makes it an ordinary ingredient again.",
+        "operationId": "post__ws_ingredients_{ingredient_id}_components",
+        "parameters": [
+          {
+            "description": "",
+            "in": "path",
+            "name": "ingredient_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngredientComponentList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "What an ingredient is made of, replaced wholesale.",
+        "tags": []
+      }
+    },
+    "/ws/liquidlevel": {
+      "get": {
+        "description": "The old Jinja page read these server-side while rendering, so there was never a web service for it. Calibrating from the new UI needs one.\n\nA dispenser that will not answer reports nulls rather than failing the whole request: one dead sensor should not hide the other fourteen.",
+        "operationId": "get__ws_liquidlevel",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiquidLevelState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Per-dispenser calibration: the two thresholds and the live reading.",
+        "tags": []
+      }
+    },
+    "/ws/liquidlevel/low/all/set": {
+      "get": {
+        "description": "",
+        "operationId": "get__ws_liquidlevel_low_all_set",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LevelsSet"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "ws_liquidlevel_low_all_set <GET>",
+        "tags": []
+      }
+    },
+    "/ws/liquidlevel/low/{disp}/set": {
+      "get": {
+        "description": "",
+        "operationId": "get__ws_liquidlevel_low_{disp}_set",
+        "parameters": [
+          {
+            "description": "",
+            "in": "path",
+            "name": "disp",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LevelSet"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "ws_liquidlevel_low_set <GET>",
+        "tags": []
+      }
+    },
+    "/ws/liquidlevel/out/all/set": {
+      "get": {
+        "description": "",
+        "operationId": "get__ws_liquidlevel_out_all_set",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LevelsSet"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "ws_liquidlevel_out_all_set <GET>",
+        "tags": []
+      }
+    },
+    "/ws/liquidlevel/out/{disp}/set": {
+      "get": {
+        "description": "",
+        "operationId": "get__ws_liquidlevel_out_{disp}_set",
+        "parameters": [
+          {
+            "description": "",
+            "in": "path",
+            "name": "disp",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LevelSet"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "ws_liquidlevel_out_set <GET>",
+        "tags": []
+      }
+    },
+    "/ws/liquidlevel/test/{disp}": {
+      "get": {
+        "description": "",
+        "operationId": "get__ws_liquidlevel_test_{disp}",
+        "parameters": [
+          {
+            "description": "",
+            "in": "path",
+            "name": "disp",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "ws_liquidlevel_test <GET>",
+        "tags": []
+      }
+    },
+    "/ws/network": {
+      "get": {
+        "description": "",
+        "operationId": "get__ws_network",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "ws_network_status <GET>",
+        "tags": []
+      },
+      "post": {
+        "description": "",
+        "operationId": "post__ws_network",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkApplying"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "ws_network_save <POST>",
+        "tags": []
+      }
+    },
+    "/ws/network/result": {
+      "get": {
+        "description": "",
+        "operationId": "get__ws_network_result",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkApplyResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Poll target after a mode switch, once the operator is back on the box.",
+        "tags": []
+      }
+    },
+    "/ws/network/scan": {
+      "get": {
+        "description": "",
+        "operationId": "get__ws_network_scan",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WifiScan"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "ws_network_scan <GET>",
+        "tags": []
+      }
+    },
+    "/ws/options": {
+      "get": {
+        "description": "",
+        "operationId": "get__ws_options",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OptionsResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Every option, typed.",
+        "tags": []
+      },
+      "post": {
+        "description": "",
+        "operationId": "post__ws_options",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OptionsSaved"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Write the options that were sent, and only those.",
+        "tags": []
+      }
+    },
+    "/ws/recipe/save": {
+      "post": {
+        "description": "",
+        "operationId": "post__ws_recipe_save",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Drink"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "ws_recipe_save <POST>",
+        "tags": []
+      }
+    },
+    "/ws/recipe/{drink_id}": {
+      "delete": {
+        "description": "",
+        "operationId": "delete__ws_recipe_{drink_id}",
+        "parameters": [
+          {
+            "description": "",
+            "in": "path",
+            "name": "drink_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "ws_recipe_delete <DELETE>",
+        "tags": []
+      }
+    },
+    "/ws/recipes/arrange": {
+      "post": {
+        "description": "Body: [{\"id\": 12, \"style_id\": 3, \"sort_order\": 0}, ...]\n\nOne drag moves a drink and renumbers whichever drinks it landed among, so a single gesture is several rows changing at once -- the same reason the ingredient tree writes in bulk.",
+        "operationId": "post__ws_recipes_arrange",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arranged"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Where drinks sit on the menu: which section, and in what order.",
+        "tags": []
+      }
+    },
+    "/ws/recipes/bulk": {
+      "post": {
+        "description": "Unknown ids are skipped rather than failing the batch: the admin list can race a delete from another browser, and taking the whole edit down over one stale row would be worse than quietly updating the rest.",
+        "operationId": "post__ws_recipes_bulk",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkUpdated"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Apply one set of changes across many recipes.",
+        "tags": []
+      }
+    },
+    "/ws/recipes/bulk/delete": {
+      "post": {
+        "description": "",
+        "operationId": "post__ws_recipes_bulk_delete",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deleted"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "ws_recipes_bulk_delete <POST>",
+        "tags": []
+      }
+    },
+    "/ws/reports/pours": {
+      "get": {
+        "description": "Body: {begin, end, drinks: {...}, shots: {...}, top_drinks: [...],        top_ingredients: [...], by_day: [...]}\n\nShots are counted apart from drinks rather than folded in. They are poured through a different path and asking \"how many drinks\" should not quietly include fifteen test shots from stocking the machine.",
+        "operationId": "get__ws_reports_pours",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PourReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Everything poured in a period, by drink, by ingredient and by day.",
+        "tags": []
+      }
+    },
+    "/ws/reset": {
+      "get": {
+        "description": "",
+        "operationId": "get__ws_reset",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "ws_reset <GET>",
+        "tags": []
+      }
+    },
+    "/ws/restart": {
+      "post": {
+        "description": "Some things are settled once, when the process comes up: whether there is hardware, which serial device it is on, how many dispensers answered. A setting that changes any of those does nothing until it is read again.\n\nDeferred onto a thread so this response gets out of the door first -- restarting mid-request would look like the machine had crashed, which is exactly what someone pressing this is trying not to cause.",
+        "operationId": "post__ws_restart",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Restarting"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Start the server again, a moment from now.",
+        "tags": []
+      }
+    },
+    "/ws/session": {
+      "get": {
+        "description": "The UI used to answer this by requesting an admin endpoint and sniffing the content type of whatever came back, which silently mistook a JSON body served as text/html for a login page. An explicit endpoint that always answers 200 leaves nothing to infer.",
+        "operationId": "get__ws_session",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Whether this browser is logged in.",
+        "tags": []
+      }
+    },
+    "/ws/shots/{ingredient_id}": {
+      "get": {
+        "description": "",
+        "operationId": "get__ws_shots_{ingredient_id}",
+        "parameters": [
+          {
+            "description": "",
+            "in": "path",
+            "name": "ingredient_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Outcome"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "ws_shots <GET>",
+        "tags": []
+      }
+    },
+    "/ws/status": {
+      "get": {
+        "description": "Public and cheap: the UI polls this, and a customer staring at a screen that says nothing is worse than one that says the bot is in trouble.",
+        "operationId": "get__ws_status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Whether the machine can pour right now, and why not if it cannot.",
+        "tags": []
+      }
+    },
+    "/ws/styles": {
+      "get": {
+        "description": "",
+        "operationId": "get__ws_styles",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrinkStyleList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Every menu section, in the order the menu shows them.",
+        "tags": []
+      }
+    },
+    "/ws/styles/save": {
+      "post": {
+        "description": "Body: [{\"id\": 0, \"name\": \"Tiki\", \"sort_order\": 2}, ...] -- id 0 creates.\n\nThe whole list travels because dragging one section past another renumbers both, and sending them separately walks the menu through orders nobody asked for.",
+        "operationId": "post__ws_styles_save",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrinkStyleList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Create, rename and reorder sections in one write.",
+        "tags": []
+      }
+    },
+    "/ws/styles/{style_id}": {
+      "delete": {
+        "description": "Deleting a heading is not a way to delete the drinks under it, and asking for confirmation about that is a worse answer than simply not doing it.",
+        "operationId": "delete__ws_styles_{style_id}",
+        "parameters": [
+          {
+            "description": "",
+            "in": "path",
+            "name": "style_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unfiled"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Remove a section. Its drinks stay, unfiled.",
+        "tags": []
+      }
+    },
+    "/ws/test": {
+      "get": {
+        "description": "",
+        "operationId": "get__ws_test",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Outcome"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Ping every pump that should be there, and say which one did not answer.",
+        "tags": []
+      }
+    },
+    "/ws/trending": {
+      "get": {
+        "description": "A deliberately narrow view of the same history: which drinks, how many times, and nothing else. The full report needs a login because volumes and ingredient totals say how the bar is stocked and how hard the night went; \"the Negroni is going well\" says nothing anyone minds a guest seeing.",
+        "operationId": "get__ws_trending",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Trending"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "What has been poured lately, for a screen nobody is logged into.",
+        "tags": []
+      }
+    },
+    "/ws/upload": {
+      "post": {
+        "description": "",
+        "operationId": "post__ws_upload",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadAccepted"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Take a database file and check it parses. Nothing is replaced yet.",
+        "tags": []
+      }
+    },
+    "/ws/upload/confirm": {
+      "post": {
+        "description": "",
+        "operationId": "post__ws_upload_confirm",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Outcome"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Put an uploaded database in place, keeping the old one.",
+        "tags": []
+      }
+    }
+  },
+  "security": [],
+  "tags": []
+}

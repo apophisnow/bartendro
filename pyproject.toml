@@ -16,6 +16,11 @@ dependencies = [
     # stores the original if it is missing -- but a phone photo served whole
     # over the machine's own access point is painful, so ship it by default.
     "Pillow>=11.0",
+    # The API contract. The response models in bartendro/schema.py are what
+    # the endpoints serialise through, so a response cannot drift from what
+    # the OpenAPI spec -- and the frontend's generated types -- promise.
+    "pydantic>=2.9,<3",
+    "spectree>=1.4,<2",
 ]
 
 [project.optional-dependencies]

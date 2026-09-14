@@ -2,60 +2,61 @@
 import json
 from sqlalchemy import asc, func
 from bartendro import app, db, images, naming
-from flask import Flask, request, jsonify
+from flask import Flask, request
 from flask_login import login_required
 from werkzeug.exceptions import BadRequest, NotFound
 from bartendro.model.drink import Drink
 from bartendro.model.ingredient import Ingredient, CHARACTER_GARNISH
 from bartendro.model.ingredient_component import IngredientComponent, SHARE_AND, SHARE_MODES
 from bartendro.form.ingredient import IngredientForm
-
-@app.route('/ws/ingredients/match/<str>')
-def ws_ingredient(request, str):
-    str = str + "%%"
-    ingredients = db.session.query("id", "name").from_statement("SELECT id, name FROM ingredient WHERE name LIKE :s").params(s=str).all()
-    return jsonify(ingredients)
-
+from typing import List
+from spectree import Response as Spec
+from bartendro.spec import api
+from bartendro.schema import (Ok, Ingredient as IngredientOut,
+                              IngredientComponent as ComponentOut,
+                              SavedId, BulkSaved, ImageSaved)
 
 @app.route('/ws/ingredients')
 @login_required
+@api.validate(resp=Spec(HTTP_200=List[IngredientOut]))
 def ws_ingredient_list():
     ingredients = Ingredient.query.order_by(asc(func.lower(Ingredient.name))).all()
-    result = []
-    for b in ingredients:
-        result.append({
-            'id': b.id,
+    return [
+        IngredientOut(
+            id=b.id,
             # Worked out here so no client has to know what a brace means.
             # `name_pattern` is the stored form, and only the editor wants it.
-            'name': naming.full(b.name),
-            'short_name': naming.short(b.name),
-            'name_pattern': b.name,
-            'brand': b.brand or '',
-            'desc': b.desc or '',
-            'abv': b.abv,
-            'character': b.character,
-            'external': bool(b.external),
-            'image_light': b.image_light or '',
-            'image_dark': b.image_dark or '',
-            'parent_id': b.parent_id or 0,
-            'substitute_rank': b.substitute_rank or 0,
-            'can_substitute': bool(b.can_substitute),
+            name=naming.full(b.name),
+            short_name=naming.short(b.name),
+            name_pattern=b.name,
+            brand=b.brand or '',
+            desc=b.desc or '',
+            abv=b.abv or 0,
+            character=b.character or 0,
+            external=bool(b.external),
+            image_light=b.image_light or '',
+            image_dark=b.image_dark or '',
+            parent_id=b.parent_id or 0,
+            substitute_rank=b.substitute_rank or 0,
+            can_substitute=bool(b.can_substitute),
             # An ingredient with a recipe is a mix: made from what is loaded
             # rather than poured from a bottle of its own.
-            'components': [c.json() for c in b.components],
-        })
-    return json.dumps(result), 200, {'Content-Type': 'application/json'}
+            components=[ComponentOut(**c.json()) for c in b.components],
+        )
+        for b in ingredients
+    ]
 
 
 @app.route('/ws/ingredients/save', methods=['POST'])
 @login_required
+@api.validate(resp=Spec(HTTP_200=SavedId))
 def ws_ingredient_save_json():
     data = request.json
     ingredient_id = data.get('id', 0)
     if ingredient_id:
         ingredient = Ingredient.query.get(ingredient_id)
         if not ingredient:
-            return json.dumps({"error": "Ingredient not found"}), 404, {'Content-Type': 'application/json'}
+            raise NotFound("No such ingredient: %s" % ingredient_id)
     else:
         ingredient = Ingredient()
         db.session.add(ingredient)
@@ -99,7 +100,7 @@ def ws_ingredient_save_json():
     db.session.commit()
     _invalidate_menu_cache()
 
-    return json.dumps({"id": ingredient.id}), 200, {'Content-Type': 'application/json'}
+    return SavedId(id=ingredient.id)
 
 
 def _would_cycle(ingredient, parent):
@@ -122,6 +123,7 @@ def _would_cycle(ingredient, parent):
 
 @app.route('/ws/ingredients/bulk', methods=['POST'])
 @login_required
+@api.validate(resp=Spec(HTTP_200=BulkSaved))
 def ws_ingredient_bulk_save():
     """Re-file and reorder several ingredients in one write.
 
@@ -181,7 +183,7 @@ def ws_ingredient_bulk_save():
 
     db.session.commit()
     _invalidate_menu_cache()
-    return json.dumps({"saved": len(pending)}), 200, {'Content-Type': 'application/json'}
+    return BulkSaved(saved=len(pending))
 
 
 def _invalidate_menu_cache():
@@ -196,6 +198,7 @@ def _invalidate_menu_cache():
 
 @app.route('/ws/ingredient/<int:ingredient_id>/image', methods=["POST"])
 @login_required
+@api.validate(resp=Spec(HTTP_200=ImageSaved))
 def ws_ingredient_image_upload(ingredient_id):
     """Attach a picture to an ingredient for one theme."""
     ingredient = db.session.query(Ingredient).get(ingredient_id)
@@ -216,11 +219,12 @@ def ws_ingredient_image_upload(ingredient_id):
         ingredient.image_light = url
     db.session.commit()
 
-    return json.dumps({'url': url}), 200, {'Content-Type': 'application/json'}
+    return ImageSaved(url=url)
 
 
 @app.route('/ws/ingredient/<int:ingredient_id>/image', methods=["DELETE"])
 @login_required
+@api.validate(resp=Spec(HTTP_200=Ok))
 def ws_ingredient_image_delete(ingredient_id):
     ingredient = db.session.query(Ingredient).get(ingredient_id)
     if ingredient is None:
@@ -234,11 +238,12 @@ def ws_ingredient_image_delete(ingredient_id):
         images.remove_upload(ingredient.image_light)
         ingredient.image_light = ''
     db.session.commit()
-    return "ok\n"
+    return Ok()
 
 
 @app.route('/ws/ingredients/<int:ingredient_id>/components', methods=['POST'])
 @login_required
+@api.validate(resp=Spec(HTTP_200=List[ComponentOut]))
 def ws_ingredient_components(ingredient_id):
     """What an ingredient is made of, replaced wholesale.
 
@@ -295,8 +300,7 @@ def ws_ingredient_components(ingredient_id):
     _invalidate_menu_cache()
 
     db.session.refresh(ingredient)
-    return json.dumps([c.json() for c in ingredient.components]), \
-        200, {'Content-Type': 'application/json'}
+    return [ComponentOut(**c.json()) for c in ingredient.components]
 
 
 def _would_loop(ingredient_id, component_id, seen=None):

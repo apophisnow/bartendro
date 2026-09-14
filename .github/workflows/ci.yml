@@ -1,0 +1,69 @@
+# Both halves, and the contract between them.
+#
+# The drift check is the point of the third job: the frontend's types are
+# generated from ui/openapi.json, which is generated from the pydantic models
+# the endpoints serialise through. If someone changes a response and does not
+# regenerate, the committed types describe something the server no longer
+# sends -- and before this, that reached the browser rather than the build.
+
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      # No --extra hardware: the GPIO and I2C packages only build on a Pi, and
+      # the suite runs against the simulated driver anyway.
+      - run: uv sync
+      - run: uv run pytest -q
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npx prettier --check .
+      # `build` typechecks first, so this covers tsc as well.
+      - run: npm run build
+      - run: npm test
+
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: uv sync
+      - name: openapi.json matches the endpoints
+        run: uv run scripts/gen-openapi.py --check
+      - name: schema.d.ts matches openapi.json
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run gen:api
+          git diff --exit-code -- src/schema.d.ts \
+            || { echo "::error::src/schema.d.ts is stale -- run 'npm run gen:api' in frontend/"; exit 1; }

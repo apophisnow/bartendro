@@ -117,16 +117,14 @@ export default function DispensersPage() {
     [dispensers]
   );
 
-  // Most of these endpoints answer with a body that is empty on success and
-  // carries the complaint on failure; a few resolve with nothing at all.
-  const handleAction = async (label: string, action: () => Promise<string | void>) => {
+  // These all reject with the reason now. They used to answer with a body that
+  // was empty on success and carried the complaint on failure, which meant
+  // reading the body to find out -- and /ws/reset, which answered "ok", was
+  // read as a failure whose message was the word "ok".
+  const handleAction = async (label: string, action: () => Promise<unknown>) => {
     try {
-      const result = await action();
-      if (typeof result === "string" && result.trim()) {
-        toast.error(result);
-      } else {
-        toast.success(label);
-      }
+      await action();
+      toast.success(label);
     } catch (err) {
       toast.error((err as Error).message);
     }

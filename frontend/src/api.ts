@@ -20,6 +20,7 @@ import type {
   WifiNetwork,
   LiquidLevelState,
   DisplayOptions,
+  Outcome,
 } from "./types";
 
 const API_BASE = "";
@@ -97,10 +98,27 @@ export async function pourDrink(
   return text;
 }
 
-export async function pourShot(ingredientId: number): Promise<string> {
-  const res = await fetch(`${API_BASE}/ws/shots/${ingredientId}`);
-  if (!res.ok) throw new Error(`Shot failed: ${res.status}`);
-  return res.text();
+/**
+ * Run an action that answers with `{ok, message}`.
+ *
+ * These used to answer with a bare string -- empty for success, the complaint
+ * otherwise -- which callers could not tell apart from a proxy's error page,
+ * and which made `/ws/reset` answering "ok" look like a failure whose message
+ * was the word "ok". Rejects so callers can just await it.
+ */
+async function act(path: string, init?: RequestInit): Promise<void> {
+  const res = await fetch(`${API_BASE}${path}`, init);
+  if (res.status === 401) throw new Error("Log in first");
+  if (!res.ok) {
+    const detail = await res.text().catch(() => "");
+    throw new Error(detail.replace(/<[^>]*>/g, "").trim() || `Failed: ${res.status}`);
+  }
+  const body = (await res.json().catch(() => null)) as Outcome | null;
+  if (body && body.ok === false) throw new Error(body.message || "That did not work");
+}
+
+export async function pourShot(ingredientId: number): Promise<void> {
+  await act(`/ws/shots/${ingredientId}`);
 }
 
 export async function fetchOptions(): Promise<SystemOptions> {
@@ -140,35 +158,15 @@ export async function saveDispensers(
   if (!res.ok) throw new Error(`Failed to save dispensers: ${res.status}`);
 }
 
-export async function dispenserOn(id: number): Promise<string> {
-  const res = await fetch(`${API_BASE}/ws/dispenser/${id}/on`);
-  return res.text();
-}
+export const dispenserOn = (id: number) => act(`/ws/dispenser/${id}/on`);
+export const dispenserReverse = (id: number) => act(`/ws/dispenser/${id}/on/reverse`);
+export const dispenserOff = (id: number) => act(`/ws/dispenser/${id}/off`);
+export const dispenserTest = (id: number) => act(`/ws/dispenser/${id}/test`);
+export const cleanAll = () => act("/ws/clean");
+export const resetSystem = () => act("/ws/reset");
 
-export async function dispenserReverse(id: number): Promise<string> {
-  const res = await fetch(`${API_BASE}/ws/dispenser/${id}/on/reverse`);
-  return res.text();
-}
-
-export async function dispenserOff(id: number): Promise<string> {
-  const res = await fetch(`${API_BASE}/ws/dispenser/${id}/off`);
-  return res.text();
-}
-
-export async function dispenserTest(id: number): Promise<string> {
-  const res = await fetch(`${API_BASE}/ws/dispenser/${id}/test`);
-  return res.text();
-}
-
-export async function cleanAll(): Promise<string> {
-  const res = await fetch(`${API_BASE}/ws/clean`);
-  return res.text();
-}
-
-export async function resetSystem(): Promise<string> {
-  const res = await fetch(`${API_BASE}/ws/reset`);
-  return res.text();
-}
+/** Ping every pump that should be there. Rejects naming the one that did not. */
+export const testChain = () => act("/ws/test");
 
 // --- Ingredient ---
 
@@ -362,8 +360,8 @@ export async function saveNetwork(
 // Left and right run half the machine at a time, for a bar where only one sink
 // is in reach. cleanAll above does the whole row.
 
-export const cleanLeft = () => fetch(`${API_BASE}/ws/clean/left`).then((r) => r.text());
-export const cleanRight = () => fetch(`${API_BASE}/ws/clean/right`).then((r) => r.text());
+export const cleanLeft = () => act("/ws/clean/left");
+export const cleanRight = () => act("/ws/clean/right");
 
 /** Re-read every liquid level sensor and update each dispenser's state. */
 export async function checkLevels(): Promise<void> {
@@ -425,8 +423,10 @@ export async function uploadDatabase(file: File): Promise<string> {
     if (res.status === 400) throw new Error("That file is not a Bartendro database");
     throw new Error(`Upload failed: ${res.status}`);
   }
-  const data = await res.json();
-  return typeof data === "string" ? JSON.parse(data).file_name : data.file_name;
+  // The server used to JSON-encode a string that was itself JSON, so this had
+  // to parse twice. It answers with an object now.
+  const data = (await res.json()) as { file_name: string };
+  return data.file_name;
 }
 
 export async function confirmDatabaseUpload(fileName: string): Promise<void> {
@@ -436,8 +436,8 @@ export async function confirmDatabaseUpload(fileName: string): Promise<void> {
     body: JSON.stringify({ file_name: fileName }),
   });
   if (!res.ok) throw new Error(`Restore failed: ${res.status}`);
-  const data = await res.json();
-  if (data.error) throw new Error(data.error);
+  const data = (await res.json()) as Outcome;
+  if (!data.ok) throw new Error(data.message || "Restore failed");
 }
 
 /** Presentation settings, readable without logging in. */

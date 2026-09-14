@@ -45,8 +45,6 @@ export default function DebugPage() {
     setAttempt((n) => n + 1);
   };
 
-  const system = info?.system ?? {};
-
   return (
     <div className="mx-auto max-w-2xl space-y-4 px-4 py-6">
       <div className="flex items-center justify-between">
@@ -88,20 +86,22 @@ export default function DebugPage() {
                 <Fact label="Drinks poured" value={String(info.counts.drinks_poured ?? "?")} />
                 <Fact label="Shots poured" value={String(info.counts.shots_poured ?? "?")} />
                 <Fact label="Version" value={info.version || "unknown"} />
-                <Fact label="Host" value={system.hostname ?? "?"} />
+                <Fact label="Host" value={info.system.hostname ?? "?"} />
                 <Fact
                   label="Up"
-                  value={system.uptime_seconds ? since(system.uptime_seconds) : "?"}
+                  value={info.system.uptime_seconds ? since(info.system.uptime_seconds) : "?"}
                 />
-                <Fact label="Load" value={system.load ? system.load.join("  ") : "?"} />
+                <Fact label="Load" value={info.system.load ? info.system.load.join("  ") : "?"} />
                 <Fact
                   label="Disk free"
-                  value={system.disk_free_mb ? `${system.disk_free_mb} MB` : "?"}
+                  value={info.system.disk_free_mb ? `${info.system.disk_free_mb} MB` : "?"}
                 />
-                <Fact label="Python" value={system.python ?? "?"} />
+                <Fact label="Python" value={info.system.python ?? "?"} />
               </dl>
-              {system.platform && (
-                <p className="pt-3 text-xs break-words text-muted-foreground">{system.platform}</p>
+              {info.system.platform && (
+                <p className="pt-3 text-xs break-words text-muted-foreground">
+                  {info.system.platform}
+                </p>
               )}
             </CardContent>
           </Card>

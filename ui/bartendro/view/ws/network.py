@@ -9,6 +9,10 @@ from werkzeug.exceptions import BadRequest, InternalServerError, ServiceUnavaila
 
 from bartendro import app, db, network
 from bartendro.model.option import Option
+from spectree import Response as Spec
+from bartendro.spec import api
+from bartendro.schema import (NetworkStatus, NetworkApplyResult, WifiScan,
+                              NetworkApplying)
 
 
 def _json(payload, code=200):
@@ -35,6 +39,7 @@ def _save_options(values):
 
 @app.route('/ws/network')
 @login_required
+@api.validate(resp=Spec(HTTP_200=NetworkStatus))
 def ws_network_status():
     try:
         state = network.status()
@@ -54,28 +59,31 @@ def ws_network_status():
         "ap_ip": network.AP_IP,
     })
     state["last_result"] = network.last_result()
-    return _json(state)
+    return NetworkStatus(**state)
 
 
 @app.route('/ws/network/scan')
 @login_required
+@api.validate(resp=Spec(HTTP_200=WifiScan))
 def ws_network_scan():
     try:
-        return _json({"networks": network.scan()})
+        return WifiScan(networks=network.scan())
     except network.NetworkError as e:
         raise ServiceUnavailable(str(e))
 
 
 @app.route('/ws/network/result')
 @login_required
+@api.validate(resp=Spec(HTTP_200=NetworkApplyResult))
 def ws_network_result():
     """Poll target after a mode switch, once the operator is back on the box."""
 
-    return _json(network.last_result())
+    return NetworkApplyResult(**network.last_result())
 
 
 @app.route('/ws/network', methods=["POST"])
 @login_required
+@api.validate(resp=Spec(HTTP_200=NetworkApplying))
 def ws_network_save():
     data = request.json or {}
     mode = data.get("mode", network.MODE_AP)
@@ -124,9 +132,8 @@ def ws_network_save():
     except network.NetworkError as e:
         raise ServiceUnavailable(str(e))
 
-    return _json({
-        "applying": True,
-        "mode": mode,
-        "target": ssid if mode == network.MODE_CLIENT else ap_ssid,
-        "ap_ip": network.AP_IP,
-    })
+    return NetworkApplying(
+        mode=mode,
+        target=ssid if mode == network.MODE_CLIENT else ap_ssid,
+        ap_ip=network.AP_IP,
+    )

@@ -7,11 +7,16 @@ from werkzeug.exceptions import BadRequest, InternalServerError
 from bartendro import app, db
 from flask import Flask, request, Response
 from flask_login import login_required
+from spectree import Response as Spec
+from bartendro.spec import api
+from bartendro.schema import (Ok, LiquidLevel, LiquidLevelState,
+                              LevelSet, LevelsSet)
 
 log = logging.getLogger('bartendro')
 
 @app.route('/ws/liquidlevel')
 @login_required
+@api.validate(resp=Spec(HTTP_200=LiquidLevelState))
 def ws_liquidlevel():
     """Per-dispenser calibration: the two thresholds and the live reading.
 
@@ -35,31 +40,33 @@ def ws_liquidlevel():
         except (TypeError, ValueError):
             low = out = current = -1
 
-        dispensers.append({
-            'id': disp + 1,
-            'low': low if low >= 0 else None,
-            'out': out if out >= 0 else None,
-            'current': current if current >= 0 else None,
-        })
+        dispensers.append(LiquidLevel(
+            id=disp + 1,
+            low=low if low >= 0 else None,
+            out=out if out >= 0 else None,
+            current=current if current >= 0 else None,
+        ))
 
-    return json.dumps({
-        'dispensers': dispensers,
-        'enabled': bool(getattr(app.options, 'use_liquid_level_sensors', False)),
-    }), 200, {'Content-Type': 'application/json'}
+    return LiquidLevelState(
+        dispensers=dispensers,
+        enabled=bool(getattr(app.options, 'use_liquid_level_sensors', False)),
+    )
 
 
 @app.route('/ws/liquidlevel/test/<int:disp>')
 @login_required
+@api.validate(resp=Spec(HTTP_200=Ok))
 def ws_liquidlevel_test(disp):
     low, out = app.driver.get_liquid_level_thresholds(disp)
     if low < 0 or out < 0: 
         log.error("Failed to read liquid level threshold from dispenser %d" % (disp + 1))
         raise InternalServerError
     app.mixer.liquid_level_test(disp, out)
-    return "ok"
+    return Ok()
 
 @app.route('/ws/liquidlevel/out/<int:disp>/set')
 @login_required
+@api.validate(resp=Spec(HTTP_200=LevelSet))
 def ws_liquidlevel_out_set(disp):
     driver = app.driver
     if not driver.has_dispenser(disp):
@@ -81,10 +88,11 @@ def ws_liquidlevel_out_set(disp):
         raise InternalServerError
 
     driver.set_liquid_level_thresholds(disp, low, out)
-    return "%d\n" % out
+    return LevelSet(level=out)
 
 @app.route('/ws/liquidlevel/low/<int:disp>/set')
 @login_required
+@api.validate(resp=Spec(HTTP_200=LevelSet))
 def ws_liquidlevel_low_set(disp):
     driver = app.driver
     if not driver.update_liquid_levels():
@@ -103,13 +111,14 @@ def ws_liquidlevel_low_set(disp):
         raise InternalServerError
 
     driver.set_liquid_level_thresholds(disp, low, out)
-    return "%d\n" % low
+    return LevelSet(level=low)
 
 
 from random import randint
 
 @app.route('/ws/liquidlevel/out/all/set')
 @login_required
+@api.validate(resp=Spec(HTTP_200=LevelsSet))
 def ws_liquidlevel_out_all_set():
     driver = app.driver
 
@@ -135,9 +144,10 @@ def ws_liquidlevel_out_all_set():
         raise InternalServerError
     sleep(.01)
 
-    return json.dumps({ 'levels' : data }), 200, {'Content-Type': 'application/json'}
+    return LevelsSet(levels=data)
 @app.route('/ws/liquidlevel/low/all/set')
 @login_required
+@api.validate(resp=Spec(HTTP_200=LevelsSet))
 def ws_liquidlevel_low_all_set():
     driver = app.driver
 
@@ -163,4 +173,4 @@ def ws_liquidlevel_low_all_set():
         raise InternalServerError
     sleep(.01)
 
-    return json.dumps({ 'levels' : data }), 200, {'Content-Type': 'application/json'}
+    return LevelsSet(levels=data)

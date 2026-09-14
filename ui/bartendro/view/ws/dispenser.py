@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
 import json
 import logging
+from typing import List
 from time import sleep
-from werkzeug.exceptions import ServiceUnavailable, InternalServerError, BadRequest
+from werkzeug.exceptions import (ServiceUnavailable, InternalServerError,
+                                 BadRequest, Unauthorized)
 from bartendro import app, db, mixer, naming
 from bartendro.palette import distinct_colours
 from flask import Flask, request
@@ -14,6 +16,10 @@ from bartendro.form.ingredient import IngredientForm
 from bartendro import fsm
 from bartendro.error import BartendroBusyError, BartendroBrokenError, BartendroCantPourError, BartendroCurrentSenseError
 from bartendro.router.driver import MOTOR_DIRECTION_FORWARD, MOTOR_DIRECTION_BACKWARD
+from spectree import Response as Spec
+from bartendro.spec import api
+from bartendro.schema import (Ok, Outcome, DispenserInfo, DispenserTicks,
+                              LedsApplied, ColoursAssigned)
 
 log = logging.getLogger('bartendro')
 
@@ -31,28 +37,30 @@ def _connected(index):
 
 @app.route('/ws/dispensers')
 @login_required
+@api.validate(resp=Spec(HTTP_200=List[DispenserInfo]))
 def ws_dispensers_list():
     dispensers = db.session.query(Dispenser).order_by(Dispenser.id).all()
-    result = []
-    for i, d in enumerate(dispensers):
-        result.append({
-            'id': d.id,
-            'ingredient_id': d.ingredient_id,
-            'ingredient_name': naming.full(d.ingredient.name) if d.ingredient else '',
-            'level_reading': d.level_reading,
-            'level_state': d.level_state,
-            'led_color': d.led_color or '',
+    return [
+        DispenserInfo(
+            id=d.id,
+            ingredient_id=d.ingredient_id or 0,
+            ingredient_name=naming.full(d.ingredient.name) if d.ingredient else '',
+            level_reading=d.level_reading or 0,
+            level_state=d.level_state or 0,
+            led_color=d.led_color or '',
             # Whether a pump actually answers at this place in the chain. A
             # bottle assigned to a position with no pump behind it cannot be
             # poured, and saying so here is the difference between a machine
             # that looks fine and one that explains itself.
-            'connected': _connected(i),
-        })
-    return json.dumps(result), 200, {'Content-Type': 'application/json'}
+            connected=_connected(i),
+        )
+        for i, d in enumerate(dispensers)
+    ]
 
 
 @app.route('/ws/dispensers/save', methods=['POST'])
 @login_required
+@api.validate(resp=Spec(HTTP_200=Ok))
 def ws_dispensers_save():
     data = request.json
     relit = []
@@ -84,20 +92,22 @@ def ws_dispensers_save():
         app.mixer.check_levels()
     except Exception:
         pass
-    return json.dumps({"ok": True}), 200, {'Content-Type': 'application/json'}
+    return Ok()
 
 
 @app.route('/ws/dispenser/<int:disp>/on')
+@api.validate(resp=Spec(HTTP_200=Outcome))
 def ws_dispenser_on(disp):
     if app.options.must_login_to_dispense and not current_user.is_authenticated:
-        return "login required"
+        raise Unauthorized("Log in to use the pumps")
 
     return run_dispenser(disp, True)
 
 @app.route('/ws/dispenser/<int:disp>/on/reverse')
+@api.validate(resp=Spec(HTTP_200=Outcome))
 def ws_dispenser_reverse(disp):
     if app.options.must_login_to_dispense and not current_user.is_authenticated:
-        return "login required"
+        raise Unauthorized("Log in to use the pumps")
 
     return run_dispenser(disp, False)
 
@@ -107,17 +117,18 @@ def run_dispenser(disp, forward):
     else:
         app.driver.set_motor_direction(disp - 1, MOTOR_DIRECTION_BACKWARD)
 
-    err = ""
     if not app.driver.start(disp - 1):
         err = "Failed to start dispenser %d" % disp
         log.error(err)
+        return Outcome(ok=False, message=err)
 
-    return err
+    return Outcome(ok=True)
 
 @app.route('/ws/dispenser/<int:disp>/off')
+@api.validate(resp=Spec(HTTP_200=Outcome))
 def ws_dispenser_off(disp):
     if app.options.must_login_to_dispense and not current_user.is_authenticated:
-        return "login required"
+        raise Unauthorized("Log in to use the pumps")
 
     # Dispensers are numbered from one on the screen and from zero in the
     # driver. Stopping converted; setting the direction did not, so turning
@@ -132,9 +143,10 @@ def ws_dispenser_off(disp):
 
     app.driver.set_motor_direction(index, MOTOR_DIRECTION_FORWARD)
 
-    return err
+    return Outcome(ok=not err, message=err)
 
 @app.route('/ws/dispenser/<int:disp>/ticks')
+@api.validate(resp=Spec(HTTP_200=DispenserTicks))
 def ws_dispenser_ticks(disp):
     """How many turns this pump has counted. Read only; moves nothing.
 
@@ -149,25 +161,26 @@ def ws_dispenser_ticks(disp):
 
     ticks = app.driver.get_saved_tick_count(index)
     dispensing, over_current = app.driver.is_dispensing(index)
-    return json.dumps({
-        'dispenser': disp,
-        'ticks': ticks,
-        'dispensing': dispensing,
-        'over_current': over_current,
-    }), 200, {'Content-Type': 'application/json'}
+    return DispenserTicks(
+        dispenser=disp,
+        ticks=ticks,
+        dispensing=dispensing,
+        over_current=over_current,
+    )
 
 
 @app.route('/ws/dispenser/<int:disp>/test')
+@api.validate(resp=Spec(HTTP_200=Outcome))
 def ws_dispenser_test(disp):
     if app.options.must_login_to_dispense and not current_user.is_authenticated:
-        return "login required"
+        raise Unauthorized("Log in to use the pumps")
 
     if app.globals.get_state() == fsm.STATE_ERROR:
-        return "error state"
+        return Outcome(ok=False, message="Bartendro needs attention before it can do that.")
 
     dispenser = db.session.query(Dispenser).filter_by(id=disp).first()
     if not dispenser:
-        return "Cannot test dispenser. Incorrect dispenser."
+        return Outcome(ok=False, message="There is no dispenser %d." % disp)
 
     try:
         app.mixer.dispense_ml(dispenser, app.options.test_dispense_ml)
@@ -182,15 +195,16 @@ def ws_dispenser_test(disp):
         log.error("Test of dispenser %d failed: %s", disp, err)
         raise InternalServerError(str(err))
 
-    return ""
+    return Outcome(ok=True)
 
 @app.route('/ws/clean')
+@api.validate(resp=Spec(HTTP_200=Outcome))
 def ws_dispenser_clean():
     if app.options.must_login_to_dispense and not current_user.is_authenticated:
-        return "login required"
+        raise Unauthorized("Log in to use the pumps")
 
     if app.globals.get_state() == fsm.STATE_ERROR:
-        return "error state"
+        return Outcome(ok=False, message="Bartendro needs attention before it can do that.")
 
     try:
         app.mixer.clean()
@@ -201,15 +215,16 @@ def ws_dispenser_clean():
     except BartendroBusyError as err:
         raise ServiceUnavailable(err)
 
-    return ""
+    return Outcome(ok=True)
 
 @app.route('/ws/clean/right')
+@api.validate(resp=Spec(HTTP_200=Outcome))
 def ws_dispenser_clean_right():
     if app.options.must_login_to_dispense and not current_user.is_authenticated:
-        return "login required"
+        raise Unauthorized("Log in to use the pumps")
 
     if app.globals.get_state() == fsm.STATE_ERROR:
-        return "error state"
+        return Outcome(ok=False, message="Bartendro needs attention before it can do that.")
 
     try:
         app.mixer.clean_right()
@@ -219,15 +234,16 @@ def ws_dispenser_clean_right():
         raise InternalServerError(err)
     except BartendroBusyError as err:
         raise ServiceUnavailable(err)
-    return ""
+    return Outcome(ok=True)
 
 @app.route('/ws/clean/left')
+@api.validate(resp=Spec(HTTP_200=Outcome))
 def ws_dispenser_clean_left():
     if app.options.must_login_to_dispense and not current_user.is_authenticated:
-        return "login required"
+        raise Unauthorized("Log in to use the pumps")
 
     if app.globals.get_state() == fsm.STATE_ERROR:
-        return "error state"
+        return Outcome(ok=False, message="Bartendro needs attention before it can do that.")
 
     try:
         app.mixer.clean_left()
@@ -238,7 +254,7 @@ def ws_dispenser_clean_left():
     except BartendroBusyError as err:
         raise ServiceUnavailable(err)
 
-    return ""
+    return Outcome(ok=True)
 
 
 def parse_colour(text):
@@ -271,6 +287,7 @@ def apply_dispenser_colour(dispenser):
 
 @app.route('/ws/dispensers/leds', methods=['POST'])
 @login_required
+@api.validate(resp=Spec(HTTP_200=LedsApplied))
 def ws_dispensers_leds():
     """Push every stored colour to the pumps.
 
@@ -282,11 +299,12 @@ def ws_dispensers_leds():
     for dispenser in db.session.query(Dispenser).order_by(Dispenser.id).all():
         if apply_dispenser_colour(dispenser):
             lit += 1
-    return json.dumps({'lit': lit}), 200, {'Content-Type': 'application/json'}
+    return LedsApplied(lit=lit)
 
 
 @app.route('/ws/dispensers/leds/assign', methods=['POST'])
 @login_required
+@api.validate(resp=Spec(HTTP_200=ColoursAssigned))
 def ws_dispensers_assign_colours():
     """Hand out a colour to every pump that has not been given one.
 
@@ -300,7 +318,7 @@ def ws_dispensers_assign_colours():
     replace = bool((request.json or {}).get('replace'))
     dispensers = db.session.query(Dispenser).order_by(Dispenser.id).all()
     if not dispensers:
-        return json.dumps({'assigned': 0}), 200, {'Content-Type': 'application/json'}
+        return ColoursAssigned(assigned=0)
 
     palette = distinct_colours(len(dispensers))
     if replace:
@@ -325,4 +343,4 @@ def ws_dispensers_assign_colours():
         if dispenser.id in wanted:
             apply_dispenser_colour(dispenser)
 
-    return json.dumps({'assigned': len(wanted)}), 200, {'Content-Type': 'application/json'}
+    return ColoursAssigned(assigned=len(wanted))

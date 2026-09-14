@@ -5,9 +5,12 @@ import json
 import threading
 import subprocess
 import logging
-from werkzeug.exceptions import ServiceUnavailable, InternalServerError
+from werkzeug.exceptions import ServiceUnavailable, InternalServerError, BadRequest
 from bartendro import app, db, SQLALCHEMY_DATABASE_FILE, fsm, STATIC_FOLDER
 from flask import Flask, request, Response
+from spectree import Response as Spec
+from bartendro.spec import api
+from bartendro.schema import Ok, Outcome, Status, Session, Restarting
 from flask_login import login_required, current_user
 from bartendro.model.drink import Drink
 from bartendro.model.ingredient import Ingredient
@@ -20,6 +23,7 @@ log = logging.getLogger('bartendro')
 
 @app.route('/ws/reset')
 @login_required
+@api.validate(resp=Spec(HTTP_200=Ok))
 def ws_reset():
     driver = app.driver
     mc = app.mc
@@ -28,11 +32,13 @@ def ws_reset():
     mc.delete("available_drink_list")
     driver.reset()
     app.mixer.reset()
-    return "ok\n"
+    return Ok()
 
 @app.route('/ws/test')
 @login_required
+@api.validate(resp=Spec(HTTP_200=Outcome))
 def ws_test_chain():
+    """Ping every pump that should be there, and say which one did not answer."""
     driver = app.driver
     for disp in range(driver.count()):
         # A position nothing is plugged into has nothing to answer with.
@@ -40,12 +46,13 @@ def ws_test_chain():
             continue
         if not driver.ping(disp):
             log.error("Dispenser %d failed ping" % (disp + 1))
-            return "Dispenser %d failed ping." % (disp + 1)
+            return Outcome(ok=False, message="Dispenser %d failed ping." % (disp + 1))
 
-    return ""
+    return Outcome(ok=True)
 
 @app.route('/ws/checklevels')
 @login_required
+@api.validate(resp=Spec(HTTP_200=Ok))
 def ws_check_levels():
     mixer = app.mixer
     try:
@@ -57,7 +64,7 @@ def ws_check_levels():
     except BartendroBusyError as err:
         raise ServiceUnavailable(err)
 
-    return ""
+    return Ok()
 
 @app.route('/ws/download/bartendro.db')
 @login_required
@@ -116,6 +123,7 @@ STATE_MESSAGES = {
 
 
 @app.route('/ws/status')
+@api.validate(resp=Spec(HTTP_200=Status))
 def ws_status():
     """Whether the machine can pour right now, and why not if it cannot.
 
@@ -124,14 +132,14 @@ def ws_status():
     """
     startup_err = getattr(app, 'startup_err', '')
     if startup_err:
-        return json.dumps({
-            'state': 'error',
-            'ok': False,
-            'busy': False,
-            'message': startup_err,
-            'dispensers': 0,
-            'software_only': bool(getattr(app, 'software_only', 0)),
-        }), 200, {'Content-Type': 'application/json'}
+        return Status(
+            state='error',
+            ok=False,
+            busy=False,
+            message=startup_err,
+            dispensers=0,
+            software_only=bool(getattr(app, 'software_only', 0)),
+        )
 
     try:
         raw = app.globals.get_state()
@@ -146,21 +154,22 @@ def ws_status():
     except Exception:
         count = 0
 
-    return json.dumps({
-        'state': state,
-        'ok': state not in ('error',),
-        'busy': state == 'pouring',
-        'message': STATE_MESSAGES.get(state, ''),
-        'dispensers': count,
-        'software_only': bool(getattr(app, 'software_only', 0)),
+    return Status(
+        state=state,
+        ok=state not in ('error',),
+        busy=state == 'pouring',
+        message=STATE_MESSAGES.get(state, ''),
+        dispensers=count,
+        software_only=bool(getattr(app, 'software_only', 0)),
         # Set in the environment rather than chosen in the settings. Worth
         # saying, or the toggle looks broken: it can ask for hardware all it
         # likes while a file in /etc/default insists otherwise.
-        'simulate_forced': bool(int(os.environ.get('BARTENDRO_SOFTWARE_ONLY') or 0)),
-    }), 200, {'Content-Type': 'application/json'}
+        simulate_forced=bool(int(os.environ.get('BARTENDRO_SOFTWARE_ONLY') or 0)),
+    )
 
 
 @app.route('/ws/session')
+@api.validate(resp=Spec(HTTP_200=Session))
 def ws_session():
     """Whether this browser is logged in.
 
@@ -169,14 +178,15 @@ def ws_session():
     served as text/html for a login page. An explicit endpoint that always
     answers 200 leaves nothing to infer.
     """
-    return json.dumps({
-        'authenticated': bool(current_user.is_authenticated),
-        'user': getattr(current_user, 'username', '') or '',
-    }), 200, {'Content-Type': 'application/json'}
+    return Session(
+        authenticated=bool(current_user.is_authenticated),
+        user=getattr(current_user, 'username', '') or '',
+    )
 
 
 @app.route('/ws/restart', methods=['POST'])
 @login_required
+@api.validate(resp=Spec(HTTP_200=Restarting))
 def ws_restart():
     """Start the server again, a moment from now.
 
@@ -197,4 +207,4 @@ def ws_restart():
             log.error("Could not restart: %s", err)
 
     threading.Thread(target=worker, name="bartendro-restart", daemon=True).start()
-    return json.dumps({'restarting': True}), 200, {'Content-Type': 'application/json'}
+    return Restarting()

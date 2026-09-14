@@ -13,6 +13,14 @@ from werkzeug.exceptions import InternalServerError, BadRequest
 from bartendro.model.option import Option
 from bartendro.options import bartendro_options
 
+import logging
+
+log = logging.getLogger('bartendro')
+from spectree import Response as Spec
+from bartendro.spec import api
+from bartendro.schema import (Outcome, SystemOptions, OptionsResponse,
+                              OptionsSaved, DisplayOptions, UploadAccepted)
+
 DB_BACKUP_DIR = '.db-backups'
 
 # What the drinks screen is allowed to know. An explicit allowlist rather than
@@ -38,6 +46,7 @@ DISPLAY_OPTIONS = (
 
 
 @app.route('/ws/display-options')
+@api.validate(resp=Spec(HTTP_200=DisplayOptions))
 def ws_display_options():
     """Presentation settings for the customer-facing screen.
 
@@ -46,84 +55,85 @@ def ws_display_options():
     """
 
     options = app.options
-    data = {}
-    for key in DISPLAY_OPTIONS:
-        value = getattr(options, key, bartendro_options.get(key))
-        # Booleans come back from the DB as 0/1; hand the UI real booleans so
-        # it does not have to guess which options are flags.
-        if isinstance(bartendro_options.get(key), bool):
-            value = bool(int(value)) if str(value).isdigit() else bool(value)
-        data[key] = value
+    data = {key: getattr(options, key, bartendro_options.get(key))
+            for key in DISPLAY_OPTIONS}
 
     # Not an option: the absolute failsafe, which nothing may exceed even in a
     # batch. Sent so the screen can warn before the machine refuses.
     data['max_dispense_ml'] = mixer.MAX_DISPENSE
 
-    return json.dumps(data), 200, {'Content-Type': 'application/json'}
+    # The 0/1 the database stores becomes a real boolean here, because the
+    # model says which of these are flags.
+    return DisplayOptions(**data)
 
 
-@app.route('/ws/options', methods=["POST", "GET"])
+# Split into two views: one URL, but a read and a write answer with different
+# shapes, and a single function cannot declare both.
+
+@app.route('/ws/options', methods=["GET"])
 @login_required
-def ws_options():
-    if request.method == 'GET':
-        options = Option.query.order_by(asc(func.lower(Option.key)))
-        data = {}
-        for o in options:
-            try:    
-                if isinstance(bartendro_options[o.key], int):
-                   value = int(o.value)
-                elif isinstance(bartendro_options[o.key], str):
-                   value = str(o.value)
-                elif isinstance(bartendro_options[o.key], boolean):
-                   value = boolean(o.value)
-                else:
-                    raise InternalServerError
-            except KeyError:
-                pass
+@api.validate(resp=Spec(HTTP_200=OptionsResponse))
+def ws_options_get():
+    """Every option, typed."""
 
-            data[o.key] = value
+    # Only rows the defaults know about, and each left as text for the model to
+    # convert. What was here read `bartendro_options[o.key]` to pick a
+    # conversion, and on a key that is not in the defaults it fell through
+    # `except KeyError: pass` to `data[o.key] = value` -- filing the *previous*
+    # row's value under this row's name.
+    data = {o.key: o.value
+            for o in Option.query.order_by(asc(func.lower(Option.key)))
+            if o.key in bartendro_options}
+    return OptionsResponse(options=SystemOptions(**data))
 
-        return json.dumps({ 'options' : data }), 200, {'Content-Type': 'application/json'}
-    if request.method == 'POST':
-        try:
-            data = request.json['options']
-            logout = request.json['logout']
-        except KeyError:
-            raise BadRequest
 
-        if logout: logout_user()
+@app.route('/ws/options', methods=["POST"])
+@login_required
+@api.validate(resp=Spec(HTTP_200=OptionsSaved))
+def ws_options_save():
+    """Write the options that were sent, and only those."""
 
-        # Update only the keys actually sent. This used to delete the whole
-        # options table and rewrite it from the payload, which meant any
-        # partial save silently destroyed every option the client did not
-        # happen to include -- the wifi configuration among them, stranding a
-        # headless machine on its own hotspot at the next boot. It also made
-        # saving one switch rewrite every row, which matters on an SD card.
-        for key, value in data.items():
-            option = Option.query.filter_by(key=key).first()
-            if option:
-                # Skip writes that change nothing, so a live-updating UI does
-                # not churn the card re-saving values that already match.
-                if str(option.value) == str(value):
-                    continue
-                option.value = value
-            else:
-                db.session.add(Option(key, value))
-            setattr(app.options, key, value)
+    try:
+        data = request.json['options']
+        logout = request.json['logout']
+    except (KeyError, TypeError):
+        raise BadRequest("send {'options': {...}, 'logout': false}")
 
-        db.session.commit()
-        try:
-            import uwsgi
-            uwsgi.reload()
-            reload = True
-        except ImportError:
-            reload = False
-        return json.dumps({ 'reload' : reload }), 200, {'Content-Type': 'application/json'}
-    raise BadRequest
+    if logout:
+        logout_user()
+
+    # Update only the keys actually sent. This used to delete the whole options
+    # table and rewrite it from the payload, which meant any partial save
+    # silently destroyed every option the client did not happen to include --
+    # the wifi configuration among them, stranding a headless machine on its
+    # own hotspot at the next boot. It also made saving one switch rewrite
+    # every row, which matters on an SD card.
+    for key, value in data.items():
+        option = Option.query.filter_by(key=key).first()
+        if option:
+            # Skip writes that change nothing, so a live-updating UI does not
+            # churn the card re-saving values that already match.
+            if str(option.value) == str(value):
+                continue
+            option.value = value
+        else:
+            db.session.add(Option(key, value))
+        setattr(app.options, key, value)
+
+    db.session.commit()
+    try:
+        import uwsgi
+        uwsgi.reload()
+        reload = True
+    except ImportError:
+        reload = False
+    return OptionsSaved(reload=reload)
 
 @app.route('/ws/upload', methods=["POST"])
 @login_required
+@api.validate(resp=Spec(HTTP_200=UploadAccepted))
 def ws_upload():
+    """Take a database file and check it parses. Nothing is replaced yet."""
     db_file = request.files['file']
     file_name = mktemp()
     try:
@@ -139,32 +149,45 @@ def ws_upload():
         os.unlink(file_name)
         raise BadRequest
 
-    return json.dumps('{ "file_name": "%s" }' % file_name), 200, {'Content-Type': 'application/json'}
+    # This used to json.dumps a string that was itself JSON, so the body was a
+    # quoted blob the caller had to parse twice. api.ts carried the workaround.
+    return UploadAccepted(file_name=file_name)
 @app.route('/ws/upload/confirm', methods=["POST"])
 @login_required
+@api.validate(resp=Spec(HTTP_200=Outcome))
 def ws_upload_confirm():
-    file_name = request.json['file_name']
-    print(file_name)
-    print("Move file '%s' into place." % file_name)
+    """Put an uploaded database in place, keeping the old one."""
+
+    try:
+        file_name = request.json['file_name']
+    except (KeyError, TypeError):
+        raise BadRequest("send {'file_name': ...} from /ws/upload")
+
+    log.info("Moving %s into place", file_name)
 
     if not os.path.exists(DB_BACKUP_DIR):
         try:
             os.mkdir(DB_BACKUP_DIR)
-        except OSError:
-            return json.dumps({ 'error' : "Cannot create backup dir" }), 200, {'Content-Type': 'application/json'}
-    # close the connection to the database to flush anything that might still be in a cache somewhere
-    db.session.bind.dispose()
+        except OSError as err:
+            return Outcome(ok=False, message="Cannot create the backup directory: %s" % err)
+
+    # Flush anything the ORM is still holding before the file moves out from
+    # underneath it. This was db.session.bind.dispose(), and `bind` is None on
+    # SQLAlchemy 2.x -- restoring a backup raised AttributeError every time.
+    db.session.commit()
+    db.engine.dispose()
 
     try:
         shutil.move("bartendro.db", os.path.join(DB_BACKUP_DIR, "%d.db" % int(time())))
-    except OSError:
-        return json.dumps({ 'error' : "Cannot backup old database" }), 200, {'Content-Type': 'application/json'}
+    except OSError as err:
+        return Outcome(ok=False, message="Cannot back up the current database: %s" % err)
     try:
         shutil.move(file_name, "bartendro.db")
-    except OSError:
-        return json.dumps({ 'error' : "Cannot backup old database" }), 200, {'Content-Type': 'application/json'}
+    except OSError as err:
+        return Outcome(ok=False, message="Cannot put the new database in place: %s" % err)
+
     mc = app.mc
     mc.delete("top_drinks")
     mc.delete("other_drinks")
     mc.delete("available_drink_list")
-    return json.dumps({ 'error' : "" }), 200, {'Content-Type': 'application/json'}
+    return Outcome(ok=True)
