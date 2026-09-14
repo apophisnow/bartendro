@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 from bartendro import db
-from sqlalchemy import Column, Integer, ForeignKey
+from sqlalchemy import Column, Integer, ForeignKey, UnicodeText
 
 
 class Dispenser(db.Model):
@@ -15,6 +15,9 @@ class Dispenser(db.Model):
     level_reading = Column(Integer, default=0)
     # Tri-state derived from the reading: LEVEL_OUT / LEVEL_OK / LEVEL_LOW.
     level_state = Column(Integer, default=0)
+    # "#rrggbb" for the pump's own light, matching the badge on screen. Blank
+    # leaves the firmware's stock animations alone.
+    led_color = Column(UnicodeText, default='')
 
     query = db.session.query_property()
 
@@ -29,6 +32,7 @@ class Dispenser(db.Model):
             'ingredient_id': self.ingredient_id,
             'level_reading': self.level_reading,
             'level_state': self.level_state,
+            'led_color': self.led_color or '',
         }
 
     def __repr__(self):

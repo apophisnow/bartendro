@@ -57,6 +57,20 @@ PACKET_GET_LIQUID_THRESHOLDS = 19
 PACKET_SET_LIQUID_THRESHOLDS = 20
 PACKET_FLUSH_SAVED_TICK_COUNT = 21
 PACKET_TICK_SPEED_DISPENSE = 22
+# The dispenser's five animation slots, and the arena they share. Both are per
+# board: every pump has its own, so fifteen of them do not compete.
+MAX_LED_PATTERNS = 5
+MAX_PATTERN_SEGMENTS = 32
+LED_PATTERN_IDLE = 0
+LED_PATTERN_DISPENSE = 1
+
+# How long a segment holds, in animation ticks. 255 is the firmware's "not
+# started" marker, so it must stay below that.
+IDLE_STEPS = 100
+BREATHE_STEPS = 20
+# How far down a breath dims, as a percentage of the colour.
+DISPENSE_DIM = 30
+
 PACKET_PATTERN_DEFINE = 23
 PACKET_PATTERN_ADD_SEGMENT = 24
 PACKET_PATTERN_FINISH = 25
@@ -446,6 +460,57 @@ class RouterDriver(object):
         if self.software_only:
             return True
         return self._send_packet8(DEST_BROADCAST, PACKET_FLUSH_SAVED_TICK_COUNT, 0)
+
+    def set_dispenser_color(self, dispenser, red, green, blue):
+        """Give one pump a colour of its own: solid waiting, breathing pouring.
+
+        Two of the five pattern slots are overwritten to do it, so the stock
+        rainbow idle and red/blue dispense chase are gone from this pump until
+        the defaults are put back. That is the trade the mode makes.
+
+        Segments interpolate towards the next one and wrap, so a lone segment
+        holds a steady colour and a bright/dim pair breathes rather than
+        blinks.
+        """
+        dim = tuple(value * DISPENSE_DIM // 100 for value in (red, green, blue))
+        return (self.set_dispenser_pattern(
+                    dispenser, LED_PATTERN_IDLE, [((red, green, blue), IDLE_STEPS)])
+                and self.set_dispenser_pattern(
+                    dispenser, LED_PATTERN_DISPENSE,
+                    [((red, green, blue), BREATHE_STEPS), (dim, BREATHE_STEPS)]))
+
+    def set_dispenser_pattern(self, dispenser, pattern, segments):
+        """Upload one animation to one pump: define, segments, finish.
+
+        The pattern index is checked here because the firmware does not. Its
+        range check reads the wrong variable, so an out-of-range index is
+        accepted and then written past the end of a five-entry table.
+
+        A define that is never finished leaves the board refusing the next one,
+        so the finish goes out even when a segment fails on the way.
+        """
+        if not 0 <= pattern < MAX_LED_PATTERNS:
+            raise ValueError("LED pattern must be 0..%d" % (MAX_LED_PATTERNS - 1))
+        if not 1 <= len(segments) <= MAX_PATTERN_SEGMENTS:
+            raise ValueError("a pattern needs 1 to %d segments" % MAX_PATTERN_SEGMENTS)
+        for (red, green, blue), steps in segments:
+            if not all(0 <= value <= 255 for value in (red, green, blue)):
+                raise ValueError("a colour channel is 0..255")
+            # 255 is the firmware's "this segment has not started" marker, so a
+            # step count of 255 would never be reached and the segment would
+            # hold forever.
+            if not 0 <= steps <= 254:
+                raise ValueError("a step count is 0..254")
+
+        if not self.pattern_define(dispenser, pattern):
+            return False
+        try:
+            for (red, green, blue), steps in segments:
+                if not self.pattern_add_segment(dispenser, red, green, blue, steps):
+                    return False
+            return True
+        finally:
+            self.pattern_finish(dispenser)
 
     def pattern_define(self, dispenser, pattern):
         if self.software_only:

@@ -135,8 +135,12 @@ def _line_json(line, total_ml, total_parts, dispensers):
         # What it is being made from, when nothing on the shelf is it. Sent
         # separately from poured_as: standing in for something and being built
         # out of several things are different facts about a drink.
-        'made_from': ([{'ingredient_id': i.id, 'name': i.name, 'ml': round(v, 2)}
+        'made_from': ([{'ingredient_id': i.id, 'name': i.name, 'ml': round(v, 2),
+                        'led_color': _pump_colour(i, dispensers)}
                        for i, v in plan] if made else None),
+        # The colour of the pump that will turn, so a badge on the menu and a
+        # glow at the back of the machine are recognisably the same thing.
+        'led_color': _pump_colour(poured, dispensers) if dispensed else '',
         'abv': _plan_abv(plan, ml) if dispensed else (line.ingredient.abv or 0),
         # What it tastes of, and whether anyone pumps it: two questions, and
         # an egg white that is also a spirit has to be able to answer both.
@@ -208,6 +212,12 @@ def _drink_json(drink, dispensers, pour_counts):
         'ingredients': lines,
         'steps': [s.json() for s in drink.steps],
     }
+
+
+def _pump_colour(ingredient, dispensers):
+    """What colour the pump holding this is set to, or blank for none."""
+    dispenser = dispensers.get(ingredient.id) if ingredient is not None else None
+    return (dispenser.led_color or '') if dispenser is not None else ''
 
 
 def _shared_ml(plan, total_ml):

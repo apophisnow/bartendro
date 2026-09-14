@@ -2,7 +2,7 @@
 import json
 import logging
 from time import sleep
-from werkzeug.exceptions import ServiceUnavailable, InternalServerError
+from werkzeug.exceptions import ServiceUnavailable, InternalServerError, BadRequest
 from bartendro import app, db, mixer
 from flask import Flask, request
 from flask_login import login_required, current_user
@@ -29,6 +29,7 @@ def ws_dispensers_list():
             'ingredient_name': d.ingredient.name if d.ingredient else '',
             'level_reading': d.level_reading,
             'level_state': d.level_state,
+            'led_color': d.led_color or '',
         })
     return json.dumps(result), 200, {'Content-Type': 'application/json'}
 
@@ -37,11 +38,25 @@ def ws_dispensers_list():
 @login_required
 def ws_dispensers_save():
     data = request.json
+    relit = []
     for item in data:
         d = db.session.query(Dispenser).filter_by(id=item['id']).first()
-        if d:
+        if not d:
+            continue
+        if 'ingredient_id' in item:
             d.ingredient_id = item['ingredient_id']
+        if 'led_color' in item:
+            colour = (item['led_color'] or '').strip()
+            if colour and parse_colour(colour) is None:
+                raise BadRequest("A colour looks like #rrggbb, not %r" % colour)
+            d.led_color = colour
+            relit.append(d)
     db.session.commit()
+
+    # Pushed after the write, so what the pumps are showing agrees with what
+    # was saved even if the hardware is unreachable and this does nothing.
+    for d in relit:
+        apply_dispenser_colour(d)
     try:
         app.mc.delete("top_drinks")
         app.mc.delete("other_drinks")
@@ -170,3 +185,47 @@ def ws_dispenser_clean_left():
         raise ServiceUnavailable(err)
 
     return ""
+
+
+def parse_colour(text):
+    """"#rrggbb" as (red, green, blue), or None if it is not one."""
+    text = (text or '').strip().lstrip('#')
+    if len(text) != 6:
+        return None
+    try:
+        return tuple(int(text[i:i + 2], 16) for i in (0, 2, 4))
+    except ValueError:
+        return None
+
+
+def apply_dispenser_colour(dispenser):
+    """Tell one pump what colour to be. Quiet when it cannot be told.
+
+    A machine with no hardware attached, or a pump that has been unplugged,
+    should not turn saving a colour into an error: the colour is a preference,
+    and it is pushed again whenever the lights are reapplied.
+    """
+    colour = parse_colour(dispenser.led_color)
+    if colour is None:
+        return False
+    try:
+        return bool(app.driver.set_dispenser_color(dispenser.id - 1, *colour))
+    except Exception as err:  # noqa: BLE001 -- a dark LED is not worth a 500
+        log.warning("Could not colour dispenser %d: %s", dispenser.id, err)
+        return False
+
+
+@app.route('/ws/dispensers/leds', methods=['POST'])
+@login_required
+def ws_dispensers_leds():
+    """Push every stored colour to the pumps.
+
+    Wanted after a restart, after swapping a board, or after turning the mode
+    on -- the lights live in the dispensers' own memory and a power cycle
+    forgets them.
+    """
+    lit = 0
+    for dispenser in db.session.query(Dispenser).order_by(Dispenser.id).all():
+        if apply_dispenser_colour(dispenser):
+            lit += 1
+    return json.dumps({'lit': lit}), 200, {'Content-Type': 'application/json'}
