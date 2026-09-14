@@ -82,7 +82,7 @@ parser.add_argument(
     "-d",
     "--debug",
     help="Turn on debugging mode to see stack traces in the error log",
-    default=True,
+    default=False,
     action='store_true'
 )
 parser.add_argument(
@@ -247,4 +247,13 @@ with app.app_context():
         app.version = version
 
     if __name__ == '__main__':
-        app.run(host=args.host, port=args.port)
+        # Never the reloader, whatever debugging is set to. It runs this file
+        # twice -- once to watch and once to serve -- and everything above
+        # happens in both: two processes opening the same serial port, the same
+        # I2C bus and the same GPIO pins.
+        #
+        # The pair then fight over discovery. One asks every port who is there
+        # and tells them to stop answering; the other asks afterwards and hears
+        # nothing, and it is the second one that serves the pages. A machine
+        # with fifteen working pumps reports none.
+        app.run(host=args.host, port=args.port, use_reloader=False)

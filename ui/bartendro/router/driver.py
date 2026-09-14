@@ -13,6 +13,12 @@ DISPENSER_DEFAULT_VERSION_SOFTWARE_ONLY = 3
 BAUD_RATE = 9600
 DEFAULT_TIMEOUT = 2  # in seconds
 
+# How long to wait after pulsing the reset line before asking who is there.
+# The boards have to be handed addresses down the chain first, and a restart
+# does not get the head start a cold boot does -- so this tries again, and
+# waits longer, rather than reporting an empty machine.
+DISCOVERY_SETTLE = (0.5, 2.0, 5.0)
+
 MAX_DISPENSERS = 15
 
 # Stand-in readings for software-only mode. The sensor reads HIGHER the more
@@ -196,13 +202,40 @@ class RouterDriver(object):
 
         self.dispenser_select = dispenser_select.DispenserSelect(MAX_DISPENSERS, self.software_only)
         self.dispenser_select.open()
-        self.dispenser_select.reset()
 
-        # This primes the communication line. 
-        self.ser.write(b'\xaa\xaa\xaa')
-        sleep(.001)
+        # Tried more than once, waiting longer each time.
+        #
+        # A dispenser answers the discovery probe only until it is told to stop
+        # -- the 0xFF at the end of this method -- after which it works
+        # normally and says nothing. Coming back requires the reset line, and
+        # after that every board has to be handed an address again, down the
+        # chain, before any of them can answer.
+        #
+        # That happens before the server starts on a cold boot, so a machine
+        # switched on finds everything. Restarting the service does not wait
+        # long enough, and the whole bar reads as absent: fifteen pumps, zero
+        # found, and nothing to say why.
+        for attempt, settle in enumerate(DISCOVERY_SETTLE, start=1):
+            self.dispenser_select.reset()
+            sleep(settle)
 
-        log.info("Discovering dispensers")
+            # This primes the communication line.
+            self.ser.write(b'\xaa\xaa\xaa')
+            sleep(.001)
+
+            log.info("Discovering dispensers")
+            self._discover()
+            if self.num_dispensers:
+                break
+            if attempt < len(DISCOVERY_SETTLE):
+                log.warning("No dispensers answered; resetting and waiting %.1fs",
+                            DISCOVERY_SETTLE[attempt])
+
+        self._select(0)
+        self._finish_discovery()
+
+    def _discover(self):
+        """Ask every port who is there. Fills in ids, ports and the count."""
         self.num_dispensers = 0
         for port in range(MAX_DISPENSERS):
             self._log_startup("port %d:" % port)
@@ -236,7 +269,13 @@ class RouterDriver(object):
                 else:
                     break
 
-        self._select(0)
+    def _finish_discovery(self):
+        """Settle the bus, sort out any id clash, and let the lights come up.
+
+        The 0xFF here is what takes every dispenser out of the mode where it
+        answers the discovery probe, which is why finding them again needs the
+        reset line rather than simply asking twice.
+        """
         self.set_timeout(DEFAULT_TIMEOUT)
         self.ser.write(chr(255).encode())
 
