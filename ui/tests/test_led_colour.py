@@ -248,3 +248,72 @@ def test_a_line_nobody_pours_carries_no_colour(stocked):
 
     line = client.get('/ws/drinks').get_json()[0]['ingredients'][0]
     assert line['led_color'] == ''
+
+
+# --- handing colours out ---------------------------------------------------
+
+def assign(client, replace=False):
+    return client.post('/ws/dispensers/leds/assign', json={'replace': replace})
+
+
+def colours():
+    db.session.expire_all()
+    return {d.id: d.led_color for d in db.session.query(Dispenser).order_by(Dispenser.id).all()}
+
+
+def test_every_pump_is_given_a_colour(stocked):
+    client, fake = stocked
+    assert assign(client).get_json() == {'assigned': 2}
+
+    given = colours()
+    assert all(given.values())
+    assert len(set(given.values())) == 2, "and not the same one twice"
+    assert {dest for dest, *_ in fake.sent} == {0, 1}, "both pumps told"
+
+
+def test_a_colour_somebody_chose_is_left_alone(stocked):
+    """Pressing this again because a pump was added must not reshuffle a bar
+    somebody has already learned."""
+    client, _ = stocked
+    client.post('/ws/dispensers/save', json=[{'id': 1, 'led_color': '#123456'}])
+
+    assert assign(client).get_json() == {'assigned': 1}
+    given = colours()
+    assert given[1] == '#123456'
+    assert given[2] and given[2] != '#123456'
+
+
+def test_a_new_pump_does_not_get_a_near_twin_of_an_old_one(stocked):
+    client, _ = stocked
+    assign(client)
+    before = colours()
+
+    third = Dispenser(db.session.get(Ingredient, 4))
+    third.id = 3
+    db.session.add(third)
+    db.session.commit()
+
+    assign(client)
+    after = colours()
+    assert after[1] == before[1] and after[2] == before[2]
+    assert after[3] not in (before[1], before[2])
+
+
+def test_doing_it_again_changes_nothing(stocked):
+    client, _ = stocked
+    assign(client)
+    once = colours()
+    assert assign(client).get_json() == {'assigned': 0}
+    assert colours() == once
+
+
+def test_the_whole_lot_can_be_redone_on_purpose(stocked):
+    client, _ = stocked
+    client.post('/ws/dispensers/save', json=[{'id': 1, 'led_color': '#123456'}])
+
+    assert assign(client, replace=True).get_json() == {'assigned': 2}
+    assert colours()[1] != '#123456'
+
+
+def test_a_machine_with_no_pumps_is_not_an_error(tree, options, globals_stub, client):
+    assert client.post('/ws/dispensers/leds/assign', json={}).get_json() == {'assigned': 0}

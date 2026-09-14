@@ -4,6 +4,7 @@ import logging
 from time import sleep
 from werkzeug.exceptions import ServiceUnavailable, InternalServerError, BadRequest
 from bartendro import app, db, mixer, naming
+from bartendro.palette import distinct_colours
 from flask import Flask, request
 from flask_login import login_required, current_user
 from bartendro.model.drink import Drink
@@ -229,3 +230,46 @@ def ws_dispensers_leds():
         if apply_dispenser_colour(dispenser):
             lit += 1
     return json.dumps({'lit': lit}), 200, {'Content-Type': 'application/json'}
+
+
+@app.route('/ws/dispensers/leds/assign', methods=['POST'])
+@login_required
+def ws_dispensers_assign_colours():
+    """Hand out a colour to every pump that has not been given one.
+
+    Body: {"replace": false} -- true to redo the lot.
+
+    Filling the gaps by default, because the usual reason to press this twice
+    is that a pump was added, and the second press should not reshuffle a bar
+    somebody has already learned. Anything chosen by hand is a choice, and
+    choices are kept.
+    """
+    replace = bool((request.json or {}).get('replace'))
+    dispensers = db.session.query(Dispenser).order_by(Dispenser.id).all()
+    if not dispensers:
+        return json.dumps({'assigned': 0}), 200, {'Content-Type': 'application/json'}
+
+    palette = distinct_colours(len(dispensers))
+    if replace:
+        wanted = dict(zip((d.id for d in dispensers), palette))
+    else:
+        # Only the colours nobody is already using, so a new pump gets one
+        # that is not a near-twin of a pump that was there first.
+        taken = {(d.led_color or '').lower() for d in dispensers if d.led_color}
+        spare = [c for c in palette if c not in taken]
+        wanted = {}
+        for dispenser in dispensers:
+            if dispenser.led_color or not spare:
+                continue
+            wanted[dispenser.id] = spare.pop(0)
+
+    for dispenser in dispensers:
+        if dispenser.id in wanted:
+            dispenser.led_color = wanted[dispenser.id]
+    db.session.commit()
+
+    for dispenser in dispensers:
+        if dispenser.id in wanted:
+            apply_dispenser_colour(dispenser)
+
+    return json.dumps({'assigned': len(wanted)}), 200, {'Content-Type': 'application/json'}
