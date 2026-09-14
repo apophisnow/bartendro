@@ -127,7 +127,10 @@ echo "    provisioned"
 
 say "Setting hardware mode"
 if [ "$SOFTWARE_ONLY" = "1" ]; then
-    run_root "sh -c 'echo BARTENDRO_SOFTWARE_ONLY=1 > /etc/default/bartendro'"
+    # Not forced here any more: it is a setting now, and the server falls back
+    # to simulation on its own when no router board answers. Forcing it in the
+    # environment would leave that setting unable to turn it off.
+    run_root "sh -c 'echo BARTENDRO_SOFTWARE_ONLY=0 > /etc/default/bartendro'"
     echo "    software-only: the UI runs, drinks are simulated"
 else
     run_root "sh -c 'echo BARTENDRO_SOFTWARE_ONLY=0 > /etc/default/bartendro'"

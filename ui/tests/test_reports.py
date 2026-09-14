@@ -130,3 +130,33 @@ def test_trending_needs_no_login_and_says_only_what_is_popular(history):
 
 def test_trending_refuses_nonsense_the_same_way(history):
     assert history.get('/ws/trending?hours=never').status_code == 400
+
+
+# --- running without hardware ----------------------------------------------
+
+def test_the_status_says_whether_the_machine_is_pretending(tree, options, globals_stub):
+    """The one thing someone checks before wondering why nothing poured."""
+    body = tree.get('/ws/status').get_json()
+    assert 'software_only' in body
+
+
+def test_a_restart_is_scheduled_rather_than_done_mid_request(tree, options, monkeypatch):
+    """Restarting before the response is sent looks like a crash."""
+    import subprocess as sp
+    from bartendro.view.ws import misc
+
+    started = []
+    monkeypatch.setattr(misc.subprocess, 'Popen',
+                        lambda *a, **k: started.append(a[0]) or sp.CompletedProcess(a[0], 0))
+
+    res = tree.post('/ws/restart')
+    assert res.status_code == 200
+    assert res.get_json() == {'restarting': True}
+
+    # The work happens on a thread a moment later, so the answer arrives first.
+    import time
+    for _ in range(40):
+        if started:
+            break
+        time.sleep(0.05)
+    assert started and started[0][:2] == ['systemctl', 'restart']

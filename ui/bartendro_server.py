@@ -1,11 +1,12 @@
 #!/usr/bin/env python
 
-from bartendro import app
+from bartendro import app, SQLALCHEMY_DATABASE_FILE
 import logging
 import logging.handlers
 import os
 import sys
 import argparse
+import sqlite3
 import subprocess
 
 try:
@@ -141,11 +142,31 @@ logger = logging.getLogger('bartendro')
 logger.addHandler(handler)
 logger.info("Bartendro start up sequence:")
 
-try:
-    app.software_only = args.software_only or int(os.environ['BARTENDRO_SOFTWARE_ONLY'])
-    app.num_dispensers = 15
-except KeyError:
-    app.software_only = 0
+def simulation_wanted():
+    """Whether to run without hardware: asked for on the command line, in the
+    environment, or by the saved setting.
+
+    Read straight from the database because the options are not loaded yet --
+    loading them asks the driver how many dispensers there are, and the driver
+    is what this decides how to open.
+    """
+    if args.software_only or int(os.environ.get('BARTENDRO_SOFTWARE_ONLY') or 0):
+        return True
+    try:
+        con = sqlite3.connect(SQLALCHEMY_DATABASE_FILE)
+        try:
+            row = con.execute(
+                "SELECT value FROM option WHERE key = 'simulate_hardware'").fetchone()
+        finally:
+            con.close()
+        return bool(row) and str(row[0]).strip().lower() in ('1', 'true', 'yes')
+    except Exception as err:
+        logger.warning("Could not read the simulation setting: %s", err)
+        return False
+
+
+app.software_only = simulation_wanted()
+app.num_dispensers = 15
 
 #TODO: Should create a database if none is found.
 if not os.path.exists("bartendro.db"):
@@ -165,6 +186,25 @@ else:
 # Create the Bartendro globals to prevent multiple people from using it at the same time.
 app.globals = BartendroGlobalLock()
 
+def fall_back_to_simulation(err):
+    """Carry on without hardware rather than dying where nobody can see it.
+
+    This runs under systemd with Restart=always, so exiting here is a crash
+    loop: the server never comes up, the screen never loads, and the setting
+    that asked for hardware cannot be changed back. Simulation keeps the
+    machine reachable and the error is shown on every page until it is fixed.
+    """
+    print()
+    print(err)
+    print()
+    print_software_only_notice()
+
+    app.software_only = 1
+    app.driver = driver.RouterDriver(device, True)
+    app.driver.open()
+    return err
+
+
 device = determine_serial_device()
 
 startup_err = ""
@@ -174,25 +214,12 @@ try:
     app.driver.open()
     logging.info("Found %d dispensers." % app.driver.count())
 except BartendroBrokenError:
-    err = "Cannot open I2C interface to a router board. If a router board is connected, please turn off Bartendro, wait 3 seconds and then turn back on."
-    if have_uwsgi:
-        startup_err = err
-    else:
-        print()
-        print(err)
-        print()
-        print_software_only_notice()
-        sys.exit(-1)
+    startup_err = fall_back_to_simulation(
+        "Cannot open I2C interface to a router board. If a router board is "
+        "connected, please turn off Bartendro, wait 3 seconds and then turn back on.")
 except SerialIOError:
-    err = "Cannot open serial interface to a router board."
-    if have_uwsgi:
-        startup_err = err
-    else:
-        print()
-        print(err)
-        print()
-        print_software_only_notice()
-        sys.exit(-1)
+    startup_err = fall_back_to_simulation(
+        "Cannot open serial interface to a router board.")
 
 app.startup_err = startup_err
 

@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
 import os
+from time import sleep
 import json
+import threading
+import subprocess
 import logging
 from werkzeug.exceptions import ServiceUnavailable, InternalServerError
 from bartendro import app, db, SQLALCHEMY_DATABASE_FILE, fsm, STATIC_FOLDER
@@ -145,6 +148,10 @@ def ws_status():
         'message': STATE_MESSAGES.get(state, ''),
         'dispensers': count,
         'software_only': bool(getattr(app, 'software_only', 0)),
+        # Set in the environment rather than chosen in the settings. Worth
+        # saying, or the toggle looks broken: it can ask for hardware all it
+        # likes while a file in /etc/default insists otherwise.
+        'simulate_forced': bool(int(os.environ.get('BARTENDRO_SOFTWARE_ONLY') or 0)),
     }), 200, {'Content-Type': 'application/json'}
 
 
@@ -161,3 +168,28 @@ def ws_session():
         'authenticated': bool(current_user.is_authenticated),
         'user': getattr(current_user, 'username', '') or '',
     }), 200, {'Content-Type': 'application/json'}
+
+
+@app.route('/ws/restart', methods=['POST'])
+@login_required
+def ws_restart():
+    """Start the server again, a moment from now.
+
+    Some things are settled once, when the process comes up: whether there is
+    hardware, which serial device it is on, how many dispensers answered. A
+    setting that changes any of those does nothing until it is read again.
+
+    Deferred onto a thread so this response gets out of the door first --
+    restarting mid-request would look like the machine had crashed, which is
+    exactly what someone pressing this is trying not to cause.
+    """
+    def worker():
+        sleep(1)
+        try:
+            subprocess.Popen(['systemctl', 'restart', 'bartendro'],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception as err:  # noqa: BLE001 -- there is nobody left to tell
+            log.error("Could not restart: %s", err)
+
+    threading.Thread(target=worker, name="bartendro-restart", daemon=True).start()
+    return json.dumps({'restarting': True}), 200, {'Content-Type': 'application/json'}

@@ -7,6 +7,10 @@ from bartendro.model.shot_log import ShotLog
 log = logging.getLogger('bartendro')
 
 bartendro_options = {
+    # Run with no router board attached, pretending every pour worked. Read at
+    # startup, so changing it takes a restart -- the serial port and the
+    # dispenser count are settled once, when the driver opens.
+    'simulate_hardware': False,
     'use_liquid_level_sensors': False,
     'must_login_to_dispense': False,
     'login_name': "bartendro",
