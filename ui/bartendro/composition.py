@@ -12,6 +12,8 @@ only when the thing itself is not loaded: a bottle of sweet and sour on the
 shelf beats making it, every time.
 """
 from bartendro import substitution
+from bartendro.model.ingredient_component import (
+    SHARE_AND, SHARE_OR, SHARE_AND_OR)
 
 
 def plan(ingredient, dispensers, ml):
@@ -69,37 +71,75 @@ def _compose(ingredient, dispensers, ml, seen):
     seen = seen | {ingredient.id}
 
     wanted = [c for c in ingredient.components if float(c.parts or 0) > 0]
-    total = sum(float(c.parts) for c in wanted)
-    if not wanted or total <= 0:
+    if not wanted:
         return None
 
-    out = []
+    # Worked out per group before anything is shared, because how much of the
+    # mix a group accounts for can depend on what is loaded: an "or" group is
+    # only as big as the row that answers it.
+    portions = []
     for members in _groups(wanted):
-        share = float(ml) * (sum(float(c.parts) for c in members) / total)
-
-        # Each alternative is delivered at unit volume and then scaled. The
-        # plan is linear in the amount, so this weighs them against each other
-        # without working any of them out twice.
-        offers = []
-        for component in members:
-            if component.component is None:
-                continue
-            unit = _deliver(component.component, dispensers, 1.0, seen)
-            if unit is not None:
-                offers.append((float(component.parts), unit))
-
-        if not offers:
+        portion = _portion(members, dispensers, seen)
+        if portion is None:
             # A part with nothing to answer for it, and the thing cannot be
             # made. Pouring three of its four ingredients would be a different
             # drink, served without comment.
             return None
+        portions.append(portion)
 
-        weight = sum(parts for parts, _ in offers)
-        for parts, unit in offers:
-            amount = share * (parts / weight)
+    total = sum(parts for parts, _ in portions)
+    if total <= 0:
+        return None
+
+    out = []
+    for parts, contributions in portions:
+        share = float(ml) * (parts / total)
+        weight = sum(w for w, _ in contributions)
+        for w, unit in contributions:
+            amount = share * (w / weight)
             out.extend((target, unit_ml * amount) for target, unit_ml in unit)
 
     return out
+
+
+def _portion(members, dispensers, seen):
+    """How much of the mix a group accounts for, and what delivers it.
+
+    Returns (parts, [(weight, unit_plan), ...]) or None. Each unit plan is what
+    to pour for one millilitre of that row, so the caller scales rather than
+    resolving anything twice -- the plan is linear in the amount.
+    """
+    mode = (members[0].share_mode or SHARE_AND) if len(members) > 1 else SHARE_AND
+
+    offers = []
+    for component in members:
+        if component.component is None:
+            continue
+        unit = _deliver(component.component, dispensers, 1.0, seen)
+        offers.append((component, unit))
+
+    if mode == SHARE_AND:
+        # Every row needed, each with its own share.
+        if not offers or any(unit is None for _, unit in offers):
+            return None
+        return (sum(float(c.parts) for c, _ in offers),
+                [(float(c.parts), unit) for c, unit in offers])
+
+    loaded = [(c, unit) for c, unit in offers if unit is not None]
+    if not loaded:
+        return None
+
+    if mode == SHARE_OR:
+        # The first one loaded, in written order, at its own share. The rest
+        # are fallbacks and count for nothing while it is there.
+        component, unit = loaded[0]
+        return (float(component.parts), [(float(component.parts), unit)])
+
+    # SHARE_AND_OR: the group is as big as all of its rows together however
+    # many are loaded, and whichever are there divide it between them. That is
+    # what leaves a missing row's share to the others.
+    return (sum(float(c.parts) for c in members if c.component is not None),
+            [(float(c.parts), unit) for c, unit in loaded])
 
 
 def _reachable(ingredient, available, seen):
@@ -114,9 +154,12 @@ def _reachable(ingredient, available, seen):
     if not wanted:
         return False
 
-    # Every part must be answerable; alternatives need only one of them to be.
-    return all(
-        any(c.component is not None and _reachable(c.component, available, seen)
-            for c in members)
-        for members in _groups(wanted)
-    )
+    def answered(members):
+        rows = [c for c in members if c.component is not None]
+        if not rows:
+            return False
+        reached = (_reachable(c.component, available, seen) for c in rows)
+        mode = (members[0].share_mode or SHARE_AND) if len(members) > 1 else SHARE_AND
+        return all(reached) if mode == SHARE_AND else any(reached)
+
+    return all(answered(members) for members in _groups(wanted))

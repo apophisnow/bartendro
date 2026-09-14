@@ -36,8 +36,10 @@ def bar(client):
 
     db.session.add(IngredientComponent(SOUR, SYRUP, parts=2, sequence=0))
     # Lemon and lime, named, sharing two parts between them.
-    db.session.add(IngredientComponent(SOUR, LEMON, parts=1, share_group=CITRUS_SHARE, sequence=1))
-    db.session.add(IngredientComponent(SOUR, LIME, parts=1, share_group=CITRUS_SHARE, sequence=2))
+    db.session.add(IngredientComponent(SOUR, LEMON, parts=1, share_group=CITRUS_SHARE,
+                                       sequence=1, share_mode='and_or'))
+    db.session.add(IngredientComponent(SOUR, LIME, parts=1, share_group=CITRUS_SHARE,
+                                       sequence=2, share_mode='and_or'))
     db.session.commit()
     return client
 
@@ -311,10 +313,11 @@ def components(client, id):
 def test_a_recipe_can_be_written_and_read_back(bar):
     res = bar.post('/ws/ingredients/%d/components' % COLA,
                    json=[{'component_id': SYRUP, 'parts': 1},
-                         {'component_id': LEMON, 'parts': 3, 'share_group': 4}])
+                         {'component_id': LEMON, 'parts': 3, 'share_group': 4,
+                          'share_mode': 'or'}])
     assert res.status_code == 200
-    assert [(c['component_id'], c['parts'], c['share_group']) for c in components(bar, COLA)] == [
-        (SYRUP, 1.0, 0), (LEMON, 3.0, 4)]
+    assert [(c['component_id'], c['parts'], c['share_group'], c['share_mode'])
+            for c in components(bar, COLA)] == [(SYRUP, 1.0, 0, 'and'), (LEMON, 3.0, 4, 'or')]
 
 
 def test_an_empty_recipe_makes_it_an_ordinary_ingredient_again(bar):
@@ -353,3 +356,151 @@ def test_a_share_of_nothing_is_refused(bar):
 def test_an_unknown_component_is_refused(bar):
     assert bar.post('/ws/ingredients/%d/components' % COLA,
                     json=[{'component_id': 99999, 'parts': 1}]).status_code == 400
+
+
+# --- which kind of "or" a group means --------------------------------------
+
+def set_mode(mode):
+    for row in get(SOUR).components:
+        if row.share_group:
+            row.share_mode = mode
+    db.session.commit()
+
+
+def test_and_or_uses_whichever_are_there(bar):
+    set_mode('and_or')
+    assert poured(SOUR, loaded(SYRUP, LEMON, LIME)) == [
+        ('Lemon Juice', 7.5), ('Lime Juice', 7.5), ('Simple Syrup', 15)]
+    assert poured(SOUR, loaded(SYRUP, LEMON)) == [('Lemon Juice', 15), ('Simple Syrup', 15)]
+
+
+def test_or_takes_the_first_one_loaded_and_nothing_else(bar):
+    set_mode('or')
+    # Both there: lemon is written first, so lemon it is -- at its own share,
+    # which leaves the mix two parts syrup to one of lemon.
+    assert poured(SOUR, loaded(SYRUP, LEMON, LIME), ml=30) == [
+        ('Lemon Juice', 10), ('Simple Syrup', 20)]
+
+
+def test_or_falls_through_when_the_first_is_missing(bar):
+    set_mode('or')
+    assert poured(SOUR, loaded(SYRUP, LIME), ml=30) == [
+        ('Lime Juice', 10), ('Simple Syrup', 20)]
+
+
+def test_or_still_needs_one_of_them(bar):
+    set_mode('or')
+    assert poured(SOUR, loaded(SYRUP)) is None
+    assert composition.can_make(get(SOUR), (SYRUP,)) is False
+
+
+def test_and_requires_every_one_of_them(bar):
+    set_mode('and')
+    assert poured(SOUR, loaded(SYRUP, LEMON, LIME)) == [
+        ('Lemon Juice', 7.5), ('Lime Juice', 7.5), ('Simple Syrup', 15)]
+
+    # One missing and there is no mix, however much of the other is loaded.
+    assert poured(SOUR, loaded(SYRUP, LEMON)) is None
+    assert composition.can_make(get(SOUR), (SYRUP, LEMON)) is False
+
+
+def test_the_three_modes_differ_exactly_where_they_should(bar):
+    """The whole reason for asking which kind of "or" is meant.
+
+    With both citrus loaded, `and` and `and_or` are the same drink and `or`
+    is not -- it takes lemon alone at lemon's share, leaving a mix of two
+    parts syrup to one.
+
+    With only lemon, `and` makes nothing. The other two both make something,
+    and they still differ: `and_or` gives lemon the whole citrus share and
+    keeps the sour as sour as it was meant to be, while `or` is plain
+    substitution and pours lemon's own part.
+    """
+    both, one = loaded(SYRUP, LEMON, LIME), loaded(SYRUP, LEMON)
+
+    set_mode('and')
+    and_both, and_one = poured(SOUR, both), poured(SOUR, one)
+    set_mode('and_or')
+    any_both, any_one = poured(SOUR, both), poured(SOUR, one)
+    set_mode('or')
+    or_both, or_one = poured(SOUR, both), poured(SOUR, one)
+
+    assert and_both == any_both == [
+        ('Lemon Juice', 7.5), ('Lime Juice', 7.5), ('Simple Syrup', 15)]
+    assert or_both == [('Lemon Juice', 10), ('Simple Syrup', 20)]
+
+    assert and_one is None
+    assert any_one == [('Lemon Juice', 15), ('Simple Syrup', 15)]
+    assert or_one == [('Lemon Juice', 10), ('Simple Syrup', 20)]
+
+
+def test_the_menu_agrees_with_the_pour_in_every_mode(bar):
+    for mode in ('and', 'or', 'and_or'):
+        set_mode(mode)
+        for ids in [(SYRUP, LEMON), (SYRUP, LIME), (SYRUP, LEMON, LIME), (SYRUP,), (LEMON,)]:
+            assert composition.can_make(get(SOUR), ids) is (poured(SOUR, loaded(*ids)) is not None), \
+                (mode, ids)
+
+
+# --- a bottle of the mix, and what happens when it runs dry -----------------
+
+@pytest.fixture
+def bottled(sour_on_the_menu):
+    """A fifth dispenser holding actual sweet and sour, alongside the parts."""
+    from bartendro.model.dispenser import Dispenser
+
+    d = Dispenser(db.session.get(Ingredient, SOUR))
+    d.id = 5
+    d.level_state = 1
+    db.session.add(d)
+    db.session.commit()
+    return sour_on_the_menu
+
+
+def line_of(client, drink_id, name='Sweet and Sour'):
+    drink = next(d for d in client.get('/ws/drinks').get_json() if d['id'] == drink_id)
+    return next(i for i in drink['ingredients'] if i['name'] == name)
+
+
+def test_the_bottle_is_used_while_it_has_anything_in_it(bottled):
+    line = line_of(bottled.client, bottled.drink_id)
+    assert line['role'] == 'machine'
+    assert line['made_from'] is None, "poured, not made"
+
+
+def test_it_is_made_from_the_parts_once_the_bottle_is_empty(bottled):
+    """Somebody bought that bottle, so it goes first -- but an empty one must
+    not take the drink down while everything to make more is plumbed in."""
+    from bartendro.model.dispenser import Dispenser
+
+    db.session.get(Dispenser, 5).level_state = 0
+    db.session.commit()
+
+    line = line_of(bottled.client, bottled.drink_id)
+    assert line['role'] == 'machine'
+    assert [m['name'] for m in sorted(line['made_from'], key=lambda m: m['name'])] == [
+        'Lemon Juice', 'Lime Juice', 'Simple Syrup']
+
+
+def test_the_drink_only_goes_off_when_neither_is_possible(bottled):
+    from bartendro.model.dispenser import Dispenser
+
+    db.session.get(Dispenser, 5).level_state = 0  # the mix
+    db.session.get(Dispenser, 2).level_state = 0  # the syrup
+    db.session.commit()
+
+    assert line_of(bottled.client, bottled.drink_id)['role'] == 'missing'
+
+
+def test_an_empty_bottle_of_the_mix_still_pours_the_parts(bottled):
+    from bartendro.model.dispenser import Dispenser
+
+    db.session.get(Dispenser, 5).level_state = 0
+    db.session.commit()
+
+    res = bottled.client.post('/ws/drink/%d/pour' % bottled.drink_id,
+                              json={'volumes': {'40': 60, str(SOUR): 30}})
+    assert res.status_code == 200
+    poured_recipe = bottled.poured[0]
+    assert SOUR not in poured_recipe
+    assert {SYRUP, LEMON, LIME} <= set(poured_recipe)

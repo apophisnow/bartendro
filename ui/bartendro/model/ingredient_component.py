@@ -1,6 +1,13 @@
 # -*- coding: utf-8 -*-
 from bartendro import db
-from sqlalchemy import Column, Float, ForeignKey, Index, Integer
+from sqlalchemy import Column, Float, ForeignKey, Index, Integer, String
+
+
+# How the rows of a group relate to each other.
+SHARE_AND = 'and'          # all of them, each with its own share
+SHARE_OR = 'or'            # the first one loaded; the rest are fallbacks
+SHARE_AND_OR = 'and_or'    # whichever are loaded, sharing between them
+SHARE_MODES = (SHARE_AND, SHARE_OR, SHARE_AND_OR)
 
 
 class IngredientComponent(db.Model):
@@ -16,21 +23,24 @@ class IngredientComponent(db.Model):
     ingredient_id = Column(Integer, ForeignKey('ingredient.id'), nullable=False)
     component_id = Column(Integer, ForeignKey('ingredient.id'), nullable=False)
     parts = Column(Float, default=1)
-    # Rows sharing a group are alternatives to each other: they divide the
-    # group's combined share between whichever of them are loaded, weighted by
-    # their own parts. Lemon and lime sharing two parts is one each when both
-    # are plumbed in and two of whichever one is. Zero stands alone.
+    # Rows sharing a group are related to each other; share_mode says how.
+    # Zero stands alone, which is what most components are.
     share_group = Column(Integer, default=0)
+    # SHARE_AND   every row is needed, each with its own share
+    # SHARE_OR    the first one loaded, at its own share; the rest are fallbacks
+    # SHARE_AND_OR whichever are loaded divide the share between them
+    share_mode = Column(String(8), default='and')
     sequence = Column(Integer, default=0)
 
     query = db.session.query_property()
 
     def __init__(self, ingredient_id=None, component_id=None, parts=1,
-                 share_group=0, sequence=0):
+                 share_group=0, sequence=0, share_mode='and'):
         self.ingredient_id = ingredient_id
         self.component_id = component_id
         self.parts = float(parts)
         self.share_group = int(share_group or 0)
+        self.share_mode = share_mode or SHARE_AND
         self.sequence = int(sequence)
 
     def json(self):
@@ -38,6 +48,7 @@ class IngredientComponent(db.Model):
             'component_id': self.component_id,
             'parts': self.parts,
             'share_group': self.share_group or 0,
+            'share_mode': self.share_mode or SHARE_AND,
             'sequence': self.sequence or 0,
         }
 

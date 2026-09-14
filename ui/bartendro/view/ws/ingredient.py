@@ -7,7 +7,7 @@ from flask_login import login_required
 from werkzeug.exceptions import BadRequest, NotFound
 from bartendro.model.drink import Drink
 from bartendro.model.ingredient import Ingredient, CHARACTER_GARNISH
-from bartendro.model.ingredient_component import IngredientComponent
+from bartendro.model.ingredient_component import IngredientComponent, SHARE_AND, SHARE_MODES
 from bartendro.form.ingredient import IngredientForm
 
 @app.route('/ws/ingredients/match/<str>')
@@ -240,8 +240,9 @@ def ws_ingredient_components(ingredient_id):
 
     Body: [{"component_id": 12, "parts": 2, "share_group": 0}, ...]
 
-    Rows sharing a group are alternatives: they divide that group's share
-    between whichever of them are loaded.
+    Rows sharing a group are related, and share_mode says how: "and" needs all
+    of them, "or" takes the first one loaded, "and_or" divides the share
+    between whichever are there.
 
     Replaced rather than merged because the proportions only mean anything
     together -- a partial update would leave a recipe that was never written.
@@ -273,15 +274,18 @@ def ws_ingredient_components(ingredient_id):
             raise BadRequest(
                 "%s is made from %s, so it cannot go into it"
                 % (component.name, ingredient.name))
-        wanted.append((component_id, parts, int(row.get('share_group') or 0), index))
+        mode = row.get('share_mode') or SHARE_AND
+        if mode not in SHARE_MODES:
+            raise BadRequest("share_mode must be one of: %s" % ", ".join(SHARE_MODES))
+        wanted.append((component_id, parts, int(row.get('share_group') or 0), index, mode))
 
     for old in list(ingredient.components):
         db.session.delete(old)
     db.session.flush()
 
-    for component_id, parts, share_group, sequence in wanted:
-        db.session.add(
-            IngredientComponent(ingredient_id, component_id, parts, share_group, sequence))
+    for component_id, parts, share_group, sequence, mode in wanted:
+        db.session.add(IngredientComponent(
+            ingredient_id, component_id, parts, share_group, sequence, mode))
 
     db.session.commit()
     _invalidate_menu_cache()
