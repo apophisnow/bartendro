@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 250" fill="none">
+  <!-- Stem -->
+  <rect x="96" y="155" width="8" height="60" rx="2" fill="#a0a0a0"/>
+  <!-- Base -->
+  <ellipse cx="100" cy="220" rx="35" ry="8" fill="#a0a0a0"/>
+  <!-- Glass bowl (martini shape) -->
+  <polygon points="30,60 100,155 170,60" fill="#888" opacity="0.15"/>
+  <polygon points="30,60 100,155 170,60" fill="none" stroke="#c0c0c0" stroke-width="2"/>
+  <!-- Liquid -->
+  <polygon points="45,80 100,140 155,80" fill="#888" opacity="0.25"/>
+  <!-- Rim highlight -->
+  <line x1="35" y1="62" x2="165" y2="62" stroke="white" stroke-width="1" opacity="0.3"/>
+</svg>

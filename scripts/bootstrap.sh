@@ -17,7 +17,7 @@ REMOTE="${REMOTE:-/opt/bartendro}"
 SOFTWARE_ONLY="${SOFTWARE_ONLY:-0}"
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-UI_REPO="${UI_REPO:-$(cd "$REPO/../barbot" 2>/dev/null && pwd || true)}"
+UI_REPO="${UI_REPO:-$REPO/frontend}"
 
 HOST="${PI#*@}"
 
@@ -90,6 +90,7 @@ say "Copying the source"
 # --info=stats1 is deliberately absent: macOS ships openrsync, which rejects it.
 rsync -az \
     --exclude '.git/' --exclude '.venv/' --exclude '__pycache__/' \
+    --exclude 'frontend/' \
     --exclude '.mypy_cache/' --exclude '.DS_Store' --exclude 'ui/logs/' \
     --exclude 'ui/.db-backups/' --exclude 'www/' \
     "$REPO/" "$PI:$REMOTE/"
@@ -139,14 +140,14 @@ fi
 
 # --- 6. frontend -------------------------------------------------------------
 
-if [ -n "$UI_REPO" ] && [ -d "$UI_REPO" ]; then
+if [ -d "$UI_REPO" ]; then
     say "Building and copying the frontend"
     ( cd "$UI_REPO" && npm run build >/dev/null 2>&1 ) || die "frontend build failed -- run 'npm run build' in $UI_REPO to see why"
     ssh "$PI" "mkdir -p $REMOTE/www"
     rsync -az --delete "$UI_REPO/dist/" "$PI:$REMOTE/www/"
     echo "    copied"
 else
-    warn "frontend repo not found; set UI_REPO=... and rerun, or use deploy.sh --ui"
+    warn "no frontend at $UI_REPO; set UI_REPO=... and rerun, or use deploy.sh --ui"
 fi
 
 # --- 7. reboot ---------------------------------------------------------------

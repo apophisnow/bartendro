@@ -1,0 +1,975 @@
+import { useState, useEffect, useMemo, useCallback } from "react";
+import { toast } from "sonner";
+import { Plus, Trash2, Search, ArrowUp, ArrowDown, ArrowUpDown, List, PenLine } from "lucide-react";
+import type {
+  Drink,
+  DrinkStyle,
+  Ingredient,
+  RecipeDraft,
+  DraftIngredient,
+  UnitName,
+} from "@/types";
+import { UNIT_NAMES, NON_DISPENSABLE_UNITS, INGREDIENT_CHARACTERS } from "@/types";
+import {
+  fetchDrinks,
+  fetchIngredients,
+  fetchDispensers,
+  fetchStyles,
+  saveRecipe,
+  deleteRecipe,
+  drinkImageFromUrl,
+  uploadDrinkImage,
+  removeDrinkImage,
+} from "@/api";
+import {
+  recipeStrength,
+  garnishStep,
+  REFERENCE_ABV,
+  ML_PER_OZ,
+  mlToOz,
+  servingSizeOf,
+} from "@/formula";
+import UnitBadge from "@/components/UnitBadge";
+import {
+  childrenOf,
+  pathOf,
+  reparentOrphans,
+  resolvedPour,
+  substitutesUnder,
+} from "@/lib/ingredientTree";
+import { useDisplayOptions } from "@/context/DisplayOptionsContext";
+import { Button } from "@/components/ui/button";
+import RecipeBulkList from "./RecipeBulkList";
+import MenuArranger from "./MenuArranger";
+import ImagePicker from "@/components/ImagePicker";
+import Thumb from "@/components/Thumb";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
+import { Separator } from "@/components/ui/separator";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from "@/components/ui/combobox";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+
+const EMPTY_LINE: DraftIngredient = {
+  ingredient_id: 0,
+  value: 1,
+  unit: "parts",
+  step: null,
+  manual: false,
+};
+
+function newDraft(): RecipeDraft {
+  return {
+    id: 0,
+    name: "",
+    desc: "",
+    style_id: 0,
+    sugg_size: 120,
+    available: true,
+    image_light: "",
+    image_dark: "",
+    steps: [],
+    ingredients: [],
+  };
+}
+
+/** A saved drink, back into the shape the editor and the save endpoint use. */
+function draftFrom(drink: Drink): RecipeDraft {
+  const stepIndex = new Map(drink.steps.map((s, i) => [s.id, i]));
+  return {
+    id: drink.id,
+    name: drink.name,
+    desc: drink.desc,
+    style_id: drink.style_id,
+    sugg_size: drink.sugg_size,
+    available: drink.available,
+    image_light: drink.image_light,
+    image_dark: drink.image_dark,
+    steps: drink.steps.map((s) => ({ text: s.text })),
+    ingredients: drink.ingredients.map((i) => ({
+      ingredient_id: i.ingredient_id,
+      value: i.value,
+      unit: i.unit,
+      step: i.step_id !== null ? (stepIndex.get(i.step_id) ?? null) : null,
+      // `manual` on the wire means "nobody is pumping this", which is also true
+      // when an ingredient simply is not loaded. Only the deliberate flag
+      // belongs in the draft.
+      manual: i.manual && !NON_DISPENSABLE_UNITS.includes(i.unit) && i.dispensed,
+    })),
+  };
+}
+
+export default function DrinksPage() {
+  const { options: display } = useDisplayOptions();
+  const [drinks, setDrinks] = useState<Drink[]>([]);
+  const [catalogue, setCatalogue] = useState<Ingredient[]>([]);
+  const [loadedIds, setLoadedIds] = useState<Set<number>>(new Set());
+  const [styles, setStyles] = useState<DrinkStyle[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [draft, setDraft] = useState<RecipeDraft | null>(null);
+  const [query, setQuery] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [mode, setMode] = useState<"edit" | "list" | "arrange">("edit");
+
+  const load = () =>
+    Promise.all([
+      fetchDrinks({ all: true }),
+      fetchIngredients(),
+      // Knowing what is plumbed is a nicety -- it only powers the hints below
+      // each line. Losing it should not take the recipe list down with it.
+      fetchDispensers().catch(() => []),
+      fetchStyles().catch(() => []),
+    ])
+      .then(([d, i, dispensers, s]) => {
+        setDrinks(d);
+        setCatalogue(reparentOrphans(i));
+        setLoadedIds(new Set(dispensers.map((x) => x.ingredient_id).filter(Boolean)));
+        setStyles(s);
+      })
+      .catch((err) => toast.error((err as Error).message))
+      .finally(() => setLoading(false));
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  const abvById = useMemo(() => new Map(catalogue.map((i) => [i.id, i.abv])), [catalogue]);
+  const nameById = useMemo(() => new Map(catalogue.map((i) => [i.id, i.name])), [catalogue]);
+  const ingredientNames = useMemo(() => catalogue.map((i) => i.name), [catalogue]);
+  const characterById = useMemo(
+    () =>
+      new Map(
+        catalogue.map((i) => [
+          i.id,
+          (INGREDIENT_CHARACTERS[i.character] ?? "Unknown").toLowerCase(),
+        ])
+      ),
+    [catalogue]
+  );
+
+  // A recipe should name the most generic thing that will work, and then the
+  // machine pours whatever is loaded beneath it. Both halves of that need
+  // saying here: what this line would accept, and what it would pour tonight.
+  const lineHint = useCallback(
+    (ingredientId: number) => {
+      const item = catalogue.find((i) => i.id === ingredientId);
+      if (!item) return null;
+
+      const accepts = substitutesUnder(catalogue, ingredientId);
+      const pours = resolvedPour(catalogue, ingredientId, loadedIds);
+      const parent = item.parent_id ? catalogue.find((i) => i.id === item.parent_id) : null;
+
+      return {
+        accepts: accepts.map((i) => i.name),
+        pours,
+        // Made rather than poured. The shares live on the ingredient, so the
+        // editor can say what this line will really put in the glass.
+        madeFrom:
+          !pours && item.components?.length
+            ? item.components
+                .map((c) => catalogue.find((i) => i.id === c.component_id)?.name)
+                .filter((name): name is string => Boolean(name))
+            : null,
+        // Pinning a recipe to one bottle quietly narrows the menu, so the
+        // broader option is offered rather than assumed.
+        broaden: parent && item.can_substitute !== false ? parent : null,
+      };
+    },
+    [catalogue, loadedIds]
+  );
+
+  // The closing line the garnishes imply, shown so the author can see what a
+  // drinker will, without it becoming a step that can fall out of step.
+  const draftGarnish = useMemo(() => {
+    if (!draft) return null;
+    return garnishStep(
+      draft.ingredients.map((line) => ({
+        name: nameById.get(line.ingredient_id) ?? "",
+        value: line.value,
+        character: characterById.get(line.ingredient_id) ?? "unknown",
+      })),
+      draft.steps
+    );
+  }, [draft, nameById, characterById]);
+
+  // Whether this recipe states its own size, or needs one given.
+  const serving = useMemo(() => servingSizeOf(draft?.ingredients ?? []), [draft?.ingredients]);
+
+  /**
+   * A new ingredient row, matching how this recipe is already written.
+   *
+   * A recipe in real measures gets the standard pour, which is what you would
+   * reach for writing one down; a parts recipe gets one part. Mixing the two
+   * on the same recipe is what makes a size ambiguous, so the existing lines
+   * decide rather than a fixed default.
+   */
+  const newLine = (): DraftIngredient => {
+    const existing = draft?.ingredients ?? [];
+    const absolute = existing.length > 0 && existing.every((i) => i.unit !== "parts");
+    if (!absolute) return { ...EMPTY_LINE };
+    // Whatever unit the recipe is already in, expressed in that unit.
+    const unit: UnitName = existing.some((i) => i.unit === "oz") ? "oz" : "ml";
+    const ml = display.standard_pour_ml;
+    return {
+      ...EMPTY_LINE,
+      unit,
+      value: unit === "oz" ? Number(mlToOz(ml).toFixed(2)) : ml,
+    };
+  };
+
+  const strength = useMemo(
+    () =>
+      draft
+        ? recipeStrength(
+            draft.ingredients,
+            // Strength has to be worked out against the size that will actually
+            // be poured, which for a recipe in real amounts is its own total.
+            serving.derived ? serving.ml : draft.sugg_size,
+            abvById
+          )
+        : null,
+    [draft, serving, abvById]
+  );
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return drinks;
+    return drinks.filter((d) => `${d.name} ${d.style}`.toLowerCase().includes(q));
+  }, [drinks, query]);
+
+  const patch = (changes: Partial<RecipeDraft>) => setDraft((d) => (d ? { ...d, ...changes } : d));
+
+  const patchLine = (index: number, changes: Partial<DraftIngredient>) =>
+    setDraft((d) =>
+      d
+        ? {
+            ...d,
+            ingredients: d.ingredients.map((line, i) =>
+              i === index ? { ...line, ...changes } : line
+            ),
+          }
+        : d
+    );
+
+  const moveStep = (index: number, delta: number) =>
+    setDraft((d) => {
+      if (!d) return d;
+      const to = index + delta;
+      if (to < 0 || to >= d.steps.length) return d;
+      const steps = [...d.steps];
+      [steps[index], steps[to]] = [steps[to], steps[index]];
+      // Ingredients reference steps by position, so they follow the move.
+      const ingredients = d.ingredients.map((line) =>
+        line.step === index
+          ? { ...line, step: to }
+          : line.step === to
+            ? { ...line, step: index }
+            : line
+      );
+      return { ...d, steps, ingredients };
+    });
+
+  const removeStep = (index: number) =>
+    setDraft((d) =>
+      d
+        ? {
+            ...d,
+            steps: d.steps.filter((_, i) => i !== index),
+            ingredients: d.ingredients.map((line) => ({
+              ...line,
+              step:
+                line.step === index
+                  ? null
+                  : line.step !== null && line.step > index
+                    ? line.step - 1
+                    : line.step,
+            })),
+          }
+        : d
+    );
+
+  const handleSave = async () => {
+    if (!draft) return;
+    if (!draft.name.trim()) {
+      toast.error("A recipe needs a name");
+      return;
+    }
+    if (draft.ingredients.some((l) => !l.ingredient_id)) {
+      toast.error("Every ingredient line needs an ingredient");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const saved = await saveRecipe(draft);
+      toast.success(`${saved.name} saved`);
+      await load();
+      setDraft(draftFrom(saved));
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!draft?.id) return;
+    try {
+      await deleteRecipe(draft.id);
+      toast.success("Recipe deleted");
+      setDraft(null);
+      await load();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setConfirmDelete(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex justify-center pt-12">
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+      </div>
+    );
+  }
+
+  const modeSwitch = (
+    <div className="mx-auto mb-4 flex max-w-6xl items-center justify-between gap-3 px-4 pt-6">
+      <h1 className="text-xl font-semibold">Recipes</h1>
+      <div className="flex gap-1 rounded-lg border p-1">
+        <Button
+          size="sm"
+          variant={mode === "edit" ? "secondary" : "ghost"}
+          onClick={() => setMode("edit")}
+        >
+          <PenLine className="mr-1.5 h-3.5 w-3.5" />
+          Edit one
+        </Button>
+        <Button
+          size="sm"
+          variant={mode === "list" ? "secondary" : "ghost"}
+          onClick={() => setMode("list")}
+        >
+          <List className="mr-1.5 h-3.5 w-3.5" />
+          Bulk edit
+        </Button>
+        <Button
+          size="sm"
+          variant={mode === "arrange" ? "secondary" : "ghost"}
+          onClick={() => setMode("arrange")}
+        >
+          <ArrowUpDown className="mr-1.5 h-3.5 w-3.5" />
+          Arrange
+        </Button>
+      </div>
+    </div>
+  );
+
+  if (mode === "arrange") {
+    return (
+      <>
+        {modeSwitch}
+        <div className="mx-auto max-w-3xl px-4 pb-10">
+          <MenuArranger drinks={drinks} onChanged={load} />
+        </div>
+      </>
+    );
+  }
+
+  if (mode === "list") {
+    return (
+      <>
+        {modeSwitch}
+        <div className="mx-auto max-w-6xl px-4 pb-10">
+          <RecipeBulkList
+            drinks={drinks}
+            onChanged={load}
+            onEdit={(d) => {
+              setDraft(draftFrom(d));
+              setMode("edit");
+            }}
+          />
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <>
+      {modeSwitch}
+      <div className="mx-auto grid max-w-6xl gap-6 px-4 pb-10 lg:grid-cols-[280px_1fr]">
+        <aside className="space-y-3">
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Find a recipe"
+                aria-label="Find a recipe"
+                className="pl-9"
+              />
+            </div>
+            <Button size="icon" aria-label="New recipe" onClick={() => setDraft(newDraft())}>
+              <Plus className="h-4 w-4" />
+            </Button>
+          </div>
+
+          <div className="max-h-[70vh] space-y-1 overflow-y-auto pr-1">
+            {filtered.map((d) => (
+              <button
+                key={d.id}
+                onClick={() => setDraft(draftFrom(d))}
+                className={`flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-accent ${
+                  draft?.id === d.id ? "bg-accent font-medium" : ""
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <Thumb item={d} size={32} />
+                  <span className="truncate">{d.name}</span>
+                  <UnitBadge ingredients={d.ingredients} />
+                </span>
+                {!d.available && (
+                  <Badge variant="outline" className="ml-2 shrink-0">
+                    out
+                  </Badge>
+                )}
+              </button>
+            ))}
+            {filtered.length === 0 && (
+              <p className="px-3 py-6 text-center text-sm text-muted-foreground">
+                No recipes match that.
+              </p>
+            )}
+          </div>
+        </aside>
+
+        {!draft ? (
+          <div className="flex min-h-[40vh] flex-col items-center justify-center gap-3 rounded-lg border border-dashed text-center">
+            <p className="text-muted-foreground">Pick a recipe to edit, or start a new one.</p>
+            <Button onClick={() => setDraft(newDraft())}>
+              <Plus className="mr-2 h-4 w-4" />
+              New recipe
+            </Button>
+          </div>
+        ) : (
+          <div className="space-y-6">
+            <div className="sticky top-0 z-10 -mx-1 flex items-center justify-between gap-3 bg-background/95 px-1 py-2 backdrop-blur">
+              <h2 className="truncate text-xl font-semibold">{draft.name || "New recipe"}</h2>
+              <div className="flex shrink-0 gap-2">
+                {draft.id > 0 && (
+                  <Button variant="ghost" onClick={() => setConfirmDelete(true)}>
+                    Delete
+                  </Button>
+                )}
+                <Button variant="outline" onClick={() => setDraft(null)}>
+                  Cancel
+                </Button>
+                <Button onClick={handleSave} disabled={saving}>
+                  {saving ? "Saving…" : "Save"}
+                </Button>
+              </div>
+            </div>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Details</CardTitle>
+              </CardHeader>
+              <CardContent className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="r-name">Name</Label>
+                  <Input
+                    id="r-name"
+                    value={draft.name}
+                    onChange={(e) => patch({ name: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="r-style">Section</Label>
+                  {/* A list rather than a text field: two spellings of the same
+                      section used to make two headings on the menu. New ones
+                      are made where the menu is arranged. */}
+                  <select
+                    id="r-style"
+                    value={draft.style_id ?? 0}
+                    onChange={(e) => patch({ style_id: Number(e.target.value) })}
+                    className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  >
+                    <option value={0}>Unfiled</option>
+                    {styles.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-2 sm:col-span-2">
+                  <Label htmlFor="r-desc">Description</Label>
+                  <Textarea
+                    id="r-desc"
+                    rows={2}
+                    value={draft.desc}
+                    onChange={(e) => patch({ desc: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="r-size">
+                    Serving size (ml)
+                    <span className="ml-2 font-normal text-muted-foreground">
+                      {mlToOz(serving.derived ? serving.ml : draft.sugg_size).toFixed(1)} oz
+                    </span>
+                  </Label>
+                  {serving.derived ? (
+                    // The amounts already add up to a size; an editable field
+                    // here would only let the two disagree.
+                    <>
+                      <Input id="r-size" type="number" value={serving.ml} disabled readOnly />
+                      <p className="text-xs text-muted-foreground">
+                        Added up from the amounts below.
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <Input
+                        id="r-size"
+                        type="number"
+                        min={10}
+                        max={500}
+                        value={draft.sugg_size}
+                        onChange={(e) => patch({ sugg_size: Number(e.target.value) })}
+                      />
+                      <p className="text-xs text-muted-foreground">
+                        Parts are a ratio, so this recipe needs a size of its own.
+                      </p>
+                    </>
+                  )}
+                </div>
+                <div className="space-y-2 sm:col-span-2">
+                  <Label>Pictures</Label>
+                  {draft.id ? (
+                    <ImagePicker
+                      light={draft.image_light}
+                      dark={draft.image_dark}
+                      onUpload={(file, mode) => uploadDrinkImage(draft.id, file, mode)}
+                      onFromUrl={(url, mode) => drinkImageFromUrl(draft.id, url, mode)}
+                      onRemove={(mode) => removeDrinkImage(draft.id, mode)}
+                      onChange={(mode, url) =>
+                        patch(mode === "dark" ? { image_dark: url } : { image_light: url })
+                      }
+                    />
+                  ) : (
+                    <p className="text-sm text-muted-foreground">
+                      Save the recipe first, then add pictures.
+                    </p>
+                  )}
+                </div>
+                <div className="flex items-center justify-between sm:col-span-2">
+                  <Label htmlFor="r-available">On the menu</Label>
+                  <Switch
+                    id="r-available"
+                    checked={draft.available}
+                    onCheckedChange={(v) => patch({ available: v })}
+                  />
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="space-y-0">
+                <CardTitle className="text-base">Ingredients</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {draft.ingredients.map((line, index) => {
+                  // Never going through a pump whatever the line says: the
+                  // mixer skips these outright.
+                  const external = Boolean(
+                    catalogue.find((i) => i.id === line.ingredient_id)?.external
+                  );
+                  const pumpable = !external && !NON_DISPENSABLE_UNITS.includes(line.unit);
+                  return (
+                    <div key={index} className="space-y-3 rounded-md border p-3">
+                      <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:grid-cols-[minmax(0,1fr)_84px_100px_auto]">
+                        <Combobox
+                          items={ingredientNames}
+                          value={nameById.get(line.ingredient_id) ?? ""}
+                          onValueChange={(name: string | null) => {
+                            const match = catalogue.find((i) => i.name === name);
+                            const wasExternal = external;
+                            const isExternal = Boolean(match?.external);
+                            patchLine(index, {
+                              ingredient_id: match?.id ?? 0,
+                              // Only touched when the answer changes, so a line
+                              // deliberately marked by hand stays that way.
+                              ...(isExternal
+                                ? { manual: true }
+                                : wasExternal
+                                  ? { manual: false }
+                                  : {}),
+                            });
+                          }}
+                        >
+                          <ComboboxInput
+                            placeholder="Choose an ingredient"
+                            aria-label={`Ingredient ${index + 1}`}
+                          />
+                          <ComboboxContent>
+                            <ComboboxEmpty>No ingredient found.</ComboboxEmpty>
+                            <ComboboxList>
+                              {(name: string) => {
+                                const item = catalogue.find((i) => i.name === name);
+                                const where = item ? pathOf(catalogue, item.id) : [];
+                                return (
+                                  <ComboboxItem key={name} value={name}>
+                                    <span className="flex w-full items-baseline justify-between gap-3">
+                                      <span
+                                        className={
+                                          item && childrenOf(catalogue, item.id).length > 0
+                                            ? "font-medium"
+                                            : undefined
+                                        }
+                                      >
+                                        {name}
+                                      </span>
+                                      {where.length > 0 && (
+                                        <span className="truncate text-xs text-muted-foreground">
+                                          {where.map((n) => n.name).join(" / ")}
+                                        </span>
+                                      )}
+                                    </span>
+                                  </ComboboxItem>
+                                );
+                              }}
+                            </ComboboxList>
+                          </ComboboxContent>
+                        </Combobox>
+
+                        <Input
+                          type="number"
+                          min={0}
+                          step={0.25}
+                          value={line.value}
+                          aria-label={`Amount for ingredient ${index + 1}`}
+                          onChange={(e) => patchLine(index, { value: Number(e.target.value) })}
+                        />
+
+                        <Select
+                          value={line.unit}
+                          onValueChange={(v: string | null) =>
+                            patchLine(index, { unit: (v as UnitName) ?? "parts" })
+                          }
+                        >
+                          <SelectTrigger aria-label={`Unit for ingredient ${index + 1}`}>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {UNIT_NAMES.map((u) => (
+                              <SelectItem key={u} value={u}>
+                                {u}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Remove ingredient ${index + 1}`}
+                          onClick={() =>
+                            patch({
+                              ingredients: draft.ingredients.filter((_, i) => i !== index),
+                            })
+                          }
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+
+                      {(() => {
+                        const hint = lineHint(line.ingredient_id);
+                        if (!hint) return null;
+                        return (
+                          <div className="space-y-1 text-xs text-muted-foreground">
+                            {hint.accepts.length > 0 && <p>Any of: {hint.accepts.join(", ")}</p>}
+                            {pumpable && hint.madeFrom && hint.madeFrom.length > 0 && (
+                              <p>
+                                Made from{" "}
+                                <span className="text-foreground">{hint.madeFrom.join(", ")}</span>
+                              </p>
+                            )}
+                            {pumpable && !hint.madeFrom && (
+                              <p>
+                                {hint.pours ? (
+                                  <>
+                                    Pours <span className="text-foreground">{hint.pours.name}</span>
+                                    {hint.pours.id !== line.ingredient_id && " right now"}
+                                  </>
+                                ) : (
+                                  "Nothing loaded can make this"
+                                )}
+                              </p>
+                            )}
+                            {hint.broaden && (
+                              <p>
+                                Sits under {hint.broaden.name}.{" "}
+                                <button
+                                  type="button"
+                                  className="underline underline-offset-2 hover:text-foreground"
+                                  onClick={() =>
+                                    patchLine(index, { ingredient_id: hint.broaden!.id })
+                                  }
+                                >
+                                  Use {hint.broaden.name} instead
+                                </button>{" "}
+                                to accept any of them.
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })()}
+
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+                        {draft.steps.length > 0 && (
+                          <label className="flex items-center gap-2">
+                            <span className="text-muted-foreground">Step</span>
+                            <Select
+                              value={line.step === null ? "none" : String(line.step)}
+                              onValueChange={(v: string | null) =>
+                                patchLine(index, {
+                                  step: v === "none" || v === null ? null : Number(v),
+                                })
+                              }
+                            >
+                              <SelectTrigger className="h-8 w-[200px]">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="none">Unassigned</SelectItem>
+                                {draft.steps.map((s, i) => (
+                                  <SelectItem key={i} value={String(i)}>
+                                    {i + 1}. {s.text.slice(0, 26) || "(empty)"}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </label>
+                        )}
+
+                        {external ? (
+                          <Badge variant="secondary">External — added by hand</Badge>
+                        ) : pumpable ? (
+                          <label className="flex items-center gap-2">
+                            <Switch
+                              checked={line.manual}
+                              onCheckedChange={(v) => patchLine(index, { manual: v })}
+                            />
+                            <span className="text-muted-foreground">Add by hand</span>
+                          </label>
+                        ) : (
+                          <Badge variant="secondary">
+                            {line.unit === "pcs" ? "Garnish" : "Below the pump's range"} — added by
+                            hand
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+
+                {/* At the end of the list, where the next one goes. A button
+                    in the header adds rows out of sight once a recipe is more
+                    than a few lines long. */}
+                <button
+                  type="button"
+                  onClick={() => patch({ ingredients: [...draft.ingredients, newLine()] })}
+                  className="flex w-full items-center justify-center gap-1.5 rounded-md border border-dashed py-3 text-sm text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+                >
+                  <Plus className="h-4 w-4" />
+                  {draft.ingredients.length === 0
+                    ? "Add the first ingredient"
+                    : "Add an ingredient"}
+                </button>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0">
+                <CardTitle className="text-base">Method</CardTitle>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => patch({ steps: [...draft.steps, { text: "" }] })}
+                >
+                  <Plus className="mr-1 h-3.5 w-3.5" />
+                  Add step
+                </Button>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {draft.steps.length === 0 && (
+                  <p className="py-4 text-center text-sm text-muted-foreground">
+                    No method. The bot pours everything and hands it over.
+                  </p>
+                )}
+                {draft.steps.map((step, index) => (
+                  <div key={index} className="flex items-start gap-2">
+                    <span className="mt-2 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium">
+                      {index + 1}
+                    </span>
+                    <Textarea
+                      rows={2}
+                      value={step.text}
+                      aria-label={`Step ${index + 1}`}
+                      placeholder="Stir well until the cocktail is chilled."
+                      onChange={(e) =>
+                        patch({
+                          steps: draft.steps.map((s, i) =>
+                            i === index ? { text: e.target.value } : s
+                          ),
+                        })
+                      }
+                    />
+                    <div className="flex shrink-0 flex-col">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7"
+                        aria-label={`Move step ${index + 1} up`}
+                        disabled={index === 0}
+                        onClick={() => moveStep(index, -1)}
+                      >
+                        <ArrowUp className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7"
+                        aria-label={`Move step ${index + 1} down`}
+                        disabled={index === draft.steps.length - 1}
+                        onClick={() => moveStep(index, 1)}
+                      >
+                        <ArrowDown className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7"
+                        aria-label={`Remove step ${index + 1}`}
+                        onClick={() => removeStep(index)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+
+                {/* Shown, not stored. The recipe's garnishes already say this,
+                    and a step written out here would go stale the moment one of
+                    them changed. Write a garnish step by hand and this makes
+                    way for it. */}
+                {draftGarnish && (
+                  <p className="rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
+                    <span className="font-medium">{draftGarnish}</span>
+                    <span className="block pt-0.5 text-xs">
+                      Added automatically from the garnishes above.
+                    </span>
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+
+            {strength && draft.ingredients.length > 0 && (
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">As written</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                    <Stat
+                      label="Volume"
+                      value={`${strength.totalMl.toFixed(0)} ml`}
+                      sub={`${mlToOz(strength.totalMl).toFixed(1)} oz`}
+                    />
+                    <Stat
+                      label="Alcohol"
+                      value={`${strength.ethanolMl.toFixed(1)} ml`}
+                      sub="pure ethanol"
+                    />
+                    <Stat
+                      label="Standard drinks"
+                      value={strength.standardDrinks.toFixed(2)}
+                      sub="US, 17.7 ml each"
+                    />
+                    <Stat
+                      label="Equivalent"
+                      value={`${(strength.ethanolMl / (ML_PER_OZ * REFERENCE_ABV)).toFixed(2)} oz`}
+                      sub="of 80 proof"
+                    />
+                  </dl>
+                  <Separator className="my-4" />
+                  <p className="text-sm text-muted-foreground">
+                    Effective strength {(strength.effectiveAbv * 100).toFixed(1)}% ABV. Dashes count
+                    towards it and are never pumped; garnishes have no volume and count towards
+                    nothing.
+                  </p>
+                </CardContent>
+              </Card>
+            )}
+          </div>
+        )}
+
+        <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete {draft?.name}?</AlertDialogTitle>
+              <AlertDialogDescription>
+                This removes the recipe, its ingredients and its method. Pour history is kept.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Keep it</AlertDialogCancel>
+              <AlertDialogAction onClick={handleDelete}>Delete</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </div>
+    </>
+  );
+}
+
+function Stat({ label, value, sub }: { label: string; value: string; sub: string }) {
+  return (
+    <div>
+      <dt className="text-xs tracking-wide text-muted-foreground uppercase">{label}</dt>
+      <dd className="mt-1 text-lg font-semibold tabular-nums">{value}</dd>
+      <dd className="text-xs text-muted-foreground">{sub}</dd>
+    </div>
+  );
+}

@@ -119,7 +119,7 @@ uv run --no-sync alembic upgrade head
 say "Checking for the built frontend"
 if [ ! -f "$WWW/index.html" ]; then
     warn "No frontend at $WWW."
-    warn "Build it on your laptop (npm run build in the barbot repo) and copy"
+    warn "Build it on your laptop (npm run build in frontend/) and copy"
     warn "the dist/ directory here, e.g.:"
     warn "    ./scripts/deploy.sh --ui"
     mkdir -p "$WWW"

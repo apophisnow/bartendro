@@ -1,0 +1,68 @@
+import { createContext, useContext, useEffect, useState, useCallback } from "react";
+import type { ReactNode } from "react";
+import type { DisplayOptions } from "@/types";
+import { fetchDisplayOptions } from "@/api";
+
+/**
+ * What the drinks screen is allowed to show.
+ *
+ * Until this existed nothing outside the admin pages read the options at all,
+ * so switches like "show size option" were saved and then ignored.
+ */
+const DEFAULTS: DisplayOptions = {
+  metric: false,
+  drink_size: 150,
+  taster_size: 30,
+  shot_size: 30,
+  standard_pour_ml: 44,
+  // Default to showing the controls: if the machine cannot be reached, a
+  // usable screen with too many options beats one with the controls missing.
+  show_strength: true,
+  show_double: true,
+  show_size: true,
+  show_taster: false,
+  show_feeling_lucky: false,
+  strength_steps: 2,
+  use_shotbot_ui: false,
+  must_login_to_dispense: false,
+  max_ingredient_ml: 120,
+  max_dispense_ml: 1000,
+};
+
+const DisplayOptionsContext = createContext<{
+  options: DisplayOptions;
+  reload: () => void;
+} | null>(null);
+
+export function DisplayOptionsProvider({ children }: { children: ReactNode }) {
+  const [options, setOptions] = useState<DisplayOptions>(DEFAULTS);
+
+  const read = useCallback(() => fetchDisplayOptions().then((o) => ({ ...DEFAULTS, ...o })), []);
+
+  const reload = useCallback(() => {
+    read()
+      .then(setOptions)
+      .catch(() => {
+        // Leave the defaults in place; the status indicator already tells the
+        // operator the machine is unreachable.
+      });
+  }, [read]);
+
+  useEffect(() => {
+    read()
+      .then(setOptions)
+      .catch(() => undefined);
+  }, [read]);
+
+  return (
+    <DisplayOptionsContext.Provider value={{ options, reload }}>
+      {children}
+    </DisplayOptionsContext.Provider>
+  );
+}
+
+export function useDisplayOptions() {
+  const ctx = useContext(DisplayOptionsContext);
+  if (!ctx) throw new Error("useDisplayOptions must be used within DisplayOptionsProvider");
+  return ctx;
+}

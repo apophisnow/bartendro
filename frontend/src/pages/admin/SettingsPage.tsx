@@ -1,0 +1,249 @@
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { toast } from "sonner";
+import { restartServer } from "@/api";
+import { useLiveOptions } from "@/hooks/useLiveOptions";
+import { useStatus } from "@/context/StatusContext";
+import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Separator } from "@/components/ui/separator";
+import { SwitchRow, NumberRow, Field, SaveStatus } from "@/components/OptionRows";
+import { BarChart3, ChevronRight, Database, Droplet, Stethoscope, Wifi } from "lucide-react";
+
+/**
+ * The machine, as opposed to the drinks.
+ *
+ * Kept out of the top bar on purpose: this is set up once and then left alone,
+ * while the drink tabs are worked in constantly during a party.
+ */
+const SECTIONS = [
+  {
+    to: "/admin/network",
+    icon: Wifi,
+    title: "Network",
+    detail: "Run its own hotspot, or join your wifi.",
+  },
+  {
+    to: "/admin/levels",
+    icon: Droplet,
+    title: "Liquid levels",
+    detail: "Calibrate the bottle sensors.",
+  },
+  {
+    to: "/admin/backup",
+    icon: Database,
+    title: "Backup & restore",
+    detail: "Download everything, or put a backup back.",
+  },
+  {
+    to: "/admin/reports",
+    icon: BarChart3,
+    title: "Pours",
+    detail: "What has been poured, and what it went through.",
+  },
+  {
+    to: "/admin/debug",
+    icon: Stethoscope,
+    title: "Diagnostics",
+    detail: "Logs and the machine's own account of itself.",
+  },
+];
+
+export default function SettingsPage() {
+  const { options, loading, saving, savedAt, commit, update, commitMany } = useLiveOptions();
+  const { status } = useStatus();
+  const [restarting, setRestarting] = useState(false);
+  const [savingLogin, setSavingLogin] = useState(false);
+
+  const saveLogin = async () => {
+    if (!options) return;
+    if (!String(options.login_name).trim()) return toast.error("The username cannot be blank");
+    if (!String(options.login_passwd)) return toast.error("The password cannot be blank");
+    setSavingLogin(true);
+    const ok = await commitMany({
+      login_name: options.login_name,
+      login_passwd: options.login_passwd,
+    });
+    setSavingLogin(false);
+    if (ok) toast.success("Login details saved");
+  };
+
+  if (loading) {
+    return (
+      <div className="flex justify-center pt-12">
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+      </div>
+    );
+  }
+  if (!options) return null;
+
+  return (
+    <div className="max-w-lg mx-auto px-4 py-6 space-y-6">
+      <h2 className="text-2xl font-bold text-center">Settings</h2>
+
+      <div className="space-y-2">
+        {SECTIONS.map(({ to, icon: Icon, title, detail }) => (
+          <Link
+            key={to}
+            to={to}
+            className="flex items-center gap-3 rounded-lg border p-3 transition-colors hover:bg-accent"
+          >
+            <Icon className="h-5 w-5 shrink-0 text-muted-foreground" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-medium">{title}</span>
+              <span className="block text-xs text-muted-foreground">{detail}</span>
+            </span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+          </Link>
+        ))}
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">Login</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <Field label="Username">
+            <Input
+              value={String(options.login_name)}
+              onChange={(e) => update("login_name", e.target.value)}
+            />
+          </Field>
+          <Field label="Password">
+            <Input
+              type="password"
+              value={String(options.login_passwd)}
+              onChange={(e) => update("login_passwd", e.target.value)}
+            />
+          </Field>
+          <div className="flex items-center justify-between gap-4">
+            <p className="text-xs text-muted-foreground">
+              Saved only when you press the button: these are the credentials you log in with, and a
+              half-typed password would lock you out.
+            </p>
+            <Button
+              variant="secondary"
+              onClick={saveLogin}
+              disabled={savingLogin}
+              className="shrink-0"
+            >
+              {savingLogin ? "Saving..." : "Save login"}
+            </Button>
+          </div>
+          <Separator />
+          <SwitchRow
+            label="Require login to dispense"
+            hint="Guests must sign in before the machine will pour."
+            checked={options.must_login_to_dispense}
+            onChange={(v) => commit("must_login_to_dispense", v)}
+          />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">Machine</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <SwitchRow
+            label="Liquid level sensors"
+            hint="Refuse to pour from a bottle the sensors say is empty."
+            checked={options.use_liquid_level_sensors}
+            onChange={(v) => commit("use_liquid_level_sensors", v)}
+          />
+          {/* Settled when the process comes up, so it cannot take effect on
+              its own -- the serial port and the dispenser count are read once.
+              Saying so, with the way to do it right there, beats a setting
+              that appears to do nothing. */}
+          <SwitchRow
+            label="Simulate the hardware"
+            hint="Run with no router board attached, pretending every pour worked. Takes effect when the server restarts."
+            checked={options.simulate_hardware}
+            onChange={(v) => commit("simulate_hardware", v)}
+          />
+          {status?.simulate_forced && (
+            <p className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
+              Simulation is being forced by <code>BARTENDRO_SOFTWARE_ONLY</code> in{" "}
+              <code>/etc/default/bartendro</code>, so this setting cannot turn it off until that is
+              changed.
+            </p>
+          )}
+
+          {!status?.simulate_forced &&
+            options.simulate_hardware !== (status?.software_only ?? options.simulate_hardware) && (
+              <div className="flex flex-wrap items-center gap-3 rounded-md border border-dashed px-3 py-2 text-sm">
+                <span className="min-w-0 flex-1">
+                  The machine is still {status?.software_only ? "simulating" : "using the hardware"}
+                  . Restart to change that.
+                </span>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={restarting}
+                  onClick={async () => {
+                    setRestarting(true);
+                    try {
+                      await restartServer();
+                      toast.success("Restarting -- the screen will come back on its own");
+                    } catch (err) {
+                      toast.error((err as Error).message);
+                      setRestarting(false);
+                    }
+                  }}
+                >
+                  {restarting ? "Restarting..." : "Restart now"}
+                </Button>
+              </div>
+            )}
+          <SwitchRow
+            label="Turbo mode"
+            hint="Run the pumps at full speed for anything over 20 ml. Faster, and a little less exact. Small amounts stay slow either way."
+            checked={options.turbo_mode}
+            onChange={(v) => commit("turbo_mode", v)}
+          />
+          <SwitchRow
+            label="Shotbot mode"
+            hint="For a single-dispenser machine that pours shots rather than mixed drinks. Forced on when only one dispenser is found."
+            checked={options.use_shotbot_ui}
+            onChange={(v) => commit("use_shotbot_ui", v)}
+          />
+          <NumberRow
+            label="Max per ingredient in a drink (ml)"
+            hint="Sanity check on an ordinary pour, so a mistyped recipe cannot empty a bottle. Batch pours ignore it."
+            value={options.max_ingredient_ml}
+            onChange={(v) => update("max_ingredient_ml", v)}
+            onCommit={(v) => commit("max_ingredient_ml", v)}
+          />
+          <NumberRow
+            label="Test dispense (ml)"
+            hint="How much the Test button on the Dispensers page pours."
+            value={options.test_dispense_ml}
+            onChange={(v) => update("test_dispense_ml", v)}
+            onCommit={(v) => commit("test_dispense_ml", v)}
+          />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">This machine</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2 text-sm">
+          <div className="flex justify-between gap-4">
+            <span className="text-muted-foreground">Dispensers found</span>
+            <span className="font-medium">{status?.dispensers ?? "--"}</span>
+          </div>
+          <div className="flex justify-between gap-4">
+            <span className="text-muted-foreground">Hardware</span>
+            <span className="font-medium">
+              {status?.software_only ? "Simulated (no router board)" : "Connected"}
+            </span>
+          </div>
+        </CardContent>
+      </Card>
+
+      <SaveStatus saving={saving} savedAt={savedAt} />
+    </div>
+  );
+}

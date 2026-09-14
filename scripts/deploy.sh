@@ -16,8 +16,9 @@ PI="${PI:-bartendro@bartendro.local}"
 REMOTE="${REMOTE:-/opt/bartendro}"
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-# The frontend is a sibling checkout; override if yours lives elsewhere.
-UI_REPO="${UI_REPO:-$(cd "$REPO/../barbot" 2>/dev/null && pwd || true)}"
+# The frontend lives in this repo. Kept as a variable so a checkout
+# elsewhere can still be built with UI_REPO=...
+UI_REPO="${UI_REPO:-$REPO/frontend}"
 
 DO_API=1
 DO_UI=1
@@ -43,6 +44,8 @@ if [ "$DO_API" = 1 ]; then
     # No --delete, and the database, logs and venv are excluded: the copies on
     # the robot are the real ones. .venv in particular is built for the Pi's
     # architecture and must never be overwritten from a laptop.
+    # frontend/ is excluded: the Pi has no Node and never builds it. Only the
+    # output goes over, into www/, in the --ui half below.
     # --delete, so a file removed from the repo goes from the robot too. Without
     # it a deleted migration lingers and alembic tries to replay a chain that no
     # longer exists. Everything the robot owns rather than receives is excluded,
@@ -50,6 +53,7 @@ if [ "$DO_API" = 1 ]; then
     rsync -az --delete \
         --exclude '.git/' \
         --exclude '.venv/' \
+        --exclude 'frontend/' \
         --exclude '__pycache__/' \
         --exclude '.mypy_cache/' \
         --exclude 'ui/bartendro.db' \
@@ -70,7 +74,7 @@ if [ "$DO_API" = 1 ]; then
 fi
 
 if [ "$DO_UI" = 1 ]; then
-    [ -n "$UI_REPO" ] && [ -d "$UI_REPO" ] || die "frontend repo not found -- set UI_REPO"
+    [ -d "$UI_REPO" ] || die "no frontend at $UI_REPO"
 
     say "Building the frontend in $UI_REPO"
     ( cd "$UI_REPO" && npm run build )

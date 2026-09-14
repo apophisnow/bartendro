@@ -1,0 +1,8 @@
+# The repo root ignores the editor and OS clutter; this covers what only
+# a Node project produces.
+node_modules
+dist
+dist-ssr
+*.local
+*.log
+npm-debug.log*

@@ -1,0 +1,311 @@
+import { useState, useMemo } from "react";
+import Thumb from "@/components/Thumb";
+import UnitBadge from "@/components/UnitBadge";
+import { toast } from "sonner";
+import { Trash2, Search, Tags } from "lucide-react";
+import type { Drink } from "@/types";
+import { bulkUpdateRecipes, bulkDeleteRecipes } from "@/api";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+
+/** Shown for a recipe with no style of its own, matching the menu. */
+const UNFILED = "Other";
+
+interface Props {
+  drinks: Drink[];
+  onChanged: () => Promise<unknown>;
+  onEdit: (drink: Drink) => void;
+}
+
+export default function RecipeBulkList({ drinks, onChanged, onEdit }: Props) {
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [query, setQuery] = useState("");
+  const [styleFilter, setStyleFilter] = useState<string | null>(null);
+  const [newStyle, setNewStyle] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const styles = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const d of drinks) {
+      const s = d.style || UNFILED;
+      counts.set(s, (counts.get(s) ?? 0) + 1);
+    }
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  }, [drinks]);
+
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return drinks.filter((d) => {
+      if (styleFilter !== null && (d.style || UNFILED) !== styleFilter) return false;
+      if (!q) return true;
+      return `${d.name} ${d.style}`.toLowerCase().includes(q);
+    });
+  }, [drinks, query, styleFilter]);
+
+  const visibleIds = visible.map((d) => d.id);
+  const allShown = visibleIds.length > 0 && visibleIds.every((id) => selected.has(id));
+
+  const toggle = (id: number) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  const toggleAllShown = () =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (allShown) visibleIds.forEach((id) => next.delete(id));
+      else visibleIds.forEach((id) => next.add(id));
+      return next;
+    });
+
+  const ids = [...selected];
+
+  const run = async (label: string, fn: () => Promise<unknown>) => {
+    setBusy(true);
+    try {
+      await fn();
+      await onChanged();
+      setSelected(new Set());
+      toast.success(label);
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setBusy(false);
+      setConfirmDelete(false);
+    }
+  };
+
+  const applyStyle = () =>
+    run(
+      `Filed ${ids.length} ${ids.length === 1 ? "recipe" : "recipes"} under “${
+        newStyle.trim() || UNFILED.toLowerCase()
+      }”`,
+      () => bulkUpdateRecipes(ids, { style: newStyle.trim() })
+    );
+
+  return (
+    <div className="space-y-4">
+      {/* filters */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-[200px] flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Filter recipes"
+            aria-label="Filter recipes"
+            className="pl-9"
+          />
+        </div>
+        <div className="flex flex-wrap gap-1">
+          <Button
+            size="sm"
+            variant={styleFilter === null ? "secondary" : "ghost"}
+            onClick={() => setStyleFilter(null)}
+          >
+            All {drinks.length}
+          </Button>
+          {styles.map(([style, count]) => (
+            <Button
+              key={style}
+              size="sm"
+              variant={styleFilter === style ? "secondary" : "ghost"}
+              onClick={() => setStyleFilter(style)}
+            >
+              {style} {count}
+            </Button>
+          ))}
+        </div>
+      </div>
+
+      {/* actions, only once something is selected */}
+      {ids.length > 0 && (
+        <div className="sticky top-0 z-10 flex flex-wrap items-end gap-3 rounded-lg border bg-muted/80 p-3 backdrop-blur">
+          <span className="text-sm font-medium">{ids.length} selected</span>
+          <div className="flex items-end gap-2">
+            <div className="space-y-1">
+              <Label htmlFor="bulk-style" className="text-xs">
+                Set style
+              </Label>
+              <Input
+                id="bulk-style"
+                value={newStyle}
+                onChange={(e) => setNewStyle(e.target.value)}
+                placeholder="other"
+                className="h-8 w-[160px]"
+              />
+            </div>
+            <Button size="sm" onClick={applyStyle} disabled={busy}>
+              <Tags className="mr-1 h-3.5 w-3.5" />
+              Apply
+            </Button>
+          </div>
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() =>
+                run(`${ids.length} put on the menu`, () =>
+                  bulkUpdateRecipes(ids, { available: true })
+                )
+              }
+            >
+              On menu
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() =>
+                run(`${ids.length} taken off the menu`, () =>
+                  bulkUpdateRecipes(ids, { available: false })
+                )
+              }
+            >
+              Off menu
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => setConfirmDelete(true)}
+            >
+              <Trash2 className="mr-1 h-3.5 w-3.5" />
+              Delete
+            </Button>
+          </div>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="ml-auto"
+            onClick={() => setSelected(new Set())}
+          >
+            Clear
+          </Button>
+        </div>
+      )}
+
+      {/* list */}
+      <div className="overflow-hidden rounded-lg border">
+        <table className="w-full text-sm">
+          <thead className="border-b bg-muted/50">
+            <tr>
+              <th className="w-10 p-2">
+                <input
+                  type="checkbox"
+                  checked={allShown}
+                  onChange={toggleAllShown}
+                  aria-label="Select all shown"
+                  className="h-4 w-4 align-middle accent-primary"
+                />
+              </th>
+              <th className="p-2 text-left font-medium">Name</th>
+              <th className="p-2 text-left font-medium">Style</th>
+              <th className="hidden p-2 text-right font-medium sm:table-cell">Ingredients</th>
+              <th className="p-2 text-right font-medium">On menu</th>
+              <th className="p-2 text-right font-medium">Pourable</th>
+            </tr>
+          </thead>
+          <tbody>
+            {visible.map((d) => (
+              <tr
+                key={d.id}
+                className={`border-b last:border-0 hover:bg-accent/50 ${
+                  selected.has(d.id) ? "bg-accent/40" : ""
+                }`}
+              >
+                <td className="p-2">
+                  <input
+                    type="checkbox"
+                    checked={selected.has(d.id)}
+                    onChange={() => toggle(d.id)}
+                    aria-label={`Select ${d.name}`}
+                    className="h-4 w-4 align-middle accent-primary"
+                  />
+                </td>
+                <td className="p-2">
+                  <button
+                    className="flex items-center gap-2.5 text-left hover:underline"
+                    onClick={() => onEdit(d)}
+                  >
+                    <Thumb item={d} size={32} />
+                    <span className="min-w-0 truncate">{d.name}</span>
+                    <UnitBadge ingredients={d.ingredients} />
+                  </button>
+                </td>
+                <td className="p-2">
+                  {d.style ? (
+                    <Badge variant="secondary">{d.style}</Badge>
+                  ) : (
+                    <span className="text-muted-foreground">{UNFILED}</span>
+                  )}
+                </td>
+                <td className="hidden p-2 text-right tabular-nums sm:table-cell">
+                  {d.ingredients.length}
+                </td>
+                <td className="p-2 text-right">
+                  {d.on_menu ? (
+                    <span className="text-muted-foreground">yes</span>
+                  ) : (
+                    <Badge variant="outline">hidden</Badge>
+                  )}
+                </td>
+                <td className="p-2 text-right">
+                  {d.available ? (
+                    <span className="text-muted-foreground">yes</span>
+                  ) : (
+                    <Badge variant="outline">missing stock</Badge>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {visible.length === 0 && (
+          <p className="p-8 text-center text-sm text-muted-foreground">
+            No recipes match that filter.
+          </p>
+        )}
+      </div>
+
+      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Delete {ids.length} {ids.length === 1 ? "recipe" : "recipes"}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              Their ingredients and methods go too. Pour history is kept. This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep them</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => run(`Deleted ${ids.length}`, () => bulkDeleteRecipes(ids))}
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}

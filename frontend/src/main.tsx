@@ -1,0 +1,164 @@
+import { StrictMode, lazy, Suspense } from "react";
+import { createRoot } from "react-dom/client";
+import { createBrowserRouter, RouterProvider, Navigate } from "react-router-dom";
+import "./index.css";
+import { Toaster } from "@/components/ui/sonner";
+import { AuthProvider } from "@/context/AuthContext";
+import { ThemeProvider } from "@/context/ThemeContext";
+import { StatusProvider } from "@/context/StatusContext";
+import { DisplayOptionsProvider } from "@/context/DisplayOptionsContext";
+import AppLayout from "@/components/AppLayout";
+import ProtectedRoute from "@/components/ProtectedRoute";
+import HomePage from "@/pages/HomePage";
+import LoginPage from "@/pages/LoginPage";
+
+// The admin pages are a small fraction of sessions and pull in the editor's
+// combobox, select and dialog machinery. Keeping them out of the entry chunk
+// means a customer walking up to the kiosk never downloads them.
+const MenuPage = lazy(() => import("@/pages/admin/MenuPage"));
+const BatchPage = lazy(() => import("@/pages/admin/BatchPage"));
+const SettingsPage = lazy(() => import("@/pages/admin/SettingsPage"));
+const DispensersPage = lazy(() => import("@/pages/admin/DispensersPage"));
+const IngredientsPage = lazy(() => import("@/pages/admin/IngredientsPage"));
+const DrinksPage = lazy(() => import("@/pages/admin/DrinksPage"));
+const NetworkPage = lazy(() => import("@/pages/admin/NetworkPage"));
+const LiquidLevelPage = lazy(() => import("@/pages/admin/LiquidLevelPage"));
+const BackupPage = lazy(() => import("@/pages/admin/BackupPage"));
+const ReportPage = lazy(() => import("./pages/admin/ReportPage"));
+const DebugPage = lazy(() => import("./pages/admin/DebugPage"));
+
+function PageFallback() {
+  return (
+    <div className="flex justify-center pt-12">
+      <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+    </div>
+  );
+}
+
+const router = createBrowserRouter([
+  {
+    element: <AppLayout />,
+    children: [
+      { path: "/", element: <HomePage /> },
+      { path: "/login", element: <LoginPage /> },
+      {
+        element: <ProtectedRoute />,
+        children: [
+          {
+            path: "/admin/dispensers",
+            element: (
+              <Suspense fallback={<PageFallback />}>
+                <DispensersPage />
+              </Suspense>
+            ),
+          },
+          {
+            path: "/admin/drinks",
+            element: (
+              <Suspense fallback={<PageFallback />}>
+                <DrinksPage />
+              </Suspense>
+            ),
+          },
+          {
+            path: "/admin/ingredients",
+            element: (
+              <Suspense fallback={<PageFallback />}>
+                <IngredientsPage />
+              </Suspense>
+            ),
+          },
+          {
+            path: "/admin/levels",
+            element: (
+              <Suspense fallback={<PageFallback />}>
+                <LiquidLevelPage />
+              </Suspense>
+            ),
+          },
+          {
+            // Substitution classes became categories on the ingredient itself.
+            path: "/admin/substitutions",
+            element: <Navigate to="/admin/ingredients" replace />,
+          },
+          {
+            path: "/admin/reports",
+            element: (
+              <Suspense fallback={<PageFallback />}>
+                <ReportPage />
+              </Suspense>
+            ),
+          },
+          {
+            path: "/admin/debug",
+            element: (
+              <Suspense fallback={<PageFallback />}>
+                <DebugPage />
+              </Suspense>
+            ),
+          },
+          {
+            path: "/admin/backup",
+            element: (
+              <Suspense fallback={<PageFallback />}>
+                <BackupPage />
+              </Suspense>
+            ),
+          },
+          {
+            path: "/admin/network",
+            element: (
+              <Suspense fallback={<PageFallback />}>
+                <NetworkPage />
+              </Suspense>
+            ),
+          },
+          {
+            // The old combined options page split into Menu and Settings.
+            path: "/admin/options",
+            element: <Navigate to="/admin/menu" replace />,
+          },
+          {
+            path: "/admin/batch",
+            element: (
+              <Suspense fallback={<PageFallback />}>
+                <BatchPage />
+              </Suspense>
+            ),
+          },
+          {
+            path: "/admin/menu",
+            element: (
+              <Suspense fallback={<PageFallback />}>
+                <MenuPage />
+              </Suspense>
+            ),
+          },
+          {
+            path: "/admin/settings",
+            element: (
+              <Suspense fallback={<PageFallback />}>
+                <SettingsPage />
+              </Suspense>
+            ),
+          },
+        ],
+      },
+    ],
+  },
+]);
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <ThemeProvider>
+      <StatusProvider>
+        <DisplayOptionsProvider>
+          <AuthProvider>
+            <RouterProvider router={router} />
+            <Toaster />
+          </AuthProvider>
+        </DisplayOptionsProvider>
+      </StatusProvider>
+    </ThemeProvider>
+  </StrictMode>
+);

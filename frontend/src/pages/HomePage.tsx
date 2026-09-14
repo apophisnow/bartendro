@@ -1,0 +1,277 @@
+import { useState, useEffect, useMemo } from "react";
+import { toast } from "sonner";
+import { Search, X, Sparkles } from "lucide-react";
+import type { Drink } from "@/types";
+import DrinkCard from "@/components/DrinkCard";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { fetchDrinks, fetchTrending, pourDrink } from "@/api";
+import { pickLucky } from "@/lib/lucky";
+import { useDisplayOptions } from "@/context/DisplayOptionsContext";
+
+const POPULAR_COUNT = 5;
+
+/** Bucket for recipes with no style of their own. Always sorts last. */
+const UNFILED = "Other";
+
+/**
+ * A full-bleed band rather than a line of centred text.
+ *
+ * With eighty-odd cards in a wrapping grid, a heading that is merely bigger
+ * text gets lost between rows -- the eye needs an edge to catch on to tell
+ * where one section stops and the next starts.
+ */
+function SectionBanner({ title, count }: { title: string; count: number }) {
+  return (
+    <div className="-mx-4 mb-6 flex items-baseline justify-between gap-4 border-y border-border bg-foreground/[0.07] px-4 py-3">
+      <h2 className="text-sm font-bold tracking-[0.14em] text-foreground uppercase">{title}</h2>
+      <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+        {count} {count === 1 ? "drink" : "drinks"}
+      </span>
+    </div>
+  );
+}
+
+/** Name, style, description, and every ingredient a drink names or pours. */
+function searchText(drink: Drink): string {
+  const ingredients = drink.ingredients.flatMap((i) =>
+    i.poured_as ? [i.name, i.poured_as.name] : [i.name]
+  );
+  return [drink.name, drink.style, drink.desc, ...ingredients].join(" ").toLowerCase();
+}
+
+/** How far back "popular" looks when there is enough history to say. */
+const TRENDING_HOURS = 24 * 7;
+
+export default function HomePage() {
+  const { options: display } = useDisplayOptions();
+  const [drinks, setDrinks] = useState<Drink[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [showUnavailable, setShowUnavailable] = useState(false);
+  const [recent, setRecent] = useState<Map<number, number>>(new Map());
+  const [lucky, setLucky] = useState<Drink | null>(null);
+
+  useEffect(() => {
+    fetchDrinks()
+      .then((data) => {
+        setDrinks(data);
+        setLoading(false);
+      })
+      .catch((err: Error) => {
+        setError(err.message);
+        setLoading(false);
+      });
+  }, []);
+
+  useEffect(() => {
+    // What is going well this week, which is a different question from what
+    // has been poured most since the machine was built. Nothing depends on it
+    // arriving -- the all-time count stands in until it does, and forever if
+    // it never does.
+    fetchTrending({ hours: TRENDING_HOURS })
+      .then((t) => setRecent(new Map(t.drinks.map((d) => [d.drink_id, d.count]))))
+      .catch(() => undefined);
+  }, []);
+
+  const handlePour = async (drink: Drink, pours: { ingredient_id: number; ml: number }[]) => {
+    try {
+      await pourDrink(drink.id, pours);
+      toast.success(`${drink.name} poured!`);
+    } catch (err) {
+      toast.error(`Pour failed: ${(err as Error).message}`);
+    }
+  };
+
+  const haystacks = useMemo(() => new Map(drinks.map((d) => [d.id, searchText(d)])), [drinks]);
+
+  const visible = useMemo(() => {
+    const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return drinks.filter((d) => {
+      if (!showUnavailable && !d.available) return false;
+      if (!terms.length) return true;
+      const haystack = haystacks.get(d.id) ?? "";
+      return terms.every((t) => haystack.includes(t));
+    });
+  }, [drinks, query, showUnavailable, haystacks]);
+
+  const hiddenCount = drinks.filter((d) => !d.available).length;
+  const pourable = useMemo(() => drinks.filter((d) => d.available), [drinks]);
+  const searching = query.trim().length > 0;
+
+  // Popular sits above the fold when browsing, but gets in the way of results.
+  const trending = recent.size > 0;
+  const score = (d: Drink) => (trending ? (recent.get(d.id) ?? 0) : d.pour_count);
+  const popular = searching
+    ? []
+    : visible
+        .filter((d) => d.available && score(d) > 0 && d.id !== lucky?.id)
+        .sort((a, b) => score(b) - score(a))
+        .slice(0, POPULAR_COUNT);
+  const popularIds = new Set(popular.map((d) => d.id));
+
+  // Shown once. A card that appears twice in one grid reads as a fault.
+  const rest = visible.filter((d) => !popularIds.has(d.id) && d.id !== lucky?.id);
+  const byStyle: Record<string, Drink[]> = {};
+  for (const d of rest) {
+    const style = d.style || UNFILED;
+    (byStyle[style] ||= []).push(d);
+  }
+
+  // In the order the menu was arranged, not the order the drinks happened to
+  // arrive in. Each section carries its own rank; unfiled drinks have none and
+  // sit at the end, where they have always been shown.
+  const rankOf = new Map<string, number>();
+  for (const d of rest) {
+    const style = d.style || UNFILED;
+    if (!rankOf.has(style)) rankOf.set(style, d.style_id ? d.style_rank : Number.MAX_SAFE_INTEGER);
+  }
+  const sections = Object.entries(byStyle).sort(([a], [b]) => {
+    const rank = (rankOf.get(a) ?? 0) - (rankOf.get(b) ?? 0);
+    return rank !== 0 ? rank : a.localeCompare(b, undefined, { sensitivity: "base" });
+  });
+
+  const renderCards = (list: Drink[]) => (
+    <div className="flex flex-wrap justify-center gap-4">
+      {list.map((d) => (
+        <DrinkCard key={d.id} drink={d} onPour={handlePour} />
+      ))}
+    </div>
+  );
+
+  return (
+    <>
+      {error && (
+        <div className="p-4">
+          <Alert variant="destructive">
+            <AlertDescription className="flex items-center justify-between">
+              {error}
+              <button onClick={() => setError(null)} className="text-sm underline">
+                Dismiss
+              </button>
+            </AlertDescription>
+          </Alert>
+        </div>
+      )}
+
+      <div className="sticky top-0 z-10 border-b bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+        <div className="mx-auto flex max-w-3xl flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search drinks or ingredients"
+              aria-label="Search drinks or ingredients"
+              className="pl-9"
+            />
+            {query && (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Clear search"
+                onClick={() => setQuery("")}
+                className="absolute top-1/2 right-1 h-7 w-7 -translate-y-1/2"
+              >
+                <X className="h-3.5 w-3.5" />
+              </Button>
+            )}
+          </div>
+
+          {display.show_feeling_lucky && pourable.length > 0 && (
+            <Button
+              variant="outline"
+              className="shrink-0"
+              onClick={() => {
+                // Puts one in front of you rather than pouring it: a drink you
+                // did not choose arriving in a glass you are not holding is
+                // not a happy surprise.
+                setLucky(pickLucky(pourable, lucky));
+                setQuery("");
+              }}
+            >
+              <Sparkles className="mr-1.5 h-4 w-4" />
+              Feeling lucky
+            </Button>
+          )}
+
+          <label className="flex shrink-0 cursor-pointer items-center gap-2 text-sm">
+            <Switch checked={showUnavailable} onCheckedChange={setShowUnavailable} />
+            <span>
+              Show all
+              {hiddenCount > 0 && !showUnavailable && (
+                <span className="ml-1 text-muted-foreground">({hiddenCount})</span>
+              )}
+            </span>
+          </label>
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="flex justify-center pt-12">
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+        </div>
+      ) : (
+        <div className="space-y-10 px-4 py-6">
+          {lucky && (
+            <section>
+              <SectionBanner title="Your drink" count={1} />
+              {renderCards([lucky])}
+            </section>
+          )}
+
+          {popular.length > 0 && (
+            <section>
+              <SectionBanner
+                title={trending ? "Popular this week" : "Popular"}
+                count={popular.length}
+              />
+              {renderCards(popular)}
+            </section>
+          )}
+
+          {searching && visible.length > 0 && (
+            <p className="text-center text-sm text-muted-foreground">
+              {visible.length} {visible.length === 1 ? "drink" : "drinks"} matching &ldquo;
+              {query.trim()}&rdquo;
+            </p>
+          )}
+
+          {sections.map(([style, styleDrinks]) => (
+            <section key={style}>
+              <SectionBanner
+                title={style.charAt(0).toUpperCase() + style.slice(1)}
+                count={styleDrinks.length}
+              />
+              {renderCards(styleDrinks)}
+            </section>
+          ))}
+
+          {visible.length === 0 && !error && (
+            <div className="space-y-3 pt-8 text-center">
+              <p className="text-lg text-muted-foreground">
+                {searching
+                  ? `Nothing matches “${query.trim()}”.`
+                  : "Nothing can be poured with what's loaded."}
+              </p>
+              {searching && !showUnavailable && hiddenCount > 0 && (
+                <Button variant="outline" onClick={() => setShowUnavailable(true)}>
+                  Search all {drinks.length} drinks
+                </Button>
+              )}
+              {!searching && !showUnavailable && hiddenCount > 0 && (
+                <Button variant="outline" onClick={() => setShowUnavailable(true)}>
+                  Show all {drinks.length} drinks
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  );
+}

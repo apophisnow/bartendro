@@ -1,0 +1,166 @@
+import { describe, it, expect } from "vitest";
+import { baseSpirits, garnishStep, planPour, recipeStrength } from "./formula";
+import type { DrinkIngredient } from "./types";
+
+const line = (
+  name: string,
+  ml: number,
+  character: DrinkIngredient["character"],
+  rest: Partial<DrinkIngredient> = {}
+): DrinkIngredient => ({
+  ingredient_id: name.length,
+  name,
+  short_name: name,
+  poured_as: null,
+  made_from: null,
+  led_color: "",
+  abv: character === "alcohol" ? 40 : 0,
+  character,
+  external: false,
+  value: ml,
+  unit: "ml",
+  amount: `${ml} ml`,
+  ml,
+  role: "machine",
+  dispensed: true,
+  manual: false,
+  step_id: null,
+  parts: ml,
+  ...rest,
+});
+
+/**
+ * A bottle on the bar rather than plumbed in.
+ *
+ * Until character and delivery were separate columns this could not be said:
+ * marking it hand-poured meant giving up saying it was a spirit, so every
+ * recipe containing one reported as though there were no alcohol in the glass.
+ */
+const byHand = (name: string, ml: number, character: DrinkIngredient["character"]) =>
+  line(name, ml, character, { external: true, role: "hand", dispensed: false, manual: true });
+
+describe("an ingredient nobody pumps still counts", () => {
+  it("can be the base spirit", () => {
+    const drink = [byHand("Chartreuse", 45, "alcohol"), line("Lime", 20, "tart")];
+    expect(baseSpirits(drink).map((i) => i.name)).toEqual(["Chartreuse"]);
+  });
+
+  it("carries its alcohol into the drink's strength", () => {
+    const abv = new Map([[3, 40]]);
+    const pumped = recipeStrength([line("Gin", 45, "alcohol")], 65, abv);
+    const handed = recipeStrength([byHand("Gin", 45, "alcohol")], 65, abv);
+    expect(handed.effectiveAbv).toBeCloseTo(pumped.effectiveAbv, 5);
+    expect(handed.effectiveAbv).toBeGreaterThan(0);
+  });
+
+  it("is doubled by the strength control like any other base spirit", () => {
+    const drink = [byHand("Chartreuse", 45, "alcohol"), line("Lime", 20, "tart")];
+    const plan = planPour(drink, { strength: 2 });
+    // Nobody pumps it, so the instruction is what changes -- and it has to
+    // say 90, or the person pouring makes a single while the screen says
+    // double.
+    expect(plan.byHand.find((i) => i.name === "Chartreuse")?.scaledMl).toBeCloseTo(90, 5);
+    expect(plan.pours.find((p) => p.name === "Chartreuse")).toBeUndefined();
+  });
+
+  it("does not drag a mixer along with it", () => {
+    const drink = [byHand("Chartreuse", 45, "alcohol"), line("Lime", 20, "tart")];
+    const plan = planPour(drink, { strength: 2 });
+    expect(plan.pours.find((p) => p.name === "Lime")?.ml).toBeCloseTo(20, 5);
+  });
+
+  it("is not a base spirit when it is not alcohol", () => {
+    const drink = [line("Gin", 45, "alcohol"), byHand("Egg White", 30, "unknown")];
+    expect(baseSpirits(drink).map((i) => i.name)).toEqual(["Gin"]);
+  });
+});
+
+describe("bitters", () => {
+  /**
+   * High proof, tiny amounts.
+   *
+   * Two dashes of a 44% bitters is under a millilitre of liquid. It has no
+   * business being treated as something a drink is built on, and adjusting a
+   * drink's strength by moving it would change nothing anyone could taste --
+   * so it is not a base spirit, and it rides the size scale like any mixer.
+   */
+  const oldFashioned = () => [
+    line("Bourbon", 60, "alcohol", { ingredient_id: 1, abv: 45 }),
+    line("Simple Syrup", 10, "sweet", { ingredient_id: 2 }),
+    line("Angostura", 1.84, "bitter", { ingredient_id: 3, abv: 44, unit: "dash", value: 2 }),
+  ];
+
+  it("is never what a drink is built on, however strong it is", () => {
+    expect(baseSpirits(oldFashioned()).map((i) => i.name)).toEqual(["Bourbon"]);
+  });
+
+  it("is left alone when the drink is made a double", () => {
+    const plan = planPour(oldFashioned(), { strength: 2 });
+    expect(plan.pours.find((p) => p.name === "Bourbon")?.ml).toBeCloseTo(120, 5);
+    expect(plan.pours.find((p) => p.name === "Angostura")?.ml).toBeCloseTo(1.8, 1);
+  });
+
+  it("scales with the size of the drink, like any other mixer", () => {
+    const natural = 60 + 10 + 1.84;
+    const plan = planPour(oldFashioned(), { targetMl: natural * 2 });
+    expect(plan.pours.find((p) => p.name === "Angostura")?.ml).toBeCloseTo(3.7, 1);
+  });
+
+  it("moves the drink's strength by a fraction of a point", () => {
+    const abv = new Map([
+      [1, 45],
+      [2, 0],
+      [3, 44],
+    ]);
+    const withBitters = recipeStrength(oldFashioned(), 72, abv);
+    const without = recipeStrength(oldFashioned().slice(0, 2), 72, abv);
+
+    // Counted because it is true, not because it matters: under a point and a
+    // half between them, on a drink of 38%.
+    expect(withBitters.effectiveAbv * 100).toBeGreaterThan(without.effectiveAbv * 100);
+    expect((withBitters.effectiveAbv - without.effectiveAbv) * 100).toBeLessThan(1.5);
+  });
+
+  it("can still be pumped when a recipe asks for it in millilitres", () => {
+    const inMl = [
+      line("Bourbon", 60, "alcohol", { ingredient_id: 1, abv: 45 }),
+      line("Angostura", 5, "bitter", { ingredient_id: 3, abv: 44 }),
+    ];
+    const plan = planPour(inMl);
+    expect(plan.pours.map((p) => p.name)).toContain("Angostura");
+  });
+});
+
+describe("the closing garnish instruction", () => {
+  const wheel = line("Lime Wheel", 0, "garnish", { unit: "pcs", value: 1, ml: null });
+  const mint = line("Mint Sprig", 0, "garnish", { unit: "pcs", value: 1, ml: null });
+  const cherries = line("Cherry", 0, "garnish", { unit: "pcs", value: 2, ml: null });
+  const gin = line("Gin", 45, "alcohol");
+
+  it("says nothing when there is nothing to garnish with", () => {
+    expect(garnishStep([gin], [])).toBeNull();
+  });
+
+  it("names a single garnish", () => {
+    expect(garnishStep([gin, wheel], [])).toBe("Garnish with Lime Wheel.");
+  });
+
+  it("joins several the way a person would read them", () => {
+    expect(garnishStep([gin, wheel, mint], [])).toBe("Garnish with Lime Wheel and Mint Sprig.");
+    expect(garnishStep([gin, wheel, mint, cherries], [])).toBe(
+      "Garnish with Lime Wheel, Mint Sprig and 2 × Cherry."
+    );
+  });
+
+  it("keeps quiet when the method already says how to garnish", () => {
+    // A muddled sprig and a perched one are not interchangeable, and the
+    // author who wrote the difference down meant it.
+    expect(garnishStep([gin, mint], [{ text: "Garnish with a slapped mint sprig." }])).toBeNull();
+    expect(garnishStep([gin, mint], [{ text: "Stir." }, { text: "GARNISH." }])).toBeNull();
+  });
+
+  it("is not fooled by a piece that is not a garnish", () => {
+    const sugarCube = line("Sugar Cube", 0, "sweet", { unit: "pcs", value: 1, ml: null });
+    expect(garnishStep([gin, sugarCube], [])).toBeNull();
+  });
+});
