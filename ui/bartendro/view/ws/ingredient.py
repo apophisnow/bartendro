@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 import json
 from sqlalchemy import asc, func
-from bartendro import app, db, images
+from bartendro import app, db, images, naming
 from flask import Flask, request, jsonify
 from flask_login import login_required
 from werkzeug.exceptions import BadRequest, NotFound
@@ -25,7 +25,11 @@ def ws_ingredient_list():
     for b in ingredients:
         result.append({
             'id': b.id,
-            'name': b.name,
+            # Worked out here so no client has to know what a brace means.
+            # `name_pattern` is the stored form, and only the editor wants it.
+            'name': naming.full(b.name),
+            'short_name': naming.short(b.name),
+            'name_pattern': b.name,
             'brand': b.brand or '',
             'desc': b.desc or '',
             'abv': b.abv,
@@ -87,7 +91,7 @@ def ws_ingredient_save_json():
             if ingredient.id and _would_cycle(ingredient, parent):
                 raise BadRequest(
                     "%s already sits under %s, so it cannot also contain it"
-                    % (parent.name, ingredient.name))
+                    % (naming.full(parent.name), naming.full(ingredient.name)))
             ingredient.parent_id = parent_id
         else:
             ingredient.parent_id = None
@@ -163,7 +167,7 @@ def ws_ingredient_bulk_save():
             if node == ingredient.id:
                 raise BadRequest(
                     "%s cannot be filed under something already inside it"
-                    % ingredient.name)
+                    % naming.full(ingredient.name))
             seen.add(node)
             node = proposed.get(node)
 
@@ -264,16 +268,16 @@ def ws_ingredient_components(ingredient_id):
         if component is None:
             raise BadRequest("No such ingredient: %s" % row.get('component_id'))
         if component_id in seen:
-            raise BadRequest("%s is listed twice" % component.name)
+            raise BadRequest("%s is listed twice" % naming.full(component.name))
         seen.add(component_id)
 
         parts = float(row.get('parts', 1) or 0)
         if parts <= 0:
-            raise BadRequest("%s needs a share bigger than nothing" % component.name)
+            raise BadRequest("%s needs a share bigger than nothing" % naming.full(component.name))
         if _would_loop(ingredient_id, component_id):
             raise BadRequest(
                 "%s is made from %s, so it cannot go into it"
-                % (component.name, ingredient.name))
+                % (naming.full(component.name), naming.full(ingredient.name)))
         mode = row.get('share_mode') or SHARE_AND
         if mode not in SHARE_MODES:
             raise BadRequest("share_mode must be one of: %s" % ", ".join(SHARE_MODES))

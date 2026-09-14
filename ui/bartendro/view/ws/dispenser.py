@@ -3,7 +3,7 @@ import json
 import logging
 from time import sleep
 from werkzeug.exceptions import ServiceUnavailable, InternalServerError, BadRequest
-from bartendro import app, db, mixer
+from bartendro import app, db, mixer, naming
 from flask import Flask, request
 from flask_login import login_required, current_user
 from bartendro.model.drink import Drink
@@ -26,7 +26,7 @@ def ws_dispensers_list():
         result.append({
             'id': d.id,
             'ingredient_id': d.ingredient_id,
-            'ingredient_name': d.ingredient.name if d.ingredient else '',
+            'ingredient_name': naming.full(d.ingredient.name) if d.ingredient else '',
             'level_reading': d.level_reading,
             'level_state': d.level_state,
             'led_color': d.led_color or '',

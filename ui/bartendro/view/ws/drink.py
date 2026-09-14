@@ -10,7 +10,7 @@ from flask_login import login_required, current_user
 from werkzeug.exceptions import (ServiceUnavailable, BadRequest,
                                  InternalServerError, NotFound, Unauthorized)
 
-from bartendro import app, db, images, mixer
+from bartendro import app, db, images, mixer, naming
 from bartendro.model import units
 from bartendro.model.dispenser import Dispenser
 from bartendro.model.drink import Drink
@@ -127,15 +127,20 @@ def _line_json(line, total_ml, total_parts, dispensers):
 
     return {
         'ingredient_id': line.ingredient_id,
-        'name': line.ingredient.name,
+        'name': naming.full(line.ingredient.name),
+        # The same name with the optional words dropped, for anywhere a label
+        # has to be short.
+        'short_name': naming.short(line.ingredient.name),
         # What the machine will actually pour, when it differs from what the
         # recipe asked for.
-        'poured_as': ({'ingredient_id': poured.id, 'name': poured.name}
+        'poured_as': ({'ingredient_id': poured.id, 'name': naming.full(poured.name),
+                       'short_name': naming.short(poured.name)}
                       if substituted else None),
         # What it is being made from, when nothing on the shelf is it. Sent
         # separately from poured_as: standing in for something and being built
         # out of several things are different facts about a drink.
-        'made_from': ([{'ingredient_id': i.id, 'name': i.name, 'ml': round(v, 2),
+        'made_from': ([{'ingredient_id': i.id, 'name': naming.full(i.name),
+                        'short_name': naming.short(i.name), 'ml': round(v, 2),
                         'led_color': _pump_colour(i, dispensers)}
                        for i, v in plan] if made else None),
         # The colour of the pump that will turn, so a badge on the menu and a
@@ -186,7 +191,7 @@ def _drink_json(drink, dispensers, pour_counts):
         payload = _line_json(line, total_ml, total_parts, dispensers)
         lines.append(payload)
         if payload['role'] == ROLE_MISSING:
-            blockers.append(line.ingredient.name)
+            blockers.append(naming.full(line.ingredient.name))
 
     return {
         'id': drink.id,
@@ -325,7 +330,12 @@ def ws_drink_pour(drink_id):
         raise BadRequest("Missing volumes in request body")
 
     by_id = {i.id: i for i in db.session.query(Ingredient).all()}
-    by_name = {i.name.lower().strip(): i for i in by_id.values()}
+    # Matched on the readable form as well as the stored one, so a client
+    # sending "Lemon Juice" finds an ingredient stored as "Lemon {Juice}".
+    by_name = {}
+    for i in by_id.values():
+        for spelling in (i.name, naming.full(i.name), naming.short(i.name)):
+            by_name.setdefault((spelling or '').lower().strip(), i)
     dispensers = _dispenser_map()
 
     recipe = {}
@@ -348,7 +358,7 @@ def ws_drink_pour(drink_id):
             # one wants a new bottle, the other wants the plumbing changed.
             raise BadRequest("%s: %s" % (
                 "every bottle of it is empty" if _is_loaded_but_empty(ingredient)
-                else "not loaded", ingredient.name))
+                else "not loaded", naming.full(ingredient.name)))
 
         for part, amount in _shared_ml(plan, ml):
             recipe[part.id] = recipe.get(part.id, 0) + amount
