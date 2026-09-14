@@ -25,3 +25,7 @@ ui/version.txt
 # otherwise land in the repo history for good.
 ui/content/static/images/drinks/
 ui/content/static/images/ingredients/
+
+# Which pump is on which port. A fact about one particular machine,
+# written by the server and never by hand.
+ui/dispensers.json

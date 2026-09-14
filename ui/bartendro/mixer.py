@@ -29,6 +29,46 @@ SLOW_DISPENSE_THRESHOLD = 20  # ml
 # option instead, which the pour endpoint applies and a batch pour skips.
 MAX_DISPENSE = 1000  # ml max dispense per call, per ingredient
 
+# How many times a pump may fail to answer "are you still pouring?" before the
+# pour is given up on. Running motors make the line noisy, so a few misses are
+# ordinary; an endless run of them means nothing is coming back, and waiting
+# forever for a pump that has stopped talking holds the machine open with the
+# lock in hand.
+MAX_UNANSWERED = 50
+
+# How long a pump may run before it is treated as one that is never going to
+# stop on its own.
+#
+# The board ends a dispense from the interrupt its hall sensor raises and from
+# nowhere else, and the firmware has no timeout. So a sensor that reports
+# nothing -- a magnet left out after cleaning, a knocked connector, a stalled
+# pump -- runs until the power is pulled. That is not hypothetical: it is how
+# this machine behaved for an entire evening.
+#
+# Timed on this machine: about 10 ml/s at full speed, and 4.6 to 4.8 ml/s at
+# the half speed normal mode uses throughout -- steady across four pumps and
+# volumes from 19 to 44 ml. Flow does not scale with the PWM duty, which is
+# why these are measured rather than derived: 166/255 predicts 6.5 ml/s and
+# the real figure is a third lower. Two is comfortably under the slowest of
+# them, leaving room for a thick syrup or a tired pump, while still catching a
+# stuck one in seconds.
+#
+# Deliberately in millilitres per second rather than ticks: the ceiling is the
+# check on the tick maths being wrong, so it must not be computed from the
+# same TICKS_PER_ML it is guarding.
+MIN_ML_PER_SECOND = 2.0
+DISPENSE_GRACE_SECONDS = 5.0
+
+# The backstop, whatever the numbers above say.
+#
+# No single ingredient may exceed MAX_DISPENSE, and at the rates above 1000 ml
+# works out at about 100 s in turbo and about 220 s in normal mode. This sits
+# half as long again above the slower of those, so it can never cut short a
+# pour the machine was willing to accept -- while still bounding one that has
+# gone wrong, including when the per-millilitre estimate has been thrown off
+# by a misconfiguration.
+MAX_POUR_SECONDS = 360.0
+
 # Fallback only, for a dispenser that will not report its own calibration.
 # The real thresholds are per-dispenser, held in the dispenser's EEPROM and set
 # from the liquid level admin page. The firmware's own defaults are 90 and 140.
@@ -340,10 +380,10 @@ class Mixer(object):
         else:
             index = self._choose_dispenser(dispensers, ingredient_id)
 
-        if index is None or index >= self.disp_count:
+        if index is None or not self.driver.has_dispenser(index):
             raise BartendroCantPourError("Cannot test dispenser. Incorrect dispenser.")
 
-        self._dispense_recipe({index: ml}, True)
+        self._dispense_recipe({index: ml})
 
         return fsm.EVENT_POUR_DONE
 
@@ -410,19 +450,23 @@ class Mixer(object):
         if can_make:
             return can_make
 
-        if app.options.use_liquid_level_sensors:
-            # level_state: 0 out, 1 ok, 2 low -- so this is "anything not empty".
-            # The column was called `out` until migration 0003 renamed it, and
-            # this raw SQL was missed, so switching the sensors on took the
-            # server down with "no such column: out".
-            sql = text("SELECT ingredient_id FROM dispenser "
-                       "WHERE level_state == 1 or level_state == 2 ORDER BY id LIMIT :d")
-        else:
-            sql = text("SELECT ingredient_id FROM dispenser ORDER BY id LIMIT :d")
-
-        ingredients = db.session.query(text("ingredient_id")) \
-            .from_statement(sql) \
-            .params(d=self.disp_count).all()
+        # Read in chain order and filter here rather than in SQL, because the
+        # row's position *is* the pump it stands for -- a WHERE clause that
+        # drops rows renumbers the ones after it, and then a bottle that is
+        # merely low would be read against the wrong pump.
+        #
+        # level_state: 0 out, 1 ok, 2 low -- so "not empty" is 1 or 2. The
+        # column was called `out` until migration 0003 renamed it, and this
+        # raw SQL was missed, so switching the sensors on took the server down
+        # with "no such column: out".
+        rows = db.session.query(Dispenser).order_by(Dispenser.id).all()
+        ingredients = []
+        for i, row in enumerate(rows[:self.disp_count]):
+            if not self.driver.has_dispenser(i):
+                continue
+            if app.options.use_liquid_level_sensors and row.level_state not in (LEVEL_OK, LEVEL_LOW):
+                continue
+            ingredients.append((row.ingredient_id,))
 
         # A loaded bottle also answers for the categories above it, so a recipe
         # asking for Whiskey is makeable from the Eagle Rare that is plumbed in.
@@ -490,7 +534,8 @@ class Mixer(object):
         empty is passed over rather than taking the drink down with it.
         """
         held = [i for i in range(min(self.disp_count, len(dispensers)))
-                if dispensers[i].ingredient_id == ingredient_id]
+                if dispensers[i].ingredient_id == ingredient_id
+                and self.driver.has_dispenser(i)]
         if not held:
             raise BartendroCantPourError(
                 "Cannot make drink. I don't have the required ingredient: %d" % ingredient_id)
@@ -534,6 +579,11 @@ class Mixer(object):
         for i, dispenser in enumerate(dispensers):
             if i >= self.disp_count:
                 break
+            # An empty position in the chain has no sensor to read, and asking
+            # it used to end the sweep -- so an unplugged pump hid the levels
+            # of every bottle after it.
+            if not self.driver.has_dispenser(i):
+                continue
 
             level = self.driver.get_liquid_level(i)
             if level < 0:
@@ -593,9 +643,58 @@ class Mixer(object):
 
         return ll_state
 
-    def _dispense_recipe(self, recipe, always_fast=False):
+    def _pour_speed(self, ml):
+        """How fast to run a pump for this much liquid.
 
+        A pump overshoots by roughly what it travels between one tick and the
+        next, so running it slower buys accuracy at the cost of time. Turbo
+        spends that accuracy where it is cheapest -- on the larger amounts,
+        where a tick's worth of overshoot is a smaller share of the pour --
+        and still creeps through anything small. Normal creeps throughout.
+        """
+        if not app.options.turbo_mode:
+            return HALF_SPEED
+        if ml < SLOW_DISPENSE_THRESHOLD:
+            return HALF_SPEED
+        return FULL_SPEED
+
+    def _dispense_recipe(self, recipe):
+        """Run the pumps and wait for them to finish.
+
+        Everything here is wrapped, because from the first dispense command
+        until the last pump reports done, this code is the only thing that
+        knows a motor is turning. An error that gets out without stopping
+        them leaves the pumps running with nothing anywhere to stop them --
+        which is not a hypothetical: a serial read failed mid-pour, the
+        exception went straight out through the web request, and the machine
+        poured until it was unplugged. The failsafe is not a size limit; it
+        is that the stop always happens.
+        """
         active_disp = []
+        self._started_at = {}
+        try:
+            self._run_pumps(recipe, active_disp)
+        except Exception as err:
+            if active_disp:
+                names = ", ".join(str(d + 1) for d in active_disp)
+                log.error("Pour failed with pumps running on %s: %s", names, err)
+                self.driver.emergency_stop(active_disp)
+                # Stopping a pump does not clear the count it was part way
+                # through; see _refuse_stuck_pumps.
+                log.error("Dispenser(s) %s were stopped mid-dispense and will refuse "
+                          "to pour until the machine is switched off and on.", names)
+            if isinstance(err, (BartendroBrokenError, BartendroCantPourError,
+                                BartendroCurrentSenseError)):
+                raise
+            # A serial read that failed used to travel all the way out to the
+            # web request, past every handler that would have put the machine
+            # into its error state.
+            log.error("Pour failed: %s", err)
+            raise BartendroBrokenError(
+                "Something went wrong while pouring and the pumps were stopped: %s" % err)
+
+    def _run_pumps(self, recipe, active_disp):
+        self._refuse_stuck_pumps(recipe)
         for disp in recipe:
             if not recipe[disp]:
                 continue
@@ -604,25 +703,44 @@ class Mixer(object):
             # very slightly short and a mix shared between pumps lost a little
             # from each part.
             ticks = int(round(recipe[disp] * TICKS_PER_ML))
-            if recipe[disp] < SLOW_DISPENSE_THRESHOLD and not always_fast:
-                speed = HALF_SPEED
-            else:
-                speed = FULL_SPEED
+            speed = self._pour_speed(recipe[disp])
 
             self.driver.set_motor_direction(disp, MOTOR_DIRECTION_FORWARD)
+            # Counted as running before the command is judged: a dispense whose
+            # acknowledgement was lost or corrupted may have reached the board
+            # and started the motor regardless, and a pump that is running has
+            # to be stopped whether or not we believe we started it.
+            active_disp.append(disp)
+            self._started_at[disp] = time()
             if not self.driver.dispense_ticks(disp, ticks, speed):
                 raise BartendroBrokenError("Dispense error. Dispense %d ticks, speed %d on dispenser %d failed." % (ticks, speed, disp + 1))
 
-            active_disp.append(disp)
             sleep(.01)
 
         for disp in active_disp:
+            unanswered = 0
+            last_answer = None
+            # From when this pump was told to go, not from when we got round
+            # to watching it. They all run at once, so timing them in turn made
+            # the last pump look instant and the first look like it took the
+            # whole drink.
+            started = self._started_at.get(disp, time())
+            deadline = started + _dispense_deadline(recipe.get(disp, 0))
             while True:
-                (is_dispensing, over_current) = app.driver.is_dispensing(disp)
-                log.debug("is_disp %d, over_cur %d" % (is_dispensing, over_current))
+                (is_dispensing, over_current) = self.driver.is_dispensing(disp)
+                if is_dispensing != last_answer:
+                    log.info("Dispenser %d: dispensing=%s over_current=%s after %.1fs",
+                             disp + 1, is_dispensing, over_current, time() - started)
+                    last_answer = is_dispensing
 
                 # If we get errors here, try again. Running motors can cause noisy comm lines
                 if is_dispensing < 0 or over_current < 0:
+                    unanswered += 1
+                    if unanswered > MAX_UNANSWERED:
+                        log.error("Dispenser %d did not answer %d times running. "
+                                  "Shutting it off.", disp + 1, unanswered)
+                        raise BartendroBrokenError(
+                            "Dispenser %d stopped answering while it was pouring." % (disp + 1))
                     log.error("Is dispensing test on dispenser %d failed. Ignoring." % (disp + 1))
                     sleep(.2)
                     continue
@@ -631,9 +749,62 @@ class Mixer(object):
                     raise BartendroCurrentSenseError("One of the pumps did not operate properly. Your drink is broken. Sorry. :(")
 
                 if is_dispensing == 0:
+                    log.info("Dispenser %d finished %d ml in %.1fs",
+                             disp + 1, recipe.get(disp, 0), time() - started)
                     break
 
+                if time() > deadline:
+                    log.error("Dispenser %d still reported pouring %d ml after %.1fs. "
+                              "Shutting it off.", disp + 1, recipe.get(disp, 0),
+                              _dispense_deadline(recipe.get(disp, 0)))
+                    raise BartendroBrokenError(
+                        "Dispenser %d did not stop on its own after %d ml and was shut "
+                        "off. Its flow sensor is probably not reporting -- check that "
+                        "pump before using it again." % (disp + 1, recipe.get(disp, 0)))
+
                 sleep(.1)
+
+    def _refuse_stuck_pumps(self, recipe):
+        """Refuse before pouring if a pump is stuck mid-dispense.
+
+        A board clears its "I am dispensing" flag in exactly two places: the
+        interrupt that sees its tick target reached, and the current sense
+        trip. Stopping the motor does neither -- `set_motor_speed(0)` turns
+        the pump off and leaves the flag standing. So a pump stopped part way
+        through a pour is left believing it is still pouring, and
+
+            if (dispensing || ticks == 0)
+                return;
+
+        means it then ignores every dispense command it is ever given while
+        answering "still going" to every question about it. Nothing clears it
+        but a power cycle: not the reset line, which is a signal the firmware
+        polls rather than the chip's own reset, and not restarting the server.
+
+        Found the hard way. An interrupted pour left two pumps like this, the
+        next pour waited on them forever, stopping that one left a third the
+        same way, and the machine quietly lost a pump at a time until it was
+        switched off and on. Asking first turns that into a sentence saying
+        what to do.
+        """
+        stuck = []
+        for disp in sorted(recipe):
+            if not recipe[disp]:
+                continue
+            try:
+                dispensing, _over_current = self.driver.is_dispensing(disp)
+            except Exception:  # noqa: BLE001 -- a check must not break the pour
+                continue
+            if dispensing == 1:
+                stuck.append(disp)
+
+        if stuck:
+            names = ", ".join(str(d + 1) for d in stuck)
+            log.error("Refusing to pour: dispenser(s) %s still report an unfinished "
+                      "dispense from an earlier pour.", names)
+            raise BartendroCantPourError(
+                "Dispenser %s did not finish an earlier pour and is still counting it. "
+                "Turn the machine off and on again to clear it." % names)
 
     @staticmethod
     def _can_make_drink(ingredients, ingredient_dict):
@@ -642,3 +813,8 @@ class Mixer(object):
             if ingredient not in ingredient_dict:
                 ok = False
         return ok
+
+
+def _dispense_deadline(ml):
+    """How long to let a pump run before deciding it is never going to stop."""
+    return min(DISPENSE_GRACE_SECONDS + float(ml) / MIN_ML_PER_SECOND, MAX_POUR_SECONDS)

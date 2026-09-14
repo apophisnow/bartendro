@@ -18,12 +18,23 @@ from bartendro.router.driver import MOTOR_DIRECTION_FORWARD, MOTOR_DIRECTION_BAC
 log = logging.getLogger('bartendro')
 
 
+def _connected(index):
+    """Whether the chain answers at this position. Assumes yes if it cannot say."""
+    driver = getattr(app, 'driver', None)
+    if driver is None or not hasattr(driver, 'has_dispenser'):
+        return True
+    try:
+        return bool(driver.has_dispenser(index))
+    except Exception:
+        return True
+
+
 @app.route('/ws/dispensers')
 @login_required
 def ws_dispensers_list():
     dispensers = db.session.query(Dispenser).order_by(Dispenser.id).all()
     result = []
-    for d in dispensers:
+    for i, d in enumerate(dispensers):
         result.append({
             'id': d.id,
             'ingredient_id': d.ingredient_id,
@@ -31,6 +42,11 @@ def ws_dispensers_list():
             'level_reading': d.level_reading,
             'level_state': d.level_state,
             'led_color': d.led_color or '',
+            # Whether a pump actually answers at this place in the chain. A
+            # bottle assigned to a position with no pump behind it cannot be
+            # poured, and saying so here is the difference between a machine
+            # that looks fine and one that explains itself.
+            'connected': _connected(i),
         })
     return json.dumps(result), 200, {'Content-Type': 'application/json'}
 
@@ -103,14 +119,43 @@ def ws_dispenser_off(disp):
     if app.options.must_login_to_dispense and not current_user.is_authenticated:
         return "login required"
 
+    # Dispensers are numbered from one on the screen and from zero in the
+    # driver. Stopping converted; setting the direction did not, so turning
+    # off the last dispenser addressed one past the end and took the request
+    # down with an IndexError.
+    index = disp - 1
+
     err = ""
-    if not app.driver.stop(disp - 1):
+    if not app.driver.stop(index):
         err = "Failed to stop dispenser %d" % disp
         log.error(err)
 
-    app.driver.set_motor_direction(disp, MOTOR_DIRECTION_FORWARD) 
-        
+    app.driver.set_motor_direction(index, MOTOR_DIRECTION_FORWARD)
+
     return err
+
+@app.route('/ws/dispenser/<int:disp>/ticks')
+def ws_dispenser_ticks(disp):
+    """How many turns this pump has counted. Read only; moves nothing.
+
+    The board stops a dispense from the interrupt its hall sensor raises and
+    from nowhere else, so when a pump runs and never stops, the question is
+    whether that sensor is reporting at all. Reading this before and after
+    running the motor answers it without anyone having to watch the pump.
+    """
+    index = disp - 1
+    if not app.driver.has_dispenser(index):
+        raise BadRequest("No pump answers at dispenser %d." % disp)
+
+    ticks = app.driver.get_saved_tick_count(index)
+    dispensing, over_current = app.driver.is_dispensing(index)
+    return json.dumps({
+        'dispenser': disp,
+        'ticks': ticks,
+        'dispensing': dispensing,
+        'over_current': over_current,
+    }), 200, {'Content-Type': 'application/json'}
+
 
 @app.route('/ws/dispenser/<int:disp>/test')
 def ws_dispenser_test(disp):
@@ -126,8 +171,16 @@ def ws_dispenser_test(disp):
 
     try:
         app.mixer.dispense_ml(dispenser, app.options.test_dispense_ml)
-    except BartendroBrokenError:
-        raise InternalServerError
+    except BartendroCantPourError as err:
+        # A refusal is not a crash. This one carries the instruction that
+        # gets the pump working again, so it has to reach the screen.
+        log.error("Test of dispenser %d refused: %s", disp, err)
+        raise BadRequest(str(err))
+    except BartendroBrokenError as err:
+        # Said out loud rather than collapsed into a bare 500: when a pump
+        # will not stop, the reason is the entire point of the test.
+        log.error("Test of dispenser %d failed: %s", disp, err)
+        raise InternalServerError(str(err))
 
     return ""
 

@@ -7,6 +7,8 @@ that never offered it.
 """
 import pytest
 
+from conftest import FakeDriver
+
 from bartendro import db, substitution
 from bartendro.mixer import LEVEL_OK, LEVEL_OUT, Mixer
 from bartendro.model.dispenser import Dispenser
@@ -32,7 +34,8 @@ def bar(tree, options, globals_stub):
     """Stock the machine, write a menu, and ask what can be made."""
     state = {}
 
-    def stock(loadout):
+    def stock(loadout, missing=()):
+        """`missing` names zero-based positions whose pump is unplugged."""
         for number, (ingredient_id, level) in enumerate(loadout, start=1):
             dispenser = Dispenser(db.session.get(Ingredient, ingredient_id))
             dispenser.id = number
@@ -40,6 +43,7 @@ def bar(tree, options, globals_stub):
             db.session.add(dispenser)
         db.session.commit()
         state['count'] = len(loadout)
+        state['missing'] = missing
 
     def menu(recipes):
         """{drink name: [ingredient_id]} -> {name: drink id}."""
@@ -64,6 +68,7 @@ def bar(tree, options, globals_stub):
         bot = Mixer.__new__(Mixer)
         bot.mc = FakeCache()
         bot.disp_count = state['count']
+        bot.driver = FakeDriver(state['count'], state.get('missing', ()))
         makeable = set(bot.get_available_drink_list())
         return {name for name, drink_id in state['ids'].items() if drink_id in makeable}
 
@@ -226,3 +231,10 @@ def test_an_external_ingredient_is_always_a_person_s_job(bar, client):
     assert line['role'] == 'hand'
     assert line['manual'] is True
     assert bar.available() == {'julep'}, "and the drink stays makeable"
+
+
+def test_a_bottle_on_an_unplugged_pump_is_not_on_the_menu(bar):
+    """The menu has to agree with the pour, gap and all."""
+    bar.stock([(3, LEVEL_OK), (13, LEVEL_OK)], missing=[1])
+    bar.menu({'old fashioned': [1], 'cosmo': [12]})
+    assert bar.available() == {'old fashioned'}

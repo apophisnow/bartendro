@@ -92,6 +92,7 @@ def options(monkeypatch):
         drink_size=120,
         shot_size=44,
         test_dispense_ml=20,
+        turbo_mode=False,
     )
     monkeypatch.setattr(__import__('bartendro').app, 'options', values, raising=False)
     return values
@@ -108,3 +109,32 @@ def globals_stub(monkeypatch):
         set_state=lambda v: setattr(state, 'value', v),
     ), raising=False)
     return state
+
+
+class FakeDriver(object):
+    """A chain of pumps with no hardware behind it.
+
+    `missing` holds the zero-based positions that answered nothing, which is
+    what an unplugged pump looks like: the chain keeps its numbering and one
+    position in the middle of it is simply empty.
+    """
+
+    def __init__(self, count, missing=()):
+        self._count = count
+        self._missing = set(missing)
+        self.directions = []
+
+    def count(self):
+        return self._count
+
+    def found(self):
+        return self._count - len(self._missing)
+
+    def has_dispenser(self, dispenser):
+        return 0 <= dispenser < self._count and dispenser not in self._missing
+
+    def led_dispense(self):
+        pass
+
+    def set_motor_direction(self, dispenser, direction):
+        self.directions.append(dispenser)

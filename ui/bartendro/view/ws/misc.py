@@ -35,8 +35,11 @@ def ws_reset():
 def ws_test_chain():
     driver = app.driver
     for disp in range(driver.count()):
+        # A position nothing is plugged into has nothing to answer with.
+        if not driver.has_dispenser(disp):
+            continue
         if not driver.ping(disp):
-            log.error("Dispense %d failed ping" % (disp + 1))
+            log.error("Dispenser %d failed ping" % (disp + 1))
             return "Dispenser %d failed ping." % (disp + 1)
 
     return ""
@@ -136,8 +139,10 @@ def ws_status():
         raw = fsm.STATE_ERROR
 
     state = STATE_NAMES.get(raw, "error")
+    # What answered, not how many positions the chain has: a person reading
+    # "15" while one pump sits unplugged learns nothing.
     try:
-        count = app.driver.count()
+        count = app.driver.found()
     except Exception:
         count = 0
 

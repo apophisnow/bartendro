@@ -1,5 +1,8 @@
 import collections
+import json
 import logging
+import os
+import threading
 from time import sleep, time
 import serial
 from struct import pack, unpack
@@ -20,6 +23,15 @@ DEFAULT_TIMEOUT = 2  # in seconds
 DISCOVERY_SETTLE = (0.5, 2.0, 5.0)
 
 MAX_DISPENSERS = 15
+
+# Where the port -> pump id map is remembered between runs. Every dispenser
+# keeps its own id in EEPROM, so the map is a fact about how the machine is
+# plumbed rather than a guess, and it stays true until somebody re-plugs a
+# pump. Overridable so a test never writes next to the real one.
+DISPENSER_MAP_FILE = os.environ.get('BARTENDRO_DISPENSER_MAP', 'dispensers.json')
+
+# How many times a remembered pump is asked before it is written off.
+ADOPT_PING_TRIES = 3
 
 # Stand-in readings for software-only mode. The sensor reads HIGHER the more
 # liquid there is -- check_levels() calls it out at `level <= out` and low at
@@ -125,17 +137,37 @@ class RouterDriver(object):
         self.startup_log = ""
         self.debug_levels = [200, 180, 120]
 
-        # dispenser_ids are the ids the dispensers have been assigned. These are logical ids
-        # used for dispenser communication.
+        # The id each dispenser answered discovery with, kept at the index of
+        # the port it is plugged into: dispenser_ids[3] belongs to the fourth
+        # pump in the chain, and is -1 when that port holds nothing.
+        #
+        # Indexing by port is the whole point. A dispenser used to be recorded
+        # at its position in the discovery *results*, so one unplugged pump
+        # slid every dispenser after it down a place -- and since the rest of
+        # Bartendro numbers dispensers by their position in the chain, asking
+        # for the fifth bottle quietly ran the sixth pump.
         self.dispenser_ids = [-1 for i in range(MAX_DISPENSERS)]
-
-        # dispenser_ports are the ports the dispensers have been plugged into.
-        self.dispenser_ports = [255 for i in range(MAX_DISPENSERS)]
 
         if software_only:
             self.num_dispensers = MAX_DISPENSERS
+            self.num_found = MAX_DISPENSERS
         else:
+            # How many ports the machine addresses, and how many answered.
+            # They differ exactly when there is a gap in the chain.
             self.num_dispensers = 0
+            self.num_found = 0
+
+        # port -> pump id from the last successful discovery, as a fallback
+        # when the file cannot be written. See _remember_dispensers.
+        self.remembered = {}
+
+        # One serial line, several web requests. A packet is a write followed
+        # by a read of the reply, and two of those interleaved are two corrupt
+        # conversations -- which is what happened when a stop was sent while a
+        # pour was polling: "invalid header" on both sides and neither getting
+        # its answer. Re-entrant, because asking a question is sending a packet
+        # and then reading one.
+        self.bus = threading.RLock()
 
     def get_startup_log(self):
         return self.startup_log
@@ -148,13 +180,14 @@ class RouterDriver(object):
     def get_dispenser_version(self, dispenser):
         if self.software_only:
             return DISPENSER_DEFAULT_VERSION_SOFTWARE_ONLY
-        if self._send_packet8(dispenser, PACKET_GET_VERSION, 0):
-            # set a short timeout, in case its a v2 dispenser
-            self.set_timeout(.1)
-            ack, ver, dummy = self._receive_packet16(True)
-            self.set_timeout(DEFAULT_TIMEOUT)
-            if ack == PACKET_ACK_OK:
-                return ver
+        with self.bus:
+            if self._send_packet8(dispenser, PACKET_GET_VERSION, 0):
+                # set a short timeout, in case its a v2 dispenser
+                self.set_timeout(.1)
+                ack, ver, dummy = self._receive_packet16(True)
+                self.set_timeout(DEFAULT_TIMEOUT)
+                if ack == PACKET_ACK_OK:
+                    return ver
         return -1
 
     def get_dispenser_version(self):
@@ -170,7 +203,23 @@ class RouterDriver(object):
         self.open()
 
     def count(self):
+        """How many dispenser positions this machine has.
+
+        Counted to the last port that answered, gaps included, because a
+        missing pump does not renumber the ones after it. `found()` is the
+        number actually answering, which is the one worth showing a person.
+        """
         return self.num_dispensers
+
+    def found(self):
+        """How many dispensers actually answered."""
+        return self.num_found
+
+    def has_dispenser(self, dispenser):
+        """Whether there is a pump at this position."""
+        if self.software_only:
+            return 0 <= dispenser < self.num_dispensers
+        return 0 <= dispenser < MAX_DISPENSERS and self.dispenser_ids[dispenser] >= 0
 
     def set_timeout(self, timeout):
         self.ser.timeout = timeout
@@ -207,14 +256,10 @@ class RouterDriver(object):
         #
         # A dispenser answers the discovery probe only until it is told to stop
         # -- the 0xFF at the end of this method -- after which it works
-        # normally and says nothing. Coming back requires the reset line, and
-        # after that every board has to be handed an address again, down the
-        # chain, before any of them can answer.
-        #
-        # That happens before the server starts on a cold boot, so a machine
-        # switched on finds everything. Restarting the service does not wait
-        # long enough, and the whole bar reads as absent: fifteen pumps, zero
-        # found, and nothing to say why.
+        # normally and says nothing. Coming back requires the boards to power
+        # on again; the router's reset command does not bring them back, and
+        # waiting longer does not either. Retrying is still worth it for a
+        # cold boot that is merely slow, but it is not a cure.
         for attempt, settle in enumerate(DISCOVERY_SETTLE, start=1):
             self.dispenser_select.reset()
             sleep(settle)
@@ -225,7 +270,7 @@ class RouterDriver(object):
 
             log.info("Discovering dispensers")
             self._discover()
-            if self.num_dispensers:
+            if self.num_found:
                 break
             if attempt < len(DISCOVERY_SETTLE):
                 log.warning("No dispensers answered; resetting and waiting %.1fs",
@@ -234,9 +279,32 @@ class RouterDriver(object):
         self._select(0)
         self._finish_discovery()
 
+        # Always both, in this order. A port that answered is believed; every
+        # other remembered port is asked whether it is still there. That
+        # matters when only some of them answer -- plug a pump back in and
+        # restart, and it is the only board still in its announcing window
+        # while the fourteen already running say nothing. Replacing the map
+        # with that one answer would throw away the rest of the machine.
+        # Believe the probe only as far as the pumps themselves confirm it.
+        self._verify_discovered()
+        adopted = self._adopt_remembered_dispensers()
+        if self.num_found:
+            self._remember_dispensers()
+
+        # A board sitting in its announcing state ignores everything until it
+        # sees an 0xFF, which is what the first packet addressed to it turns
+        # out to be -- so a dispenser taken back up has only just started
+        # listening, and the idle pattern broadcast a moment ago went past it.
+        # Without this it sits there lit the plain blue of a board that has
+        # not been spoken to, which is exactly what it is not.
+        if adopted:
+            self.led_idle()
+
     def _discover(self):
-        """Ask every port who is there. Fills in ids, ports and the count."""
+        """Ask every port who is there. Fills in the ids and the counts."""
+        self.dispenser_ids = [-1 for i in range(MAX_DISPENSERS)]
         self.num_dispensers = 0
+        self.num_found = 0
         for port in range(MAX_DISPENSERS):
             self._log_startup("port %d:" % port)
             self.dispenser_select.select(port)
@@ -258,10 +326,10 @@ class RouterDriver(object):
                         break
 
                     id = data[0]
-                    self.dispenser_ids[self.num_dispensers] = id
-                    self.dispenser_ports[self.num_dispensers] = port
-                    self.num_dispensers += 1
-                    self._log_startup("  %s -- Found dispenser with pump id %02X, index %d" % (ll, id, self.num_dispensers))
+                    self.dispenser_ids[port] = id
+                    self.num_found += 1
+                    self.num_dispensers = port + 1
+                    self._log_startup("  %s -- Found dispenser with pump id %02X, dispenser %d" % (ll, id, port + 1))
                     break
                 elif len(data) > 1:
                     self._log_startup("  %s -- Did not receive 3 characters back. Trying again." % ll)
@@ -291,9 +359,9 @@ class RouterDriver(object):
                         if not sent:
                             self._send_packet8(i, PACKET_ID_CONFLICT, 0)
                             sent = True
-                        self._log_startup("  dispenser %d has id %d\n" % (i, d))
+                        self._log_startup("  dispenser %d has id %d\n" % (i + 1, d))
                         self.dispenser_ids[i] = -1
-                        self.num_dispensers -= 1
+                        self.num_found -= 1
 
         self.dispenser_version = self.get_dispenser_version()
         if self.dispenser_version < 0:
@@ -303,6 +371,133 @@ class RouterDriver(object):
         log.info("Detected dispensers version %d. (Only checked first dispenser)" % self.dispenser_version)
 
         self.led_idle()
+
+    def _verify_discovered(self):
+        """Check each id the probe read is really that pump's id.
+
+        The probe asks a port who is there and believes any answer that comes
+        back the same three times running. On a marginal cable that is not
+        enough: one port here reported a clean, repeatable id that no pump
+        would answer to, so the machine counted a dispenser it could not
+        address -- offering drinks it then had no way to pour.
+
+        A packet is only acknowledged by the board whose id it carries, so
+        asking is conclusive. A reading that cannot be confirmed is dropped,
+        which leaves the port for the remembered map to fill in from a boot
+        that read it properly.
+        """
+        if not self.num_found:
+            return
+
+        self.set_timeout(.2)
+        for port in range(MAX_DISPENSERS):
+            pump_id = self.dispenser_ids[port]
+            if pump_id < 0:
+                continue
+            if any(self.ping(port) for _ in range(ADOPT_PING_TRIES)):
+                continue
+            log.warning("Dispenser %d answered the probe with id %02X but will not "
+                        "answer to it. Treating that reading as noise.",
+                        port + 1, pump_id)
+            self._log_startup("  dispenser %d: id %02X could not be confirmed\n"
+                              % (port + 1, pump_id))
+            self.dispenser_ids[port] = -1
+            self.num_found -= 1
+        self.set_timeout(DEFAULT_TIMEOUT)
+        self._recount()
+
+    def _recount(self):
+        """Re-derive the addressable span from the ids that are left."""
+        self.num_dispensers = 0
+        for port in range(MAX_DISPENSERS):
+            if self.dispenser_ids[port] >= 0:
+                self.num_dispensers = port + 1
+
+    def _remember_dispensers(self):
+        """Write down which pump is on which port.
+
+        Discovery is the only way to *learn* this, and it can only be run in
+        the short window after the boards power on. Writing it down is what
+        makes a restart possible without one.
+        """
+        found = dict(self.remembered)
+        found.update({str(port): pump_id
+                      for port, pump_id in enumerate(self.dispenser_ids) if pump_id >= 0})
+        # Held in memory too, so a machine whose disk will not take the file
+        # still survives a Reset.
+        self.remembered = found
+        try:
+            with open(DISPENSER_MAP_FILE, 'w') as fp:
+                json.dump({'version': 1, 'ids': found}, fp)
+        except (IOError, OSError) as e:
+            log.warning("Could not remember the dispenser map: %s", e)
+
+    def _adopt_remembered_dispensers(self):
+        """Take back up a machine that has stopped announcing itself.
+
+        Returns how many were taken back up.
+
+        A dispenser answers the discovery probe only between powering on and
+        being told to stop, so the second start of a session finds an empty
+        machine however long it waits -- while every pump is sitting there
+        working. Their ids live in EEPROM and do not change, so the map from
+        the last run is still true and can simply be picked up again.
+
+        Nothing is taken on trust. A dispenser replies to a packet only when
+        the id in it is its own, so pinging each remembered port either proves
+        that pump is still there or says plainly that it is not.
+        """
+        ids = None
+        try:
+            with open(DISPENSER_MAP_FILE) as fp:
+                saved = json.load(fp)
+            if saved.get('version') == 1:
+                ids = saved.get('ids')
+        except (IOError, OSError):
+            pass
+        except ValueError as e:
+            log.warning("The remembered dispenser map is unreadable: %s", e)
+        if not ids:
+            ids = self.remembered
+        if not ids:
+            return 0
+        # Held for _remember_dispensers, so a port nobody could confirm this
+        # time keeps the id a boot that read it properly wrote down.
+        self.remembered = dict(ids)
+
+        wanted = [(int(port), pump_id) for port, pump_id in ids.items()
+                  if 0 <= int(port) < MAX_DISPENSERS and self.dispenser_ids[int(port)] < 0]
+        if not wanted:
+            return 0
+
+        log.info("Checking %d dispenser%s that did not answer, against the map from "
+                 "last time.", len(wanted), "" if len(wanted) == 1 else "s")
+        # A pump that is not there costs a whole timeout each, and there may be
+        # fifteen of them.
+        self.set_timeout(.2)
+        for port, pump_id in sorted(wanted):
+            self.dispenser_ids[port] = pump_id
+            # Asked more than once. A running motor makes the line noisy
+            # enough to lose a packet, and one dropped ping used to write a
+            # working pump out of the machine for the rest of the session.
+            if any(self.ping(port) for _ in range(ADOPT_PING_TRIES)):
+                self.num_found += 1
+                self.num_dispensers = max(self.num_dispensers, port + 1)
+                self._log_startup("  dispenser %d answered to its remembered id %02X\n"
+                                  % (port + 1, pump_id))
+            else:
+                self.dispenser_ids[port] = -1
+                self._log_startup("  dispenser %d did not answer to id %02X\n"
+                                  % (port + 1, pump_id))
+        self.set_timeout(DEFAULT_TIMEOUT)
+
+        adopted = sum(1 for port, _ in wanted if self.dispenser_ids[port] >= 0)
+        if adopted:
+            log.info("%d dispensers ready, without a power cycle.", self.num_found)
+        else:
+            log.warning("None of the remembered dispensers answered. The machine "
+                        "needs to be power cycled.")
+        return adopted
 
     def close(self):
         if self.software_only:
@@ -348,6 +543,46 @@ class RouterDriver(object):
         if self.software_only:
             return True
         return self._send_packet8(dispenser, PACKET_SET_MOTOR_SPEED, 0)
+
+    def emergency_stop(self, dispensers):
+        """Stop these pumps, and do not take no for an answer.
+
+        Asking politely is tried first. A board that will not answer is the
+        case that matters, though -- a pump nobody can reach is a pump that
+        empties a bottle onto the floor -- so the last resort is the router's
+        reset line, which stops every motor in hardware whether its board is
+        listening or not. The boards come back up in the state they hold
+        after a power on, so the 0xFF that follows puts them back to work.
+
+        Returns True when every pump was stopped by being asked.
+        """
+        if self.software_only:
+            return True
+
+        stubborn = []
+        for dispenser in dispensers:
+            try:
+                if not self.stop(dispenser):
+                    stubborn.append(dispenser)
+            except Exception as e:  # noqa: BLE001 -- stopping is best effort
+                log.error("Dispenser %d would not stop: %s", dispenser + 1, e)
+                stubborn.append(dispenser)
+
+        if not stubborn:
+            return True
+
+        log.error("Dispensers %s did not answer a stop. Pulsing the reset line.",
+                  ", ".join(str(d + 1) for d in stubborn))
+        try:
+            self.dispenser_select.reset()
+            # The boards restart into the mode where they announce themselves
+            # and ignore packets; this is the byte that ends it.
+            sleep(2.5)
+            self.ser.write(chr(255).encode())
+            self._select(0)
+        except Exception as e:  # noqa: BLE001 -- there is nothing further to try
+            log.error("Could not pulse the reset line: %s", e)
+        return False
 
     def dispense_time(self, dispenser, duration):
         if self.software_only:
@@ -433,16 +668,22 @@ class RouterDriver(object):
         # Sometimes the motors can interfere with communications.
         # In such cases, assume the motor is still running and 
         # then assume the caller will again to see if it is still running
-        self.set_timeout(.1)
-        ret = self._send_packet8(dispenser, PACKET_IS_DISPENSING, 0)
-        self.set_timeout(DEFAULT_TIMEOUT)
-        if ret: 
-            ack, value0, value1 = self._receive_packet8_2()
-            if ack == PACKET_ACK_OK:
-                return (value0, value1)
-            if ack == PACKET_ACK_TIMEOUT:
+        with self.bus:
+            self.set_timeout(.1)
+            ret = self._send_packet8(dispenser, PACKET_IS_DISPENSING, 0)
+            self.set_timeout(DEFAULT_TIMEOUT)
+            if ret:
+                ack, value0, value1 = self._receive_packet8_2()
+                if ack == PACKET_ACK_OK:
+                    return (value0, value1)
                 return (-1, -1)
-        return (True, False)
+        # "I could not ask" is not "yes, still pouring", and answering the
+        # second when the first is true is how a pour became endless: every
+        # attempt failed, every failure was read as the pump still working,
+        # and the loop waited for an answer that was never coming while the
+        # motor ran. -1 says the question went unanswered, which the caller
+        # can count.
+        return (-1, -1)
 
     def update_liquid_levels(self):
         if self.software_only:
@@ -452,14 +693,11 @@ class RouterDriver(object):
     def get_liquid_level(self, dispenser):
         if self.software_only:
             return SIMULATED_LEVEL_FULL
-        if self._send_packet8(dispenser, PACKET_LIQUID_LEVEL, 0):
-            ack, value, dummy = self._receive_packet16()
-            if ack == PACKET_ACK_OK:
-                # Returning a random value as below is really useful for testing. :)
-                # self.debug_levels[dispenser] = max(self.debug_levels[dispenser] - 20, 50)
-                # return self.debug_levels[dispenser]
-                # return random.randint(50, 200)
-                return value
+        with self.bus:
+            if self._send_packet8(dispenser, PACKET_LIQUID_LEVEL, 0):
+                ack, value, dummy = self._receive_packet16()
+                if ack == PACKET_ACK_OK:
+                    return value
         return -1
 
     def get_liquid_level_thresholds(self, dispenser):
@@ -468,10 +706,11 @@ class RouterDriver(object):
             # returning a bool here raised TypeError the moment anything asked
             # for thresholds on a machine with no router board.
             return (SIMULATED_LEVEL_LOW, SIMULATED_LEVEL_OUT)
-        if self._send_packet8(dispenser, PACKET_GET_LIQUID_THRESHOLDS, 0):
-            ack, low, out = self._receive_packet16()
-            if ack == PACKET_ACK_OK:
-                return (low, out)
+        with self.bus:
+            if self._send_packet8(dispenser, PACKET_GET_LIQUID_THRESHOLDS, 0):
+                ack, low, out = self._receive_packet16()
+                if ack == PACKET_ACK_OK:
+                    return (low, out)
         return (-1, -1)
 
     def set_liquid_level_thresholds(self, dispenser, low, out):
@@ -489,10 +728,11 @@ class RouterDriver(object):
     def get_saved_tick_count(self, dispenser):
         if self.software_only:
             return True
-        if self._send_packet8(dispenser, PACKET_SAVED_TICK_COUNT, 0):
-            ack, ticks, dummy = self._receive_packet16()
-            if ack == PACKET_ACK_OK:
-                return ticks
+        with self.bus:
+            if self._send_packet8(dispenser, PACKET_SAVED_TICK_COUNT, 0):
+                ack, ticks, dummy = self._receive_packet16()
+                if ack == PACKET_ACK_OK:
+                    return ticks
         return -1
 
     def flush_saved_tick_count(self):
@@ -587,13 +827,17 @@ class RouterDriver(object):
         if dispenser == 255:
             return
 
-        port = self.dispenser_ports[dispenser]
-        self.dispenser_select.select(port)
+        # The index is the port: see dispenser_ids in __init__.
+        self.dispenser_select.select(dispenser)
 
     def _send_packet(self, dest, packet):
         if self.software_only:
             return True
 
+        with self.bus:
+            return self._send_packet_locked(dest, packet)
+
+    def _send_packet_locked(self, dest, packet):
         self._select(dest)
         self.ser.flushInput()
         self.ser.flushOutput()

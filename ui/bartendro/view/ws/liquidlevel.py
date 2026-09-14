@@ -27,6 +27,8 @@ def ws_liquidlevel():
 
     dispensers = []
     for disp in range(driver.count()):
+        if not driver.has_dispenser(disp):
+            continue
         try:
             low, out = driver.get_liquid_level_thresholds(disp)
             current = driver.get_liquid_level(disp)
@@ -60,7 +62,7 @@ def ws_liquidlevel_test(disp):
 @login_required
 def ws_liquidlevel_out_set(disp):
     driver = app.driver
-    if disp < 0 or disp >= driver.count():
+    if not driver.has_dispenser(disp):
         raise BadRequest
 
     if not driver.update_liquid_levels():
@@ -113,6 +115,8 @@ def ws_liquidlevel_out_all_set():
 
     data = []
     for disp in range(driver.count()):
+        if not driver.has_dispenser(disp):
+            continue
         out = driver.get_liquid_level(disp)
         if out < 0: 
             log.error("Failed to read liquid level threshold from dispenser %d" % (disp + 1))
@@ -139,6 +143,8 @@ def ws_liquidlevel_low_all_set():
 
     data = []
     for disp in range(driver.count()):
+        if not driver.has_dispenser(disp):
+            continue
         low = driver.get_liquid_level(disp)
         if low < 0: 
             log.error("Failed to read liquid level threshold from dispenser %d" % (disp + 1))

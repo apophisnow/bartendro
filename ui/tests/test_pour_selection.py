@@ -7,33 +7,23 @@ which have an opinion about which pump gets picked.
 """
 import pytest
 
+from conftest import FakeDriver
+
 from bartendro import db, mixer as mixer_module
 from bartendro.mixer import LEVEL_OK, LEVEL_LOW, LEVEL_OUT, Mixer, Recipe
 from bartendro.model.dispenser import Dispenser
 from bartendro.model.ingredient import Ingredient
 
 
-class FakeDriver(object):
-    def __init__(self, count):
-        self._count = count
-        self.directions = []
-
-    def count(self):
-        return self._count
-
-    def led_dispense(self):
-        pass
-
-    def set_motor_direction(self, dispenser, direction):
-        self.directions.append(dispenser)
-
-
 @pytest.fixture
 def pour(tree, options):
     """Stock some dispensers, then report what one pour would send to which."""
 
-    def go(loadout, want, sensors=True):
-        """loadout: [(ingredient_id, level_state)]; want: {ingredient_id: ml}."""
+    def go(loadout, want, sensors=True, missing=()):
+        """loadout: [(ingredient_id, level_state)]; want: {ingredient_id: ml}.
+
+        `missing` names zero-based positions whose pump is unplugged.
+        """
         options.use_liquid_level_sensors = sensors
         for number, (ingredient_id, level) in enumerate(loadout, start=1):
             dispenser = Dispenser(db.session.get(Ingredient, ingredient_id))
@@ -43,7 +33,7 @@ def pour(tree, options):
         db.session.commit()
 
         bot = Mixer.__new__(Mixer)
-        bot.driver = FakeDriver(len(loadout))
+        bot.driver = FakeDriver(len(loadout), missing)
         bot.disp_count = len(loadout)
         bot.recipe = Recipe()
         bot.recipe.data = want
@@ -117,3 +107,25 @@ def test_the_test_button_runs_the_pump_that_was_pressed(tree, options):
     bot._state_test_dispense()
 
     assert sent == {1: 20}, "dispenser 2 is index 1"
+
+
+# --- a gap in the chain ----------------------------------------------------
+#
+# One unplugged pump used to slide every dispenser after it down a place: the
+# driver recorded dispensers in the order they answered, while everything else
+# numbers them by their position in the chain. Asking for the fourth bottle
+# ran the fifth pump, which is the worst kind of wrong -- it pours, and it
+# pours the wrong thing.
+
+def test_a_gap_does_not_renumber_the_dispensers_after_it(pour):
+    assert pour([(3, LEVEL_OK), (11, LEVEL_OK), (13, LEVEL_OK), (10, LEVEL_OK)],
+                {13: 44}, missing=[1]) == {3: 44}
+
+
+def test_a_bottle_on_an_unplugged_pump_cannot_be_poured(pour):
+    with pytest.raises(mixer_module.BartendroCantPourError):
+        pour([(3, LEVEL_OK), (11, LEVEL_OK)], {11: 44}, missing=[1])
+
+
+def test_a_spare_is_used_when_the_first_bottle_s_pump_is_unplugged(pour):
+    assert pour([(3, LEVEL_OK), (3, LEVEL_OK)], {3: 44}, missing=[0]) == {2: 44}

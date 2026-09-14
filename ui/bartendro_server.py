@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 
-from bartendro import app, SQLALCHEMY_DATABASE_FILE
+from bartendro import app, db, SQLALCHEMY_DATABASE_FILE
 import logging
 import logging.handlers
 import os
@@ -205,6 +205,20 @@ def fall_back_to_simulation(err):
     return err
 
 
+def light_the_dispensers():
+    """Push every stored pump colour. Never worth failing a startup over."""
+    from bartendro.view.ws.dispenser import apply_dispenser_colour
+    from bartendro.model.dispenser import Dispenser
+    lit = 0
+    try:
+        for dispenser in db.session.query(Dispenser).order_by(Dispenser.id).all():
+            if apply_dispenser_colour(dispenser):
+                lit += 1
+    except Exception as e:  # noqa: BLE001 -- a dark LED is not a startup failure
+        logging.warning("Could not light the dispensers: %s" % e)
+    return lit
+
+
 device = determine_serial_device()
 
 startup_err = ""
@@ -212,7 +226,8 @@ startup_err = ""
 try:
     app.driver = driver.RouterDriver(device, app.software_only)
     app.driver.open()
-    logging.info("Found %d dispensers." % app.driver.count())
+    logging.info("Found %d dispensers across %d positions."
+                 % (app.driver.found(), app.driver.count()))
 except BartendroBrokenError:
     startup_err = fall_back_to_simulation(
         "Cannot open I2C interface to a router board. If a router board is "
@@ -239,6 +254,17 @@ with app.app_context():
             network.apply_boot_config(app.options)
 
         app.mixer = mixer.Mixer(app.driver, app.mc)
+
+        # The pumps keep their colour in their own memory and lose it when
+        # they restart, so a machine that has just come up shows the plain
+        # blue of a board nobody has spoken to until somebody goes and presses
+        # Set lights. It knows what colour each one should be; it may as well
+        # say so.
+        if not app.software_only:
+            lit = light_the_dispensers()
+            if lit:
+                logging.info("Lit %d dispensers in their own colours." % lit)
+
         if app.software_only:
             logging.info("Running SOFTWARE ONLY VERSION. No communication between software and hardware chain will happen!")
 

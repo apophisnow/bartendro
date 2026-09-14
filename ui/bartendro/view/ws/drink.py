@@ -64,6 +64,17 @@ def _pourable(dispenser):
     return dispenser.level_state != LEVEL_OUT
 
 
+def _has_pump(index):
+    """Whether the chain answers at this position. Assumes yes if it cannot say."""
+    driver = getattr(app, 'driver', None)
+    if driver is None or not hasattr(driver, 'has_dispenser'):
+        return True
+    try:
+        return driver.has_dispenser(index)
+    except Exception:
+        return True
+
+
 def _dispenser_map():
     """ingredient_id -> a dispenser holding it, empty ones excluded.
 
@@ -78,7 +89,12 @@ def _dispenser_map():
     stopping at the empty exact match.
     """
     out = {}
-    for dispenser in db.session.query(Dispenser).order_by(Dispenser.id).all():
+    for i, dispenser in enumerate(db.session.query(Dispenser).order_by(Dispenser.id).all()):
+        # A bottle sitting on an unplugged pump is not loaded. Offering it
+        # would put a drink on the menu that the pour then refuses, which is
+        # worse than never offering it.
+        if not _has_pump(i):
+            continue
         if not _pourable(dispenser):
             continue
         out.setdefault(dispenser.ingredient_id, dispenser)

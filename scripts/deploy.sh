@@ -53,6 +53,7 @@ if [ "$DO_API" = 1 ]; then
         --exclude '__pycache__/' \
         --exclude '.mypy_cache/' \
         --exclude 'ui/bartendro.db' \
+        --exclude 'ui/dispensers.json' \
         --exclude 'ui/bartendro.db.backup-*' \
         --exclude 'ui/.db-backups/' \
         --exclude 'ui/content/static/images/' \
