@@ -396,8 +396,12 @@ def ws_drink_pour(drink_id):
                         "limited to %d ml. Use a batch pour for more."
                         % (ml, limit))
 
+    # Handed over so the machine's own log names what it poured. The record
+    # is written here, once, and only after the pour actually happened.
+    poured = db.session.get(Drink, drink_id) if drink_id > 0 else None
+
     try:
-        app.mixer.make_drink(None, recipe)
+        app.mixer.make_drink(poured, recipe)
     except mixer.BartendroCantPourError as err:
         raise BadRequest(err)
     except mixer.BartendroBrokenError as err:
@@ -405,8 +409,10 @@ def ws_drink_pour(drink_id):
     except mixer.BartendroBusyError as err:
         raise ServiceUnavailable(err)
 
-    if drink_id > 0 and db.session.query(Drink).get(drink_id):
-        db.session.add(DrinkLog(drink_id, int(time()), total_ml))
+    if poured:
+        # What was asked for, not what the pumps were told: a mix is split
+        # between its parts, and the drink is still one drink of that size.
+        db.session.add(DrinkLog(poured.id, int(time()), total_ml))
         db.session.commit()
 
     return "ok\n"
@@ -423,7 +429,7 @@ def ws_drink_legacy(drink_id):
         recipe[int(arg[5:])] = int(request.args.get(arg))
 
     try:
-        app.mixer.make_drink(None, recipe)
+        app.mixer.make_drink(db.session.get(Drink, drink_id), recipe)
     except mixer.BartendroCantPourError as err:
         raise BadRequest(err)
     except mixer.BartendroBrokenError as err:

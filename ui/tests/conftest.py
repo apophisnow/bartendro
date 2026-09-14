@@ -107,6 +107,9 @@ def globals_stub(monkeypatch):
     monkeypatch.setattr(app, 'globals', SimpleNamespace(
         get_state=lambda: state.value,
         set_state=lambda v: setattr(state, 'value', v),
+        # Pouring takes the machine lock; nothing here competes for it.
+        lock_bartendro=lambda: True,
+        unlock_bartendro=lambda: None,
     ), raising=False)
     return state
 
