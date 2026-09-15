@@ -4,6 +4,7 @@ import { scanTag, claimGlass, uploadMyPhoto, watchScans } from "@/api";
 import { useAuth } from "@/context/AuthContext";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import { useIdle } from "@/hooks/useIdle";
+import { useScrollLock } from "@/hooks/useScrollLock";
 import type { Glass } from "@/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -163,6 +164,8 @@ export default function WelcomeOverlay({ required }: { required: boolean }) {
   });
 
   const showing = open || (required && !waved);
+  // Before the early return, because hooks cannot be called conditionally.
+  useScrollLock(showing);
   if (!showing) return null;
 
   return (

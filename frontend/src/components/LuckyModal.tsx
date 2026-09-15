@@ -4,6 +4,7 @@ import { pourDrink } from "@/api";
 import { planPour, sizeLadder, themedImage } from "@/formula";
 import { useTheme } from "@/context/ThemeContext";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
+import { useScrollLock } from "@/hooks/useScrollLock";
 import type { Drink } from "@/types";
 import type { LuckyChoice } from "@/lib/lucky";
 import { Button } from "@/components/ui/button";
@@ -40,6 +41,8 @@ export default function LuckyModal({
   const { resolved: theme } = useTheme();
   const { options: display } = useDisplayOptions();
   const isMurray = choice.kind === "tequila";
+  // This one is only ever rendered while it is showing, so it always locks.
+  useScrollLock(true);
   const drink = choice.drink;
 
   // A standard serving at recipe strength. Feeling lucky is not the place to
