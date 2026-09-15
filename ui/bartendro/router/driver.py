@@ -89,6 +89,20 @@ BREATHE_STEPS = 20
 # How far down a breath dims, as a percentage of the colour.
 DISPENSE_DIM = 30
 
+# A pump in trouble, flashing red once a second.
+#
+# A tick is 10.24 ms: the router toggles the sync line every 1.024 ms and the
+# boards step the animation every tenth edge. A hundred ticks is a second, and
+# these four segments are 49 + 1 + 49 + 1 of them, half red and half dark.
+#
+# The zero-length segments are what make it a flash rather than a fade. A
+# segment interpolates from its own colour towards the next one over its own
+# length, so red followed by black is a slow dim. Red, red-for-no-time, black
+# jumps instead, which is what somebody across a room can actually read.
+ERROR_STEPS = 49
+ERROR_FLASH = [((255, 0, 0), ERROR_STEPS), ((255, 0, 0), 0),
+               ((0, 0, 0), ERROR_STEPS), ((0, 0, 0), 0)]
+
 PACKET_PATTERN_DEFINE = 23
 PACKET_PATTERN_ADD_SEGMENT = 24
 PACKET_PATTERN_FINISH = 25
@@ -111,6 +125,10 @@ MOTOR_DIRECTION_FORWARD = 1
 MOTOR_DIRECTION_BACKWARD = 0
 
 log = logging.getLogger('bartendro')
+
+# "Nothing was ever sent", which None cannot stand for here: None is a pump
+# that was sent the error flash.
+_NOTHING = object()
 
 
 def crc16_update(crc, a):
@@ -168,6 +186,27 @@ class RouterDriver(object):
         # its answer. Re-entrant, because asking a question is sending a packet
         # and then reading one.
         self.bus = threading.RLock()
+
+        # What each pump was last successfully told to show, by position: an
+        # (r, g, b) tuple, or None for the error flash. See show_dispenser.
+        self.led_showing = {}
+
+        # How much of each board's custom-segment pool has been spent. The
+        # firmware hands out segments from a block of thirty-two and never
+        # takes any back -- not when a pattern is redefined, not when one is
+        # replaced -- so the pool is a budget for the life of a board rather
+        # than the size of one animation. Tracked here because the board
+        # itself will not say no: the add that does not fit is dropped, the
+        # pattern is finished with fewer segments than it asked for, and a
+        # pattern finished with none at all leaves the light playing whatever
+        # happens to lie at that address.
+        self.led_segments_used = {}
+
+        # Positions the machine has decided are not working -- a pump stuck
+        # mid-dispense, or one that stopped answering and was shut off. Kept
+        # here because it is only true until the boards are power cycled, and
+        # here is what notices that they have been.
+        self.faulted = set()
 
     def get_startup_log(self):
         return self.startup_log
@@ -362,6 +401,13 @@ class RouterDriver(object):
                         self._log_startup("  dispenser %d has id %d\n" % (i + 1, d))
                         self.dispenser_ids[i] = -1
                         self.num_found -= 1
+
+        # Boards that have just been through discovery have been through a
+        # power cycle or a reset, so they have forgotten both their colours and
+        # whatever was wrong with them -- and have their segment pool back.
+        self.led_showing = {}
+        self.led_segments_used = {}
+        self.faulted = set()
 
         self.dispenser_version = self.get_dispenser_version()
         if self.dispenser_version < 0:
@@ -761,6 +807,21 @@ class RouterDriver(object):
                     dispenser, LED_PATTERN_DISPENSE,
                     [((red, green, blue), BREATHE_STEPS), (dim, BREATHE_STEPS)]))
 
+    def set_dispenser_error(self, dispenser):
+        """Flash one pump red once a second, hard on and hard off.
+
+        Red on its own cannot mean trouble, because red is a colour somebody
+        may have chosen for a bottle. A flash is not a colour, so it can.
+
+        Both the waiting and the pouring slot are overwritten, so the pump
+        keeps flashing whatever the rest of the machine is doing. Putting it
+        right is set_dispenser_color again.
+        """
+        return (self.set_dispenser_pattern(
+                    dispenser, LED_PATTERN_IDLE, ERROR_FLASH)
+                and self.set_dispenser_pattern(
+                    dispenser, LED_PATTERN_DISPENSE, ERROR_FLASH))
+
     def show_patterns(self):
         """Make uploaded patterns the ones actually playing.
 
@@ -772,6 +833,56 @@ class RouterDriver(object):
         between drinks, so idle is what to start.
         """
         return self.led_idle()
+
+    def show_dispenser(self, dispenser, colour, force=False):
+        """Give one pump the animation it should be showing, if it is not already.
+
+        `colour` is an (r, g, b) tuple, or None for the error flash.
+
+        Skipping what is already there is not a saved round trip, it is the
+        whole thing working. Every custom segment a board is sent is taken from
+        a pool of thirty-two that nothing ever hands back, so a pump re-sent its
+        colour before each drink runs out of room in an evening -- and a pattern
+        that would not fit is finished with no segments in it, which is a light
+        that plays whatever is left at that address. Forgotten when the boards
+        are found again, because a board that has restarted has forgotten too.
+
+        `force` is for somebody pressing the button that says do it anyway. The
+        pumps can be power cycled without the server noticing -- that is the
+        situation the button is for -- and a memory of what they were told is
+        exactly what is wrong by then.
+        """
+        if not force and self.led_showing.get(dispenser, _NOTHING) == colour:
+            return True
+        if colour is None:
+            ok = self.set_dispenser_error(dispenser)
+        else:
+            ok = self.set_dispenser_color(dispenser, *colour)
+        if ok:
+            self.led_showing[dispenser] = colour
+        else:
+            # Half an upload may have landed. Say nothing is known rather than
+            # claim what was wanted, so the next attempt actually goes out.
+            self.led_showing.pop(dispenser, None)
+        return ok
+
+    def mark_faulted(self, dispenser, why):
+        """Record that this pump is not working. Returns True if that is news."""
+        if dispenser in self.faulted:
+            return False
+        log.error("Dispenser %d marked faulty: %s", dispenser + 1, why)
+        self.faulted.add(dispenser)
+        return True
+
+    def clear_fault(self, dispenser):
+        """Record that this pump is working again. Returns True if that is news."""
+        if dispenser not in self.faulted:
+            return False
+        self.faulted.discard(dispenser)
+        return True
+
+    def is_faulted(self, dispenser):
+        return dispenser in self.faulted
 
     def set_dispenser_pattern(self, dispenser, pattern, segments):
         """Upload one animation to one pump: define, segments, finish.
@@ -806,6 +917,16 @@ class RouterDriver(object):
             if not 0 <= steps <= 254:
                 raise ValueError("a step count is 0..254")
 
+        spent = self.led_segments_used.get(dispenser, 0)
+        if spent + len(segments) > MAX_PATTERN_SEGMENTS:
+            # Sending it anyway is worse than not sending it: what comes back
+            # is an acknowledgement, and what the pump shows is whatever was
+            # left at the address the half-written pattern points at.
+            log.error("Dispenser %d has no room left for LED patterns (%d of %d "
+                      "segments spent). Power cycle the pumps to get it back.",
+                      dispenser + 1, spent, MAX_PATTERN_SEGMENTS)
+            return False
+
         with self.bus:
             self._sync(0)
             try:
@@ -813,6 +934,12 @@ class RouterDriver(object):
                     return False
                 try:
                     for (red, green, blue), steps in segments:
+                        # Counted whether or not the add is acknowledged: a
+                        # lost answer does not mean a segment the board did not
+                        # take, and over-counting costs a colour where
+                        # under-counting costs the light itself.
+                        self.led_segments_used[dispenser] = \
+                            self.led_segments_used.get(dispenser, 0) + 1
                         if not self.pattern_add_segment(dispenser, red, green, blue, steps):
                             return False
                     return True

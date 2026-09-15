@@ -285,8 +285,41 @@ def parse_colour(text):
         return None
 
 
-def apply_dispenser_colour(dispenser, index=None):
-    """Tell one pump what colour to be. Quiet when it cannot be told.
+def _faulted(index):
+    """Whether the machine has decided this pump is not working."""
+    driver = getattr(app, 'driver', None)
+    if driver is None or not hasattr(driver, 'is_faulted'):
+        return False
+    try:
+        return bool(driver.is_faulted(index))
+    except Exception:  # noqa: BLE001 -- as _connected
+        return False
+
+
+def wanted_light(dispenser, index):
+    """What this pump should be showing: a colour, None to flash, or skip.
+
+    None means the error flash. A `False` return means leave this pump alone
+    -- either nobody has chosen a colour for it, or the stock animations are
+    what it should have.
+    """
+    if _faulted(index):
+        return None
+    # Only when the sensors are actually in use: level_state is whatever the
+    # last check left behind, and on a machine with the sensors switched off
+    # that is a reading from whenever they were last switched on.
+    options = getattr(app, 'options', None)
+    if (getattr(options, 'use_liquid_level_sensors', False)
+            and dispenser.level_state == mixer.LEVEL_OUT):
+        return None
+    colour = parse_colour(dispenser.led_color)
+    if colour is None:
+        return False
+    return colour
+
+
+def apply_dispenser_colour(dispenser, index=None, force=False):
+    """Tell one pump what to show. Quiet when it cannot be told.
 
     A machine with no hardware attached, or a pump that has been unplugged,
     should not turn saving a colour into an error: the colour is a preference,
@@ -300,17 +333,17 @@ def apply_dispenser_colour(dispenser, index=None):
     """
     if index is None:
         index = dispenser.id - 1
-    colour = parse_colour(dispenser.led_color)
-    if colour is None:
+    wanted = wanted_light(dispenser, index)
+    if wanted is False:
         return False
     try:
-        return bool(app.driver.set_dispenser_color(index, *colour))
+        return bool(app.driver.show_dispenser(index, wanted, force=force))
     except Exception as err:  # noqa: BLE001 -- a dark LED is not worth a 500
-        log.warning("Could not colour dispenser %d: %s", dispenser.id, err)
+        log.warning("Could not light dispenser %d: %s", dispenser.id, err)
         return False
 
 
-def show_dispenser_lights(show=True):
+def show_dispenser_lights(show=True, force=False):
     """Put every pump right and then make them show it.
 
     The second half is the part that was missing for as long as the button
@@ -318,12 +351,17 @@ def show_dispenser_lights(show=True):
     count came back as the number of pumps, and not one light changed.
 
     `show=False` uploads without starting anything, for callers that are about
-    to start an animation of their own.
+    to start an animation of their own -- the end of a pour uploads, flashes
+    the drink-done green, and lets the idle that follows it do the showing.
+
+    `force` re-sends what a pump is believed to be showing already, for
+    somebody who has just power cycled the pumps and is pressing the button
+    that says so.
     """
     lit = 0
     for index, dispenser in enumerate(
             db.session.query(Dispenser).order_by(Dispenser.id).all()):
-        if apply_dispenser_colour(dispenser, index):
+        if apply_dispenser_colour(dispenser, index, force=force):
             lit += 1
     if show:
         try:
@@ -341,9 +379,11 @@ def ws_dispensers_leds():
 
     Wanted after a restart, after swapping a board, or after turning the mode
     on -- the lights live in the dispensers' own memory and a power cycle
-    forgets them.
+    forgets them. Which is why this one is sent whether or not the pumps are
+    believed to know it already: being wrong about that is the reason to press
+    it.
     """
-    return LedsApplied(lit=show_dispenser_lights())
+    return LedsApplied(lit=show_dispenser_lights(force=True))
 
 
 @app.route('/ws/dispensers/leds/assign', methods=['POST'])

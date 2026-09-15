@@ -295,7 +295,7 @@ export interface paths {
         put?: never;
         /**
          * Push every stored colour to the pumps.
-         * @description Wanted after a restart, after swapping a board, or after turning the mode on -- the lights live in the dispensers' own memory and a power cycle forgets them.
+         * @description Wanted after a restart, after swapping a board, or after turning the mode on -- the lights live in the dispensers' own memory and a power cycle forgets them. Which is why this one is sent whether or not the pumps are believed to know it already: being wrong about that is the reason to press it.
          */
         post: operations["post__ws_dispensers_leds"];
         delete?: never;

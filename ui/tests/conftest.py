@@ -127,6 +127,32 @@ class FakeDriver(object):
         self._count = count
         self._missing = set(missing)
         self.directions = []
+        self.faulted = set()
+        self.shown = {}
+        self.showed_patterns = 0
+
+    def mark_faulted(self, dispenser, why):
+        if dispenser in self.faulted:
+            return False
+        self.faulted.add(dispenser)
+        return True
+
+    def clear_fault(self, dispenser):
+        if dispenser not in self.faulted:
+            return False
+        self.faulted.discard(dispenser)
+        return True
+
+    def is_faulted(self, dispenser):
+        return dispenser in self.faulted
+
+    def show_dispenser(self, dispenser, colour):
+        self.shown[dispenser] = colour
+        return True
+
+    def show_patterns(self):
+        self.showed_patterns += 1
+        return True
 
     def count(self):
         return self._count

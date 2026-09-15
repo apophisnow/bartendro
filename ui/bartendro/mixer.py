@@ -378,6 +378,10 @@ class Mixer(object):
         return fsm.EVENT_POUR_DONE
 
     def _state_pour_done(self):
+        # Uploaded now, shown by the idle that PourCompleteDelay sends: a pump
+        # that went wrong during this drink should be flashing by the time
+        # anybody picks the glass up, but not before the drink-done green.
+        self._relight(show=False)
         self.driver.led_complete()
         PourCompleteDelay(self).start()
 
@@ -628,6 +632,9 @@ class Mixer(object):
             self.mc.delete("top_drinks")
             self.mc.delete("other_drinks")
             self.mc.delete("available_drink_list")
+            # A bottle crossed the empty line in one direction or the other,
+            # which is the only time the lights need redoing.
+            self._relight()
 
         log.info("Checking levels done. New state: %d" % ll_state)
 
@@ -669,6 +676,13 @@ class Mixer(object):
                 names = ", ".join(str(d + 1) for d in active_disp)
                 log.error("Pour failed with pumps running on %s: %s", names, err)
                 self.driver.emergency_stop(active_disp)
+                # Every pump that was running when this went wrong. Stopping a
+                # motor does not clear the board's "still pouring" flag, so
+                # each of these is stuck until the machine is switched off and
+                # on -- which is the one thing a light can usefully say, given
+                # the sentence below only reaches whoever pressed the button.
+                for disp in active_disp:
+                    self.driver.mark_faulted(disp, "stopped mid-dispense by the failsafe")
                 # Stopping a pump does not clear the count it was part way
                 # through; see _refuse_stuck_pumps.
                 log.error("Dispenser(s) %s were stopped mid-dispense and will refuse "
@@ -741,6 +755,9 @@ class Mixer(object):
                 if is_dispensing == 0:
                     log.info("Dispenser %d finished %d ml in %.1fs",
                              disp + 1, recipe.get(disp, 0), time() - started)
+                    # A pump that has just poured what it was asked for is
+                    # working, whatever it did last time.
+                    self.driver.clear_fault(disp)
                     break
 
                 if time() > deadline:
@@ -753,6 +770,18 @@ class Mixer(object):
                         "pump before using it again." % (disp + 1, recipe.get(disp, 0)))
 
                 sleep(.1)
+
+    def _relight(self, show=True):
+        """Put the pump lights back in step with what is known about them.
+
+        Imported here rather than at the top: the view module imports this one.
+        Never worth failing anything over -- a light is a light.
+        """
+        try:
+            from bartendro.view.ws.dispenser import show_dispenser_lights
+            show_dispenser_lights(show=show)
+        except Exception as err:  # noqa: BLE001
+            log.warning("Could not relight the dispensers: %s", err)
 
     def _refuse_stuck_pumps(self, recipe):
         """Refuse before pouring if a pump is stuck mid-dispense.
@@ -792,6 +821,12 @@ class Mixer(object):
             names = ", ".join(str(d + 1) for d in stuck)
             log.error("Refusing to pour: dispenser(s) %s still report an unfinished "
                       "dispense from an earlier pour.", names)
+            # Flashing red is the only part of this a person standing at the
+            # machine can act on: the sentence goes to whoever pressed the
+            # button, and the light says which bottle it is about.
+            for disp in stuck:
+                self.driver.mark_faulted(disp, "stuck mid-dispense from an earlier pour")
+            self._relight()
             raise BartendroCantPourError(
                 "Dispenser %s did not finish an earlier pour and is still counting it. "
                 "Turn the machine off and on again to clear it." % names)

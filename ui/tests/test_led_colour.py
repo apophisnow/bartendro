@@ -47,6 +47,9 @@ def make_driver():
     bot._send_packet8 = fake._send_packet8
     # The real thing sets these up in __init__, which __new__ skips.
     bot.bus = threading.RLock()
+    bot.led_showing = {}
+    bot.led_segments_used = {}
+    bot.faulted = set()
     bot.dispenser_select = fake
     return bot, fake
 
@@ -362,3 +365,106 @@ def test_uploading_a_colour_is_followed_by_the_command_that_starts_it(stocked):
     idle = fake.sent.index((driver_module.DEST_BROADCAST,
                             driver_module.PACKET_LED_IDLE, 0, 0, 0, 0))
     assert idle > last_upload
+
+
+def test_the_button_tells_pumps_that_are_believed_to_know_already(stocked):
+    """The pumps can be power cycled without the server hearing about it.
+
+    That is what the button is for, so a memory of what they were last told is
+    exactly the wrong thing to consult.
+    """
+    client, fake = stocked
+    client.post('/ws/dispensers/save',
+                json=[{'id': 1, 'led_color': '#111111'}, {'id': 2, 'led_color': '#222222'}])
+    fake.sent.clear()
+
+    assert client.post('/ws/dispensers/leds').get_json() == {'lit': 2}
+    assert told(fake) == {0, 1}
+
+
+def test_nothing_is_said_twice_when_nobody_asked_for_it(stocked):
+    """Every segment sent is taken from a pool of thirty-two the board never
+    hands back, so the automatic relights have to stay quiet when nothing has
+    changed."""
+    from bartendro.view.ws.dispenser import show_dispenser_lights
+
+    client, fake = stocked
+    client.post('/ws/dispensers/save',
+                json=[{'id': 1, 'led_color': '#111111'}, {'id': 2, 'led_color': '#222222'}])
+    fake.sent.clear()
+
+    show_dispenser_lights()
+    assert told(fake) == set()
+
+
+# --- a pump in trouble -----------------------------------------------------
+
+def test_a_faulty_pump_flashes_instead_of_showing_its_colour(stocked):
+    from bartendro import app
+
+    client, fake = stocked
+    client.post('/ws/dispensers/save', json=[{'id': 1, 'led_color': '#ff0000'}])
+    fake.sent.clear()
+
+    app.driver.mark_faulted(0, "stuck mid-dispense")
+    client.post('/ws/dispensers/leds')
+
+    reds = [(val0, val1, val2, val3) for dest, type, val0, val1, val2, val3 in fake.sent
+            if dest == 0 and type == driver_module.PACKET_PATTERN_ADD_SEGMENT]
+    assert reds == [(255, 0, 0, 49), (255, 0, 0, 0), (0, 0, 0, 49), (0, 0, 0, 0)] * 2
+
+
+def test_the_flash_is_a_flash_and_not_a_pulse():
+    """A segment fades towards the next one over its own length, so red
+    followed by black is a slow dim. The zero-length segments in between are
+    what make it read as an alarm from across a room."""
+    colours = [colour for colour, _steps in driver_module.ERROR_FLASH]
+    assert colours == [(255, 0, 0), (255, 0, 0), (0, 0, 0), (0, 0, 0)]
+
+
+def test_the_flash_lasts_a_second():
+    """A tick is 10.24 ms -- the router toggles the sync line every 1.024 ms
+    and the boards step every tenth edge -- so a second is a hundred ticks."""
+    ticks = sum(max(steps, 1) for _colour, steps in driver_module.ERROR_FLASH)
+    assert ticks == 100
+    assert abs(ticks * 0.01024 - 1.0) < 0.05
+
+
+def test_a_pump_that_works_again_goes_back_to_its_colour(stocked):
+    from bartendro import app
+
+    client, fake = stocked
+    client.post('/ws/dispensers/save', json=[{'id': 1, 'led_color': '#00b4b4'}])
+    app.driver.mark_faulted(0, "stuck mid-dispense")
+    client.post('/ws/dispensers/leds')
+    fake.sent.clear()
+
+    app.driver.clear_fault(0)
+    client.post('/ws/dispensers/leds')
+    segments = [(val0, val1, val2) for dest, type, val0, val1, val2, val3 in fake.sent
+                if dest == 0 and type == driver_module.PACKET_PATTERN_ADD_SEGMENT]
+    assert (0, 180, 180) in segments
+    assert (255, 0, 0) not in segments
+
+
+def test_a_board_with_no_room_left_is_not_sent_a_pattern_anyway(caplog):
+    """The pool of custom segments is a budget for the life of a board: the
+    firmware hands them out and never takes any back. An add that does not fit
+    is dropped and the pattern is finished short, and a pattern finished with
+    nothing in it is a light playing whatever lies at that address -- so the
+    refusal has to happen here, where somebody can read it."""
+    bot, fake = make_driver()
+
+    assert bot.set_dispenser_color(0, 1, 2, 3) is True
+    bot.led_segments_used[0] = driver_module.MAX_PATTERN_SEGMENTS - 1
+    fake.sent.clear()
+
+    assert bot.set_dispenser_color(0, 4, 5, 6) is False
+    assert any("no room left" in r.getMessage() for r in caplog.records)
+
+
+def test_a_pump_that_is_spoken_to_spends_its_own_budget_only():
+    bot, _fake = make_driver()
+    bot.set_dispenser_color(0, 1, 2, 3)
+
+    assert bot.led_segments_used == {0: 3}, "one idle segment and two breathing"

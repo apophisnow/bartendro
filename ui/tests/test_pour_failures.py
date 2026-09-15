@@ -28,6 +28,9 @@ class StoppingDriver:
         self._raise_on_check = raise_on_check
         # (is_dispensing, over_current) to hand back, in order.
         self._answers = list(answers or [])
+        # Pumps the machine has decided are not working, which is what the
+        # flashing red light is driven from.
+        self.faulted = set()
 
     def set_motor_direction(self, dispenser, direction):
         return True
@@ -55,6 +58,21 @@ class StoppingDriver:
         for d in dispensers:
             self.stop(d)
         return True
+
+    def mark_faulted(self, dispenser, why):
+        if dispenser in self.faulted:
+            return False
+        self.faulted.add(dispenser)
+        return True
+
+    def clear_fault(self, dispenser):
+        if dispenser not in self.faulted:
+            return False
+        self.faulted.discard(dispenser)
+        return True
+
+    def is_faulted(self, dispenser):
+        return dispenser in self.faulted
 
 
 @pytest.fixture(autouse=True)
@@ -228,3 +246,56 @@ def test_the_backstop_does_not_depend_on_the_tick_maths(monkeypatch):
     before = mixer_module._dispense_deadline(500)
     monkeypatch.setattr(mixer_module, "TICKS_PER_ML", 27.8)   # ten times wrong
     assert mixer_module._dispense_deadline(500) == before
+
+
+# --- which pump to go and look at ------------------------------------------
+#
+# A sentence about dispenser 7 reaches whoever pressed the button. The person
+# holding a bottle in front of the machine gets the light instead, so the
+# machine has to know which pumps it has given up on.
+
+def test_a_pump_stopped_mid_dispense_is_marked_faulty():
+    driver = StoppingDriver(raise_on_check=IOError("serial fell over"))
+    with pytest.raises(BartendroBrokenError):
+        make_bot(driver)._dispense_recipe({0: 44, 1: 60})
+
+    assert driver.faulted == {0, 1}
+
+
+def test_a_pump_still_counting_an_old_pour_is_marked_faulty():
+    driver = StoppingDriver(stuck=(1,))
+    with pytest.raises(BartendroCantPourError):
+        make_bot(driver)._dispense_recipe({0: 44, 1: 60})
+
+    assert driver.faulted == {1}, "and not the pump that was fine"
+
+
+def test_a_pump_that_stops_answering_is_marked_faulty():
+    driver = StoppingDriver(answers=[(-1, -1)] * (mixer_module.MAX_UNANSWERED + 2))
+    with pytest.raises(BartendroBrokenError):
+        make_bot(driver)._dispense_recipe({0: 44})
+
+    assert driver.faulted == {0}
+
+
+def test_a_pump_that_never_finishes_is_marked_faulty():
+    driver = StoppingDriver(answers=[(1, 0)] * 400)
+    with pytest.raises(BartendroBrokenError):
+        make_bot(driver)._dispense_recipe({0: 1})
+
+    assert driver.faulted == {0}
+
+
+def test_a_pump_that_pours_is_not_faulty_any_more():
+    driver = StoppingDriver()
+    driver.mark_faulted(0, "from an earlier evening")
+    make_bot(driver)._dispense_recipe({0: 44})
+
+    assert driver.faulted == set()
+
+
+def test_a_pour_that_works_marks_nobody():
+    driver = StoppingDriver()
+    make_bot(driver)._dispense_recipe({0: 44, 1: 60})
+
+    assert driver.faulted == set()
