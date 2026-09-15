@@ -14,7 +14,6 @@ from bartendro.schema import Ok, Outcome, Status, Session, Restarting
 from flask_login import login_required, current_user
 from bartendro.model.drink import Drink
 from bartendro.model.ingredient import Ingredient
-from bartendro.form.ingredient import IngredientForm
 from bartendro.error import BartendroBusyError, BartendroBrokenError, BartendroCantPourError, BartendroCurrentSenseError
 import codecs
 import sqlite3

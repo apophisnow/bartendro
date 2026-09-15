@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 
 import os
-from flask import Flask, request, render_template
+from flask import Flask, jsonify, request
 from flask_sqlalchemy import SQLAlchemy
 from flask_login import LoginManager
 from sqlalchemy.orm import relationship, backref
@@ -85,10 +85,7 @@ DrinkLog.drink = relationship(Drink)
 ShotLog.ingredient = relationship(Ingredient)
 
 # Import views
-from bartendro.view import root, trending
-from bartendro.view.admin import ingredient as ingredient_admin, drink as drink_admin, \
-                                 dispenser as admin_dispenser, report, liquidlevel, user, options, debug
-from bartendro.view.drink import drink
+# The API, which is all there is now.
 from bartendro.view.ws import ingredient as ws_ingredient, dispenser as ws_dispenser, drink as ws_drink, \
                               misc as ws_misc, liquidlevel, option as ws_options, \
                               network as ws_network, report as ws_report
@@ -97,4 +94,5 @@ from bartendro.view.ws import ingredient as ws_ingredient, dispenser as ws_dispe
 def before_request(exception=None):
     if not app.startup_err or request.path.startswith("/static"):
         return
-    return render_template("startup_error", startup_err = app.startup_err)
+    return jsonify(state="error", ok=False, busy=False,
+                   message=app.startup_err, dispensers=0), 503

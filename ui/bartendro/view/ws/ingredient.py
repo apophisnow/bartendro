@@ -8,7 +8,6 @@ from werkzeug.exceptions import BadRequest, NotFound
 from bartendro.model.drink import Drink
 from bartendro.model.ingredient import Ingredient, CHARACTER_GARNISH
 from bartendro.model.ingredient_component import IngredientComponent, SHARE_AND, SHARE_MODES
-from bartendro.form.ingredient import IngredientForm
 from typing import List
 from spectree import Response as Spec
 from bartendro.spec import api

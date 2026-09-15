@@ -12,7 +12,6 @@ from flask_login import login_required, current_user
 from bartendro.model.drink import Drink
 from bartendro.model.ingredient import Ingredient
 from bartendro.model.dispenser import Dispenser
-from bartendro.form.ingredient import IngredientForm
 from bartendro import fsm
 from bartendro.error import BartendroBusyError, BartendroBrokenError, BartendroCantPourError, BartendroCurrentSenseError
 from bartendro.router.driver import MOTOR_DIRECTION_FORWARD, MOTOR_DIRECTION_BACKWARD
