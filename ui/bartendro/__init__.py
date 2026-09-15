@@ -105,7 +105,7 @@ PourIngredient.ingredient = relationship(Ingredient)
 # Import views
 # The API, which is all there is. There was a whole second UI here in Jinja --
 # a drinks page, a shots page, an admin section -- reachable only by hitting
-# Flask directly, since nginx serves the React bundle for everything it does
+# Flask directly, since Caddy serves the React bundle for everything it does
 # not proxy. It outlived its usefulness the moment logging in stopped needing
 # an HTML form, and until it went, `dev.sh` put a convincing but dead copy of
 # the machine on port 8080 next to the real one on 5173.

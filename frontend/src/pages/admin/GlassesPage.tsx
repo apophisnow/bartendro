@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import {
   fetchGlasses,
@@ -356,6 +357,14 @@ export default function GlassesPage() {
             Tap
           </Button>
         </form>
+        <p className="pt-3 text-xs text-muted-foreground">
+          Entering a boxful? Open{" "}
+          <Link to="/admin/scan" className="underline">
+            Scan with a phone
+          </Link>{" "}
+          on an Android phone and hold it against each glass in turn -- no typing, and the same
+          stream.
+        </p>
       </details>
 
       <AlertDialog open={clearing} onOpenChange={setClearing}>

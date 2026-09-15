@@ -12,6 +12,7 @@ import {
   ChevronRight,
   Database,
   Droplet,
+  Smartphone,
   Stethoscope,
   Users,
   Wifi,
@@ -36,6 +37,12 @@ const SECTIONS = [
     icon: Wine,
     title: "Glasses",
     detail: "The tagged glasses, and whose hand each one is in.",
+  },
+  {
+    to: "/admin/scan",
+    icon: Smartphone,
+    title: "Scan with a phone",
+    detail: "Read tags with an Android phone instead of the machine's reader.",
   },
   {
     to: "/admin/network",

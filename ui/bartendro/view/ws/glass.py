@@ -240,7 +240,7 @@ def ws_glasses_release_all():
 
 
 #: How often to send a comment down an idle stream. Long enough not to be
-#: chatter, short enough to stay under nginx's proxy_read_timeout and to notice
+#: chatter, short enough to stay under the proxy's read timeout and to notice
 #: a browser that has gone away.
 HEARTBEAT_SECONDS = 20
 
@@ -285,8 +285,11 @@ def ws_scan_stream():
 
     return Response(stream(), mimetype='text/event-stream', headers={
         'Cache-Control': 'no-cache',
-        # nginx buffers a proxied response by default, which would hold each
-        # scan until the buffer filled -- that is, until the party ended.
+        # Caddy flushes this stream as it is written, both because the
+        # content type says event-stream and because the Caddyfile says so.
+        # This header means nothing to it and everything to nginx, which
+        # would otherwise hold each scan until a buffer filled -- that is,
+        # until the party ended. Kept for whatever ends up in front.
         'X-Accel-Buffering': 'no',
     })
 

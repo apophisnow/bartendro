@@ -27,8 +27,9 @@ log = logging.getLogger('bartendro')
 AP_CONN = "bartendro-ap"
 CLIENT_CONN = "bartendro-client"
 
-# Keep the historic AP address. nginx listens on 10.0.0.1:80 and the admin
-# password-recovery check keys off a 10.0.0.x peer, so this is not arbitrary.
+# Keep the historic AP address. Caddy answers on 10.0.0.1 and names it in the
+# certificate it issues itself, and the admin password-recovery check keys off
+# a 10.0.0.x peer, so this is not arbitrary.
 AP_IP = "10.0.0.1"
 AP_CIDR = "10.0.0.1/24"
 

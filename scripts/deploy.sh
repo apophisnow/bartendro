@@ -84,7 +84,7 @@ if [ "$DO_UI" = 1 ]; then
     # hashed asset bundles would otherwise accumulate forever.
     ssh "$PI" "mkdir -p $REMOTE/www"
     rsync -az --delete "$UI_REPO/dist/" "$PI:$REMOTE/www/"
-    # nginx serves these straight off disk, so there is nothing to reload.
+    # Caddy serves these straight off disk, so there is nothing to reload.
 fi
 
 say "Checking the robot is answering"

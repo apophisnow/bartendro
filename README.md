@@ -12,7 +12,7 @@ given a new frontend. See [Licence](#licence) below.
 | | |
 |---|---|
 | [`ui/`](ui) | Flask server. Owns the database, the pump driver, and the `/ws/*` JSON API. Python 3.11+, `uv`. |
-| [`frontend/`](frontend) | React 19 + TypeScript + Vite. Builds to static files nginx serves. |
+| [`frontend/`](frontend) | React 19 + TypeScript + Vite. Builds to static files Caddy serves. |
 
 They talk over HTTP and nothing else, but they live together so that a change
 to the API and the change to its caller are one commit. Keeping them apart is
@@ -78,7 +78,7 @@ prerequisite. From your laptop:
 ```
 
 That installs packages, enables I²C and the UART, builds the venv, creates the
-database, installs nginx and the systemd unit, copies a frontend build across,
+database, installs Caddy and the systemd unit, copies a frontend build across,
 reboots, and checks the machine answers. Safe to re-run.
 
 Afterwards, to push changes:
@@ -94,11 +94,17 @@ Afterwards, to push changes:
 Everything lives in `/opt/bartendro`.
 
 ```
-nginx :80                the only thing exposed
+caddy :80 and :443       the only thing exposed
   /            ->  www/           the frontend build
   /ws/         ->  127.0.0.1:8080 Flask, via systemd (bartendro.service)
   /static/     ->  127.0.0.1:8080 uploaded drink photos
 ```
+
+Flask has only ever listened on `127.0.0.1:8080`, in plain http, and still
+does. Caddy terminates TLS in front of it. Both listeners serve the same site
+out of one snippet in [`scripts/Caddyfile`](scripts/Caddyfile), so https cannot
+quietly drift from http. Caddy logs to the journal:
+`journalctl -u caddy -f`.
 
 Flask runs as root: the router board is reached over I²C and the serial port,
 the status LED over GPIO, and the wifi switching shells out to `nmcli`.
@@ -150,9 +156,77 @@ something to leave open; `BARTENDRO_USER` and `BARTENDRO_PASSWORD` override the
 credentials. The glasses page has the same thing behind "No reader plugged in?
 Simulate a tap", for when you are already looking at it.
 
+An Android phone can be the reader too, at Settings -> Scan with a phone. It
+posts what it reads to that same `POST /ws/scans`, so a tap on the phone raises
+the welcome screen on the tablet exactly as a tap on the machine does. Worth
+having for entering a boxful of new glasses -- you carry the reader to the box
+rather than the box to the reader -- and it needs https, which is the next
+section.
+
 None of it is required to pour. No reader, no `evdev`, or a device that will
 not open leaves the machine serving drinks exactly as before; guests just go
 unattributed.
+
+## https, and why
+
+Chrome offers Web NFC to a secure context and nothing else, so a phone can read
+a glass or reach the machine over http, never both. There is no public name to
+get a real certificate for, and the machine spends half its life serving its
+own wifi with no route to a certificate authority -- so it runs one.
+
+That is [Caddy](https://caddyserver.com)'s `local_certs`, and it is the whole
+reason Caddy is here rather than nginx. The authority's root lasts ten years;
+the certificate actually served lasts **twelve hours** and Caddy reissues it
+itself. There is no renewal to run and nothing that quietly expires two years
+from now, which is the failure mode of every hand-rolled openssl script.
+
+Flask is untouched by all this: it listens on `127.0.0.1:8080` in plain http,
+as it always has.
+
+To trust the machine on a phone, once:
+
+1. Open `http://bartendro.local/bartendro-ca.crt` and let it download. Plain
+   http on purpose: this is the file that makes https trustworthy, so fetching
+   it over https would be asking the question in order to answer it. It is a
+   public certificate holding no secret.
+2. Settings -> Security -> Encryption & credentials -> Install a certificate ->
+   CA certificate.
+
+Then `https://bartendro.local/` loads clean, and Settings -> Scan with a phone
+works.
+
+### Addresses have to be spelled out
+
+Names are in [`scripts/Caddyfile`](scripts/Caddyfile) and never change.
+Addresses do, and they cannot be left to Caddy's on-demand issuance: a browser
+opening `https://192.168.1.47/` sends no server name -- there is no name to
+send -- so the certificate has to exist before the connection does. On-demand
+solves this for names and cannot solve it for addresses.
+
+So `provision.sh` writes whatever the machine currently answers on into
+`/etc/default/bartendro-caddy`:
+
+```sh
+BARTENDRO_ADDRESSES=", https://192.168.1.47"
+```
+
+`10.0.0.1` -- the hotspot address, which is the case that actually matters --
+is already in the Caddyfile. Re-run `provision.sh` after the machine moves to a
+network you want to reach it by address on. This is worth caring about because
+Android resolves `.local` names poorly, so the phone may well need the address.
+
+### What is deliberately not done
+
+http is **not** redirected to https, and no HSTS header is sent. A browser that
+has not been taught this authority meets a full-page warning, and redirecting
+would put that in front of everyone who walks up to the machine in exchange for
+nothing they need. The tablet at the bar, `deploy.sh` and `tap.sh` all carry on
+over http exactly as before.
+
+A machine provisioned before Caddy needs `./scripts/bootstrap.sh` again rather
+than a `deploy.sh`: deploying pushes code, and the web server is installed, not
+deployed. Re-running is safe, and it stops and disables nginx -- left installed,
+so undoing it is one `systemctl` away.
 
 ## Tests
 
@@ -169,7 +243,7 @@ ui/          Flask server, the database, and the pump driver.
 frontend/    React web interface.
 firmware/    C for the dispenser and router boards.
 hardware/    Schematics and layouts for those boards.
-scripts/     dev, bootstrap, deploy, gen-openapi, and the systemd and nginx config.
+scripts/     dev, bootstrap, deploy, gen-openapi, and the systemd and Caddy config.
 docs/        Notes on the dispenser boards and the SD card image.
 ```
 

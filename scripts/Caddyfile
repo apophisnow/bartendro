@@ -1,0 +1,131 @@
+# Bartendro's front door: the React build, the API, and TLS.
+#
+# Replaces an nginx site plus a shell script that drove openssl by hand. The
+# reason is not tidiness. Certificates here are issued by an authority this
+# machine keeps for itself -- there is no public name to get a real one for,
+# and the machine spends half its life serving its own wifi with no route to a
+# certificate authority -- and a hand-rolled one is a thing that expires in two
+# years while nobody is looking. Caddy issues its own, twelve hours at a time,
+# and renews them itself. Nothing to run, nothing to remember, no cliff.
+#
+# The certificates are the only reason any of this exists: Chrome offers Web
+# NFC to a secure context and nothing else, so reading a glass with a phone
+# means https.
+#
+# Installed by provision.sh at /etc/caddy/Caddyfile, with /opt/bartendro
+# rewritten to wherever the checkout actually lives.
+
+{
+	# Every certificate comes from this machine's own authority. Without it
+	# Caddy would try Let's Encrypt against names that resolve to nothing off
+	# this network.
+	local_certs
+
+	# http is served as http. Caddy would otherwise redirect it to https, and
+	# a browser that has not been taught to trust this machine's authority
+	# meets a full-page warning -- which would then be the first thing every
+	# guest sees, in exchange for nothing they need.
+	auto_https disable_redirects
+
+	# The root would otherwise be installed into the system trust store, which
+	# Caddy cannot do as the unprivileged user Debian runs it as. Nothing on
+	# the machine talks to itself over https anyway; the phone is what needs
+	# to trust this, and that is done by hand, once.
+	skip_install_trust
+
+	admin off
+}
+
+(bartendro) {
+	root * /opt/bartendro/www
+	encode gzip
+
+	# The authority this machine signs with, for installing on a phone.
+	#
+	# Reachable over plain http as well, and that is not the hole it looks
+	# like: it is a public certificate containing no secret, and it is what
+	# makes https trustworthy in the first place, so insisting on https to
+	# fetch it would be asking the question in order to answer it.
+	handle /bartendro-ca.crt {
+		root * {$BARTENDRO_CA_DIR:/var/lib/caddy/.local/share/caddy/pki/authorities/local}
+		rewrite * /root.crt
+		header Content-Type application/x-x509-ca-cert
+		header Content-Disposition "attachment; filename=\"bartendro-ca.crt\""
+		file_server
+	}
+
+	# Tags, as the reader on the machine reads them. Its own block because a
+	# stream wants the opposite of what a request wants: flushed as it is
+	# written, or each scan waits for a buffer to fill, and no read timeout,
+	# or the connection drops in every gap between drinks.
+	handle /ws/scans {
+		reverse_proxy 127.0.0.1:8080 {
+			flush_interval -1
+			transport http {
+				read_timeout 24h
+			}
+		}
+	}
+
+	handle /ws/* {
+		# Drink and ingredient pictures are uploaded at full camera resolution.
+		request_body {
+			max_size 32MB
+		}
+		reverse_proxy 127.0.0.1:8080 {
+			# A pour holds the request open for as long as the drink takes.
+			transport http {
+				read_timeout 300s
+			}
+		}
+	}
+
+	# Uploaded images, served by Flask out of ui/content/static.
+	handle /static/* {
+		reverse_proxy 127.0.0.1:8080
+	}
+
+	# Hashed build assets never change under the same name.
+	handle /assets/* {
+		header Cache-Control "public, immutable, max-age=31536000"
+		file_server
+	}
+
+	# Nothing under /admin reaches Flask: logging in is POST /ws/session, and
+	# every /admin path is a client-side route that must fall through to the
+	# SPA below, or a refresh on /admin/network would 404.
+	#
+	# The shell must always be revalidated. It names the hashed bundle, and a
+	# deploy removes the old bundles -- so a browser holding a stale index.html
+	# asks for an asset that is no longer there and gets a blank page. With no
+	# Cache-Control at all, browsers fall back to heuristic caching and will do
+	# exactly that.
+	handle {
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+http:// {
+	import bartendro
+}
+
+# Every name and address this machine answers to, spelled out.
+#
+# Spelled out because of how TLS works, not because Caddy needs the help: a
+# browser opening https://10.0.0.1/ sends no server name -- there is no name to
+# send -- so the certificate has to exist before the connection does. Caddy's
+# on-demand issuance solves this for names and cannot solve it for addresses,
+# which is the case that matters here, so neither half is left to it.
+#
+# BARTENDRO_ADDRESSES is written by provision.sh from whatever the machine
+# currently answers on, and looks like ", https://192.168.1.47". Re-run it
+# after the machine moves to a network you want to reach it by address on.
+#
+# No space before the placeholder, and that is not a typo. Substitution here is
+# textual, so a space would leave " , https://..." -- which Caddy 2.6, the
+# version Debian bookworm ships, reads as an empty address and refuses to load.
+https://bartendro.local, https://bartendro, https://localhost, https://127.0.0.1, https://10.0.0.1{$BARTENDRO_ADDRESSES} {
+	import bartendro
+}

@@ -51,9 +51,25 @@ apt-get update -qq
 # python3-dev and a compiler are not optional: RPi.GPIO ships as a source
 # distribution with a C extension and has no prebuilt aarch64 wheel.
 apt-get install -y -qq \
-    nginx memcached i2c-tools avahi-daemon network-manager \
+    memcached i2c-tools avahi-daemon network-manager \
     curl ca-certificates git sqlite3 \
+    debian-keyring debian-archive-keyring apt-transport-https \
     python3 python3-dev build-essential
+
+# Caddy is the front door, and it is what makes https free: it runs a
+# certificate authority of its own and reissues from it every twelve hours,
+# with nothing to run and nothing to expire. Debian has carried it since
+# bookworm, but an older or trimmed index has not, so fall back to the
+# project's own repository rather than failing here.
+if ! apt-cache policy caddy 2>/dev/null | grep -q 'Candidate: [0-9]'; then
+    warn "no caddy in the apt index; adding the project's repository"
+    curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' \
+        | gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+    curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' \
+        > /etc/apt/sources.list.d/caddy-stable.list
+    apt-get update -qq
+fi
+apt-get install -y -qq caddy
 
 # --- enable the buses that actually drive the machine -----------------------
 #
@@ -132,14 +148,61 @@ fi
 
 # --- services ---------------------------------------------------------------
 
-say "Installing nginx site"
-# The shipped configs are written against /opt/bartendro; point them at wherever
+say "Installing the Caddy site"
+# The shipped config is written against /opt/bartendro; point it at wherever
 # this checkout actually lives.
-sed "s#/opt/bartendro#$REPO#g" "$REPO/scripts/nginx-bartendro.conf" \
-    > /etc/nginx/sites-available/bartendro
-ln -sf /etc/nginx/sites-available/bartendro /etc/nginx/sites-enabled/bartendro
-rm -f /etc/nginx/sites-enabled/default
-nginx -t
+mkdir -p /etc/caddy
+sed "s#/opt/bartendro#$REPO#g" "$REPO/scripts/Caddyfile" > /etc/caddy/Caddyfile
+
+# Which addresses to put in a certificate.
+#
+# Names are stable and are written into the Caddyfile. Addresses are not, and
+# they cannot be left to Caddy's on-demand issuance: a browser opening
+# https://192.168.1.47/ sends no server name, so the certificate has to exist
+# before the connection does. Whatever the machine answers on right now goes in
+# here; re-running this after it moves networks refreshes it.
+ADDRESSES=""
+for addr in $(hostname -I 2>/dev/null || true); do
+    case "$addr" in
+        127.*|10.0.0.1) ;;
+        *.*.*.*) ADDRESSES="$ADDRESSES, https://$addr" ;;
+    esac
+done
+cat > /etc/default/bartendro-caddy <<ADDRS
+# Extra addresses to put in this machine's certificate, beyond the names and
+# the hotspot address already in /etc/caddy/Caddyfile. Rewritten by
+# provision.sh; a leading comma is required.
+BARTENDRO_ADDRESSES="$ADDRESSES"
+ADDRS
+echo "    certificate covers$([ -n "$ADDRESSES" ] && echo "$ADDRESSES" || echo " the names and 10.0.0.1")"
+
+# Debian's caddy.service reads no environment file of its own.
+mkdir -p /etc/systemd/system/caddy.service.d
+cat > /etc/systemd/system/caddy.service.d/bartendro.conf <<'DROPIN'
+[Service]
+EnvironmentFile=-/etc/default/bartendro-caddy
+DROPIN
+systemctl daemon-reload
+
+# A machine provisioned before Caddy still has nginx holding port 80, and two
+# web servers cannot both have it. Left installed but disabled rather than
+# removed: undoing this is then one systemctl away.
+if systemctl is-enabled nginx >/dev/null 2>&1; then
+    rm -f /etc/nginx/sites-enabled/bartendro
+    systemctl disable --now nginx
+    echo "    nginx stopped and disabled -- Caddy has port 80 now"
+fi
+
+# Said loudly if it fails: Caddy is the only thing exposed, so a config it
+# will not load is a machine nobody can reach at all.
+if caddy validate --config /etc/caddy/Caddyfile >/dev/null 2>&1; then
+    echo "    Caddyfile is valid"
+else
+    caddy validate --config /etc/caddy/Caddyfile 2>&1 | grep -v '"level":"info"' | tail -5
+    echo "Caddy will not load that config -- refusing to continue." >&2
+    exit 1
+fi
+systemctl enable caddy
 
 say "Installing the bartendro service"
 # Created once and then left alone, so a redeploy never silently flips a
@@ -167,7 +230,7 @@ say "Allowing the deploy user to restart the service"
 # before installing, because a malformed sudoers file locks sudo out entirely.
 if [ -n "${SUDO_USER:-}" ]; then
     SUDOERS_TMP="$(mktemp)"
-    for cmd in "restart bartendro" "start bartendro" "stop bartendro" "restart nginx"; do
+    for cmd in "restart bartendro" "start bartendro" "stop bartendro" "restart caddy"; do
         echo "$SUDO_USER ALL=(root) NOPASSWD: /usr/bin/systemctl $cmd" >> "$SUDOERS_TMP"
     done
     if visudo -c -f "$SUDOERS_TMP" >/dev/null 2>&1; then
@@ -203,7 +266,7 @@ systemctl enable --now avahi-daemon
 
 say "Starting everything"
 systemctl restart bartendro
-systemctl restart nginx
+systemctl restart caddy
 
 cat <<EOF
 
@@ -216,6 +279,16 @@ Done.
   After rebooting the machine answers on:
       http://bartendro.local/      (on a normal network)
       http://10.0.0.1/             (when serving its own wifi)
+
+  And on https at the same addresses, which is what a phone needs before
+  Chrome will let it read the tag in a glass. Caddy issues those certificates
+  from an authority it keeps on this machine and renews them itself; what you
+  do once is teach a phone to trust that authority:
+
+      http://bartendro.local/bartendro-ca.crt
+
+  then Settings -> Security -> Encryption & credentials -> Install a
+  certificate -> CA certificate. Staff -> Settings -> Scan with a phone.
 
   Default login is 'bartendro'. Check on it with:
       systemctl status bartendro
