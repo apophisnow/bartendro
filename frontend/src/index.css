@@ -31,6 +31,15 @@
   --chart-4: oklch(0.488 0.243 264.376);
   --chart-5: oklch(0.424 0.199 265.638);
   --radius: 0.625rem;
+
+  /* One row of the chrome that sticks to the top of the page.
+   *
+   * The bars stack -- the top bar, then the admin tabs under it, then the way
+   * back out of a settings sub-page under those -- and each one has to be
+   * offset by the height of the ones above it or they pile up on the same
+   * line. Named once here so those offsets are `calc(var(--bar) * 2)` rather
+   * than three hardcoded numbers that quietly stop agreeing. */
+  --bar: 3.5rem;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.205 0 0);

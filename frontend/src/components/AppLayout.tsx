@@ -8,6 +8,16 @@ import { useAuth } from "@/context/AuthContext";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import { useGuestIdle } from "@/hooks/useGuestIdle";
 
+/**
+ * Pages that render the top bar themselves, because they have controls that
+ * belong in it.
+ *
+ * The bar takes a slot for exactly that, and the slot is filled by the page
+ * -- which is below this one in the tree and so cannot hand anything upwards.
+ * Rendering it here as well would give those pages two.
+ */
+const OWN_TOP_BAR = ["/"];
+
 export default function AppLayout() {
   const { pathname } = useLocation();
   const { isStaff } = useAuth();
@@ -34,7 +44,7 @@ export default function AppLayout() {
       {/* Behind everything, and only there at all if the bar uploaded one. */}
       <Background />
       <div className="relative z-10">
-        <MainNav />
+        {!OWN_TOP_BAR.includes(pathname) && <MainNav />}
         {inAdmin && <AdminTabs />}
         {inSettingsSubPage && <SettingsBar />}
         <Outlet />

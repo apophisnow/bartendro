@@ -13,9 +13,10 @@ export default function SettingsBar() {
   return (
     <nav
       aria-label="Back to settings"
-      className="sticky top-0 z-20 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80"
+      // Two bars down: the top bar, then the admin tabs, then this.
+      className="sticky top-[calc(var(--bar)*2)] z-10 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80"
     >
-      <div className="flex items-center gap-1 px-2 py-1.5">
+      <div className="flex h-[var(--bar)] items-center gap-1 px-2">
         <Link
           to="/admin/settings"
           className="inline-flex min-h-11 items-center gap-1 rounded-md px-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"

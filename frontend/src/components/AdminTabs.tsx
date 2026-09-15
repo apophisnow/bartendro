@@ -43,10 +43,12 @@ export default function AdminTabs() {
     <nav
       aria-label="Settings sections"
       // Sticky so the tabs stay reachable while scrolling a long page like
-      // Recipes, which is where switching sections is most useful.
-      className="sticky top-0 z-20 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80"
+      // Recipes, which is where switching sections is most useful. Offset by
+      // one bar, because the top bar is sticky too and they would otherwise
+      // occupy the same line.
+      className="sticky top-[var(--bar)] z-20 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80"
     >
-      <div className="flex gap-1 overflow-x-auto px-2 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="flex h-[var(--bar)] items-center gap-1 overflow-x-auto px-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {tabs.map((tab) => (
           <NavLink
             key={tab.to}

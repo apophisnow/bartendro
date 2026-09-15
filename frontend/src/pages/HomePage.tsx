@@ -13,6 +13,7 @@ import type { LuckyChoice } from "@/lib/lucky";
 import LuckyModal from "@/components/LuckyModal";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import WelcomeOverlay from "@/components/WelcomeOverlay";
+import MainNav from "@/components/MainNav";
 import { useAuth } from "@/context/AuthContext";
 
 const POPULAR_COUNT = 5;
@@ -152,19 +153,6 @@ export default function HomePage() {
 
   return (
     <>
-      {error && (
-        <div className="p-4">
-          <Alert variant="destructive">
-            <AlertDescription className="flex items-center justify-between">
-              {error}
-              <button onClick={() => setError(null)} className="text-sm underline">
-                Dismiss
-              </button>
-            </AlertDescription>
-          </Alert>
-        </div>
-      )}
-
       {/* A guest taps a glass at the menu, not at a screen they had to go and
           find. The overlay owns every tap; with "log in to dispense" on it is
           up from the start, because a menu you can browse but not pour from is
@@ -177,18 +165,13 @@ export default function HomePage() {
           pour, so the surprise does not turn into an errand. */}
       {lucky && <LuckyModal choice={lucky} onClose={() => setLucky(null)} />}
 
-      {/* Who the machine currently thinks is standing here. Without it a tap
-          is a toast that fades, and nobody can tell whether their drinks are
-          being logged to them or to the last person holding that glass. */}
-      {session.role === "guest" && session.authenticated && (
-        <div className="border-b bg-primary/5 px-4 py-2 text-center text-sm">
-          Pouring for <span className="font-medium">{session.user}</span>
-        </div>
-      )}
-
-      <div className="sticky top-0 z-10 border-b bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80">
-        <div className="mx-auto flex max-w-3xl flex-col gap-3 sm:flex-row sm:items-center">
-          <div className="relative flex-1">
+      {/* The title bar, with the menu's own controls in it. One row: these
+          were a second sticky bar directly underneath, which spent a whole
+          row of a tablet on a search box and left two bars arguing about the
+          top of the screen. */}
+      <MainNav>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-40 flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               type="search"
@@ -214,6 +197,7 @@ export default function HomePage() {
           {display.show_feeling_lucky && pourable.length > 0 && (
             <Button
               variant="outline"
+              size="lg"
               className="shrink-0"
               onClick={() => {
                 // Offered rather than poured on the spot: a drink arriving in a
@@ -230,7 +214,8 @@ export default function HomePage() {
               }}
             >
               <Sparkles className="mr-1.5 h-4 w-4" />
-              Feeling lucky
+              <span className="hidden sm:inline">Feeling lucky</span>
+              <span className="sm:hidden">Lucky</span>
             </Button>
           )}
 
@@ -244,7 +229,29 @@ export default function HomePage() {
             </span>
           </label>
         </div>
-      </div>
+      </MainNav>
+
+      {/* Who the machine currently thinks is standing here. Without it a tap
+          is a toast that fades, and nobody can tell whether their drinks are
+          being logged to them or to the last person holding that glass. */}
+      {session.role === "guest" && session.authenticated && (
+        <div className="border-b bg-primary/5 px-4 py-2 text-center text-sm">
+          Pouring for <span className="font-medium">{session.user}</span>
+        </div>
+      )}
+
+      {error && (
+        <div className="p-4">
+          <Alert variant="destructive">
+            <AlertDescription className="flex items-center justify-between">
+              {error}
+              <button onClick={() => setError(null)} className="text-sm underline">
+                Dismiss
+              </button>
+            </AlertDescription>
+          </Alert>
+        </div>
+      )}
 
       {loading ? (
         <div className="flex justify-center pt-12">
