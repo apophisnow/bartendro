@@ -79,7 +79,7 @@ export default function ReportPage() {
               otherwise get a confident zero, which is a different claim from
               "nobody has said what anything costs". */}
           {report.cost > 0 && (
-            <div className="flex items-baseline justify-between rounded-lg border px-3 py-2">
+            <div className="bg-card flex items-baseline justify-between rounded-lg border px-3 py-2">
               <span className="text-sm text-muted-foreground">
                 {report.cost_known ? "Cost of what was poured" : "Cost of what could be priced"}
               </span>
@@ -143,7 +143,7 @@ export default function ReportPage() {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-md border px-3 py-2">
+    <div className="bg-card rounded-md border px-3 py-2">
       <div className="text-xs text-muted-foreground">{label}</div>
       <div className="text-xl font-semibold tabular-nums">{value}</div>
     </div>

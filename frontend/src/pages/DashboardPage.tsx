@@ -86,7 +86,7 @@ export default function DashboardPage() {
         <Figure label="Drinking" value={board.people === 0 ? "--" : String(board.people)} />
       </div>
 
-      <section className="rounded-xl border bg-card/80 p-4 sm:p-6">
+      <section className="rounded-xl border bg-card p-4 sm:p-6">
         <header className="flex items-baseline justify-between gap-4 pb-3">
           <h2 className="text-xl font-semibold sm:text-2xl">
             By the {board.bucket === "hour" ? "hour" : "day"}
@@ -100,7 +100,7 @@ export default function DashboardPage() {
         <PourChart series={board.series} bucket={board.bucket} big labels={10} />
       </section>
 
-      <section className="rounded-xl border bg-card/80 p-4 sm:p-6">
+      <section className="rounded-xl border bg-card p-4 sm:p-6">
         <h2 className="pb-3 text-xl font-semibold sm:text-2xl">Going well</h2>
         {board.top_drinks.length === 0 ? (
           <p className="py-4 text-center text-muted-foreground sm:text-xl">
@@ -142,7 +142,7 @@ export default function DashboardPage() {
 
 function Figure({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl border bg-card/80 px-4 py-3 text-center">
+    <div className="rounded-xl border bg-card px-4 py-3 text-center">
       <div className="text-2xl font-semibold tabular-nums sm:text-4xl">{value}</div>
       <div className="pt-0.5 text-xs text-muted-foreground sm:text-sm">{label}</div>
     </div>

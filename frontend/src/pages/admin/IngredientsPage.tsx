@@ -977,7 +977,7 @@ function ShareModePicker({
 
   return (
     <div className="space-y-1 pt-1">
-      <div className="flex gap-1 rounded-md border p-1">
+      <div className="bg-card flex gap-1 rounded-md border p-1">
         {SHARE_MODES.map((option) => (
           <button
             key={option.value}

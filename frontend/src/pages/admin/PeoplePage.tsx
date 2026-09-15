@@ -189,7 +189,7 @@ export default function PeoplePage() {
       </Button>
 
       {drunk.size > 0 && (
-        <p className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
+        <p className="bg-card rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
           The figures below are guesses from what this machine poured — not from what anybody drank,
           and not from anything they had elsewhere. They are for the bar's own sense of how the
           evening is going, and are no basis for telling anybody they can drive.
@@ -207,7 +207,10 @@ export default function PeoplePage() {
             </CardHeader>
             <CardContent className="space-y-2">
               {group.map((person) => (
-                <div key={person.id} className="flex items-center gap-3 rounded-lg border p-3">
+                <div
+                  key={person.id}
+                  className="bg-card flex items-center gap-3 rounded-lg border p-3"
+                >
                   <Avatar name={person.name} photo={person.photo} size={36} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium">

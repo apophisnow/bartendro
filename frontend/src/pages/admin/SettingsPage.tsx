@@ -104,7 +104,7 @@ function SectionLink({
   return (
     <Link
       to={to}
-      className="flex items-center gap-3 rounded-lg border p-3 transition-colors hover:bg-accent"
+      className="bg-card flex items-center gap-3 rounded-lg border p-3 transition-colors hover:bg-accent"
     >
       <Icon className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
       <span className="min-w-0 flex-1">
@@ -438,7 +438,7 @@ export default function SettingsPage() {
             onChange={(v) => commit("ask_for_sex", v)}
           />
           {!options.show_bac && (options.ask_for_weight || options.ask_for_sex) && (
-            <p className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
+            <p className="bg-card rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
               Nothing is showing the estimate, so these two are being collected and never used.
             </p>
           )}
@@ -454,7 +454,7 @@ export default function SettingsPage() {
               it. This was a card of its own at the bottom of the page, which
               put the answer to "is the hardware there" below three screens of
               settings about the hardware. */}
-          <div className="space-y-1 rounded-md border border-dashed px-3 py-2 text-sm">
+          <div className="bg-card space-y-1 rounded-md border border-dashed px-3 py-2 text-sm">
             <div className="flex justify-between gap-4">
               <span className="text-muted-foreground">Dispensers found</span>
               <span className="font-medium">{status?.dispensers ?? "--"}</span>
@@ -483,7 +483,7 @@ export default function SettingsPage() {
             onChange={(v) => commit("simulate_hardware", v)}
           />
           {status?.simulate_forced && (
-            <p className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
+            <p className="bg-card rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
               Simulation is being forced by <code>BARTENDRO_SOFTWARE_ONLY</code> in{" "}
               <code>/etc/default/bartendro</code>, so this setting cannot turn it off until that is
               changed.
@@ -492,7 +492,7 @@ export default function SettingsPage() {
 
           {!status?.simulate_forced &&
             options.simulate_hardware !== (status?.software_only ?? options.simulate_hardware) && (
-              <div className="flex flex-wrap items-center gap-3 rounded-md border border-dashed px-3 py-2 text-sm">
+              <div className="bg-card flex flex-wrap items-center gap-3 rounded-md border border-dashed px-3 py-2 text-sm">
                 <span className="min-w-0 flex-1">
                   The machine is still {status?.software_only ? "simulating" : "using the hardware"}
                   . Restart to change that.

@@ -77,7 +77,7 @@ export default function IngredientRow({
     >
       <div
         className={`flex items-center gap-2 rounded-md border py-1.5 pr-2 pl-1 transition-colors ${
-          open ? "bg-accent" : "hover:bg-accent/60"
+          open ? "bg-accent" : "bg-card hover:bg-accent/60"
         } ${severed ? "border-dashed" : ""}`}
       >
         {draggable ? (

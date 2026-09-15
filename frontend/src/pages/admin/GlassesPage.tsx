@@ -329,7 +329,7 @@ export default function GlassesPage() {
           </CardHeader>
           <CardContent className="space-y-2">
             {retired.map((glass) => (
-              <div key={glass.id} className="flex items-center gap-3 rounded-lg border p-3">
+              <div key={glass.id} className="bg-card flex items-center gap-3 rounded-lg border p-3">
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm">{glass.label || "unlabelled"}</span>
                   <span className="block truncate font-mono text-xs text-muted-foreground">
@@ -413,7 +413,7 @@ export default function GlassesPage() {
       {/* A bench tool, and the only place a tag is ever typed. It publishes
           into the same stream the reader publishes into, so what it exercises
           is the real path and not a shortcut past it. */}
-      <details className="rounded-lg border px-3 py-2">
+      <details className="bg-card rounded-lg border px-3 py-2">
         <summary className="cursor-pointer text-xs text-muted-foreground">
           No reader plugged in? Simulate a tap
         </summary>

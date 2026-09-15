@@ -327,7 +327,7 @@ function DrinkRow({ id, drink }: { id: string; drink?: Drink }) {
     <div
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={`flex items-center gap-2 rounded-md border py-1.5 pr-3 pl-1 ${
+      className={`bg-card flex items-center gap-2 rounded-md border py-1.5 pr-3 pl-1 ${
         isDragging ? "opacity-40" : ""
       }`}
     >

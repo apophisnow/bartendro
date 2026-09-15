@@ -204,7 +204,7 @@ export default function RecipeBulkList({ drinks, onChanged, onEdit }: Props) {
       )}
 
       {/* list */}
-      <div className="overflow-hidden rounded-lg border">
+      <div className="bg-card overflow-hidden rounded-lg border">
         <table className="w-full text-sm">
           <thead className="border-b bg-muted/50">
             <tr>

@@ -49,7 +49,7 @@ export default function PourList({
   return (
     <div className="space-y-2">
       {pours.map((pour) => (
-        <div key={pour.id} className="flex items-start gap-3 rounded-lg border p-3">
+        <div key={pour.id} className="bg-card flex items-start gap-3 rounded-lg border p-3">
           <GlassWater className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-medium">

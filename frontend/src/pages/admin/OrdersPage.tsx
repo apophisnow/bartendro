@@ -116,7 +116,7 @@ export default function OrdersPage() {
       )}
 
       {showCost && (
-        <div className="flex items-baseline justify-between rounded-lg border px-3 py-2">
+        <div className="bg-card flex items-baseline justify-between rounded-lg border px-3 py-2">
           <span className="text-sm text-muted-foreground">
             {whole ? "Poured" : `Poured (${priced} of ${pours?.length} priced)`}
           </span>

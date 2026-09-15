@@ -361,7 +361,7 @@ export default function DrinksPage() {
   const modeSwitch = (
     <div className="mx-auto mb-4 flex max-w-6xl items-center justify-between gap-3 px-4 pt-6">
       <h1 className="text-xl font-semibold">Recipes</h1>
-      <div className="flex gap-1 rounded-lg border p-1">
+      <div className="bg-card flex gap-1 rounded-lg border p-1">
         <Button
           size="sm"
           variant={mode === "edit" ? "secondary" : "ghost"}
@@ -471,7 +471,7 @@ export default function DrinksPage() {
         </aside>
 
         {!draft ? (
-          <div className="flex min-h-[40vh] flex-col items-center justify-center gap-3 rounded-lg border border-dashed text-center">
+          <div className="bg-card flex min-h-[40vh] flex-col items-center justify-center gap-3 rounded-lg border border-dashed text-center">
             <p className="text-muted-foreground">Pick a recipe to edit, or start a new one.</p>
             <Button onClick={() => setDraft(newDraft())}>
               <Plus className="mr-2 h-4 w-4" />
@@ -612,7 +612,7 @@ export default function DrinksPage() {
                   );
                   const pumpable = !external && !NON_DISPENSABLE_UNITS.includes(line.unit);
                   return (
-                    <div key={index} className="space-y-3 rounded-md border p-3">
+                    <div key={index} className="bg-card space-y-3 rounded-md border p-3">
                       <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:grid-cols-[minmax(0,1fr)_84px_100px_auto]">
                         <Combobox
                           items={ingredientNames}
@@ -806,7 +806,7 @@ export default function DrinksPage() {
                 <button
                   type="button"
                   onClick={() => patch({ ingredients: [...draft.ingredients, newLine()] })}
-                  className="flex w-full items-center justify-center gap-1.5 rounded-md border border-dashed py-3 text-sm text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+                  className="bg-card flex w-full items-center justify-center gap-1.5 rounded-md border border-dashed py-3 text-sm text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
                 >
                   <Plus className="h-4 w-4" />
                   {draft.ingredients.length === 0
@@ -891,7 +891,7 @@ export default function DrinksPage() {
                     them changed. Write a garnish step by hand and this makes
                     way for it. */}
                 {draftGarnish && (
-                  <p className="rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
+                  <p className="bg-card rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
                     <span className="font-medium">{draftGarnish}</span>
                     <span className="block pt-0.5 text-xs">
                       Added automatically from the garnishes above.

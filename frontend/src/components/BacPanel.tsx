@@ -85,7 +85,7 @@ export default function BacPanel() {
 
             {/* Bordered rather than small grey text under the fold. Whoever
                 is reading the big number has to read this too. */}
-            <div className="space-y-2 rounded-md border border-dashed p-3 text-xs text-muted-foreground">
+            <div className="bg-card space-y-2 rounded-md border border-dashed p-3 text-xs text-muted-foreground">
               <p className="font-medium text-foreground">
                 This is a toy. It is not a breathalyser.
               </p>

@@ -218,7 +218,7 @@ export default function NetworkPage() {
                 placeholder="Your wifi network"
               />
               {networks.length > 0 && (
-                <div className="rounded-md border divide-y max-h-56 overflow-y-auto">
+                <div className="bg-card rounded-md border divide-y max-h-56 overflow-y-auto">
                   {networks.map((n) => (
                     <button
                       key={n.ssid}

@@ -223,7 +223,7 @@ export default function DispensersPage() {
                   assigned to it. Said here rather than left to be discovered
                   when a drink quietly stops being on the menu. */}
               {d.connected === false && (
-                <p className="rounded-md border border-dashed border-destructive/50 px-3 py-2 text-xs text-muted-foreground">
+                <p className="bg-card rounded-md border border-dashed border-destructive/50 px-3 py-2 text-xs text-muted-foreground">
                   Nothing answers at this position, so anything assigned here cannot be poured.
                   Check the pump's cable, then restart the machine from Settings.
                 </p>
