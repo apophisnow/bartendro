@@ -29,6 +29,10 @@ const GlassesPage = lazy(() => import("@/pages/admin/GlassesPage"));
 const ScanPage = lazy(() => import("@/pages/admin/ScanPage"));
 const OrdersPage = lazy(() => import("@/pages/admin/OrdersPage"));
 const ProfilePage = lazy(() => import("@/pages/ProfilePage"));
+// Both boards are chunks of their own: the wall display is loaded by one
+// browser in the building and the admin one by nobody during service.
+const DashboardPage = lazy(() => import("@/pages/DashboardPage"));
+const AdminDashboardPage = lazy(() => import("@/pages/admin/DashboardPage"));
 const ReportPage = lazy(() => import("./pages/admin/ReportPage"));
 const DebugPage = lazy(() => import("./pages/admin/DebugPage"));
 
@@ -46,6 +50,16 @@ const router = createBrowserRouter([
     children: [
       { path: "/", element: <HomePage /> },
       { path: "/login", element: <LoginPage /> },
+      {
+        // Public on purpose: it hangs on a wall where the party can see it,
+        // and the endpoint behind it sends nothing a guest may not read.
+        path: "/dashboard",
+        element: (
+          <Suspense fallback={<PageFallback />}>
+            <DashboardPage />
+          </Suspense>
+        ),
+      },
       // Anything else goes to the drinks. A mistyped address on a machine in a
       // bar should put the menu up, not a stack trace.
       { path: "*", element: <Navigate to="/" replace /> },
@@ -132,6 +146,14 @@ const router = createBrowserRouter([
             element: (
               <Suspense fallback={<PageFallback />}>
                 <ScanPage />
+              </Suspense>
+            ),
+          },
+          {
+            path: "/admin/dashboard",
+            element: (
+              <Suspense fallback={<PageFallback />}>
+                <AdminDashboardPage />
               </Suspense>
             ),
           },

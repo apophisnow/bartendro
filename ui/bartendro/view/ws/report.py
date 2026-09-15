@@ -10,6 +10,7 @@ import json
 import os
 import platform
 import time
+from datetime import datetime, timedelta
 
 from flask import request
 from werkzeug.exceptions import BadRequest
@@ -20,9 +21,10 @@ from bartendro.model.pour import Pour
 from spectree import Response as Spec
 from bartendro.spec import api
 from bartendro.auth import staff_required
-from bartendro.schema import (PourReport, Tally, DrinkTally, IngredientTally,
-                              DayTally, Trending, TrendingDrink, DebugInfo,
-                              DebugCounts, DebugSystem)
+from bartendro.schema import (PourReport, PublicDashboard, Tally, DrinkTally,
+                              IngredientTally, Bucket, UserTally, Trending,
+                              TrendingDrink, DebugInfo, DebugCounts,
+                              DebugSystem)
 from bartendro.view.ws.misc import STATE_NAMES
 
 # How much of the log to hand over. Enough to see a failure and what led to it,
@@ -72,6 +74,141 @@ def _rows(sql, **params):
     return db.session.execute(text(sql), params).all()
 
 
+# --- the shape of an evening ------------------------------------------------
+#
+# A chart of a party needs hours; a chart of a month needs days. One helper
+# picks between them so the two dashboards cannot disagree about what a
+# column means, and so neither has to guess from the spacing of the points.
+
+#: Up to this long, an hour is the interesting unit. A party is an evening.
+HOURLY_SPAN = 48 * 3600
+#: Past this many columns a chart is a smear -- on a phone they are under two
+#: pixels each with a gap between them, which draws as a grey line whatever is
+#: in it. Days are grouped in twos, threes, weeks, whatever brings it back
+#: under. It also keeps the payload sensible over the machine's own access
+#: point, though that is the lesser reason.
+MAX_BUCKETS = 120
+
+
+def _granularity(span):
+    """How wide a column should be for a window this long."""
+    if span <= HOURLY_SPAN:
+        return 'hour', 1
+    days = max(1, span // 86400 + 1)
+    return 'day', max(1, -(-days // MAX_BUCKETS))
+
+
+def _starts_at(when, bucket):
+    """The start of the slice a moment falls in, in the machine's own time.
+
+    Local rather than UTC because the reader is standing next to the machine
+    and a night that ran to two in the morning should read as one evening,
+    not as two days split at a boundary nobody in the room experienced.
+    """
+    local = datetime.fromtimestamp(when)
+    if bucket == 'hour':
+        return local.replace(minute=0, second=0, microsecond=0)
+    return local.replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def _series(begin, end):
+    """The period as chart columns, every gap filled in.
+
+    Bucketed here rather than by SQL because an hour nobody drank in produces
+    no row to group, and a chart that closes those gaps silently turns a quiet
+    spell into a busy one -- the flat patch is the information.
+
+    Returns (granularity, span, buckets). An empty log is an empty list rather
+    than a range of zeroes: there is nothing to say, and saying it in three
+    hundred columns is worse than not drawing a chart.
+    """
+
+    rows = _rows(
+        "SELECT time, size_ml FROM pour "
+        " WHERE time >= :begin AND time <= :end ORDER BY time ASC",
+        begin=begin, end=end)
+    if not rows:
+        return 'hour', 1, []
+
+    # "All time" asks from zero, which would otherwise chart from 1970 to now.
+    # The first pour is the real start of the period being drawn.
+    first = int(rows[0].time)
+    last = max(int(rows[-1].time), min(end, int(time.time())))
+    bucket, span = _granularity(last - first)
+
+    step = timedelta(hours=1) if bucket == 'hour' else timedelta(days=span)
+    totals = {}
+    for row in rows:
+        start = _starts_at(int(row.time), bucket)
+        if bucket == 'day' and span > 1:
+            # Which group of days this one falls in, counted from the first.
+            origin = _starts_at(first, bucket)
+            start = origin + timedelta(days=((start - origin).days // span) * span)
+        count, ml = totals.get(start, (0, 0))
+        totals[start] = (count + 1, ml + (row.size_ml or 0))
+
+    # Walk the calendar rather than adding seconds: an hour is always 3600 of
+    # them but a day is not always 86400, and the clocks go back once a year.
+    out = []
+    cursor = _starts_at(first, bucket)
+    stop = _starts_at(last, bucket)
+    while cursor <= stop:
+        count, ml = totals.get(cursor, (0, 0))
+        out.append(Bucket(at=int(cursor.timestamp()), count=count,
+                          volume_ml=int(ml)))
+        cursor += step
+
+    return bucket, span, out
+
+
+def _top_users(begin, end):
+    """Who drank what, most first.
+
+    Two queries rather than one. Joining the pour log to its ingredients to
+    total the cost multiplies the pour rows, so counting drinks and totalling
+    money in the same statement counts every drink once per ingredient in it.
+    """
+
+    counts = _rows("""
+        SELECT u.id AS id, u.name AS name, u.photo AS photo,
+               COUNT(p.id) AS n, COALESCE(SUM(p.size_ml), 0) AS ml
+          FROM pour p
+          JOIN user u ON u.id = p.user_id
+         WHERE p.time >= :begin AND p.time <= :end
+      GROUP BY u.id, u.name, u.photo
+      ORDER BY n DESC, LOWER(u.name) ASC
+    """, begin=begin, end=end)
+
+    spend = {r.id: r for r in _rows("""
+        SELECT p.user_id AS id,
+               COALESCE(SUM(COALESCE(
+                   pi.cost,
+                   CASE WHEN i.bottle_ml > 0 AND i.bottle_cost > 0
+                        THEN pi.ml * i.bottle_cost / i.bottle_ml END,
+                   0)), 0) AS cost,
+               SUM(CASE WHEN pi.cost IS NULL
+                         AND NOT (i.bottle_ml > 0 AND i.bottle_cost > 0)
+                        THEN 1 ELSE 0 END) AS unpriced
+          FROM pour_ingredient pi
+          JOIN pour p ON p.id = pi.pour_id
+          JOIN ingredient i ON i.id = pi.ingredient_id
+         WHERE p.user_id IS NOT NULL
+           AND p.time >= :begin AND p.time <= :end
+      GROUP BY p.user_id
+    """, begin=begin, end=end)}
+
+    out = []
+    for row in counts:
+        money = spend.get(row.id)
+        priced = money is not None and not int(money.unpriced)
+        out.append(UserTally(
+            user_id=row.id, name=row.name or '', photo=row.photo or '',
+            count=int(row.n), volume_ml=int(row.ml),
+            cost=round(float(money.cost), 2) if priced else 0,
+            cost_known=priced))
+    return out
+
+
 @app.route('/ws/reports/pours')
 @staff_required
 @api.validate(resp=Spec(HTTP_200=PourReport))
@@ -79,7 +216,7 @@ def ws_report_pours():
     """Everything poured in a period, by drink, by ingredient and by day.
 
     Body: {begin, end, drinks: {...}, shots: {...}, top_drinks: [...],
-           top_ingredients: [...], by_day: [...]}
+           top_ingredients: [...], top_users: [...], series: [...]}
 
     Shots are counted apart from drinks rather than folded in. They are poured
     through a different path and asking "how many drinks" should not quietly
@@ -153,14 +290,11 @@ def ws_report_pours():
       ORDER BY n DESC, i.name ASC
     """, begin=begin, end=end)
 
-    by_day = _rows("""
-        SELECT DATE(time, 'unixepoch', 'localtime') AS day,
-               COUNT(*) AS n, COALESCE(SUM(size_ml), 0) AS ml
-          FROM pour
-         WHERE drink_name != '' AND time >= :begin AND time <= :end
-      GROUP BY day
-      ORDER BY day ASC
-    """, begin=begin, end=end)
+    bucket, span, series = _series(begin, end)
+    people = _rows(
+        "SELECT COUNT(DISTINCT user_id) AS n FROM pour "
+        " WHERE user_id IS NOT NULL AND time >= :begin AND time <= :end",
+        begin=begin, end=end)[0]
 
     return PourReport(
         begin=begin,
@@ -174,7 +308,11 @@ def ws_report_pours():
                                          cost=round(float(r.cost), 2),
                                          cost_known=not int(r.unpriced))
                          for r in top_ingredients],
-        by_day=[DayTally(date=r.day, count=r.n, volume_ml=int(r.ml)) for r in by_day],
+        top_users=_top_users(begin, end),
+        people=int(people.n),
+        series=series,
+        bucket=bucket,
+        bucket_span=span,
         cost=round(sum(float(r.cost) for r in top_ingredients), 2),
         cost_known=all(not int(r.unpriced) for r in top_ingredients),
     )
@@ -210,6 +348,64 @@ def ws_trending():
         begin=begin,
         end=end,
         drinks=[TrendingDrink(drink_id=r.id, name=r.name, count=r.n) for r in rows],
+    )
+
+
+@app.route('/ws/dashboard')
+@api.validate(resp=Spec(HTTP_200=PublicDashboard))
+def ws_public_dashboard():
+    """What may go on a screen the whole room can see.
+
+    Public on purpose, and narrow on purpose. A guest may see what the bar is
+    pouring and how the night is going; they may not see who is drinking it,
+    how much of which bottle has gone, or what any of it cost. The report next
+    door answers all three and needs a login for exactly that reason.
+
+    So this is its own endpoint rather than a filtered copy of that one. A
+    field added to the report later must not appear on a wall because nobody
+    remembered to exclude it -- the same reasoning that made the drinks
+    screen's options an allowlist.
+    """
+    try:
+        begin, end = _window()
+    except ValueError as err:
+        raise BadRequest(str(err))
+
+    totals = _rows("""
+        SELECT COUNT(*) AS n, COALESCE(SUM(size_ml), 0) AS ml,
+               COALESCE(SUM(CASE WHEN drink_name != '' THEN 1 ELSE 0 END), 0) AS drinks,
+               COALESCE(SUM(CASE WHEN drink_name != '' THEN size_ml ELSE 0 END), 0) AS drink_ml,
+               COUNT(DISTINCT user_id) AS people
+          FROM pour
+         WHERE time >= :begin AND time <= :end
+    """, begin=begin, end=end)[0]
+
+    top = _rows("""
+        SELECT COALESCE(MAX(p.drink_id), 0) AS id, p.drink_name AS name,
+               COUNT(p.id) AS n
+          FROM pour p
+         WHERE p.drink_name != ''
+           AND p.time >= :begin AND p.time <= :end
+      GROUP BY p.drink_name
+      ORDER BY n DESC, p.drink_name ASC
+         LIMIT 10
+    """, begin=begin, end=end)
+
+    bucket, span, series = _series(begin, end)
+
+    return PublicDashboard(
+        begin=begin,
+        end=end,
+        poured=Tally(count=int(totals.n), volume_ml=int(totals.ml)),
+        drinks=Tally(count=int(totals.drinks), volume_ml=int(totals.drink_ml)),
+        shots=Tally(count=int(totals.n) - int(totals.drinks),
+                    volume_ml=int(totals.ml) - int(totals.drink_ml)),
+        people=int(totals.people),
+        top_drinks=[TrendingDrink(drink_id=r.id, name=r.name, count=r.n)
+                    for r in top],
+        series=series,
+        bucket=bucket,
+        bucket_span=span,
     )
 
 

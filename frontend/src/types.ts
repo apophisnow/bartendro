@@ -46,6 +46,15 @@ export type NetworkApplyResult = S["NetworkApplyResult"];
 export type WifiNetwork = S["WifiNetwork"];
 
 export type PourReport = S["PourReport"];
+
+/** One column of a chart: a slice of time and what went through it. */
+export type Bucket = S["Bucket"];
+
+/** Somebody, and what they got through. Never public. */
+export type UserTally = S["UserTally"];
+
+/** What may go on a screen the whole room can see. */
+export type PublicDashboard = S["PublicDashboard"];
 export type Trending = S["Trending"];
 export type DebugInfo = S["DebugInfo"];
 

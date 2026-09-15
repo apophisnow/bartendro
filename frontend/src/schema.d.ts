@@ -137,6 +137,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ws/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What may go on a screen the whole room can see.
+         * @description Public on purpose, and narrow on purpose. A guest may see what the bar is pouring and how the night is going; they may not see who is drinking it, how much of which bottle has gone, or what any of it cost. The report next door answers all three and needs a login for exactly that reason.
+         *
+         *     So this is its own endpoint rather than a filtered copy of that one. A field added to the report later must not appear on a wall because nobody remembered to exclude it -- the same reasoning that made the drinks screen's options an allowlist.
+         */
+        get: operations["get__ws_dashboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ws/debug": {
         parameters: {
             query?: never;
@@ -940,7 +962,7 @@ export interface paths {
         };
         /**
          * Everything poured in a period, by drink, by ingredient and by day.
-         * @description Body: {begin, end, drinks: {...}, shots: {...}, top_drinks: [...],        top_ingredients: [...], by_day: [...]}
+         * @description Body: {begin, end, drinks: {...}, shots: {...}, top_drinks: [...],        top_ingredients: [...], top_users: [...], series: [...]}
          *
          *     Shots are counted apart from drinks rather than folded in. They are poured through a different path and asking "how many drinks" should not quietly include fifteen test shots from stocking the machine.
          */
@@ -1411,6 +1433,29 @@ export interface components {
              */
             bottle_ml?: number;
         };
+        /**
+         * Bucket
+         * @description One column of a chart: a slice of time and what went through it.
+         *
+         *     Replaces a list of dates, because a party happens inside one of them --
+         *     a chart of "15 September: 60 drinks" says nothing about a night, and the
+         *     same shape has to serve both a wall display watching the last few hours
+         *     and a report covering a month.
+         */
+        Bucket: {
+            /** At */
+            at: number;
+            /**
+             * Count
+             * @default 0
+             */
+            count: number;
+            /**
+             * Volume Ml
+             * @default 0
+             */
+            volume_ml: number;
+        };
         /** BulkSaved */
         BulkSaved: {
             /** Saved */
@@ -1483,21 +1528,6 @@ export interface components {
              * @default
              */
             password?: string;
-        };
-        /** DayTally */
-        DayTally: {
-            /**
-             * Count
-             * @default 0
-             */
-            count: number;
-            /** Date */
-            date: string;
-            /**
-             * Volume Ml
-             * @default 0
-             */
-            volume_ml: number;
         };
         /** DebugCounts */
         DebugCounts: {
@@ -3172,8 +3202,17 @@ export interface components {
         PourReport: {
             /** Begin */
             begin: number;
-            /** By Day */
-            by_day: components["schemas"]["DayTally"][];
+            /**
+             * Bucket
+             * @default hour
+             * @enum {string}
+             */
+            bucket: "hour" | "day";
+            /**
+             * Bucket Span
+             * @default 1
+             */
+            bucket_span: number;
             /**
              * Cost
              * @default 0
@@ -3187,11 +3226,20 @@ export interface components {
             drinks: components["schemas"]["Tally"];
             /** End */
             end: number;
+            /**
+             * People
+             * @default 0
+             */
+            people: number;
+            /** Series */
+            series: components["schemas"]["Bucket"][];
             shots: components["schemas"]["Tally"];
             /** Top Drinks */
             top_drinks: components["schemas"]["DrinkTally"][];
             /** Top Ingredients */
             top_ingredients: components["schemas"]["IngredientTally"][];
+            /** Top Users */
+            top_users: components["schemas"]["UserTally"][];
         };
         /**
          * PourRequest
@@ -3269,6 +3317,50 @@ export interface components {
              * @default 0
              */
             weight_lb?: number;
+        };
+        /**
+         * PublicDashboard
+         * @description What may go on a screen the whole room can see.
+         *
+         *     An allowlist with a rule behind it, not a trimmed copy of the report: a
+         *     guest may see what the bar is pouring and how the night is going, and may
+         *     not see who is drinking it, how much of which bottle is left, or what any
+         *     of it cost.
+         *
+         *     So: counts, a shape over time, and a leaderboard of drinks. No names, no
+         *     per-ingredient volumes -- which say how the bar is stocked -- and no
+         *     money. The one aggregate that crosses the old line is total volume, which
+         *     is a party statistic rather than a stocking one: it says the night is
+         *     going well and nothing about which bottle to hide.
+         */
+        PublicDashboard: {
+            /** Begin */
+            begin: number;
+            /**
+             * Bucket
+             * @default hour
+             * @enum {string}
+             */
+            bucket: "hour" | "day";
+            /**
+             * Bucket Span
+             * @default 1
+             */
+            bucket_span: number;
+            drinks: components["schemas"]["Tally"];
+            /** End */
+            end: number;
+            /**
+             * People
+             * @default 0
+             */
+            people: number;
+            poured: components["schemas"]["Tally"];
+            /** Series */
+            series: components["schemas"]["Bucket"][];
+            shots: components["schemas"]["Tally"];
+            /** Top Drinks */
+            top_drinks: components["schemas"]["TrendingDrink"][];
         };
         /** RecipeBulkDelete */
         RecipeBulkDelete: {
@@ -3966,6 +4058,47 @@ export interface components {
             weight_lb?: number;
         };
         /**
+         * UserTally
+         * @description Somebody, and what they have got through.
+         *
+         *     Never public. Counting drinks by name is the whole of what the dashboard
+         *     on the wall must not do.
+         */
+        UserTally: {
+            /**
+             * Cost
+             * @default 0
+             */
+            cost: number;
+            /**
+             * Cost Known
+             * @default false
+             */
+            cost_known: boolean;
+            /**
+             * Count
+             * @default 0
+             */
+            count: number;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Photo
+             * @default
+             */
+            photo: string;
+            /** User Id */
+            user_id: number;
+            /**
+             * Volume Ml
+             * @default 0
+             */
+            volume_ml: number;
+        };
+        /**
          * ValidationError
          * @description Model of a validation error response.
          */
@@ -4232,6 +4365,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Outcome"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    get__ws_dashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicDashboard"];
                 };
             };
             /** @description Unprocessable Content */

@@ -1,10 +1,11 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import { fetchPourReport, type ReportWindow } from "@/api";
 import type { PourReport } from "@/types";
 import { useUnits } from "@/hooks/useUnits";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import PourChart from "@/components/PourChart";
 
 const PERIODS: { label: string; hours: number }[] = [
   { label: "24 hours", hours: 24 },
@@ -42,11 +43,6 @@ export default function ReportPage() {
   }, [hours]);
 
   const volume = units.largeVolume;
-
-  const busiest = useMemo(
-    () => Math.max(1, ...(report?.by_day ?? []).map((d) => d.count)),
-    [report]
-  );
 
   return (
     <div className="mx-auto max-w-2xl space-y-6 px-4 py-6">
@@ -97,27 +93,15 @@ export default function ReportPage() {
             </p>
           )}
 
-          {report.by_day.length > 1 && (
+          {report.series.length > 1 && (
             <Card>
               <CardHeader className="pb-2">
-                <CardTitle className="text-base">By day</CardTitle>
+                <CardTitle className="text-base">
+                  By {report.bucket === "hour" ? "hour" : "day"}
+                </CardTitle>
               </CardHeader>
-              <CardContent className="space-y-1">
-                {report.by_day.map((d) => (
-                  <div key={d.date} className="flex items-center gap-2 text-sm">
-                    <span className="w-24 shrink-0 tabular-nums text-muted-foreground">
-                      {d.date}
-                    </span>
-                    {/* A bar rather than a number: the shape of a week is the
-                        thing you are looking for, and a column of digits hides
-                        it. */}
-                    <span
-                      className="h-3 rounded-sm bg-primary/70"
-                      style={{ width: `${(d.count / busiest) * 100}%`, minWidth: 4 }}
-                    />
-                    <span className="shrink-0 tabular-nums">{d.count}</span>
-                  </div>
-                ))}
+              <CardContent>
+                <PourChart series={report.series} bucket={report.bucket} />
               </CardContent>
             </Card>
           )}

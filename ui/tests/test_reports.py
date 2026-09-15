@@ -148,23 +148,71 @@ def test_a_fixed_window_works_too(history):
     assert body['drinks']['count'] == 2
 
 
-def test_days_are_broken_out_for_a_chart(history):
-    """One row per day something was poured.
+def test_a_long_period_is_charted_a_day_at_a_time(history):
+    """One column per day, from the first pour to the last.
 
-    The expected number of days is worked out from the same timestamps the
-    fixture poured at rather than written down as 2. It was 2, and that was
-    true for twenty-two hours out of every twenty-four: run this shortly after
-    local midnight and "an hour ago" and "two hours ago" fall on different
-    dates, so the chart has three rows and the test failed for reasons nobody
-    had changed.
+    The expected span is worked out from the same timestamps the fixture
+    poured at rather than written down. Run shortly after local midnight, "an
+    hour ago" and "two hours ago" fall on different dates, and a hardcoded
+    number failed for reasons nobody had changed.
     """
     from datetime import date
 
     _, body = report(history, '?hours=96')
-    poured_on = {date.fromtimestamp(t)
-                 for t in (NOW - HOUR, NOW - 2 * HOUR, NOW - 72 * HOUR)}
-    assert len(body['by_day']) == len(poured_on)
-    assert sum(d['count'] for d in body['by_day']) == 3
+    assert body['bucket'] == 'day'
+    first = date.fromtimestamp(NOW - 72 * HOUR)
+    last = date.fromtimestamp(NOW - HOUR)
+    assert len(body['series']) == (last - first).days + 1
+    # Every pour, shots included: the chart says what the machine did, and a
+    # line that ignores shots disagrees with the shot tally beside it.
+    assert sum(b['count'] for b in body['series']) == 4
+
+
+def test_the_quiet_days_in_between_are_drawn_as_zeroes(history):
+    """The flat patch is the information.
+
+    GROUP BY produces no row for a day nobody drank on, so a chart built
+    straight off it closes the gap and makes two days apart look adjacent --
+    a quiet Tuesday becomes indistinguishable from a busy one.
+    """
+    _, body = report(history, '?hours=96')
+    counts = [b['count'] for b in body['series']]
+    assert counts[0] == 1  # the Martini, three days back
+    assert counts[-1] == 3  # two Old Fashioneds and a shot, tonight
+    assert 0 in counts[1:-1]
+
+
+def test_the_columns_run_forwards_and_never_repeat(history):
+    _, body = report(history, '?hours=96')
+    stamps = [b['at'] for b in body['series']]
+    assert stamps == sorted(stamps)
+    assert len(set(stamps)) == len(stamps)
+
+
+def test_a_night_is_charted_an_hour_at_a_time(history):
+    """A party happens inside one day, so days are the wrong unit for it."""
+    _, body = report(history, '?hours=6')
+    assert body['bucket'] == 'hour'
+    # Two hours back, one hour back, and the hour it is now.
+    assert len(body['series']) == 3
+    assert sum(b['count'] for b in body['series']) == 3
+
+
+def test_the_chart_runs_up_to_now_even_if_nothing_has_been_poured_yet(history):
+    """A board on a wall has to show the present.
+
+    Ending at the last pour would leave the current hour off the chart until
+    somebody ordered something, so a lull would look like the party had been
+    over for as long as it lasted.
+    """
+    import time as clock
+    from datetime import datetime
+
+    _, body = report(history, '?hours=6')
+    this_hour = datetime.fromtimestamp(int(clock.time())).replace(
+        minute=0, second=0, microsecond=0)
+    assert body['series'][-1]['at'] == int(this_hour.timestamp())
+    assert body['series'][-1]['count'] == 0
 
 
 def test_an_empty_period_reports_zeroes_rather_than_nothing(history):

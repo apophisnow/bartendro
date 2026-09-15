@@ -8,6 +8,7 @@ import { useAuth } from "@/context/AuthContext";
  * it is offered.
  */
 const TABS = [
+  { to: "/admin/dashboard", label: "Dashboard" },
   { to: "/admin/dispensers", label: "Dispensers" },
   { to: "/admin/drinks", label: "Recipes" },
   { to: "/admin/ingredients", label: "Ingredients" },

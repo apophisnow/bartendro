@@ -1,4 +1,11 @@
-import type { PourReport, Trending, DebugInfo, DrinkStyle, IngredientComponent } from "./types";
+import type {
+  PourReport,
+  PublicDashboard,
+  Trending,
+  DebugInfo,
+  DrinkStyle,
+  IngredientComponent,
+} from "./types";
 import type {
   Drink,
   Ingredient,
@@ -785,6 +792,19 @@ function windowQuery(period: ReportWindow): string {
 export async function fetchPourReport(period: ReportWindow): Promise<PourReport> {
   const res = await fetch(`${API_BASE}/ws/reports/pours${windowQuery(period)}`);
   if (!res.ok) throw new Error(`Failed to fetch the report: ${res.status}`);
+  return res.json();
+}
+
+/**
+ * What may go on a screen the whole room can see.
+ *
+ * Its own endpoint rather than the report with fields dropped, because the
+ * board hangs where guests can read it: no names, no ingredient volumes, no
+ * money. See ws/report.py for the rule.
+ */
+export async function fetchPublicDashboard(period: ReportWindow): Promise<PublicDashboard> {
+  const res = await fetch(`${API_BASE}/ws/dashboard${windowQuery(period)}`);
+  if (!res.ok) throw new Error(`Could not read the dashboard: ${res.status}`);
   return res.json();
 }
 

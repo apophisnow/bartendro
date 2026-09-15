@@ -570,10 +570,41 @@ class IngredientTally(BaseModel):
     cost_known: bool = False
 
 
-class DayTally(BaseModel):
-    date: str
+class Bucket(BaseModel):
+    """One column of a chart: a slice of time and what went through it.
+
+    Replaces a list of dates, because a party happens inside one of them --
+    a chart of "15 September: 60 drinks" says nothing about a night, and the
+    same shape has to serve both a wall display watching the last few hours
+    and a report covering a month.
+    """
+
+    #: Seconds since the epoch, at the start of the slice. The caller formats
+    #: it, because only the caller knows what timezone the reader is in.
+    at: int
     count: int = 0
     volume_ml: int = 0
+
+
+#: How wide each bucket is. Reported rather than inferred, so a screen can
+#: label an axis without measuring the gaps between points.
+Granularity = Literal["hour", "day"]
+
+
+class UserTally(BaseModel):
+    """Somebody, and what they have got through.
+
+    Never public. Counting drinks by name is the whole of what the dashboard
+    on the wall must not do.
+    """
+
+    user_id: int
+    name: str = ""
+    photo: str = ""
+    count: int = 0
+    volume_ml: int = 0
+    cost: float = 0
+    cost_known: bool = False
 
 
 class PourReport(BaseModel):
@@ -587,7 +618,18 @@ class PourReport(BaseModel):
     shots: Tally = Field(default_factory=Tally)
     top_drinks: List[DrinkTally] = Field(default_factory=list)
     top_ingredients: List[IngredientTally] = Field(default_factory=list)
-    by_day: List[DayTally] = Field(default_factory=list)
+    #: Who drank it. Absent from the public dashboard, which is the point of
+    #: there being two of them.
+    top_users: List[UserTally] = Field(default_factory=list)
+    #: How many different people were served. 0 where nobody swiped.
+    people: int = 0
+    #: The period as a chart, gaps included. Replaces `by_day`, which could
+    #: only ever say "15 September: 60 drinks" about an evening.
+    series: List[Bucket] = Field(default_factory=list)
+    bucket: Granularity = "hour"
+    #: How many buckets each one spans, for a period too long to draw a day at
+    #: a time. 1 unless the window runs to months.
+    bucket_span: int = 1
     #: What the whole period cost, at the prices things were poured at.
     cost: float = 0
     #: Whether everything in it could be priced.
@@ -606,6 +648,37 @@ class Trending(BaseModel):
     begin: int
     end: int
     drinks: List[TrendingDrink] = Field(default_factory=list)
+
+
+class PublicDashboard(BaseModel):
+    """What may go on a screen the whole room can see.
+
+    An allowlist with a rule behind it, not a trimmed copy of the report: a
+    guest may see what the bar is pouring and how the night is going, and may
+    not see who is drinking it, how much of which bottle is left, or what any
+    of it cost.
+
+    So: counts, a shape over time, and a leaderboard of drinks. No names, no
+    per-ingredient volumes -- which say how the bar is stocked -- and no
+    money. The one aggregate that crosses the old line is total volume, which
+    is a party statistic rather than a stocking one: it says the night is
+    going well and nothing about which bottle to hide.
+    """
+
+    begin: int
+    end: int
+    #: Everything the pumps ran for, which is what a guest means by "drinks".
+    poured: Tally = Field(default_factory=Tally)
+    #: The same split the reports use, because fifteen test shots while
+    #: stocking are not fifteen drinks.
+    drinks: Tally = Field(default_factory=Tally)
+    shots: Tally = Field(default_factory=Tally)
+    #: How many different people, as a number. Never a list.
+    people: int = 0
+    top_drinks: List[TrendingDrink] = Field(default_factory=list)
+    series: List[Bucket] = Field(default_factory=list)
+    bucket: Granularity = "hour"
+    bucket_span: int = 1
 
 
 class DebugCounts(BaseModel):

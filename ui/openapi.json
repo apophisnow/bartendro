@@ -122,6 +122,32 @@
         "title": "BottleLoad",
         "type": "object"
       },
+      "Bucket": {
+        "description": "One column of a chart: a slice of time and what went through it.\n\nReplaces a list of dates, because a party happens inside one of them --\na chart of \"15 September: 60 drinks\" says nothing about a night, and the\nsame shape has to serve both a wall display watching the last few hours\nand a report covering a month.",
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "integer"
+          },
+          "count": {
+            "default": 0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "volume_ml": {
+            "default": 0,
+            "title": "Volume Ml",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "at",
+          "count",
+          "volume_ml"
+        ],
+        "title": "Bucket",
+        "type": "object"
+      },
       "BulkSaved": {
         "properties": {
           "saved": {
@@ -232,31 +258,6 @@
           "name"
         ],
         "title": "Credentials",
-        "type": "object"
-      },
-      "DayTally": {
-        "properties": {
-          "count": {
-            "default": 0,
-            "title": "Count",
-            "type": "integer"
-          },
-          "date": {
-            "title": "Date",
-            "type": "string"
-          },
-          "volume_ml": {
-            "default": 0,
-            "title": "Volume Ml",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "count",
-          "date",
-          "volume_ml"
-        ],
-        "title": "DayTally",
         "type": "object"
       },
       "DebugCounts": {
@@ -2572,12 +2573,19 @@
             "title": "Begin",
             "type": "integer"
           },
-          "by_day": {
-            "items": {
-              "$ref": "#/components/schemas/DayTally"
-            },
-            "title": "By Day",
-            "type": "array"
+          "bucket": {
+            "default": "hour",
+            "enum": [
+              "hour",
+              "day"
+            ],
+            "title": "Bucket",
+            "type": "string"
+          },
+          "bucket_span": {
+            "default": 1,
+            "title": "Bucket Span",
+            "type": "integer"
           },
           "cost": {
             "default": 0,
@@ -2596,6 +2604,18 @@
             "title": "End",
             "type": "integer"
           },
+          "people": {
+            "default": 0,
+            "title": "People",
+            "type": "integer"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/Bucket"
+            },
+            "title": "Series",
+            "type": "array"
+          },
           "shots": {
             "$ref": "#/components/schemas/Tally"
           },
@@ -2612,18 +2632,29 @@
             },
             "title": "Top Ingredients",
             "type": "array"
+          },
+          "top_users": {
+            "items": {
+              "$ref": "#/components/schemas/UserTally"
+            },
+            "title": "Top Users",
+            "type": "array"
           }
         },
         "required": [
           "begin",
-          "by_day",
+          "bucket",
+          "bucket_span",
           "cost",
           "cost_known",
           "drinks",
           "end",
+          "people",
+          "series",
           "shots",
           "top_drinks",
-          "top_ingredients"
+          "top_ingredients",
+          "top_users"
         ],
         "title": "PourReport",
         "type": "object"
@@ -2712,6 +2743,75 @@
           }
         },
         "title": "ProfileUpdate",
+        "type": "object"
+      },
+      "PublicDashboard": {
+        "description": "What may go on a screen the whole room can see.\n\nAn allowlist with a rule behind it, not a trimmed copy of the report: a\nguest may see what the bar is pouring and how the night is going, and may\nnot see who is drinking it, how much of which bottle is left, or what any\nof it cost.\n\nSo: counts, a shape over time, and a leaderboard of drinks. No names, no\nper-ingredient volumes -- which say how the bar is stocked -- and no\nmoney. The one aggregate that crosses the old line is total volume, which\nis a party statistic rather than a stocking one: it says the night is\ngoing well and nothing about which bottle to hide.",
+        "properties": {
+          "begin": {
+            "title": "Begin",
+            "type": "integer"
+          },
+          "bucket": {
+            "default": "hour",
+            "enum": [
+              "hour",
+              "day"
+            ],
+            "title": "Bucket",
+            "type": "string"
+          },
+          "bucket_span": {
+            "default": 1,
+            "title": "Bucket Span",
+            "type": "integer"
+          },
+          "drinks": {
+            "$ref": "#/components/schemas/Tally"
+          },
+          "end": {
+            "title": "End",
+            "type": "integer"
+          },
+          "people": {
+            "default": 0,
+            "title": "People",
+            "type": "integer"
+          },
+          "poured": {
+            "$ref": "#/components/schemas/Tally"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/Bucket"
+            },
+            "title": "Series",
+            "type": "array"
+          },
+          "shots": {
+            "$ref": "#/components/schemas/Tally"
+          },
+          "top_drinks": {
+            "items": {
+              "$ref": "#/components/schemas/TrendingDrink"
+            },
+            "title": "Top Drinks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "begin",
+          "bucket",
+          "bucket_span",
+          "drinks",
+          "end",
+          "people",
+          "poured",
+          "series",
+          "shots",
+          "top_drinks"
+        ],
+        "title": "PublicDashboard",
         "type": "object"
       },
       "RecipeBulkDelete": {
@@ -3666,6 +3766,56 @@
         "title": "UserDraft",
         "type": "object"
       },
+      "UserTally": {
+        "description": "Somebody, and what they have got through.\n\nNever public. Counting drinks by name is the whole of what the dashboard\non the wall must not do.",
+        "properties": {
+          "cost": {
+            "default": 0,
+            "title": "Cost",
+            "type": "number"
+          },
+          "cost_known": {
+            "default": false,
+            "title": "Cost Known",
+            "type": "boolean"
+          },
+          "count": {
+            "default": 0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
+          },
+          "photo": {
+            "default": "",
+            "title": "Photo",
+            "type": "string"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "integer"
+          },
+          "volume_ml": {
+            "default": 0,
+            "title": "Volume Ml",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cost",
+          "cost_known",
+          "count",
+          "name",
+          "photo",
+          "user_id",
+          "volume_ml"
+        ],
+        "title": "UserTally",
+        "type": "object"
+      },
       "ValidationError": {
         "description": "Model of a validation error response.",
         "items": {
@@ -3998,6 +4148,37 @@
           }
         },
         "summary": "ws_dispenser_clean_right <GET>",
+        "tags": []
+      }
+    },
+    "/ws/dashboard": {
+      "get": {
+        "description": "Public on purpose, and narrow on purpose. A guest may see what the bar is pouring and how the night is going; they may not see who is drinking it, how much of which bottle has gone, or what any of it cost. The report next door answers all three and needs a login for exactly that reason.\n\nSo this is its own endpoint rather than a filtered copy of that one. A field added to the report later must not appear on a wall because nobody remembered to exclude it -- the same reasoning that made the drinks screen's options an allowlist.",
+        "operationId": "get__ws_dashboard",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicDashboard"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "What may go on a screen the whole room can see.",
         "tags": []
       }
     },
@@ -5848,7 +6029,7 @@
     },
     "/ws/reports/pours": {
       "get": {
-        "description": "Body: {begin, end, drinks: {...}, shots: {...}, top_drinks: [...],        top_ingredients: [...], by_day: [...]}\n\nShots are counted apart from drinks rather than folded in. They are poured through a different path and asking \"how many drinks\" should not quietly include fifteen test shots from stocking the machine.",
+        "description": "Body: {begin, end, drinks: {...}, shots: {...}, top_drinks: [...],        top_ingredients: [...], top_users: [...], series: [...]}\n\nShots are counted apart from drinks rather than folded in. They are poured through a different path and asking \"how many drinks\" should not quietly include fifteen test shots from stocking the machine.",
         "operationId": "get__ws_reports_pours",
         "parameters": [],
         "responses": {
