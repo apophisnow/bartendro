@@ -437,6 +437,20 @@ export default function SettingsPage() {
             checked={options.ask_for_sex}
             onChange={(v) => commit("ask_for_sex", v)}
           />
+          <NumberRow
+            label="Stop serving a guest at"
+            hint={
+              "Blood alcohol the machine refuses to pour past. 0.20 is deep into " +
+              "what the charts call stupor, so a bar that has not thought about it " +
+              "still stops somewhere. 0 never refuses. Guests only -- staff typed a " +
+              "password to get in, every drink they pour for somebody else is logged " +
+              "to them, and a bartender locked out mid-service is the worse failure."
+            }
+            step={0.01}
+            value={options.bac_cutoff}
+            onChange={(v) => update("bac_cutoff", v)}
+            onCommit={(v) => commit("bac_cutoff", v)}
+          />
           {!options.show_bac && (options.ask_for_weight || options.ask_for_sex) && (
             <p className="bg-card rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
               Nothing is showing the estimate, so these two are being collected and never used.

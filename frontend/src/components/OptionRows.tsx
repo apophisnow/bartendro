@@ -42,6 +42,7 @@ export function NumberRow({
   value,
   onChange,
   onCommit,
+  step,
 }: {
   label: string;
   hint?: string;
@@ -49,6 +50,9 @@ export function NumberRow({
   onChange: (v: number) => void;
   /** Called when the field is done being edited, not on every keystroke. */
   onCommit?: (v: number) => void;
+  /** For a figure counted in fractions -- a blood alcohol cutoff, say. The
+   *  browser otherwise validates a number field against whole steps. */
+  step?: number;
 }) {
   return (
     <div className="flex items-start justify-between gap-4">
@@ -63,6 +67,7 @@ export function NumberRow({
         value={value}
         onChange={onChange}
         onCommit={onCommit}
+        step={step}
         className="flex h-9 w-24 shrink-0 rounded-md border border-input bg-transparent px-3 py-1 text-right text-base shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
       />
     </div>

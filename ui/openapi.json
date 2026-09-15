@@ -581,6 +581,11 @@
             "title": "Ask For Weight",
             "type": "boolean"
           },
+          "bac_cutoff": {
+            "default": 0.15,
+            "title": "Bac Cutoff",
+            "type": "number"
+          },
           "background_blur": {
             "default": 3,
             "title": "Background Blur",
@@ -713,6 +718,7 @@
           "ask_for_photo",
           "ask_for_sex",
           "ask_for_weight",
+          "bac_cutoff",
           "background_blur",
           "background_darken",
           "background_image",
@@ -2183,6 +2189,11 @@
             "title": "Ask For Weight",
             "type": "boolean"
           },
+          "bac_cutoff": {
+            "default": 0.15,
+            "title": "Bac Cutoff",
+            "type": "number"
+          },
           "background_blur": {
             "default": 3,
             "title": "Background Blur",
@@ -3202,6 +3213,11 @@
             "title": "Ask For Weight",
             "type": "boolean"
           },
+          "bac_cutoff": {
+            "default": 0.15,
+            "title": "Bac Cutoff",
+            "type": "number"
+          },
           "background_blur": {
             "default": 3,
             "title": "Background Blur",
@@ -3372,6 +3388,7 @@
           "ask_for_photo",
           "ask_for_sex",
           "ask_for_weight",
+          "bac_cutoff",
           "background_blur",
           "background_darken",
           "background_image",

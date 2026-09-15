@@ -40,6 +40,9 @@ const DEFAULTS: DisplayOptions = {
   ask_for_weight: false,
   ask_for_sex: false,
   show_bac: true,
+  // Matching the machine. A screen that cannot reach it assumes the bar does
+  // cut people off, which fails towards refusing rather than towards serving.
+  bac_cutoff: 0.2,
   // Matching the machine's own default. If it cannot be reached, a guest is
   // still forgotten after half a minute rather than left logged in forever on
   // a tablet nobody is standing at.

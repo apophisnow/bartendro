@@ -1746,6 +1746,11 @@ export interface components {
              */
             ask_for_weight: boolean;
             /**
+             * Bac Cutoff
+             * @default 0.15
+             */
+            bac_cutoff: number;
+            /**
              * Background Blur
              * @default 3
              */
@@ -2884,6 +2889,11 @@ export interface components {
              */
             ask_for_weight?: boolean;
             /**
+             * Bac Cutoff
+             * @default 0.15
+             */
+            bac_cutoff?: number;
+            /**
              * Background Blur
              * @default 3
              */
@@ -3640,6 +3650,11 @@ export interface components {
              * @default false
              */
             ask_for_weight: boolean;
+            /**
+             * Bac Cutoff
+             * @default 0.15
+             */
+            bac_cutoff: number;
             /**
              * Background Blur
              * @default 3

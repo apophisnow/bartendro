@@ -239,3 +239,109 @@ def test_saving_a_weight_changes_the_answer(party):
     after = client.get('/ws/bac/me').get_json()
     assert after['bac'] < before
     assert after['assumed_weight'] is False
+
+
+# --- being cut off ----------------------------------------------------------
+#
+# The bar's own limit, applied to whoever is holding the glass. Enforced here
+# rather than on the screen because a screen can be reloaded, and because the
+# same endpoint is what a phone or a stray curl would reach for.
+
+from bartendro.view.ws.bac import cut_off  # noqa: E402
+
+
+@pytest.fixture
+def cutoff(party, options):
+    """A bar that stops serving at 0.05, which sam is well past.
+
+    Built on the shared `options` fixture rather than a namespace of its own,
+    so that a handler reaching for a setting nobody has declared still raises
+    where it can be seen -- which is what that fixture is for.
+    """
+    options.bac_cutoff = 0.05
+    options.must_login_to_dispense = False
+    return party
+
+
+def user(name):
+    return db.session.query(User).filter(User.name == name).one()
+
+
+def test_somebody_over_the_line_is_cut_off(cutoff):
+    over = cut_off(user('sam'))
+    assert over is not None
+    assert over['bac'] >= 0.05
+
+
+def test_somebody_who_has_drunk_nothing_is_not(cutoff):
+    assert cut_off(user('jo')) is None
+
+
+def test_a_bar_with_no_cutoff_never_refuses(cutoff, options):
+    options.bac_cutoff = 0
+    assert cut_off(user('sam')) is None
+
+
+def test_staff_are_exempt(cutoff):
+    """Every drink they pour for somebody else is logged to them, so their
+    estimate climbs with the evening's service rather than with their own
+    drinking -- and a bartender locked out mid-party is the worse failure."""
+    sam = user('sam')
+    sam.role = ROLE_STAFF
+    db.session.commit()
+    assert cut_off(sam) is None
+
+
+def test_admins_are_exempt_too(cutoff):
+    sam = user('sam')
+    sam.role = ROLE_ADMIN
+    db.session.commit()
+    assert cut_off(sam) is None
+
+
+def test_nobody_swiped_means_nobody_to_cut_off(cutoff):
+    """An unattributed pour is an ordinary thing here, and not the place to
+    start refusing people."""
+    assert cut_off(None) is None
+
+
+def test_the_machine_refuses_to_pour_for_somebody_over_the_line(cutoff):
+    client, _ = cutoff
+    login(client, 'sam', 'x')
+    res = client.get('/ws/shots/1')
+    assert res.status_code == 403
+    # The estimate is in the message: a refusal nobody can see the reason for
+    # is a machine that looks broken.
+    import re
+    assert re.search(r'0\.\d{3}', res.get_data(as_text=True))
+
+
+def test_a_drink_is_refused_as_well_as_a_shot(cutoff):
+    """Both customer-facing pour paths, because one of them being guarded is
+    the same as neither."""
+    client, _ = cutoff
+    login(client, 'sam', 'x')
+    res = client.post('/ws/drink/1/pour', json={'volumes': {'1': 44}})
+    assert res.status_code == 403
+
+
+def test_it_still_pours_for_somebody_under_the_line(cutoff, options):
+    client, _ = cutoff
+    options.bac_cutoff = 0.5
+    login(client, 'sam', 'x')
+    assert client.get('/ws/shots/1').status_code != 403
+
+
+def test_staff_can_still_pour_when_they_would_have_been_cut_off(cutoff):
+    client, _ = cutoff
+    sam = user('sam')
+    sam.role = ROLE_STAFF
+    db.session.commit()
+    login(client, 'sam', 'x')
+    assert client.get('/ws/shots/1').status_code != 403
+
+
+def test_nobody_logged_in_is_poured_for_as_before(cutoff):
+    """The cutoff must not become a login requirement by the back door."""
+    client, _ = cutoff
+    assert client.get('/ws/shots/1').status_code != 403

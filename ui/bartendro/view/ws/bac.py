@@ -72,6 +72,51 @@ def _estimate_for(user, drinks, now):
     return out
 
 
+def current_bac(user, now=None):
+    """One person's estimate, right now."""
+    now = int(time()) if now is None else now
+    since = now - bac.LOOKBACK_HOURS * 3600
+    drinks = _ethanol_by_pour([user.id], since).get(user.id, {})
+    return _estimate_for(user, drinks, now)
+
+
+def cut_off(user, now=None):
+    """Whether the bar's own limit says this person has had enough.
+
+    Returns their estimate when it does and None when it does not, so the
+    caller can say what the number was -- a refusal nobody can see the reason
+    for is a machine that looks broken.
+
+    Guests only, deliberately, and for the same reason the idle logout is.
+    Staff typed a password to get in; every drink they pour for somebody else
+    is logged to them, so their estimate climbs with the evening's service
+    rather than with their own drinking, and a bartender locked out of the
+    machine halfway through a party is a worse failure than the one this
+    prevents. Whoever is running the bar is expected to know when to stop.
+    """
+
+    # `app.options` itself is absent only before load_options has run, which
+    # on a real machine means startup failed and before_request is already
+    # refusing everything. The setting inside it is read by name rather than
+    # with a fallback, so a handler quietly depending on an option nobody has
+    # added raises where the tests can see it.
+    options = getattr(app, 'options', None)
+    if options is None:
+        return None
+    limit = float(options.bac_cutoff or 0)
+    if limit <= 0:
+        return None
+    if user is None or not getattr(user, 'is_authenticated', False):
+        # Nobody swiped, so there is nobody to cut off. An unattributed pour
+        # is an ordinary thing here and is not the place to start refusing.
+        return None
+    if getattr(user, 'is_staff', False):
+        return None
+
+    estimate = current_bac(user, now)
+    return estimate if estimate['bac'] >= limit else None
+
+
 @app.route('/ws/bac/me')
 @api.validate(resp=Spec(HTTP_200=BacEstimate))
 def ws_my_bac():

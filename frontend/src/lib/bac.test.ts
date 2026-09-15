@@ -1,13 +1,51 @@
 import { describe, it, expect } from "vitest";
-import { band, assumptionNote } from "./bac";
+import { band, assumptionNote, hoursUntilUnder, LIMIT } from "./bac";
 
 describe("describing a figure", () => {
   it("never tells anybody they are safe, sober, or able to drive", () => {
     // The one property of this whole feature worth a test. A drinks robot
     // must not, at any value, appear to clear somebody to get in a car.
+    //
+    // "legal" is on the list even though the published chart calls 0.08-0.099
+    // the legal limit zone: a tired reader glancing at "legal limit" beside
+    // their own number can take it for a clearance, and "over the limit" says
+    // the same thing without that reading being available.
     const forbidden = /\b(safe|sober|fine|ok(ay)?|legal|drive|driving)\b/i;
-    for (let bac = 0; bac <= 0.4; bac += 0.001) {
+    for (let bac = 0; bac <= 0.45; bac += 0.001) {
       expect(band(bac).label).not.toMatch(forbidden);
+      expect(band(bac).effect).not.toMatch(forbidden);
+    }
+  });
+
+  it("describes what each stage does to a person", () => {
+    // Taken from the published chart of effects, so somebody comparing this
+    // against whatever they looked up gets the same answer.
+    expect(band(0.04).effect).toMatch(/relaxed/i);
+    expect(band(0.07).effect).toMatch(/balance/i);
+    expect(band(0.09).effect).toMatch(/coordination/i);
+    expect(band(0.12).effect).toMatch(/slurred/i);
+    expect(band(0.17).effect).toMatch(/vomiting/i);
+    expect(band(0.25).effect).toMatch(/consciousness/i);
+    expect(band(0.35).effect).toMatch(/emergency/i);
+    expect(band(0.45).effect).toMatch(/ambulance/i);
+  });
+
+  it("says nothing about effects when there is nothing showing", () => {
+    expect(band(0).effect).toBe("");
+  });
+
+  it("gets more alarming rather than looping round", () => {
+    // Every band above the limit has to be at least as emphatic as the one
+    // below it; a scale that softened at the top would be worse than none.
+    const weight = (bac: number) => {
+      const t = band(bac).tone;
+      return (t.includes("red-600") ? 2 : t.includes("red") ? 1 : 0) + (t.includes("bold") ? 1 : 0);
+    };
+    let last = 0;
+    for (let bac = 0; bac <= 0.45; bac += 0.005) {
+      const now = weight(bac);
+      expect(now).toBeGreaterThanOrEqual(last);
+      last = now;
     }
   });
 
@@ -15,18 +53,32 @@ describe("describing a figure", () => {
     expect(band(0).label).toBe("nothing showing");
   });
 
-  it("gets more emphatic as the figure climbs", () => {
-    const labels = [0, 0.01, 0.03, 0.06, 0.1, 0.2].map((b) => band(b).label);
+  it("gives every stage its own name", () => {
+    const labels = [0, 0.01, 0.04, 0.07, 0.09, 0.12, 0.17, 0.25, 0.35, 0.45].map(
+      (b) => band(b).label
+    );
     expect(new Set(labels).size).toBe(labels.length);
   });
 
   it("says something plain about being past the number people know", () => {
-    expect(band(0.09).label).toBe("over the usual limit");
+    expect(band(0.09).label).toBe("over the limit");
   });
 
-  it("colours the top of the range as a warning", () => {
-    expect(band(0.2).tone).toContain("red");
-    expect(band(0.01).tone).not.toContain("red");
+  it("turns red at the legal driving limit and stays red above it", () => {
+    // 0.08 is the number nearly every US state uses, and it is what a reader
+    // is measuring the figure against whether or not anybody invited them to.
+    // A scale that went orange there and saved red for later would tell
+    // somebody at 0.10 they were not yet at the serious end.
+    expect(band(LIMIT).tone).toContain("red");
+    for (let bac = LIMIT; bac <= 0.4; bac += 0.005) {
+      expect(band(bac).tone).toContain("red");
+    }
+  });
+
+  it("is not red below the limit", () => {
+    for (let bac = 0; bac < LIMIT - 0.0001; bac += 0.002) {
+      expect(band(bac).tone).not.toContain("red");
+    }
   });
 });
 
@@ -52,5 +104,29 @@ describe("saying what was assumed", () => {
     expect(assumptionNote({ ...stated, assumed_sex: true, sex: "male" }, "165 lb")).toBe(
       "Assuming male, because you have not said."
     );
+  });
+});
+
+describe("waiting out a cutoff", () => {
+  // 0.24 clearing in 16 hours is the server's own 0.015 an hour, recovered
+  // from the two numbers it sent rather than restated on this side.
+  const over = { bac: 0.24, sober_in_hours: 16 };
+
+  it("says how long until they are back under the line", () => {
+    // 0.04 to burn off at 0.015 an hour is about two and a half hours.
+    expect(hoursUntilUnder(over, 0.2)).toBeCloseTo(2.667, 2);
+  });
+
+  it("says nothing for somebody who is not over it", () => {
+    expect(hoursUntilUnder({ bac: 0.05, sober_in_hours: 3.3 }, 0.2)).toBeNull();
+    expect(hoursUntilUnder({ bac: 0.2, sober_in_hours: 13.3 }, 0.2)).toBeNull();
+  });
+
+  it("says nothing when the bar has no cutoff", () => {
+    expect(hoursUntilUnder(over, 0)).toBeNull();
+  });
+
+  it("never divides by a zero estimate", () => {
+    expect(hoursUntilUnder({ bac: 0, sober_in_hours: 0 }, 0.2)).toBeNull();
   });
 });

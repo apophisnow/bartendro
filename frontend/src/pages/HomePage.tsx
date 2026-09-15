@@ -1,19 +1,20 @@
 import { useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
 import { Search, X, Sparkles } from "lucide-react";
-import type { Drink } from "@/types";
+import type { BacEstimate, Drink } from "@/types";
 import DrinkCard from "@/components/DrinkCard";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { fetchDrinks, fetchTrending, pourDrink } from "@/api";
+import { fetchDrinks, fetchMyBac, fetchTrending, pourDrink } from "@/api";
 import { pickLuckyOutcome } from "@/lib/lucky";
 import type { LuckyChoice } from "@/lib/lucky";
 import LuckyModal from "@/components/LuckyModal";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import WelcomeOverlay from "@/components/WelcomeOverlay";
 import MainNav from "@/components/MainNav";
+import CutOffModal from "@/components/CutOffModal";
 import { useAuth } from "@/context/AuthContext";
 
 const POPULAR_COUNT = 5;
@@ -62,6 +63,7 @@ export default function HomePage() {
   // What the last press of "feeling lucky" turned out to mean. The modal owns
   // the pour from here: putting a card on the menu and leaving it there made a
   // surprise into an errand.
+  const [cutOff, setCutOff] = useState<BacEstimate | null>(null);
   const [lucky, setLucky] = useState<LuckyChoice<Drink> | null>(null);
 
   useEffect(() => {
@@ -91,7 +93,26 @@ export default function HomePage() {
       await pourDrink(drink.id, pours);
       toast.success(`${drink.name} poured!`);
     } catch (err) {
+      // A refusal might be the bar's own limit rather than a fault, and that
+      // deserves a better answer than a red toast. Asked rather than parsed
+      // out of the message: the server decides, and the question is only put
+      // when a pour has already failed, so it costs nothing in the normal
+      // case. If it turns out not to be that, the toast happens as before.
+      if (await showCutOffIfThatWasIt()) return;
       toast.error(`Pour failed: ${(err as Error).message}`);
+    }
+  };
+
+  const showCutOffIfThatWasIt = async () => {
+    const cutoff = Number(display.bac_cutoff ?? 0);
+    if (cutoff <= 0 || !session.authenticated) return false;
+    try {
+      const estimate = await fetchMyBac();
+      if (estimate.bac < cutoff) return false;
+      setCutOff(estimate);
+      return true;
+    } catch {
+      return false;
     }
   };
 
@@ -164,6 +185,16 @@ export default function HomePage() {
       {/* A drink nobody chose, poured on purpose. Owns the warning and the
           pour, so the surprise does not turn into an errand. */}
       {lucky && <LuckyModal choice={lucky} onClose={() => setLucky(null)} />}
+
+      {/* The bar's own limit, declining kindly. The server has already
+          refused; this is what stops that reading as a fault. */}
+      {cutOff && (
+        <CutOffModal
+          estimate={cutOff}
+          cutoff={Number(display.bac_cutoff ?? 0)}
+          onClose={() => setCutOff(null)}
+        />
+      )}
 
       {/* The title bar, with the menu's own controls in it. One row: these
           were a second sticky bar directly underneath, which spent a whole

@@ -52,6 +52,7 @@ DISPLAY_OPTIONS = (
     'ask_for_weight',
     'ask_for_sex',
     'show_bac',
+    'bac_cutoff',
     'guest_idle_seconds',
     'background_image',
     'background_darken',

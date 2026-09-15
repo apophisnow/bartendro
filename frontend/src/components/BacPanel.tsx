@@ -2,11 +2,12 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { fetchMyBac } from "@/api";
 import { useUnits } from "@/hooks/useUnits";
-import { assumptionNote, band } from "@/lib/bac";
+import { assumptionNote, band, hoursUntilUnder } from "@/lib/bac";
 import { formatBac, formatSoberIn } from "@/lib/units";
 import type { BacEstimate } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import { Beaker } from "lucide-react";
 
 /**
@@ -26,6 +27,7 @@ export default function BacPanel() {
   const [estimate, setEstimate] = useState<BacEstimate | null>(null);
   const [busy, setBusy] = useState(false);
   const units = useUnits();
+  const { options: display } = useDisplayOptions();
 
   const show = async () => {
     setBusy(true);
@@ -39,6 +41,8 @@ export default function BacPanel() {
   };
 
   const tone = estimate ? band(estimate.bac) : null;
+  const cutoff = Number(display.bac_cutoff ?? 0);
+  const wait = estimate ? hoursUntilUnder(estimate, cutoff) : null;
   const assumed = estimate ? assumptionNote(estimate, units.weight(estimate.weight_lb)) : null;
 
   return (
@@ -63,8 +67,21 @@ export default function BacPanel() {
               <p className={`text-5xl font-bold tabular-nums ${tone?.tone}`}>
                 {formatBac(estimate.bac)}
               </p>
-              <p className="pt-1 text-sm text-muted-foreground">{tone?.label}</p>
+              <p className="pt-1 text-sm font-medium">{tone?.label}</p>
+              {/* What that stage is described as doing to a person, from the
+                  published chart. The number on its own means nothing to
+                  anybody who has not looked one up. */}
+              {tone?.effect && <p className="pt-1 text-sm text-muted-foreground">{tone.effect}</p>}
             </div>
+
+            {/* Said here as well as at the moment of refusal, so somebody can
+                see it coming rather than only discover it. */}
+            {wait !== null && (
+              <p className="rounded-md border border-dashed bg-card p-3 text-center text-sm">
+                The bar stops serving at {cutoff.toFixed(3)}. Ask again in about{" "}
+                <span className="font-medium">{formatSoberIn(wait)}</span>.
+              </p>
+            )}
 
             <dl className="grid grid-cols-3 gap-2 text-center text-sm">
               <div>

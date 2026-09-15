@@ -12,26 +12,126 @@
  */
 
 export interface Band {
-  /** A short label for the number itself. */
+  /** A short name for the stage the figure sits in. */
   label: string;
-  /** Tailwind text colour for the figure. */
+  /** What that stage is described as doing to a person. */
+  effect: string;
+  /** Tailwind classes for the figure itself. */
   tone: string;
 }
+
+//: The number almost everyone has heard of: the legal driving limit across
+//: most of the United States. It is not what this estimate is for and the
+//: screens say so -- but it is the threshold a reader is measuring the figure
+//: against whether or not anybody invited them to, so it is where the colour
+//: turns red rather than somewhere further up that would read as permission.
+export const LIMIT = 0.08;
 
 /**
  * Where a figure sits, in the model's own terms.
  *
- * The top band's threshold is 0.08 because that is the number people have
- * heard of, and being near it is worth saying plainly. It is still not advice:
- * the estimate has no idea what somebody drank elsewhere.
+ * The bands and their effects follow the published chart of stages -- the same
+ * one every "what does 0.15 feel like" page reproduces -- so a reader
+ * comparing this against whatever they looked up gets the same answer.
+ *
+ * Amber on the approach, red from the limit up, and red all the way after. A
+ * scale that went orange at the limit and saved red for later would be telling
+ * somebody at 0.10 that they were not yet at the serious end.
+ *
+ * The word "legal" is deliberately absent. The chart calls 0.08-0.099 the
+ * legal limit zone, and a tired reader glancing at "legal limit" next to their
+ * own number can take it for a clearance -- which is the one reading this must
+ * never support. "Over the limit" says the same thing and cannot be misread.
+ *
+ * Still not advice, at any value. These are population averages with a stated
+ * uncertainty of about a fifth either way, the estimate feeding them has no
+ * idea what anybody drank elsewhere, and a guess landing under a line says
+ * nothing about whether the person reading it is under it.
  */
 export function band(bac: number): Band {
-  if (bac <= 0) return { label: "nothing showing", tone: "text-muted-foreground" };
-  if (bac < 0.02) return { label: "barely anything", tone: "text-muted-foreground" };
-  if (bac < 0.05) return { label: "a drink or two in", tone: "text-foreground" };
-  if (bac < 0.08) return { label: "well into the evening", tone: "text-amber-500" };
-  if (bac < 0.15) return { label: "over the usual limit", tone: "text-orange-500" };
-  return { label: "have some water", tone: "text-red-500" };
+  if (bac <= 0) {
+    return { label: "nothing showing", effect: "", tone: "text-muted-foreground" };
+  }
+  if (bac < 0.03) {
+    return {
+      label: "barely anything",
+      effect: "No change anybody could see.",
+      tone: "text-muted-foreground",
+    };
+  }
+  if (bac < 0.06) {
+    return {
+      label: "mild euphoria",
+      effect: "Relaxed and warm, inhibitions loosening.",
+      tone: "text-foreground",
+    };
+  }
+  if (bac < LIMIT) {
+    return {
+      label: "buzzed",
+      effect: "Balance affected, reactions noticeably slower, vision starting to blur.",
+      tone: "text-amber-500",
+    };
+  }
+  if (bac < 0.1) {
+    return {
+      label: "over the limit",
+      effect: "Coordination clearly impaired, speech beginning to slur.",
+      tone: "text-red-500",
+    };
+  }
+  if (bac < 0.15) {
+    return {
+      label: "clearly drunk",
+      effect: "Slurred speech, nausea, motor control badly impaired.",
+      tone: "text-red-500",
+    };
+  }
+  if (bac < 0.2) {
+    return {
+      label: "seriously impaired",
+      effect: "Vomiting likely, gross motor control lost, may not be able to walk unassisted.",
+      tone: "text-red-500 font-semibold",
+    };
+  }
+  if (bac < 0.3) {
+    return {
+      label: "stupor",
+      effect: "Near or complete loss of consciousness, unresponsive. Stay with them.",
+      tone: "text-red-600 font-bold",
+    };
+  }
+  if (bac < 0.4) {
+    return {
+      label: "coma risk",
+      effect: "Breathing suppressed, skin pale or bluish. This is an emergency.",
+      tone: "text-red-600 font-bold",
+    };
+  }
+  return {
+    label: "life-threatening",
+    effect: "Respiratory failure and cardiac arrest. Call an ambulance.",
+    tone: "text-red-600 font-bold",
+  };
+}
+
+/**
+ * How long until the estimate falls back under the bar's cutoff.
+ *
+ * The burn rate is not repeated here. The server already sends how long it
+ * thinks the whole lot takes to clear, so the rate it used can be recovered
+ * from that -- which keeps one number in one place rather than a constant on
+ * each side of the wire, quietly disagreeing after somebody tunes one of them.
+ *
+ * Null when they are not over it, so a caller cannot print a wait for
+ * somebody who is not waiting.
+ */
+export function hoursUntilUnder(
+  estimate: { bac: number; sober_in_hours: number },
+  cutoff: number
+): number | null {
+  if (cutoff <= 0 || estimate.bac <= cutoff || estimate.bac <= 0) return null;
+  return estimate.sober_in_hours * (1 - cutoff / estimate.bac);
 }
 
 /**

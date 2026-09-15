@@ -7,7 +7,7 @@ from time import time
 
 from flask import request
 from flask_login import current_user
-from werkzeug.exceptions import (ServiceUnavailable, BadRequest,
+from werkzeug.exceptions import (ServiceUnavailable, BadRequest, Forbidden,
                                  InternalServerError, NotFound, Unauthorized)
 
 from bartendro import app, db, images, mixer, naming
@@ -405,6 +405,27 @@ def ws_drinks_list():
     return [DrinkOut(**_drink_json(d, dispensers, counts)) for d in drinks]
 
 
+def _refuse_if_cut_off():
+    """Stop serving somebody the bar's own limit says has had enough.
+
+    Imported here rather than at the top: the blood-alcohol views import this
+    module's neighbours, and the two would otherwise have to be ordered by
+    hand in bartendro/__init__.
+
+    A guess is doing the refusing, so the message says what the guess was.
+    Being turned down by a machine that will not say why is worse than being
+    turned down.
+    """
+    from bartendro.view.ws.bac import cut_off
+
+    over = cut_off(current_user)
+    if over is None:
+        return
+    raise Forbidden(
+        "The bar has stopped serving you for now -- you are estimated at "
+        "%.3f. Have some water; it comes down on its own." % over['bac'])
+
+
 @app.route('/ws/drink/<int:drink_id>/pour', methods=["POST"])
 @api.validate(json=PourRequest, resp=Spec(HTTP_200=Poured))
 def ws_drink_pour(drink_id):
@@ -416,6 +437,7 @@ def ws_drink_pour(drink_id):
     """
     if app.options.must_login_to_dispense and not current_user.is_authenticated:
         raise Unauthorized("Log in to pour")
+    _refuse_if_cut_off()
 
     order = request.context.json
 
@@ -500,6 +522,7 @@ def ws_drink_pour(drink_id):
 def ws_shots(ingredient_id):
     if app.options.must_login_to_dispense and not current_user.is_authenticated:
         raise Unauthorized("Log in to pour")
+    _refuse_if_cut_off()
 
     dispenser = (db.session.query(Dispenser)
                  .filter(Dispenser.ingredient_id == ingredient_id).first())

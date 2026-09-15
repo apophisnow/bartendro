@@ -72,6 +72,17 @@ bartendro_options = {
     # asked their weight and sex and is then shown nothing has been asked for
     # nothing, so this is what the two above are for.
     'show_bac': True,
+    # Where the machine stops serving a guest. 0.15 is the bottom of the stage
+    # the published charts call serious impairment -- vomiting likely, gross
+    # motor control lost, may not be able to walk unassisted -- so a bar that
+    # has not thought about this at all still stops somewhere well short of
+    # the stupor that begins at 0.20. 0 switches it off.
+    #
+    # Guests only, and for the same reason the idle logout is: staff typed a
+    # password to get in, every pour they make for somebody else is logged to
+    # them, and a bartender locked out of their own machine halfway through
+    # service is a worse failure than the one this prevents.
+    'bac_cutoff': 0.15,
     # How long a guest identified only by their glass stays logged in without
     # touching anything. Somebody wanting to know whose glass this is taps it,
     # reads the answer and walks off -- and the next person at the machine
@@ -190,8 +201,12 @@ def load_options():
         default = bartendro_options[o.key]
         # bool is a subclass of int, so a flag lands here and comes back as
         # 1/0 -- which is what everything reading app.options has always got.
+        # float is not, so it needs a branch of its own and has to come after
+        # the int one rather than before it.
         if isinstance(default, int):
             value = int(o.value)
+        elif isinstance(default, float):
+            value = float(o.value)
         elif isinstance(default, str):
             value = str(o.value)
         else:

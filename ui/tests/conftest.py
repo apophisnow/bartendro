@@ -93,6 +93,7 @@ def options(monkeypatch):
         shot_size=44,
         test_dispense_ml=20,
         turbo_mode=False,
+        bac_cutoff=0,
     )
     monkeypatch.setattr(__import__('bartendro').app, 'options', values, raising=False)
     return values

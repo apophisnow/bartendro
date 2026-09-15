@@ -1,0 +1,70 @@
+import { band, hoursUntilUnder } from "@/lib/bac";
+import { formatBac, formatSoberIn } from "@/lib/units";
+import type { BacEstimate } from "@/types";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { GlassWater } from "lucide-react";
+
+/**
+ * The machine declining, kindly.
+ *
+ * The refusal itself happens on the server, which is the only place it can:
+ * this is the part that makes being turned down by a drinks robot in front of
+ * a room feel like a joke rather than a telling-off. The tone is the feature.
+ *
+ * It still says the number and how long the wait is, because a refusal nobody
+ * can see the reason for is a machine that looks broken -- and "try again in
+ * about an hour" is an answer, where "no" on its own is an argument.
+ */
+export default function CutOffModal({
+  estimate,
+  cutoff,
+  onClose,
+}: {
+  estimate: BacEstimate;
+  cutoff: number;
+  onClose: () => void;
+}) {
+  const wait = hoursUntilUnder(estimate, cutoff);
+  const tone = band(estimate.bac);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 p-4 backdrop-blur-md"
+      role="dialog"
+      aria-modal="true"
+      aria-label="The bar has stopped serving you"
+    >
+      <Card className="w-full max-w-sm">
+        <CardContent className="space-y-5 text-center">
+          <GlassWater className="mx-auto h-14 w-14 text-primary" aria-hidden />
+
+          <div className="space-y-2">
+            <h2 className="text-2xl font-bold">Easy there friend</h2>
+            <p className="text-lg text-muted-foreground">May I suggest a glass of water?</p>
+          </div>
+
+          <div className="space-y-1 rounded-lg border bg-card p-3">
+            <p className={`text-3xl font-bold tabular-nums ${tone.tone}`}>
+              {formatBac(estimate.bac)}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              estimated, from {estimate.pours} {estimate.pours === 1 ? "pour" : "pours"} tonight.
+              The bar stops at {formatBac(cutoff)}.
+            </p>
+          </div>
+
+          {wait !== null && (
+            <p className="text-sm text-muted-foreground">
+              Ask again in about <span className="font-medium">{formatSoberIn(wait)}</span>.
+            </p>
+          )}
+
+          <Button className="w-full" onClick={onClose}>
+            Fair enough
+          </Button>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
