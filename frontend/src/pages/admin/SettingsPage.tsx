@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
-import { restartServer } from "@/api";
+import { clearBackground, restartServer, uploadBackground } from "@/api";
 import { useLiveOptions } from "@/hooks/useLiveOptions";
 import { useStatus } from "@/context/StatusContext";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { SwitchRow, NumberRow, SaveStatus } from "@/components/OptionRows";
 import {
   BarChart3,
+  Image as ImageIcon,
   ChevronRight,
   Database,
   Droplet,
@@ -114,9 +115,11 @@ function SectionLink({
 }
 
 export default function SettingsPage() {
-  const { options, loading, saving, savedAt, commit, update } = useLiveOptions();
+  const { options, loading, saving, savedAt, commit, update, reload } = useLiveOptions();
   const { status } = useStatus();
   const [restarting, setRestarting] = useState(false);
+  const [papering, setPapering] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
 
   if (loading) {
     return (
@@ -161,6 +164,97 @@ export default function SettingsPage() {
             checked={options.guests_may_add_glasses}
             onChange={(v) => commit("guests_may_add_glasses", v)}
           />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">Background</CardTitle>
+          <p className="text-xs text-muted-foreground">
+            A picture behind the drinks menu. A photograph at full contrast behind a list of drinks
+            is unreadable, so it is darkened and blurred — the two settings below are how much.
+          </p>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <input
+            ref={picker}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={async (e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (!file) return;
+              setPapering(true);
+              try {
+                await uploadBackground(file);
+                await reload();
+                toast.success("Background set");
+              } catch (err) {
+                toast.error((err as Error).message);
+              } finally {
+                setPapering(false);
+              }
+            }}
+          />
+          {options.background_image && (
+            <div
+              className="h-28 w-full rounded-md border bg-cover bg-center"
+              style={{ backgroundImage: `url(${JSON.stringify(options.background_image)})` }}
+              aria-label="The picture currently behind the menu"
+            />
+          )}
+          <div className="flex gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              className="flex-1"
+              disabled={papering}
+              onClick={() => picker.current?.click()}
+            >
+              <ImageIcon className="mr-2 h-4 w-4" />
+              {options.background_image ? "Replace" : "Upload a picture"}
+            </Button>
+            {options.background_image && (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={papering}
+                onClick={async () => {
+                  setPapering(true);
+                  try {
+                    await clearBackground();
+                    await reload();
+                    toast.success("Back to plain");
+                  } catch (err) {
+                    toast.error((err as Error).message);
+                  } finally {
+                    setPapering(false);
+                  }
+                }}
+              >
+                Remove
+              </Button>
+            )}
+          </div>
+          {options.background_image && (
+            <>
+              <NumberRow
+                label="Darken (%)"
+                hint="Black laid over the picture. More of it makes the drinks easier to read."
+                value={options.background_darken}
+                onChange={(v) => update("background_darken", v)}
+                onCommit={(v) => commit("background_darken", v)}
+              />
+              <NumberRow
+                label="Blur (px)"
+                hint="Softens the picture so its detail stops competing with the text."
+                value={options.background_blur}
+                onChange={(v) => update("background_blur", v)}
+                onCommit={(v) => commit("background_blur", v)}
+              />
+            </>
+          )}
         </CardContent>
       </Card>
 

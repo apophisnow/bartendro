@@ -35,6 +35,11 @@ const DEFAULTS: DisplayOptions = {
   // still forgotten after half a minute rather than left logged in forever on
   // a tablet nobody is standing at.
   guest_idle_seconds: 30,
+  // No picture until the machine says there is one, so a screen that cannot
+  // reach it shows the plain background rather than a broken image.
+  background_image: "",
+  background_darken: 45,
+  background_blur: 3,
   bill_murray: false,
   bill_murray_chance: 10,
   // Not an option: worked out from what is plumbed in. 0 means no tequila, so

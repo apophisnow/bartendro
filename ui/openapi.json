@@ -457,6 +457,21 @@
             "title": "Ask For Photo",
             "type": "boolean"
           },
+          "background_blur": {
+            "default": 3,
+            "title": "Background Blur",
+            "type": "integer"
+          },
+          "background_darken": {
+            "default": 45,
+            "title": "Background Darken",
+            "type": "integer"
+          },
+          "background_image": {
+            "default": "",
+            "title": "Background Image",
+            "type": "string"
+          },
           "bill_murray": {
             "default": false,
             "title": "Bill Murray",
@@ -561,6 +576,9 @@
           "ask_for_email",
           "ask_for_password",
           "ask_for_photo",
+          "background_blur",
+          "background_darken",
+          "background_image",
           "bill_murray",
           "bill_murray_chance",
           "drink_size",
@@ -1939,6 +1957,21 @@
             "title": "Ask For Photo",
             "type": "boolean"
           },
+          "background_blur": {
+            "default": 3,
+            "title": "Background Blur",
+            "type": "integer"
+          },
+          "background_darken": {
+            "default": 45,
+            "title": "Background Darken",
+            "type": "integer"
+          },
+          "background_image": {
+            "default": "",
+            "title": "Background Image",
+            "type": "string"
+          },
           "bill_murray": {
             "default": false,
             "title": "Bill Murray",
@@ -2745,6 +2778,21 @@
             "title": "Ask For Photo",
             "type": "boolean"
           },
+          "background_blur": {
+            "default": 3,
+            "title": "Background Blur",
+            "type": "integer"
+          },
+          "background_darken": {
+            "default": 45,
+            "title": "Background Darken",
+            "type": "integer"
+          },
+          "background_image": {
+            "default": "",
+            "title": "Background Image",
+            "type": "string"
+          },
           "bill_murray": {
             "default": false,
             "title": "Bill Murray",
@@ -2887,6 +2935,9 @@
           "ask_for_email",
           "ask_for_password",
           "ask_for_photo",
+          "background_blur",
+          "background_darken",
+          "background_image",
           "bill_murray",
           "bill_murray_chance",
           "drink_size",
@@ -3230,6 +3281,66 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/ws/background": {
+      "delete": {
+        "description": "",
+        "operationId": "delete__ws_background",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Back to the plain background. The file goes with it.",
+        "tags": []
+      },
+      "post": {
+        "description": "Stored larger than a drink photograph, because it fills a screen rather than a card -- but still bounded, since the machine serves it over its own access point.\n\nKept as an option rather than a row of its own: there is exactly one, and a table with one row in it is a table somebody has to remember exists.",
+        "operationId": "post__ws_background",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageSaved"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Put a picture behind the drinks menu.",
+        "tags": []
+      }
+    },
     "/ws/checklevels": {
       "get": {
         "description": "",

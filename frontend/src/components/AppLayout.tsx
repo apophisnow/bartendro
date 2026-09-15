@@ -1,14 +1,21 @@
 import { Outlet, useLocation } from "react-router-dom";
 import MainNav from "./MainNav";
+import Background from "./Background";
 import AdminTabs from "./AdminTabs";
 import SettingsBar from "./SettingsBar";
 import { isSettingsRoute } from "@/lib/adminRoutes";
 import { useAuth } from "@/context/AuthContext";
+import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import { useGuestIdle } from "@/hooks/useGuestIdle";
 
 export default function AppLayout() {
   const { pathname } = useLocation();
   const { isStaff } = useAuth();
+  const { options: display } = useDisplayOptions();
+  // The wrapper stops painting its own colour when there is a picture to show
+  // through it. Cards and bars keep theirs, which is what keeps text legible
+  // over a photograph -- along with the darkening the operator sets.
+  const papered = Boolean(display.background_image);
 
   // Here rather than on a page, because the clock has to survive moving
   // between screens -- a guest reading the menu is exactly who it counts.
@@ -23,11 +30,15 @@ export default function AppLayout() {
   const inSettingsSubPage = inAdmin && isSettingsRoute(pathname) && pathname !== "/admin/settings";
 
   return (
-    <div className="min-h-screen bg-background">
-      <MainNav />
-      {inAdmin && <AdminTabs />}
-      {inSettingsSubPage && <SettingsBar />}
-      <Outlet />
+    <div className={`min-h-screen ${papered ? "" : "bg-background"}`}>
+      {/* Behind everything, and only there at all if the bar uploaded one. */}
+      <Background />
+      <div className="relative z-10">
+        <MainNav />
+        {inAdmin && <AdminTabs />}
+        {inSettingsSubPage && <SettingsBar />}
+        <Outlet />
+      </div>
     </div>
   );
 }

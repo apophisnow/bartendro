@@ -238,6 +238,21 @@ export async function fetchPours(
   return res.json();
 }
 
+// --- the picture behind the menu ---
+
+export async function uploadBackground(file: File): Promise<{ url: string }> {
+  const formData = new FormData();
+  formData.append("file", file);
+  const res = await fetch(`${API_BASE}/ws/background`, { method: "POST", body: formData });
+  if (!res.ok) throw new Error(await explain(res, `Could not save that picture: ${res.status}`));
+  return res.json();
+}
+
+export async function clearBackground(): Promise<void> {
+  const res = await fetch(`${API_BASE}/ws/background`, { method: "DELETE" });
+  if (!res.ok) throw new Error(await explain(res, `Could not remove it: ${res.status}`));
+}
+
 // --- your own account ---
 //
 // Separate from the people endpoints above, which are an administrator editing

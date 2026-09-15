@@ -34,6 +34,10 @@ MODES = ('light', 'dark')
 # into something the machine can actually serve over its own 802.11g access
 # point -- which is the network it uses at a party, and the slowest one it has.
 MAX_EDGE = 800
+# A background fills the screen rather than a card, so 800 would be visibly
+# soft on the tablet. Still bounded, and for the same reason: this is served
+# over the machine's own access point.
+BACKGROUND_EDGE = 1920
 JPEG_QUALITY = 82
 
 # Fetching a picture by URL saves downloading and re-uploading it by hand.
@@ -57,7 +61,7 @@ def _allowed(filename):
             and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS)
 
 
-def save_upload(subdir, key, mode, file_storage):
+def save_upload(subdir, key, mode, file_storage, max_edge=None):
     """Save one uploaded picture and return the URL it is served from.
 
     `subdir` is the folder under static/images -- "drinks" or "ingredients" --
@@ -72,10 +76,10 @@ def save_upload(subdir, key, mode, file_storage):
                          % ", ".join(sorted(ALLOWED_EXTENSIONS)))
 
     ext = file_storage.filename.rsplit('.', 1)[1].lower()
-    return _store(subdir, key, mode, file_storage, ext)
+    return _store(subdir, key, mode, file_storage, ext, max_edge)
 
 
-def _store(subdir, key, mode, source, ext):
+def _store(subdir, key, mode, source, ext, max_edge=None):
     """Shrink, name and write one picture. Returns the URL it is served from."""
 
     directory = os.path.join(STATIC_IMAGE_ROOT, subdir)
@@ -86,7 +90,7 @@ def _store(subdir, key, mode, source, ext):
         # Vector: already small, and rasterising it would only lose quality.
         data, ext = source.read(), 'svg'
     else:
-        data, ext = _shrink(source, ext)
+        data, ext = _shrink(source, ext, max_edge)
 
     filename = secure_filename("%d_%s.%s" % (key, mode, ext))
 
@@ -188,7 +192,7 @@ def _remove_other_variants(directory, key, mode, keep):
                 pass
 
 
-def _shrink(file_storage, ext):
+def _shrink(file_storage, ext, max_edge=None):
     """Scale a photo down to something sensible and re-encode it.
 
     Returns (bytes, extension). Falls back to storing the original untouched
@@ -211,7 +215,8 @@ def _shrink(file_storage, ext):
             img.mode == 'P' and 'transparency' in img.info)
 
         # Only ever shrinks, so a small picture is left at its own size.
-        img.thumbnail((MAX_EDGE, MAX_EDGE), Image.LANCZOS)
+        edge = max_edge or MAX_EDGE
+        img.thumbnail((edge, edge), Image.LANCZOS)
 
         buf = io.BytesIO()
         if transparent:

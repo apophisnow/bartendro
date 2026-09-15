@@ -61,6 +61,16 @@ bartendro_options = {
     # Does not apply to staff or admins: they typed a password to get in, and
     # being thrown out of a half-finished recipe is its own bug.
     'guest_idle_seconds': 30,
+    # A picture behind the drinks menu, and the two knobs that make one
+    # usable as a background rather than as decoration competing with the text.
+    # The URL of an uploaded image; blank is the plain background.
+    'background_image': "",
+    # Percent of black laid over it, and pixels of blur under it. Both default
+    # to something rather than nothing: a photograph at full contrast behind a
+    # menu is unreadable, and the operator who uploads one wants a background,
+    # not a wallpaper.
+    'background_darken': 45,
+    'background_blur': 3,
     # A shot of tequila you did not ask for, occasionally, when feeling lucky.
     # Off, because a bar that has not asked for this will not enjoy it.
     'bill_murray': False,

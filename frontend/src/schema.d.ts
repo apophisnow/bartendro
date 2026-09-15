@@ -4,6 +4,29 @@
  */
 
 export interface paths {
+    "/ws/background": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put a picture behind the drinks menu.
+         * @description Stored larger than a drink photograph, because it fills a screen rather than a card -- but still bounded, since the machine serves it over its own access point.
+         *
+         *     Kept as an option rather than a row of its own: there is exactly one, and a table with one row in it is a table somebody has to remember exists.
+         */
+        post: operations["post__ws_background"];
+        /** Back to the plain background. The file goes with it. */
+        delete: operations["delete__ws_background"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ws/checklevels": {
         parameters: {
             query?: never;
@@ -1522,6 +1545,21 @@ export interface components {
              */
             ask_for_photo: boolean;
             /**
+             * Background Blur
+             * @default 3
+             */
+            background_blur: number;
+            /**
+             * Background Darken
+             * @default 45
+             */
+            background_darken: number;
+            /**
+             * Background Image
+             * @default
+             */
+            background_image: string;
+            /**
              * Bill Murray
              * @default false
              */
@@ -2559,6 +2597,21 @@ export interface components {
              */
             ask_for_photo?: boolean;
             /**
+             * Background Blur
+             * @default 3
+             */
+            background_blur?: number;
+            /**
+             * Background Darken
+             * @default 45
+             */
+            background_darken?: number;
+            /**
+             * Background Image
+             * @default
+             */
+            background_image?: string;
+            /**
              * Bill Murray
              * @default false
              */
@@ -3153,6 +3206,21 @@ export interface components {
              */
             ask_for_photo: boolean;
             /**
+             * Background Blur
+             * @default 3
+             */
+            background_blur: number;
+            /**
+             * Background Darken
+             * @default 45
+             */
+            background_darken: number;
+            /**
+             * Background Image
+             * @default
+             */
+            background_image: string;
+            /**
              * Bill Murray
              * @default false
              */
@@ -3488,6 +3556,64 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    post__ws_background: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageSaved"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    delete__ws_background: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
     get__ws_checklevels: {
         parameters: {
             query?: never;

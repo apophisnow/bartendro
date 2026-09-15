@@ -26,6 +26,7 @@ ui/version.txt
 ui/content/static/images/drinks/
 ui/content/static/images/ingredients/
 ui/content/static/images/guests/
+ui/content/static/images/background/
 
 # Which pump is on which port. A fact about one particular machine,
 # written by the server and never by hand.

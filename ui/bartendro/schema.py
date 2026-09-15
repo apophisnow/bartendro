@@ -252,6 +252,12 @@ class SystemOptions(BaseModel):
     #: touching anything. Seconds; 0 never logs them out. Staff and admins are
     #: exempt -- they typed a password to get in.
     guest_idle_seconds: int = 30
+    #: A picture behind the drinks menu. Blank is the plain background.
+    background_image: str = ""
+    #: Percent of black over it, and pixels of blur under it -- a photograph at
+    #: full contrast behind a menu is unreadable.
+    background_darken: int = 45
+    background_blur: int = 3
     #: A shot of tequila nobody asked for, occasionally, when feeling lucky.
     bill_murray: bool = False
     #: Percent of lucky presses that go that way, when it is on at all.
@@ -309,6 +315,10 @@ class DisplayOptions(BaseModel):
     #: Seconds a guest may stand there doing nothing before the machine forgets
     #: them. 0 never does.
     guest_idle_seconds: int = 30
+    #: The picture behind the menu, and what makes it readable behind text.
+    background_image: str = ""
+    background_darken: int = 45
+    background_blur: int = 3
     bill_murray: bool = False
     bill_murray_chance: int = 10
     max_ingredient_ml: int = 120

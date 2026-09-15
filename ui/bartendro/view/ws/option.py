@@ -6,7 +6,7 @@ import shutil
 from time import time
 from tempfile import mktemp
 from sqlalchemy import asc, func
-from bartendro import app, db, mixer
+from bartendro import app, db, images, mixer
 from flask import Flask, request
 from flask_login import logout_user
 from werkzeug.exceptions import InternalServerError, BadRequest
@@ -19,9 +19,9 @@ log = logging.getLogger('bartendro')
 from spectree import Response as Spec
 from bartendro.spec import api
 from bartendro.auth import admin_required
-from bartendro.schema import (Outcome, SystemOptions, OptionsResponse,
-                              OptionsSaved, DisplayOptions, UploadAccepted,
-                              OptionsSave, UploadConfirm)
+from bartendro.schema import (ImageSaved, Ok, Outcome, SystemOptions,
+                              OptionsResponse, OptionsSaved, DisplayOptions,
+                              UploadAccepted, OptionsSave, UploadConfirm)
 
 DB_BACKUP_DIR = '.db-backups'
 
@@ -48,6 +48,9 @@ DISPLAY_OPTIONS = (
     'ask_for_email',
     'ask_for_password',
     'guest_idle_seconds',
+    'background_image',
+    'background_darken',
+    'background_blur',
     'bill_murray',
     'bill_murray_chance',
     'max_ingredient_ml',
@@ -255,3 +258,54 @@ def ws_upload_confirm():
     mc.delete("other_drinks")
     mc.delete("available_drink_list")
     return Outcome(ok=True)
+
+# --- the picture behind the menu --------------------------------------------
+
+
+def _set_option(key, value):
+    """Write one option to the table and to the copy the process is reading."""
+    row = Option.query.filter_by(key=key).first()
+    if row:
+        row.value = value
+    else:
+        db.session.add(Option(key, value))
+    in_memory = getattr(app, 'options', None)
+    if in_memory is not None:
+        setattr(in_memory, key, value)
+    db.session.commit()
+
+
+@app.route('/ws/background', methods=['POST'])
+@admin_required
+@api.validate(resp=Spec(HTTP_200=ImageSaved))
+def ws_background_save():
+    """Put a picture behind the drinks menu.
+
+    Stored larger than a drink photograph, because it fills a screen rather
+    than a card -- but still bounded, since the machine serves it over its own
+    access point.
+
+    Kept as an option rather than a row of its own: there is exactly one, and a
+    table with one row in it is a table somebody has to remember exists.
+    """
+    url = images.save_upload('background', 0, 'light',
+                             request.files.get('file'),
+                             max_edge=images.BACKGROUND_EDGE)
+    previous = (Option.query.filter_by(key='background_image').first() or None)
+    old = previous.value if previous else ''
+    if old and old != url:
+        images.remove_upload(old)
+    _set_option('background_image', url)
+    return ImageSaved(url=url)
+
+
+@app.route('/ws/background', methods=['DELETE'])
+@admin_required
+@api.validate(resp=Spec(HTTP_200=Ok))
+def ws_background_clear():
+    """Back to the plain background. The file goes with it."""
+    row = Option.query.filter_by(key='background_image').first()
+    if row and row.value:
+        images.remove_upload(row.value)
+    _set_option('background_image', '')
+    return Ok()

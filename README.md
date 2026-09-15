@@ -234,6 +234,17 @@ likeness is not this project's to license, so anyone forking this should
 satisfy themselves about the picture they ship -- deleting the .jpg leaves the
 feature working on the silhouette.
 
+## The picture behind the menu
+
+Settings -> Background, admin only. Uploaded like a drink photograph but kept
+larger, because it fills a screen rather than a card -- still bounded, since
+the machine serves it over its own access point.
+
+It comes with a darken and a blur, both defaulting to something rather than
+nothing. A photograph at full contrast behind a list of drinks is unreadable,
+and the operator who uploads one wants a background rather than a wallpaper.
+Removing it takes the file off the card as well.
+
 ## https, and why
 
 Chrome offers Web NFC to a secure context and nothing else, so a phone can read

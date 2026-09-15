@@ -17,6 +17,21 @@ export function useLiveOptions() {
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState(0);
 
+  /**
+   * Read the whole set again.
+   *
+   * For settings this page does not write itself: uploading a background
+   * changes background_image on the server, and without this the card goes on
+   * showing the picture that was there before.
+   */
+  const reload = useCallback(async () => {
+    try {
+      setOptions(await fetchOptions());
+    } catch (err) {
+      toast.error((err as Error).message);
+    }
+  }, []);
+
   useEffect(() => {
     fetchOptions()
       .then(setOptions)
@@ -65,5 +80,5 @@ export function useLiveOptions() {
     }
   }, []);
 
-  return { options, setOptions, loading, saving, savedAt, commit, update, commitMany };
+  return { options, setOptions, loading, saving, savedAt, commit, update, commitMany, reload };
 }
