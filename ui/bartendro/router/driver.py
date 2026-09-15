@@ -3,6 +3,7 @@ import json
 import logging
 import os
 import threading
+from contextlib import contextmanager
 from time import sleep, time
 import serial
 from struct import pack, unpack
@@ -186,6 +187,10 @@ class RouterDriver(object):
         # its answer. Re-entrant, because asking a question is sending a packet
         # and then reading one.
         self.bus = threading.RLock()
+
+        # How many nested things are currently holding the sync signal down.
+        # See _quiet_leds.
+        self._sync_depth = 0
 
         # What each pump was last successfully told to show, by position: an
         # (r, g, b) tuple, or None for the error flash. See show_dispenser.
@@ -801,11 +806,14 @@ class RouterDriver(object):
         the pumps once it has finished uploading to all of them.
         """
         dim = tuple(value * DISPENSE_DIM // 100 for value in (red, green, blue))
-        return (self.set_dispenser_pattern(
-                    dispenser, LED_PATTERN_IDLE, [((red, green, blue), IDLE_STEPS)])
-                and self.set_dispenser_pattern(
-                    dispenser, LED_PATTERN_DISPENSE,
-                    [((red, green, blue), BREATHE_STEPS), (dim, BREATHE_STEPS)]))
+        # One turn on the bus for both, and the sync signal down across the
+        # pair rather than coming back up in the gap between them.
+        with self.bus, self._quiet_leds():
+            return (self.set_dispenser_pattern(
+                        dispenser, LED_PATTERN_IDLE, [((red, green, blue), IDLE_STEPS)])
+                    and self.set_dispenser_pattern(
+                        dispenser, LED_PATTERN_DISPENSE,
+                        [((red, green, blue), BREATHE_STEPS), (dim, BREATHE_STEPS)]))
 
     def set_dispenser_error(self, dispenser):
         """Flash one pump red once a second, hard on and hard off.
@@ -817,10 +825,11 @@ class RouterDriver(object):
         keeps flashing whatever the rest of the machine is doing. Putting it
         right is set_dispenser_color again.
         """
-        return (self.set_dispenser_pattern(
-                    dispenser, LED_PATTERN_IDLE, ERROR_FLASH)
-                and self.set_dispenser_pattern(
-                    dispenser, LED_PATTERN_DISPENSE, ERROR_FLASH))
+        with self.bus, self._quiet_leds():
+            return (self.set_dispenser_pattern(
+                        dispenser, LED_PATTERN_IDLE, ERROR_FLASH)
+                    and self.set_dispenser_pattern(
+                        dispenser, LED_PATTERN_DISPENSE, ERROR_FLASH))
 
     def show_patterns(self):
         """Make uploaded patterns the ones actually playing.
@@ -927,25 +936,41 @@ class RouterDriver(object):
                       dispenser + 1, spent, MAX_PATTERN_SEGMENTS)
             return False
 
-        with self.bus:
-            self._sync(0)
+        with self.bus, self._quiet_leds():
+            if not self.pattern_define(dispenser, pattern):
+                return False
             try:
-                if not self.pattern_define(dispenser, pattern):
-                    return False
-                try:
-                    for (red, green, blue), steps in segments:
-                        # Counted whether or not the add is acknowledged: a
-                        # lost answer does not mean a segment the board did not
-                        # take, and over-counting costs a colour where
-                        # under-counting costs the light itself.
-                        self.led_segments_used[dispenser] = \
-                            self.led_segments_used.get(dispenser, 0) + 1
-                        if not self.pattern_add_segment(dispenser, red, green, blue, steps):
-                            return False
-                    return True
-                finally:
-                    self.pattern_finish(dispenser)
+                for (red, green, blue), steps in segments:
+                    # Counted whether or not the add is acknowledged: a lost
+                    # answer does not mean a segment the board did not take,
+                    # and over-counting costs a colour where under-counting
+                    # costs the light itself.
+                    self.led_segments_used[dispenser] = \
+                        self.led_segments_used.get(dispenser, 0) + 1
+                    if not self.pattern_add_segment(dispenser, red, green, blue, steps):
+                        return False
+                return True
             finally:
+                self.pattern_finish(dispenser)
+
+    @contextmanager
+    def _quiet_leds(self):
+        """Stop the sync signal while something is being said to the pumps.
+
+        While it runs, every board bit-bangs its LED between the bytes of an
+        arriving packet, and the receiver is polled with nowhere to put a byte
+        that lands meanwhile. Nested, because a colour is two patterns and the
+        signal coming back up in the gap between them is the same problem in a
+        smaller window.
+        """
+        self._sync_depth += 1
+        if self._sync_depth == 1:
+            self._sync(0)
+        try:
+            yield
+        finally:
+            self._sync_depth -= 1
+            if self._sync_depth == 0:
                 self._sync(1)
 
     def pattern_define(self, dispenser, pattern):

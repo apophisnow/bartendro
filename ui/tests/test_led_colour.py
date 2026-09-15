@@ -47,6 +47,7 @@ def make_driver():
     bot._send_packet8 = fake._send_packet8
     # The real thing sets these up in __init__, which __new__ skips.
     bot.bus = threading.RLock()
+    bot._sync_depth = 0
     bot.led_showing = {}
     bot.led_segments_used = {}
     bot.faulted = set()
@@ -468,3 +469,14 @@ def test_a_pump_that_is_spoken_to_spends_its_own_budget_only():
     bot.set_dispenser_color(0, 1, 2, 3)
 
     assert bot.led_segments_used == {0: 3}, "one idle segment and two breathing"
+
+
+def test_the_sync_signal_stays_down_across_the_whole_colour():
+    """A colour is two patterns. While the sync signal runs, every board
+    bit-bangs its LED between the bytes of an arriving packet, so letting it
+    back up in the gap between the two is the same problem in a smaller
+    window."""
+    bot, fake = make_driver()
+    bot.set_dispenser_color(0, 1, 2, 3)
+
+    assert fake.sync_states == [0, 1], "down once, up once"
