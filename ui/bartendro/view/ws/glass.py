@@ -63,6 +63,8 @@ def _user_out(user):
     return UserAccount(
         id=user.id, name=user.name or '', role=user.role or ROLE_GUEST,
         has_password=user.has_password, email=user.email or '',
+        phone=user.phone or '', weight_lb=user.weight_lb or 0,
+        sex=user.sex if user.sex in ('male', 'female') else '',
         photo=user.photo or '',
         created_at=user.created_at or 0, last_seen=user.last_seen or 0)
 
@@ -200,8 +202,17 @@ def ws_glass_claim():
 
     if claim.photo:
         user.photo = claim.photo
+    # Each written only when something was actually given. A regular coming
+    # back is claiming their existing row, and a form the bar has since
+    # stopped asking must not wipe what they told it last time.
     if claim.email:
         user.email = claim.email.strip()
+    if claim.phone:
+        user.phone = claim.phone.strip()
+    if claim.weight_lb and claim.weight_lb > 0:
+        user.weight_lb = float(claim.weight_lb)
+    if claim.sex in ('male', 'female'):
+        user.sex = claim.sex
     if claim.password:
         user.set_password(claim.password)
     user.last_seen = now

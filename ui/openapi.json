@@ -14,6 +14,97 @@
         "title": "Arranged",
         "type": "object"
       },
+      "BacEstimate": {
+        "description": "A guess, and everything needed to present it as one.\n\nDeliberately carries its own assumptions rather than leaving a screen to\nremember them. A figure worked out from somebody's stated weight and a\nfigure worked out from a default 140 lb man are different claims, and the\nonly thing that can tell them apart is this model.\n\nSee bartendro/bac.py for what the number is and is not.",
+        "properties": {
+          "assumed_sex": {
+            "default": false,
+            "title": "Assumed Sex",
+            "type": "boolean"
+          },
+          "assumed_weight": {
+            "default": false,
+            "title": "Assumed Weight",
+            "type": "boolean"
+          },
+          "bac": {
+            "default": 0,
+            "title": "Bac",
+            "type": "number"
+          },
+          "drinks": {
+            "default": 0,
+            "title": "Drinks",
+            "type": "number"
+          },
+          "ethanol_g": {
+            "default": 0,
+            "title": "Ethanol G",
+            "type": "number"
+          },
+          "last_pour": {
+            "default": 0,
+            "title": "Last Pour",
+            "type": "integer"
+          },
+          "pours": {
+            "default": 0,
+            "title": "Pours",
+            "type": "integer"
+          },
+          "sex": {
+            "default": "",
+            "enum": [
+              "",
+              "male",
+              "female"
+            ],
+            "title": "Sex",
+            "type": "string"
+          },
+          "sober_in_hours": {
+            "default": 0,
+            "title": "Sober In Hours",
+            "type": "number"
+          },
+          "weight_lb": {
+            "default": 0,
+            "title": "Weight Lb",
+            "type": "number"
+          }
+        },
+        "required": [
+          "assumed_sex",
+          "assumed_weight",
+          "bac",
+          "drinks",
+          "ethanol_g",
+          "last_pour",
+          "pours",
+          "sex",
+          "sober_in_hours",
+          "weight_lb"
+        ],
+        "title": "BacEstimate",
+        "type": "object"
+      },
+      "BarBac": {
+        "description": "Everyone the machine has poured for tonight, sorted by the estimate.",
+        "properties": {
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/UserBac"
+            },
+            "title": "People",
+            "type": "array"
+          }
+        },
+        "required": [
+          "people"
+        ],
+        "title": "BarBac",
+        "type": "object"
+      },
       "BulkSaved": {
         "properties": {
           "saved": {
@@ -452,9 +543,24 @@
             "title": "Ask For Password",
             "type": "boolean"
           },
+          "ask_for_phone": {
+            "default": false,
+            "title": "Ask For Phone",
+            "type": "boolean"
+          },
           "ask_for_photo": {
             "default": true,
             "title": "Ask For Photo",
+            "type": "boolean"
+          },
+          "ask_for_sex": {
+            "default": false,
+            "title": "Ask For Sex",
+            "type": "boolean"
+          },
+          "ask_for_weight": {
+            "default": false,
+            "title": "Ask For Weight",
             "type": "boolean"
           },
           "background_blur": {
@@ -526,6 +632,11 @@
             "title": "Shot Size",
             "type": "integer"
           },
+          "show_bac": {
+            "default": true,
+            "title": "Show Bac",
+            "type": "boolean"
+          },
           "show_double": {
             "default": true,
             "title": "Show Double",
@@ -580,7 +691,10 @@
         "required": [
           "ask_for_email",
           "ask_for_password",
+          "ask_for_phone",
           "ask_for_photo",
+          "ask_for_sex",
+          "ask_for_weight",
           "background_blur",
           "background_darken",
           "background_image",
@@ -595,6 +709,7 @@
           "metric",
           "must_login_to_dispense",
           "shot_size",
+          "show_bac",
           "show_double",
           "show_feeling_lucky",
           "show_size",
@@ -1123,10 +1238,30 @@
             "title": "Password",
             "type": "string"
           },
+          "phone": {
+            "default": "",
+            "title": "Phone",
+            "type": "string"
+          },
           "photo": {
             "default": "",
             "title": "Photo",
             "type": "string"
+          },
+          "sex": {
+            "default": "",
+            "enum": [
+              "",
+              "male",
+              "female"
+            ],
+            "title": "Sex",
+            "type": "string"
+          },
+          "weight_lb": {
+            "default": 0,
+            "title": "Weight Lb",
+            "type": "number"
           }
         },
         "required": [
@@ -1958,9 +2093,24 @@
             "title": "Ask For Password",
             "type": "boolean"
           },
+          "ask_for_phone": {
+            "default": false,
+            "title": "Ask For Phone",
+            "type": "boolean"
+          },
           "ask_for_photo": {
             "default": true,
             "title": "Ask For Photo",
+            "type": "boolean"
+          },
+          "ask_for_sex": {
+            "default": false,
+            "title": "Ask For Sex",
+            "type": "boolean"
+          },
+          "ask_for_weight": {
+            "default": false,
+            "title": "Ask For Weight",
             "type": "boolean"
           },
           "background_blur": {
@@ -2031,6 +2181,11 @@
           "show_advanced_tools": {
             "default": false,
             "title": "Show Advanced Tools",
+            "type": "boolean"
+          },
+          "show_bac": {
+            "default": true,
+            "title": "Show Bac",
             "type": "boolean"
           },
           "show_double": {
@@ -2411,6 +2566,26 @@
             "default": "",
             "title": "Password",
             "type": "string"
+          },
+          "phone": {
+            "default": "",
+            "title": "Phone",
+            "type": "string"
+          },
+          "sex": {
+            "default": "",
+            "enum": [
+              "",
+              "male",
+              "female"
+            ],
+            "title": "Sex",
+            "type": "string"
+          },
+          "weight_lb": {
+            "default": 0,
+            "title": "Weight Lb",
+            "type": "number"
           }
         },
         "title": "ProfileUpdate",
@@ -2784,9 +2959,24 @@
             "title": "Ask For Password",
             "type": "boolean"
           },
+          "ask_for_phone": {
+            "default": false,
+            "title": "Ask For Phone",
+            "type": "boolean"
+          },
           "ask_for_photo": {
             "default": true,
             "title": "Ask For Photo",
+            "type": "boolean"
+          },
+          "ask_for_sex": {
+            "default": false,
+            "title": "Ask For Sex",
+            "type": "boolean"
+          },
+          "ask_for_weight": {
+            "default": false,
+            "title": "Ask For Weight",
             "type": "boolean"
           },
           "background_blur": {
@@ -2857,6 +3047,11 @@
           "show_advanced_tools": {
             "default": false,
             "title": "Show Advanced Tools",
+            "type": "boolean"
+          },
+          "show_bac": {
+            "default": true,
+            "title": "Show Bac",
             "type": "boolean"
           },
           "show_double": {
@@ -2950,7 +3145,10 @@
           "ap_ssid",
           "ask_for_email",
           "ask_for_password",
+          "ask_for_phone",
           "ask_for_photo",
+          "ask_for_sex",
+          "ask_for_weight",
           "background_blur",
           "background_darken",
           "background_image",
@@ -2965,6 +3163,7 @@
           "must_login_to_dispense",
           "shot_size",
           "show_advanced_tools",
+          "show_bac",
           "show_double",
           "show_feeling_lucky",
           "show_size",
@@ -3131,6 +3330,11 @@
             "title": "Name",
             "type": "string"
           },
+          "phone": {
+            "default": "",
+            "title": "Phone",
+            "type": "string"
+          },
           "photo": {
             "default": "",
             "title": "Photo",
@@ -3145,6 +3349,21 @@
             ],
             "title": "Role",
             "type": "string"
+          },
+          "sex": {
+            "default": "",
+            "enum": [
+              "",
+              "male",
+              "female"
+            ],
+            "title": "Sex",
+            "type": "string"
+          },
+          "weight_lb": {
+            "default": 0,
+            "title": "Weight Lb",
+            "type": "number"
           }
         },
         "required": [
@@ -3154,8 +3373,11 @@
           "id",
           "last_seen",
           "name",
+          "phone",
           "photo",
-          "role"
+          "role",
+          "sex",
+          "weight_lb"
         ],
         "title": "UserAccount",
         "type": "object"
@@ -3166,6 +3388,98 @@
         },
         "title": "UserAccountList",
         "type": "array"
+      },
+      "UserBac": {
+        "description": "The same, for somebody else, on the people page.",
+        "properties": {
+          "assumed_sex": {
+            "default": false,
+            "title": "Assumed Sex",
+            "type": "boolean"
+          },
+          "assumed_weight": {
+            "default": false,
+            "title": "Assumed Weight",
+            "type": "boolean"
+          },
+          "bac": {
+            "default": 0,
+            "title": "Bac",
+            "type": "number"
+          },
+          "drinks": {
+            "default": 0,
+            "title": "Drinks",
+            "type": "number"
+          },
+          "ethanol_g": {
+            "default": 0,
+            "title": "Ethanol G",
+            "type": "number"
+          },
+          "last_pour": {
+            "default": 0,
+            "title": "Last Pour",
+            "type": "integer"
+          },
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
+          },
+          "photo": {
+            "default": "",
+            "title": "Photo",
+            "type": "string"
+          },
+          "pours": {
+            "default": 0,
+            "title": "Pours",
+            "type": "integer"
+          },
+          "sex": {
+            "default": "",
+            "enum": [
+              "",
+              "male",
+              "female"
+            ],
+            "title": "Sex",
+            "type": "string"
+          },
+          "sober_in_hours": {
+            "default": 0,
+            "title": "Sober In Hours",
+            "type": "number"
+          },
+          "user_id": {
+            "default": 0,
+            "title": "User Id",
+            "type": "integer"
+          },
+          "weight_lb": {
+            "default": 0,
+            "title": "Weight Lb",
+            "type": "number"
+          }
+        },
+        "required": [
+          "assumed_sex",
+          "assumed_weight",
+          "bac",
+          "drinks",
+          "ethanol_g",
+          "last_pour",
+          "name",
+          "photo",
+          "pours",
+          "sex",
+          "sober_in_hours",
+          "user_id",
+          "weight_lb"
+        ],
+        "title": "UserBac",
+        "type": "object"
       },
       "UserDraft": {
         "description": "A person being added or changed. An absent field is left as it was.\n\nBlank is not how a password is removed: the machine never sends the current\none back, so a screen cannot tell an untouched field from a deliberately\nemptied one. `clear_password` says so out loud instead.",
@@ -3190,6 +3504,11 @@
             "title": "Password",
             "type": "string"
           },
+          "phone": {
+            "default": "",
+            "title": "Phone",
+            "type": "string"
+          },
           "photo": {
             "default": "",
             "title": "Photo",
@@ -3204,6 +3523,21 @@
             ],
             "title": "Role",
             "type": "string"
+          },
+          "sex": {
+            "default": "",
+            "enum": [
+              "",
+              "male",
+              "female"
+            ],
+            "title": "Sex",
+            "type": "string"
+          },
+          "weight_lb": {
+            "default": 0,
+            "title": "Weight Lb",
+            "type": "number"
           }
         },
         "title": "UserDraft",
@@ -3298,6 +3632,68 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/ws/bac": {
+      "get": {
+        "description": "Administrators, matching the people page this is shown on -- that page is already the one place a whole guest list is visible at once, and this adds a guess about each of their bodies to it.\n\nOnly people who have actually been poured something appear. An account entered last month for somebody who has not turned up is not at 0.00, it is absent, and a list of every guest who ever came reading \"0.00\" would bury the three people the number is for.",
+        "operationId": "get__ws_bac",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BarBac"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Everybody the machine has poured for today, worst first.",
+        "tags": []
+      }
+    },
+    "/ws/bac/me": {
+      "get": {
+        "description": "Open to anybody logged in, guests included: being known by the glass in your hand is what buys you this, and it is the same information as the drinks list they can already see, arithmetic applied.",
+        "operationId": "get__ws_bac_me",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BacEstimate"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Your own, which is the only one you may ask for.",
+        "tags": []
+      }
+    },
     "/ws/background": {
       "delete": {
         "description": "",

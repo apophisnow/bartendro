@@ -195,3 +195,73 @@ def test_a_guest_may_still_read_the_menu_and_their_own_account(bar):
     claim(bar)
     assert bar.get('/ws/display-options').status_code == 200
     assert bar.get('/ws/users/me').status_code == 200
+
+
+# --- the optional details ---------------------------------------------------
+#
+# Four fields somebody may give and nobody has to: an address, a telephone
+# number, a weight and a sex. The last two exist for one reason -- the
+# blood-alcohol estimate -- and the rule that matters for all of them is that
+# each is written only when it was actually sent. Three different screens edit
+# different subsets of this list, and a save from any one of them must not
+# clear what the others collected.
+
+def test_a_guest_may_give_the_details_the_estimate_needs(bar):
+    claim(bar)
+    save(bar, weight_lb=165, sex='female', phone='555-0100')
+    body = me(bar).get_json()
+    assert body['weight_lb'] == 165
+    assert body['sex'] == 'female'
+    assert body['phone'] == '555-0100'
+
+
+def test_saving_one_field_does_not_clear_the_others(bar):
+    """The profile page saves the address on its own; the welcome form
+    collected the rest. Neither may wipe the other's work."""
+    claim(bar, email='sam@example.com', weight_lb=200, sex='male')
+    save(bar, phone='555-0100')
+    body = me(bar).get_json()
+    assert body['email'] == 'sam@example.com'
+    assert body['weight_lb'] == 200
+    assert body['sex'] == 'male'
+    assert body['phone'] == '555-0100'
+
+
+def test_a_weight_can_be_taken_back(bar):
+    """0 is how somebody says "rather not, after all" -- and it is what the
+    estimate reads as not having been told."""
+    claim(bar, weight_lb=200)
+    save(bar, weight_lb=0)
+    assert me(bar).get_json()['weight_lb'] == 0
+
+
+def test_a_negative_weight_is_not_a_rounder_way_of_declining(bar):
+    claim(bar)
+    save(bar, weight_lb=-50)
+    assert me(bar).get_json()['weight_lb'] == 0
+
+
+def test_a_sex_outside_the_two_the_model_knows_is_stored_as_unsaid(bar):
+    """The field exists for Widmark's r, which has two values. Anything else
+    is somebody declining, and the estimate is built to take that."""
+    claim(bar)
+    save(bar, sex='')
+    assert me(bar).get_json()['sex'] == ''
+
+
+def test_the_welcome_form_can_collect_them_at_the_glass(bar):
+    claim(bar, weight_lb=190, sex='male', phone='555-0199')
+    body = me(bar).get_json()
+    assert (body['weight_lb'], body['sex'], body['phone']) == (190, 'male',
+                                                               '555-0199')
+
+
+def test_a_regular_coming_back_keeps_what_they_said_last_time(bar):
+    """A claim with a blank form is somebody re-tapping their glass, not
+    somebody erasing themselves."""
+    claim(bar, weight_lb=190, sex='male')
+    bar.delete('/ws/session')
+    claim(bar, name='sam')
+    body = me(bar).get_json()
+    assert body['weight_lb'] == 190
+    assert body['sex'] == 'male'

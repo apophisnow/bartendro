@@ -72,6 +72,11 @@ class Status(BaseModel):
 #: the machine knows who poured that drink and nothing else follows from it.
 Role = Literal["admin", "staff", "guest"]
 
+#: What the blood-alcohol estimate needs to know, and the only thing it is
+#: asked for. "" is nobody having said, which is an answer the estimate is
+#: built to take -- see bartendro/bac.py.
+Sex = Literal["", "male", "female"]
+
 
 class Session(BaseModel):
     """Who this browser is logged in as."""
@@ -252,6 +257,14 @@ class SystemOptions(BaseModel):
     ask_for_photo: bool = True
     ask_for_email: bool = False
     ask_for_password: bool = True
+    ask_for_phone: bool = False
+    #: Weight and sex feed one number and nothing else: the blood-alcohol
+    #: estimate. Off by default -- a bar not showing that has no business
+    #: asking.
+    ask_for_weight: bool = False
+    ask_for_sex: bool = False
+    #: Whether anybody is offered that estimate at all.
+    show_bac: bool = True
     #: How long a guest known only by their glass stays logged in without
     #: touching anything. Seconds; 0 never logs them out. Staff and admins are
     #: exempt -- they typed a password to get in.
@@ -317,6 +330,11 @@ class DisplayOptions(BaseModel):
     ask_for_photo: bool = True
     ask_for_email: bool = False
     ask_for_password: bool = True
+    ask_for_phone: bool = False
+    ask_for_weight: bool = False
+    ask_for_sex: bool = False
+    #: Whether the "show my BAC" button is offered.
+    show_bac: bool = True
     #: Seconds a guest may stand there doing nothing before the machine forgets
     #: them. 0 never does.
     guest_idle_seconds: int = 30
@@ -359,7 +377,13 @@ class UserAccount(BaseModel):
     has_password: bool = False
     #: Optional and unused: nobody logs in with it and nothing is sent to it.
     email: str = ""
+    #: The same, for a telephone number.
+    phone: str = ""
     photo: str = ""
+    #: Pounds, and 0 for somebody who did not say. Only the blood-alcohol
+    #: estimate reads either of these.
+    weight_lb: float = 0
+    sex: Sex = ""
     created_at: int = 0
     #: Last login or swipe. What "clear out last night's guests" sorts on.
     last_seen: int = 0
@@ -403,6 +427,53 @@ class PourHistory(BaseModel):
 
 class UserAccounts(BaseModel):
     users: List[UserAccount] = Field(default_factory=list)
+
+
+# --- How drunk, roughly -----------------------------------------------------
+
+class BacEstimate(BaseModel):
+    """A guess, and everything needed to present it as one.
+
+    Deliberately carries its own assumptions rather than leaving a screen to
+    remember them. A figure worked out from somebody's stated weight and a
+    figure worked out from a default 140 lb man are different claims, and the
+    only thing that can tell them apart is this model.
+
+    See bartendro/bac.py for what the number is and is not.
+    """
+
+    #: Percent blood alcohol, e.g. 0.042.
+    bac: float = 0
+    #: In US standard drinks -- 14 g of ethanol each.
+    drinks: float = 0
+    ethanol_g: float = 0
+    #: Hours until the model reaches zero, if they stop now.
+    sober_in_hours: float = 0
+    #: True when the figure rests on the default build rather than on
+    #: anything this person said. The screen has to show this.
+    assumed_weight: bool = False
+    assumed_sex: bool = False
+    #: The build it was actually worked out against, assumed or not.
+    weight_lb: float = 0
+    sex: Sex = ""
+    #: How many pours went into it, so "0.00" can be told from "nothing yet".
+    pours: int = 0
+    #: When the last of them was. 0 for none.
+    last_pour: int = 0
+
+
+class UserBac(BacEstimate):
+    """The same, for somebody else, on the people page."""
+
+    user_id: int = 0
+    name: str = ""
+    photo: str = ""
+
+
+class BarBac(BaseModel):
+    """Everyone the machine has poured for tonight, sorted by the estimate."""
+
+    people: List[UserBac] = Field(default_factory=list)
 
 
 # --- Glasses ----------------------------------------------------------------
@@ -819,6 +890,11 @@ class GlassClaim(BaseModel):
     password: str = ""
     #: Optional, and asked for only if the bar has turned the field on.
     email: str = ""
+    phone: str = ""
+    #: Both feed the blood-alcohol estimate and nothing else. Skipping them
+    #: still gets a number, worked out against a default build.
+    weight_lb: float = 0
+    sex: Sex = ""
 
 
 class ProfileUpdate(BaseModel):
@@ -834,6 +910,11 @@ class ProfileUpdate(BaseModel):
     """
 
     email: str = ""
+    phone: str = ""
+    #: Pounds. 0 is a deliberate "rather not say" as much as a never-said: it
+    #: is how somebody takes the figure back out once they have given it.
+    weight_lb: float = 0
+    sex: Sex = ""
     #: The new password. Blank is not "remove it" -- see `clear_password` on
     #: UserDraft for why an empty string cannot mean that.
     password: str = ""
@@ -868,6 +949,9 @@ class UserDraft(BaseModel):
     #: staff and admins, who have no other way in.
     clear_password: bool = False
     email: str = ""
+    phone: str = ""
+    weight_lb: float = 0
+    sex: Sex = ""
     photo: str = ""
 
 

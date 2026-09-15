@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
+import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import Avatar from "@/components/Avatar";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -26,6 +27,7 @@ export default function MainNav() {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   const { isAuthenticated, isStaff, logout, session } = useAuth();
+  const { options: display } = useDisplayOptions();
 
   const go = (path: string) => {
     navigate(path);
@@ -119,6 +121,14 @@ export default function MainNav() {
                   <Button variant="ghost" className="justify-start" onClick={() => go("/me")}>
                     Your account
                   </Button>
+                  {/* The same page, named for the thing on it. Somebody
+                      wondering how they are doing is not going to look for it
+                      under "your account", and it is the first card there. */}
+                  {display.show_bac && (
+                    <Button variant="ghost" className="justify-start" onClick={() => go("/me")}>
+                      Show my BAC
+                    </Button>
+                  )}
                   <Button variant="ghost" className="justify-start" onClick={handleLogout}>
                     Log out
                   </Button>

@@ -4,6 +4,48 @@
  */
 
 export interface paths {
+    "/ws/bac": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Everybody the machine has poured for today, worst first.
+         * @description Administrators, matching the people page this is shown on -- that page is already the one place a whole guest list is visible at once, and this adds a guess about each of their bodies to it.
+         *
+         *     Only people who have actually been poured something appear. An account entered last month for somebody who has not turned up is not at 0.00, it is absent, and a list of every guest who ever came reading "0.00" would bury the three people the number is for.
+         */
+        get: operations["get__ws_bac"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ws/bac/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your own, which is the only one you may ask for.
+         * @description Open to anybody logged in, guests included: being known by the glass in your hand is what buys you this, and it is the same information as the drinks list they can already see, arithmetic applied.
+         */
+        get: operations["get__ws_bac_me"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ws/background": {
         parameters: {
             query?: never;
@@ -1255,6 +1297,78 @@ export interface components {
             /** Arranged */
             arranged: number;
         };
+        /**
+         * BacEstimate
+         * @description A guess, and everything needed to present it as one.
+         *
+         *     Deliberately carries its own assumptions rather than leaving a screen to
+         *     remember them. A figure worked out from somebody's stated weight and a
+         *     figure worked out from a default 140 lb man are different claims, and the
+         *     only thing that can tell them apart is this model.
+         *
+         *     See bartendro/bac.py for what the number is and is not.
+         */
+        BacEstimate: {
+            /**
+             * Assumed Sex
+             * @default false
+             */
+            assumed_sex: boolean;
+            /**
+             * Assumed Weight
+             * @default false
+             */
+            assumed_weight: boolean;
+            /**
+             * Bac
+             * @default 0
+             */
+            bac: number;
+            /**
+             * Drinks
+             * @default 0
+             */
+            drinks: number;
+            /**
+             * Ethanol G
+             * @default 0
+             */
+            ethanol_g: number;
+            /**
+             * Last Pour
+             * @default 0
+             */
+            last_pour: number;
+            /**
+             * Pours
+             * @default 0
+             */
+            pours: number;
+            /**
+             * Sex
+             * @default
+             * @enum {string}
+             */
+            sex: "" | "male" | "female";
+            /**
+             * Sober In Hours
+             * @default 0
+             */
+            sober_in_hours: number;
+            /**
+             * Weight Lb
+             * @default 0
+             */
+            weight_lb: number;
+        };
+        /**
+         * BarBac
+         * @description Everyone the machine has poured for tonight, sorted by the estimate.
+         */
+        BarBac: {
+            /** People */
+            people: components["schemas"]["UserBac"][];
+        };
         /** BulkSaved */
         BulkSaved: {
             /** Saved */
@@ -1540,10 +1654,25 @@ export interface components {
              */
             ask_for_password: boolean;
             /**
+             * Ask For Phone
+             * @default false
+             */
+            ask_for_phone: boolean;
+            /**
              * Ask For Photo
              * @default true
              */
             ask_for_photo: boolean;
+            /**
+             * Ask For Sex
+             * @default false
+             */
+            ask_for_sex: boolean;
+            /**
+             * Ask For Weight
+             * @default false
+             */
+            ask_for_weight: boolean;
             /**
              * Background Blur
              * @default 3
@@ -1611,6 +1740,11 @@ export interface components {
              * @default 30
              */
             shot_size: number;
+            /**
+             * Show Bac
+             * @default true
+             */
+            show_bac: boolean;
             /**
              * Show Double
              * @default true
@@ -1990,10 +2124,26 @@ export interface components {
              */
             password?: string;
             /**
+             * Phone
+             * @default
+             */
+            phone?: string;
+            /**
              * Photo
              * @default
              */
             photo?: string;
+            /**
+             * Sex
+             * @default
+             * @enum {string}
+             */
+            sex?: "" | "male" | "female";
+            /**
+             * Weight Lb
+             * @default 0
+             */
+            weight_lb?: number;
         };
         /**
          * GlassDraft
@@ -2597,10 +2747,25 @@ export interface components {
              */
             ask_for_password?: boolean;
             /**
+             * Ask For Phone
+             * @default false
+             */
+            ask_for_phone?: boolean;
+            /**
              * Ask For Photo
              * @default true
              */
             ask_for_photo?: boolean;
+            /**
+             * Ask For Sex
+             * @default false
+             */
+            ask_for_sex?: boolean;
+            /**
+             * Ask For Weight
+             * @default false
+             */
+            ask_for_weight?: boolean;
             /**
              * Background Blur
              * @default 3
@@ -2671,6 +2836,11 @@ export interface components {
              * @default false
              */
             show_advanced_tools?: boolean;
+            /**
+             * Show Bac
+             * @default true
+             */
+            show_bac?: boolean;
             /**
              * Show Double
              * @default true
@@ -2951,6 +3121,22 @@ export interface components {
              * @default
              */
             password?: string;
+            /**
+             * Phone
+             * @default
+             */
+            phone?: string;
+            /**
+             * Sex
+             * @default
+             * @enum {string}
+             */
+            sex?: "" | "male" | "female";
+            /**
+             * Weight Lb
+             * @default 0
+             */
+            weight_lb?: number;
         };
         /** RecipeBulkDelete */
         RecipeBulkDelete: {
@@ -3211,10 +3397,25 @@ export interface components {
              */
             ask_for_password: boolean;
             /**
+             * Ask For Phone
+             * @default false
+             */
+            ask_for_phone: boolean;
+            /**
              * Ask For Photo
              * @default true
              */
             ask_for_photo: boolean;
+            /**
+             * Ask For Sex
+             * @default false
+             */
+            ask_for_sex: boolean;
+            /**
+             * Ask For Weight
+             * @default false
+             */
+            ask_for_weight: boolean;
             /**
              * Background Blur
              * @default 3
@@ -3285,6 +3486,11 @@ export interface components {
              * @default false
              */
             show_advanced_tools: boolean;
+            /**
+             * Show Bac
+             * @default true
+             */
+            show_bac: boolean;
             /**
              * Show Double
              * @default true
@@ -3469,6 +3675,11 @@ export interface components {
              */
             name: string;
             /**
+             * Phone
+             * @default
+             */
+            phone: string;
+            /**
              * Photo
              * @default
              */
@@ -3479,9 +3690,92 @@ export interface components {
              * @enum {string}
              */
             role: "admin" | "staff" | "guest";
+            /**
+             * Sex
+             * @default
+             * @enum {string}
+             */
+            sex: "" | "male" | "female";
+            /**
+             * Weight Lb
+             * @default 0
+             */
+            weight_lb: number;
         };
         /** UserAccountList */
         UserAccountList: components["schemas"]["UserAccount"][];
+        /**
+         * UserBac
+         * @description The same, for somebody else, on the people page.
+         */
+        UserBac: {
+            /**
+             * Assumed Sex
+             * @default false
+             */
+            assumed_sex: boolean;
+            /**
+             * Assumed Weight
+             * @default false
+             */
+            assumed_weight: boolean;
+            /**
+             * Bac
+             * @default 0
+             */
+            bac: number;
+            /**
+             * Drinks
+             * @default 0
+             */
+            drinks: number;
+            /**
+             * Ethanol G
+             * @default 0
+             */
+            ethanol_g: number;
+            /**
+             * Last Pour
+             * @default 0
+             */
+            last_pour: number;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Photo
+             * @default
+             */
+            photo: string;
+            /**
+             * Pours
+             * @default 0
+             */
+            pours: number;
+            /**
+             * Sex
+             * @default
+             * @enum {string}
+             */
+            sex: "" | "male" | "female";
+            /**
+             * Sober In Hours
+             * @default 0
+             */
+            sober_in_hours: number;
+            /**
+             * User Id
+             * @default 0
+             */
+            user_id: number;
+            /**
+             * Weight Lb
+             * @default 0
+             */
+            weight_lb: number;
+        };
         /**
          * UserDraft
          * @description A person being added or changed. An absent field is left as it was.
@@ -3512,6 +3806,11 @@ export interface components {
              */
             password?: string;
             /**
+             * Phone
+             * @default
+             */
+            phone?: string;
+            /**
              * Photo
              * @default
              */
@@ -3522,6 +3821,17 @@ export interface components {
              * @enum {string}
              */
             role?: "admin" | "staff" | "guest";
+            /**
+             * Sex
+             * @default
+             * @enum {string}
+             */
+            sex?: "" | "male" | "female";
+            /**
+             * Weight Lb
+             * @default 0
+             */
+            weight_lb?: number;
         };
         /**
          * ValidationError
@@ -3571,6 +3881,64 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    get__ws_bac: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BarBac"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    get__ws_bac_me: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BacEstimate"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
     post__ws_background: {
         parameters: {
             query?: never;

@@ -158,9 +158,20 @@ def _record_pour(drink, recipe, size_ml, when=None):
     # The lines need the pour's id, and nothing is committed until they are all
     # written: half a pour in the log is worse than none of it.
     db.session.flush()
+
+    # The strength is copied out of the catalogue here rather than joined to it
+    # later, for the same reason the drink's name is copied: the catalogue
+    # describes the bottle on the machine now, and "how strong was Saturday"
+    # is not a question about now. Re-pointing a pump would otherwise silently
+    # rewrite the history.
     for ingredient_id, ml in recipe.items():
-        db.session.add(PourIngredient(pour_id=pour.id,
-                                      ingredient_id=ingredient_id, ml=ml))
+        ingredient = db.session.get(Ingredient, ingredient_id)
+        db.session.add(PourIngredient(
+            pour_id=pour.id,
+            ingredient_id=ingredient_id,
+            ml=ml,
+            abv=float(ingredient.abv or 0) if ingredient else None,
+        ))
     db.session.commit()
     return pour
 

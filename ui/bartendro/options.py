@@ -61,6 +61,17 @@ bartendro_options = {
     'ask_for_photo': True,
     'ask_for_email': False,
     'ask_for_password': True,
+    'ask_for_phone': False,
+    # Weight and sex are asked for one reason and feed one number: the
+    # blood-alcohol estimate. Off by default, because a bar that is not
+    # showing that number has no business asking, and because they are the two
+    # most personal things on the form.
+    'ask_for_weight': False,
+    'ask_for_sex': False,
+    # Whether anybody is offered the estimate at all. Somebody who has been
+    # asked their weight and sex and is then shown nothing has been asked for
+    # nothing, so this is what the two above are for.
+    'show_bac': True,
     # How long a guest identified only by their glass stays logged in without
     # touching anything. Somebody wanting to know whose glass this is taps it,
     # reads the answer and walks off -- and the next person at the machine

@@ -13,6 +13,8 @@ import type {
   Outcome,
   Session,
   PourHistory,
+  BacEstimate,
+  UserBac,
   ProfileUpdate,
   UserAccount,
   Glass,
@@ -236,6 +238,26 @@ export async function fetchPours(
   const res = await fetch(`${API_BASE}/ws/pours${query ? `?${query}` : ""}`);
   if (!res.ok) throw new Error(await explain(res, `Could not read the orders: ${res.status}`));
   return res.json();
+}
+
+// --- how drunk, roughly ---
+//
+// Split the same way the pours are, and for a stronger reason: this is a guess
+// about somebody's body, so "me" being its own address is what stops a guest
+// asking for anybody else's by changing a number.
+
+/** Your own estimate. Anybody logged in, guests included. */
+export async function fetchMyBac(): Promise<BacEstimate> {
+  const res = await fetch(`${API_BASE}/ws/bac/me`);
+  if (!res.ok) throw new Error(await explain(res, `Could not work that out: ${res.status}`));
+  return res.json();
+}
+
+/** Everyone the machine has poured for today, worst first. Admins only. */
+export async function fetchBarBac(): Promise<UserBac[]> {
+  const res = await fetch(`${API_BASE}/ws/bac`);
+  if (!res.ok) throw new Error(await explain(res, `Could not read that: ${res.status}`));
+  return (await res.json()).people;
 }
 
 // --- the picture behind the menu ---

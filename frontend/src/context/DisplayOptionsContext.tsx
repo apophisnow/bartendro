@@ -34,6 +34,12 @@ const DEFAULTS: DisplayOptions = {
   ask_for_photo: true,
   ask_for_email: false,
   ask_for_password: true,
+  ask_for_phone: false,
+  // The two the blood-alcohol estimate needs. Off, matching the machine: a
+  // screen that cannot reach it must not start asking people their weight.
+  ask_for_weight: false,
+  ask_for_sex: false,
+  show_bac: true,
   // Matching the machine's own default. If it cannot be reached, a guest is
   // still forgotten after half a minute rather than left logged in forever on
   // a tablet nobody is standing at.

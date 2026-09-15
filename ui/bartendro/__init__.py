@@ -114,7 +114,7 @@ from bartendro.view.ws import ingredient as ws_ingredient, dispenser as ws_dispe
                               misc as ws_misc, liquidlevel, option as ws_options, \
                               network as ws_network, report as ws_report, \
                               user as ws_user, glass as ws_glass, \
-                              pours as ws_pours
+                              pours as ws_pours, bac as ws_bac
 
 
 @app.before_request

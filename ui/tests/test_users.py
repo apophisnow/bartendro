@@ -67,8 +67,8 @@ def test_the_list_is_the_administrators_business(bar):
 def test_a_password_never_comes_back(bar):
     everyone = users(as_admin(bar))
     assert set(everyone['karl']) == {'id', 'name', 'role', 'has_password',
-                                     'email', 'photo', 'created_at',
-                                     'last_seen'}
+                                     'email', 'phone', 'weight_lb', 'sex',
+                                     'photo', 'created_at', 'last_seen'}
     assert everyone['karl']['has_password'] is True
     assert everyone['jo']['has_password'] is False
 

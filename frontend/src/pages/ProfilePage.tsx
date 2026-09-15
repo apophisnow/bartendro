@@ -6,6 +6,9 @@ import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import type { PourEntry, UserAccount } from "@/types";
 import PourList from "@/components/PourList";
 import Avatar from "@/components/Avatar";
+import BacPanel from "@/components/BacPanel";
+import { useUnits } from "@/hooks/useUnits";
+import type { Sex } from "@/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,10 +27,22 @@ import { Camera } from "lucide-react";
  * authorisation model; both stay an administrator's job on the people page.
  */
 
+const SEXES: { value: Sex; label: string }[] = [
+  { value: "male", label: "Male" },
+  { value: "female", label: "Female" },
+  { value: "", label: "Rather not" },
+];
+
 export default function ProfilePage() {
   const [me, setMe] = useState<UserAccount | null>(null);
   const [drinks, setDrinks] = useState<PourEntry[] | null>(null);
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  // Held in whatever unit is being shown; converted once on save, because the
+  // column is pounds and round-tripping a kilo figure through it on every
+  // keystroke walks the number away from what was typed.
+  const [weight, setWeight] = useState("");
+  const [sex, setSex] = useState<Sex>("");
   const [current, setCurrent] = useState("");
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
@@ -35,21 +50,38 @@ export default function ProfilePage() {
   const camera = useRef<HTMLInputElement>(null);
   const { refresh } = useAuth();
   const { options: display } = useDisplayOptions();
+  const units = useUnits();
   // The data-collection settings govern what the machine asks a guest for,
   // wherever it asks. Staff and admins are exempt from the password one:
   // it is how they log in at all, so a bar that has stopped offering guests a
   // password must not also lock its own people out of changing theirs.
   const isGuest = me?.role === "guest";
   const maySetPassword = !isGuest || Boolean(display.ask_for_password);
+  // A field the bar has switched off is not offered -- except to staff and
+  // admins, who are not the people the data-collection settings are about.
+  const asked = (on: boolean) => !isGuest || Boolean(on);
+  const showEmail = asked(display.ask_for_email);
+  const showPhone = asked(display.ask_for_phone);
+  const showWeight = asked(display.ask_for_weight);
+  const showSex = asked(display.ask_for_sex);
+  // The estimate itself is a separate switch: a bar may want the number
+  // without asking anybody anything, and it works on an assumed build.
+  const showBac = Boolean(display.show_bac);
 
   const load = useCallback(() => {
     fetchMe()
       .then((who) => {
         setMe(who);
         setEmail(who.email);
+        setPhone(who.phone);
+        setSex(who.sex);
+        setWeight(who.weight_lb ? String(units.toWeight(who.weight_lb)) : "");
       })
       .catch((err) => toast.error((err as Error).message));
-  }, []);
+    // The weight is put into the box in whichever unit the bar reads, so a
+    // switch from pounds to kilos has to re-read it rather than leave 165
+    // sitting under a "kg" label.
+  }, [units]);
 
   useEffect(load, [load]);
 
@@ -78,11 +110,36 @@ export default function ProfilePage() {
     }
   };
 
-  const saveEmail = async () => {
+  const saveContact = async () => {
     setBusy(true);
     try {
-      setMe(await saveProfile({ email }));
-      toast.success(email.trim() ? "Address saved" : "Address removed");
+      setMe(await saveProfile({ email, phone }));
+      toast.success("Saved");
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /**
+   * The two the estimate needs.
+   *
+   * Sent together and only when deliberately saved, so the page is not
+   * writing a half-typed weight on every keystroke. An empty field is 0,
+   * which is how somebody takes the figure back out again.
+   */
+  const saveBody = async () => {
+    setBusy(true);
+    try {
+      const typed = Number(weight);
+      setMe(
+        await saveProfile({
+          weight_lb: typed > 0 ? units.fromWeight(typed) : 0,
+          sex,
+        })
+      );
+      toast.success("Saved");
     } catch (err) {
       toast.error((err as Error).message);
     } finally {
@@ -154,6 +211,8 @@ export default function ProfilePage() {
         </Button>
       </div>
 
+      {showBac && <BacPanel />}
+
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">Your drinks</CardTitle>
@@ -170,22 +229,91 @@ export default function ProfilePage() {
         </CardContent>
       </Card>
 
-      {(!isGuest || display.ask_for_email) && (
+      {(showEmail || showPhone) && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">Email</CardTitle>
+            <CardTitle className="text-lg">How to reach you</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
-            <Input
-              type="email"
-              value={email}
-              placeholder="sam@example.com"
-              onChange={(e) => setEmail(e.target.value)}
-            />
+            {showEmail && (
+              <Input
+                type="email"
+                autoComplete="email"
+                value={email}
+                placeholder="sam@example.com"
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            )}
+            {showPhone && (
+              <Input
+                type="tel"
+                autoComplete="tel"
+                value={phone}
+                placeholder="555 0100"
+                onChange={(e) => setPhone(e.target.value)}
+              />
+            )}
             <p className="text-xs text-muted-foreground">
-              Optional. Nothing is sent to it — the bar asked for it, and that is all it is for.
+              Optional. Nothing is sent to either — the bar asked, and that is all they are for.
             </p>
-            <Button size="sm" disabled={busy || email === me.email} onClick={saveEmail}>
+            <Button
+              size="sm"
+              disabled={busy || (email === me.email && phone === me.phone)}
+              onClick={saveContact}
+            >
+              Save
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {(showWeight || showSex) && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">For the estimate</CardTitle>
+            <p className="text-xs text-muted-foreground">
+              These two are used for one thing: working out the number above. Skip them and it
+              assumes an average build instead, and says so.
+            </p>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {showWeight && (
+              <label className="block space-y-1">
+                <span className="text-sm font-medium">Weight ({units.weightUnit})</span>
+                <Input
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  value={weight}
+                  placeholder={units.metric ? "64" : "140"}
+                  onChange={(e) => setWeight(e.target.value)}
+                />
+              </label>
+            )}
+            {showSex && (
+              <fieldset className="space-y-1">
+                <legend className="text-sm font-medium">Sex</legend>
+                <div className="grid grid-cols-3 gap-2">
+                  {SEXES.map((option) => (
+                    <Button
+                      key={option.value}
+                      type="button"
+                      variant={sex === option.value ? "default" : "secondary"}
+                      onClick={() => setSex(option.value)}
+                    >
+                      {option.label}
+                    </Button>
+                  ))}
+                </div>
+                {/* Said plainly rather than left to be wondered about. The
+                    field is here for one number and nothing else reads it. */}
+                <span className="block text-xs text-muted-foreground">
+                  Alcohol spreads through body water, and the average fraction differs. That is the
+                  whole of what this is for.
+                </span>
+              </fieldset>
+            )}
+            <Button size="sm" disabled={busy} onClick={saveBody}>
               Save
             </Button>
           </CardContent>

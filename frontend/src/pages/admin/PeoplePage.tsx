@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { fetchUsers, createUser, saveUser, deleteUser } from "@/api";
+import { fetchBarBac, fetchUsers, createUser, saveUser, deleteUser } from "@/api";
 import { useAuth } from "@/context/AuthContext";
-import type { Role, UserAccount } from "@/types";
+import { useDisplayOptions } from "@/context/DisplayOptionsContext";
+import { useUnits } from "@/hooks/useUnits";
+import { band } from "@/lib/bac";
+import { formatBac } from "@/lib/units";
+import type { Role, Sex, UserAccount, UserBac } from "@/types";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import Avatar from "@/components/Avatar";
@@ -57,19 +61,39 @@ function seenPhrase(stamp: number): string {
   return stamp ? `seen ${since(stamp)}` : "never seen";
 }
 
+const SEXES: { value: Sex; label: string }[] = [
+  { value: "male", label: "M" },
+  { value: "female", label: "F" },
+  { value: "", label: "--" },
+];
+
 interface Draft {
   id: number | null;
   name: string;
   role: Role;
   password: string;
   hadPassword: boolean;
+  /** As typed, in whatever unit is being shown. "" is not given. */
+  weight: string;
+  sex: Sex;
 }
 
-const BLANK: Draft = { id: null, name: "", role: "guest", password: "", hadPassword: false };
+const BLANK: Draft = {
+  id: null,
+  name: "",
+  role: "guest",
+  password: "",
+  hadPassword: false,
+  weight: "",
+  sex: "",
+};
 
 export default function PeoplePage() {
   const { session } = useAuth();
+  const { options: display } = useDisplayOptions();
+  const units = useUnits();
   const [people, setPeople] = useState<UserAccount[] | null>(null);
+  const [drunk, setDrunk] = useState<Map<number, UserBac>>(new Map());
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
   const [removing, setRemoving] = useState<UserAccount | null>(null);
@@ -81,6 +105,20 @@ export default function PeoplePage() {
   }, []);
 
   useEffect(load, [load]);
+
+  /**
+   * How drunk the machine thinks each of them is.
+   *
+   * Only for people it has actually poured for today, so most of the list has
+   * nothing against it -- which is the point. Failing quietly: a people page
+   * that will not load because a guess would not is a worse page.
+   */
+  useEffect(() => {
+    if (!display.show_bac) return;
+    fetchBarBac()
+      .then((rows) => setDrunk(new Map(rows.map((r) => [r.user_id, r]))))
+      .catch(() => undefined);
+  }, [display.show_bac]);
 
   // The last administrator cannot be demoted or removed: there would be nobody
   // left who could put one back. The machine refuses either way -- this only
@@ -100,10 +138,13 @@ export default function PeoplePage() {
     try {
       // A blank password is left out rather than sent: the machine never gives
       // the current one back, so blank means untouched, not cleared.
+      const typed = Number(draft.weight);
       const body = {
         name,
         role: draft.role,
         ...(draft.password ? { password: draft.password } : {}),
+        weight_lb: typed > 0 ? units.fromWeight(typed) : 0,
+        sex: draft.sex,
       };
       if (draft.id === null) await createUser(body);
       else await saveUser(draft.id, body);
@@ -147,6 +188,14 @@ export default function PeoplePage() {
         Add someone
       </Button>
 
+      {drunk.size > 0 && (
+        <p className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
+          The figures below are guesses from what this machine poured — not from what anybody drank,
+          and not from anything they had elsewhere. They are for the bar's own sense of how the
+          evening is going, and are no basis for telling anybody they can drive.
+        </p>
+      )}
+
       {ROLES.map(({ value, title, detail }) => {
         const group = people.filter((p) => p.role === value);
         if (group.length === 0) return null;
@@ -180,6 +229,21 @@ export default function PeoplePage() {
                           from one place. */}
                       {seenPhrase(person.last_seen)}
                     </span>
+                    {/* A guess, and labelled as one on the row rather than
+                        explained once in a footnote nobody scrolls to. */}
+                    {drunk.has(person.id) && (
+                      <span className="flex items-center gap-1.5 text-xs">
+                        <span
+                          className={`font-semibold tabular-nums ${band(drunk.get(person.id)!.bac).tone}`}
+                        >
+                          ~{formatBac(drunk.get(person.id)!.bac)}
+                        </span>
+                        <span className="text-muted-foreground">
+                          est. after {drunk.get(person.id)!.drinks.toFixed(1)} drinks
+                          {drunk.get(person.id)!.assumed_weight && ", assumed build"}
+                        </span>
+                      </span>
+                    )}
                     {person.email && (
                       <span className="block truncate text-xs text-muted-foreground">
                         {person.email}
@@ -197,6 +261,8 @@ export default function PeoplePage() {
                         role: person.role,
                         password: "",
                         hadPassword: person.has_password,
+                        weight: person.weight_lb ? String(units.toWeight(person.weight_lb)) : "",
+                        sex: person.sex,
                       })
                     }
                   >
@@ -257,6 +323,40 @@ export default function PeoplePage() {
                   {ROLES.find((r) => r.value === draft.role)?.detail}
                 </p>
               </fieldset>
+
+              <div className="flex gap-3">
+                <label className="block flex-1 space-y-1">
+                  <span className="text-sm font-medium">Weight ({units.weightUnit})</span>
+                  <Input
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    value={draft.weight}
+                    placeholder="not given"
+                    onChange={(e) => setDraft({ ...draft, weight: e.target.value })}
+                  />
+                </label>
+                <fieldset className="flex-1 space-y-1">
+                  <legend className="text-sm font-medium">Sex</legend>
+                  <div className="grid grid-cols-3 gap-1">
+                    {SEXES.map((option) => (
+                      <Button
+                        key={option.value}
+                        type="button"
+                        size="sm"
+                        variant={draft.sex === option.value ? "default" : "secondary"}
+                        onClick={() => setDraft({ ...draft, sex: option.value })}
+                      >
+                        {option.label}
+                      </Button>
+                    ))}
+                  </div>
+                </fieldset>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Both feed the blood-alcohol estimate and nothing else. Left blank, it assumes an
+                average build and says so.
+              </p>
 
               <label className="block space-y-1">
                 <span className="text-sm font-medium">Password</span>

@@ -5,7 +5,8 @@ import { useAuth } from "@/context/AuthContext";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import { useIdle } from "@/hooks/useIdle";
 import { useScrollLock } from "@/hooks/useScrollLock";
-import type { Glass } from "@/types";
+import type { Glass, Sex } from "@/types";
+import { useUnits } from "@/hooks/useUnits";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -46,6 +47,12 @@ type Stage =
   | { at: "welcome"; uid: string; glass: Glass | null }
   | { at: "hello"; name: string };
 
+const SEXES: { value: Sex; label: string }[] = [
+  { value: "male", label: "Male" },
+  { value: "female", label: "Female" },
+  { value: "", label: "Rather not" },
+];
+
 export default function WelcomeOverlay({ required }: { required: boolean }) {
   const [stage, setStage] = useState<Stage>({ at: "waiting" });
   const [open, setOpen] = useState(false);
@@ -55,23 +62,36 @@ export default function WelcomeOverlay({ required }: { required: boolean }) {
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [weight, setWeight] = useState("");
+  const [sex, setSex] = useState<Sex>("");
   const [photo, setPhoto] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const camera = useRef<HTMLInputElement>(null);
   const { refresh } = useAuth();
   const { options: display } = useDisplayOptions();
+  const units = useUnits();
   const guestsMayAdd = Boolean(display.guests_may_add_glasses);
   // Which fields the bar has asked for. A name is never among them: without
   // one there is nobody to attribute a drink to.
   const askPhoto = Boolean(display.ask_for_photo);
   const askEmail = Boolean(display.ask_for_email);
   const askPassword = Boolean(display.ask_for_password);
+  const askPhone = Boolean(display.ask_for_phone);
+  // The two the blood-alcohol estimate needs. Grouped under one heading on
+  // the form, because asked side by side and unexplained they read as a
+  // machine being nosy rather than as a machine doing arithmetic.
+  const askWeight = Boolean(display.ask_for_weight);
+  const askSex = Boolean(display.ask_for_sex);
 
   const reset = useCallback(() => {
     setStage({ at: "waiting" });
     setName("");
     setPassword("");
     setEmail("");
+    setPhone("");
+    setWeight("");
+    setSex("");
     setPhoto(null);
   }, []);
 
@@ -127,11 +147,18 @@ export default function WelcomeOverlay({ required }: { required: boolean }) {
     if (!name.trim()) return toast.error("We need a name to put on it");
     setBusy(true);
     try {
+      // Only what was actually filled in. A blank field is somebody skipping
+      // it, and sending "" would clear what a regular told the machine last
+      // time they were here.
+      const typedWeight = Number(weight);
       const result = await claimGlass({
         nfc_uid: uid,
         name: name.trim(),
         ...(password ? { password } : {}),
         ...(email.trim() ? { email: email.trim() } : {}),
+        ...(phone.trim() ? { phone: phone.trim() } : {}),
+        ...(typedWeight > 0 ? { weight_lb: units.fromWeight(typedWeight) } : {}),
+        ...(sex ? { sex } : {}),
       });
       // After the claim, because the claim is what creates the guest and a
       // picture needs a row to belong to. A photo that will not upload is not
@@ -269,6 +296,53 @@ export default function WelcomeOverlay({ required }: { required: boolean }) {
                     onChange={(e) => setEmail(e.target.value)}
                   />
                 </label>
+              )}
+
+              {askPhone && (
+                <label className="block space-y-1">
+                  <span className="text-sm font-medium">Phone (optional)</span>
+                  <Input
+                    type="tel"
+                    autoComplete="tel"
+                    value={phone}
+                    placeholder="555 0100"
+                    onChange={(e) => setPhone(e.target.value)}
+                  />
+                </label>
+              )}
+
+              {(askWeight || askSex) && (
+                <div className="space-y-2">
+                  <span className="text-sm font-medium">Optional</span>
+                  <p className="text-xs text-muted-foreground">
+                    Only used to guess your blood alcohol later, which is for fun. Skip them and it
+                    assumes an average build.
+                  </p>
+                  {askWeight && (
+                    <Input
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      value={weight}
+                      placeholder={`Weight in ${units.weightUnit}`}
+                      onChange={(e) => setWeight(e.target.value)}
+                    />
+                  )}
+                  {askSex && (
+                    <div className="grid grid-cols-3 gap-2">
+                      {SEXES.map((option) => (
+                        <Button
+                          key={option.value}
+                          type="button"
+                          variant={sex === option.value ? "default" : "secondary"}
+                          onClick={() => setSex(option.value)}
+                        >
+                          {option.label}
+                        </Button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               )}
 
               {askPassword && (

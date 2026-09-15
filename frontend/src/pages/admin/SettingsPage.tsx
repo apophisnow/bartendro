@@ -392,11 +392,56 @@ export default function SettingsPage() {
             onChange={(v) => commit("ask_for_email", v)}
           />
           <SwitchRow
+            label="Ask for a phone number"
+            hint="Stored and nothing more, like the address."
+            checked={options.ask_for_phone}
+            onChange={(v) => commit("ask_for_phone", v)}
+          />
+          <SwitchRow
             label="Offer a password"
             hint="How a guest gets their name back without the glass — a different tumbler, a phone, or next week. Off, guests are known by their glass alone. Staff and admins always have one; it is how they log in."
             checked={options.ask_for_password}
             onChange={(v) => commit("ask_for_password", v)}
           />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">Blood alcohol</CardTitle>
+          <p className="text-xs text-muted-foreground">
+            A rough guess at how drunk somebody is, from what this machine has poured them. It is
+            arithmetic on the log, not a measurement, and every screen that shows it says so. Admins
+            see the whole bar on the People page; everybody else sees only their own.
+          </p>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <SwitchRow
+            label={'Offer "Show my BAC"'}
+            hint="A button on somebody's own account page. Works whether or not they told the machine anything about themselves — it falls back to an average build and says so."
+            checked={options.show_bac}
+            onChange={(v) => commit("show_bac", v)}
+          />
+          {/* Under this heading rather than with the rest of the form, because
+              these two are only ever asked for the number above -- and a bar
+              that has switched it off has no reason to ask at all. */}
+          <SwitchRow
+            label="Ask for a weight"
+            hint="Makes the guess theirs rather than an average person's. Skipped, it assumes 140 lb."
+            checked={options.ask_for_weight}
+            onChange={(v) => commit("ask_for_weight", v)}
+          />
+          <SwitchRow
+            label="Ask for a sex"
+            hint="Alcohol spreads through body water and the average fraction differs, which is the whole of what the field is used for. Skipped, it assumes male."
+            checked={options.ask_for_sex}
+            onChange={(v) => commit("ask_for_sex", v)}
+          />
+          {!options.show_bac && (options.ask_for_weight || options.ask_for_sex) && (
+            <p className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
+              Nothing is showing the estimate, so these two are being collected and never used.
+            </p>
+          )}
         </CardContent>
       </Card>
 

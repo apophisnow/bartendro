@@ -35,10 +35,44 @@ def _out(user):
         # Whether one is set. The hash itself never leaves the machine.
         has_password=user.has_password,
         email=user.email or '',
+        phone=user.phone or '',
+        weight_lb=user.weight_lb or 0,
+        sex=user.sex if user.sex in ('male', 'female') else '',
         photo=user.photo or '',
         created_at=user.created_at or 0,
         last_seen=user.last_seen or 0,
     )
+
+
+#: What somebody is asked and nobody is required to give. Each is written
+#: only when it was actually sent, so a screen that edits one of them cannot
+#: clear the rest -- the welcome form, the profile page and the people page
+#: each send a different subset.
+DETAILS = ('email', 'phone', 'weight_lb', 'sex')
+
+
+def _apply_details(user, draft, sent=None):
+    """Copy the optional fields off a draft onto a person.
+
+    Shared by the three places that write them, because they had drifted
+    apart once already: an administrator editing somebody could set an
+    address the guest themselves could not.
+
+    `sent` absent means write them all, which is what creating somebody does.
+    """
+
+    for field in DETAILS:
+        if sent is not None and field not in sent:
+            continue
+        value = getattr(draft, field)
+        if field == 'weight_lb':
+            # Negative is not a rounder way of saying "rather not say"; 0 is,
+            # and it is what the estimate reads as "they did not tell us".
+            user.weight_lb = max(0.0, float(value or 0))
+        elif field == 'sex':
+            user.sex = value if value in ('male', 'female') else ''
+        else:
+            setattr(user, field, (value or '').strip())
 
 
 def _named(name, besides=None):
@@ -87,6 +121,7 @@ def ws_user_create():
     now = int(time())
     user = User(name, draft.role, now)
     user.photo = draft.photo
+    _apply_details(user, draft)
     user.set_password(draft.password)
     db.session.add(user)
     db.session.commit()
@@ -120,8 +155,7 @@ def ws_user_save(user_id):
             raise BadRequest("%s is the only administrator" % user.name)
         user.role = draft.role
 
-    if 'email' in sent:
-        user.email = draft.email.strip()
+    _apply_details(user, draft, sent)
 
     if 'photo' in sent:
         user.photo = draft.photo
@@ -202,8 +236,7 @@ def ws_me_save():
     body = request.context.json
     sent = body.model_fields_set
 
-    if 'email' in sent:
-        current_user.email = body.email.strip()
+    _apply_details(current_user, body, sent)
 
     if body.password:
         # Whoever is holding the glass is already logged in as its owner, so

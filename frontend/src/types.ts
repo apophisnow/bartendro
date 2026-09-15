@@ -58,6 +58,15 @@ export type UserAccount = S["UserAccount"];
 /** What someone may do. Guest is authenticated without being authorised. */
 export type Role = Session["role"];
 
+/** A guess at how drunk somebody is, carrying its own assumptions. */
+export type BacEstimate = S["BacEstimate"];
+
+/** The same, for somebody else, on the people page. */
+export type UserBac = S["UserBac"];
+
+/** What somebody may say about themselves, for the estimate. */
+export type Sex = UserAccount["sex"];
+
 /** A physical glass with an NFC tag in its base. */
 export type Glass = S["Glass"];
 

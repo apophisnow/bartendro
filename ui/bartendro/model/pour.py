@@ -78,12 +78,29 @@ class PourIngredient(db.Model):
     ingredient_id = Column(Integer, ForeignKey('ingredient.id'), nullable=False)
     ml = Column(Float, nullable=False, default=0)
 
+    # --- what was true at the time -------------------------------------------
+    #
+    # A copy of something the ingredient row still holds, kept for the same
+    # reason the drink's name is copied: the catalogue describes the bottle on
+    # the machine now, and "how strong were Saturday's drinks" is not a
+    # question about now. Re-pointing a pump at something weaker must not
+    # retroactively sober everybody up.
+    #
+    # Null, not zero, for a row written before this was recorded: unknown and
+    # alcohol-free are different answers. The readers fall back to the
+    # ingredient as it stands, which is the best guess available, and mark it
+    # as a guess where that matters.
+
+    #: Percent alcohol by volume as the catalogue had it when this poured.
+    abv = Column(Float, nullable=True)
+
     query = db.session.query_property()
 
-    def __init__(self, pour_id=None, ingredient_id=None, ml=0):
+    def __init__(self, pour_id=None, ingredient_id=None, ml=0, abv=None):
         self.pour_id = pour_id
         self.ingredient_id = ingredient_id
         self.ml = ml
+        self.abv = abv
 
     def __repr__(self):
         return "<PourIngredient(%s,%s,%sml)>" % (

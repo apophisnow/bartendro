@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 from flask_login import UserMixin
-from sqlalchemy import Column, Integer, UnicodeText
+from sqlalchemy import Column, Float, Integer, UnicodeText
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from bartendro import db
@@ -48,9 +48,26 @@ class User(UserMixin, db.Model):
     #: not fail for a reason somebody standing at a drinks machine cannot act
     #: on. "" means not given.
     email = Column(UnicodeText, nullable=False, default='')
+    #: Optional, like the address, and read by nobody: no message is sent to
+    #: it. "" means not given.
+    phone = Column(UnicodeText, nullable=False, default='')
     #: A picture taken at the tablet when they first claimed a glass. Stored
     #: the way drink and ingredient pictures are: a URL under the uploads dir.
     photo = Column(UnicodeText, nullable=False, default='')
+
+    # --- what the blood-alcohol estimate needs ------------------------------
+    #
+    # Both optional, and both only ever feed that one number. Somebody who
+    # gives neither is estimated against a default build rather than refused
+    # an answer -- see bartendro/bac.py, which owns the assumption.
+
+    #: Pounds. 0 means not given. Stored as entered rather than converted, so a
+    #: number somebody typed reads back as the number they typed; the estimate
+    #: converts once, where the arithmetic is.
+    weight_lb = Column(Float, nullable=False, default=0)
+    #: '', 'male' or 'female'. Asked because the two have different average
+    #: body-water fractions, which is the whole of its use here.
+    sex = Column(UnicodeText, nullable=False, default='')
     created_at = Column(Integer, nullable=False, default=0)
     #: Last swipe or login, and 0 for somebody who has never turned up at all.
     #: What a "clear the guests from last night" action sorts on -- deleting
@@ -64,7 +81,10 @@ class User(UserMixin, db.Model):
         self.name = name
         self.role = role
         self.email = ''
+        self.phone = ''
         self.photo = ''
+        self.weight_lb = 0
+        self.sex = ''
         self.created_at = created_at
         # Not `created_at`. Being entered on the people page is not being seen,
         # and an account an administrator made this morning for somebody who
