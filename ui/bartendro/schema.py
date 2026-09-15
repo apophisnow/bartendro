@@ -395,6 +395,14 @@ class PourLine(BaseModel):
     ingredient_id: int = 0
     name: str = ""
     ml: float = 0
+    #: Percent, as the catalogue had it when this poured. Falls back to what
+    #: the catalogue says now for a row written before that was recorded.
+    abv: float = 0
+    #: What it cost, at the price of the bottle that was loaded at the time.
+    cost: float = 0
+    #: Whether that figure is real. False means nobody has priced the bottle,
+    #: and `cost` is 0 because it is unknown rather than because it was free.
+    cost_known: bool = False
 
 
 class PourEntry(BaseModel):
@@ -415,6 +423,11 @@ class PourEntry(BaseModel):
     #: The glass it went into, as it is labelled.
     glass: str = ""
     ingredients: List[PourLine] = Field(default_factory=list)
+    #: What the whole pour cost. 0 with `cost_known` false means at least one
+    #: of its ingredients has no price on it, so the figure would be a
+    #: understatement dressed up as a total.
+    cost: float = 0
+    cost_known: bool = False
 
 
 class PourHistory(BaseModel):
@@ -423,6 +436,12 @@ class PourHistory(BaseModel):
     pours: List[PourEntry] = Field(default_factory=list)
     #: Whether older pours were left behind by the limit.
     more: bool = False
+    #: What the pours in this list cost, added up.
+    cost: float = 0
+    #: How many of them had a price on every ingredient. Anything less than
+    #: the length of the list means `cost` is a floor, not a total, and the
+    #: screen has to say so rather than presenting it as the bill.
+    priced: int = 0
 
 
 class UserAccounts(BaseModel):
@@ -544,6 +563,11 @@ class IngredientTally(BaseModel):
     name: str
     count: int = 0
     volume_ml: int = 0
+    #: What was poured of it, at the prices it was poured at.
+    cost: float = 0
+    #: Whether every pour of it could be priced. False means `cost` is a
+    #: floor, and the screen has to say so rather than call it a total.
+    cost_known: bool = False
 
 
 class DayTally(BaseModel):
@@ -564,6 +588,10 @@ class PourReport(BaseModel):
     top_drinks: List[DrinkTally] = Field(default_factory=list)
     top_ingredients: List[IngredientTally] = Field(default_factory=list)
     by_day: List[DayTally] = Field(default_factory=list)
+    #: What the whole period cost, at the prices things were poured at.
+    cost: float = 0
+    #: Whether everything in it could be priced.
+    cost_known: bool = False
 
 
 class TrendingDrink(BaseModel):
@@ -662,6 +690,17 @@ class Ingredient(BaseModel):
     can_substitute: bool = True
     #: What it is made from, when it is made rather than poured.
     components: List[IngredientComponent] = Field(default_factory=list)
+
+    #: The bottle standing on the machine: what it holds and what it cost.
+    #: 0 for either means nobody has said, and nothing can be priced.
+    bottle_ml: float = 0
+    bottle_cost: float = 0
+    #: When that price was last set. 0 for never.
+    bottle_priced_at: int = 0
+    #: The division, done once here so no screen has to guess what 0 means.
+    #: 0 with `priced` false is "nobody has said", not "free".
+    cost_per_ml: float = 0
+    priced: bool = False
 
 
 class SavedId(BaseModel):
@@ -1096,6 +1135,25 @@ class IngredientDraft(BaseModel):
     substitute_rank: int = 0
     #: Cleared for a bottle that should never stand in for its category.
     can_substitute: bool = True
+    #: The bottle it is bought in. Written only when sent, unlike brand and
+    #: abv above -- a screen that does not edit prices must not clear them.
+    bottle_ml: float = 0
+    bottle_cost: float = 0
+
+
+class BottleLoad(BaseModel):
+    """A fresh bottle on the machine, at whatever it cost this time.
+
+    The whole of the cost model. Pours already made keep the price they were
+    poured at, because each one wrote down what it cost at the time; this sets
+    the price for everything poured from here on.
+    """
+
+    #: What the bottle holds. 0 leaves whatever was there.
+    bottle_ml: float = 0
+    #: What it cost. 0 leaves whatever was there -- to say a bottle costs
+    #: nothing, there is nothing to track.
+    bottle_cost: float = 0
 
 
 class IngredientPlacement(BaseModel):

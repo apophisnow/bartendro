@@ -1,8 +1,8 @@
 import { useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
-import { useUnits } from "@/hooks/useUnits";
 import { fetchPourReport, type ReportWindow } from "@/api";
 import type { PourReport } from "@/types";
+import { useUnits } from "@/hooks/useUnits";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 
@@ -79,6 +79,18 @@ export default function ReportPage() {
             <Stat label="Shot volume" value={volume(report.shots.volume_ml)} />
           </div>
 
+          {/* Only once somebody has priced a bottle. An unpriced bar would
+              otherwise get a confident zero, which is a different claim from
+              "nobody has said what anything costs". */}
+          {report.cost > 0 && (
+            <div className="flex items-baseline justify-between rounded-lg border px-3 py-2">
+              <span className="text-sm text-muted-foreground">
+                {report.cost_known ? "Cost of what was poured" : "Cost of what could be priced"}
+              </span>
+              <span className="text-lg font-semibold tabular-nums">{units.money(report.cost)}</span>
+            </div>
+          )}
+
           {report.drinks.count === 0 && report.shots.count === 0 && (
             <p className="text-center text-sm text-muted-foreground">
               Nothing was poured in this period.
@@ -131,7 +143,12 @@ export default function ReportPage() {
               key: i.ingredient_id,
               name: i.name,
               count: i.count,
-              detail: i.volume_ml > 0 ? `${volume(i.volume_ml)} in shots` : "",
+              detail: [
+                i.volume_ml > 0 ? volume(i.volume_ml) : "",
+                i.cost > 0 ? units.money(i.cost) : "",
+              ]
+                .filter(Boolean)
+                .join(" · "),
             }))}
           />
         </div>

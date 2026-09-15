@@ -105,6 +105,23 @@
         "title": "BarBac",
         "type": "object"
       },
+      "BottleLoad": {
+        "description": "A fresh bottle on the machine, at whatever it cost this time.\n\nThe whole of the cost model. Pours already made keep the price they were\npoured at, because each one wrote down what it cost at the time; this sets\nthe price for everything poured from here on.",
+        "properties": {
+          "bottle_cost": {
+            "default": 0,
+            "title": "Bottle Cost",
+            "type": "number"
+          },
+          "bottle_ml": {
+            "default": 0,
+            "title": "Bottle Ml",
+            "type": "number"
+          }
+        },
+        "title": "BottleLoad",
+        "type": "object"
+      },
       "BulkSaved": {
         "properties": {
           "saved": {
@@ -1327,6 +1344,21 @@
             "title": "Abv",
             "type": "integer"
           },
+          "bottle_cost": {
+            "default": 0,
+            "title": "Bottle Cost",
+            "type": "number"
+          },
+          "bottle_ml": {
+            "default": 0,
+            "title": "Bottle Ml",
+            "type": "number"
+          },
+          "bottle_priced_at": {
+            "default": 0,
+            "title": "Bottle Priced At",
+            "type": "integer"
+          },
           "brand": {
             "default": "",
             "title": "Brand",
@@ -1348,6 +1380,11 @@
             },
             "title": "Components",
             "type": "array"
+          },
+          "cost_per_ml": {
+            "default": 0,
+            "title": "Cost Per Ml",
+            "type": "number"
           },
           "desc": {
             "default": "",
@@ -1388,6 +1425,11 @@
             "title": "Parent Id",
             "type": "integer"
           },
+          "priced": {
+            "default": false,
+            "title": "Priced",
+            "type": "boolean"
+          },
           "short_name": {
             "default": "",
             "title": "Short Name",
@@ -1401,10 +1443,14 @@
         },
         "required": [
           "abv",
+          "bottle_cost",
+          "bottle_ml",
+          "bottle_priced_at",
           "brand",
           "can_substitute",
           "character",
           "components",
+          "cost_per_ml",
           "desc",
           "external",
           "id",
@@ -1413,6 +1459,7 @@
           "name",
           "name_pattern",
           "parent_id",
+          "priced",
           "short_name",
           "substitute_rank"
         ],
@@ -1476,6 +1523,16 @@
             "default": 0,
             "title": "Abv",
             "type": "integer"
+          },
+          "bottle_cost": {
+            "default": 0,
+            "title": "Bottle Cost",
+            "type": "number"
+          },
+          "bottle_ml": {
+            "default": 0,
+            "title": "Bottle Ml",
+            "type": "number"
           },
           "brand": {
             "default": "",
@@ -1608,6 +1665,16 @@
       },
       "IngredientTally": {
         "properties": {
+          "cost": {
+            "default": 0,
+            "title": "Cost",
+            "type": "number"
+          },
+          "cost_known": {
+            "default": false,
+            "title": "Cost Known",
+            "type": "boolean"
+          },
           "count": {
             "default": 0,
             "title": "Count",
@@ -1628,6 +1695,8 @@
           }
         },
         "required": [
+          "cost",
+          "cost_known",
           "count",
           "ingredient_id",
           "name",
@@ -2343,6 +2412,16 @@
       "PourEntry": {
         "description": "One act of the machine pouring, as a person would read it back.",
         "properties": {
+          "cost": {
+            "default": 0,
+            "title": "Cost",
+            "type": "number"
+          },
+          "cost_known": {
+            "default": false,
+            "title": "Cost Known",
+            "type": "boolean"
+          },
           "drink_id": {
             "default": 0,
             "title": "Drink Id",
@@ -2391,6 +2470,8 @@
           }
         },
         "required": [
+          "cost",
+          "cost_known",
           "drink_id",
           "drink_name",
           "glass",
@@ -2407,6 +2488,11 @@
       "PourHistory": {
         "description": "Drinks poured, newest first.",
         "properties": {
+          "cost": {
+            "default": 0,
+            "title": "Cost",
+            "type": "number"
+          },
           "more": {
             "default": false,
             "title": "More",
@@ -2418,11 +2504,18 @@
             },
             "title": "Pours",
             "type": "array"
+          },
+          "priced": {
+            "default": 0,
+            "title": "Priced",
+            "type": "integer"
           }
         },
         "required": [
+          "cost",
           "more",
-          "pours"
+          "pours",
+          "priced"
         ],
         "title": "PourHistory",
         "type": "object"
@@ -2430,6 +2523,21 @@
       "PourLine": {
         "description": "One ingredient that actually left a bottle, and how much of it.",
         "properties": {
+          "abv": {
+            "default": 0,
+            "title": "Abv",
+            "type": "number"
+          },
+          "cost": {
+            "default": 0,
+            "title": "Cost",
+            "type": "number"
+          },
+          "cost_known": {
+            "default": false,
+            "title": "Cost Known",
+            "type": "boolean"
+          },
           "ingredient_id": {
             "default": 0,
             "title": "Ingredient Id",
@@ -2447,6 +2555,9 @@
           }
         },
         "required": [
+          "abv",
+          "cost",
+          "cost_known",
           "ingredient_id",
           "ml",
           "name"
@@ -2467,6 +2578,16 @@
             },
             "title": "By Day",
             "type": "array"
+          },
+          "cost": {
+            "default": 0,
+            "title": "Cost",
+            "type": "number"
+          },
+          "cost_known": {
+            "default": false,
+            "title": "Cost Known",
+            "type": "boolean"
           },
           "drinks": {
             "$ref": "#/components/schemas/Tally"
@@ -2496,6 +2617,8 @@
         "required": [
           "begin",
           "by_day",
+          "cost",
+          "cost_known",
           "drinks",
           "end",
           "shots",
@@ -4927,6 +5050,58 @@
           }
         },
         "summary": "ws_ingredient_save_json <POST>",
+        "tags": []
+      }
+    },
+    "/ws/ingredients/{ingredient_id}/bottle": {
+      "post": {
+        "description": "Its own address rather than a field on the ordinary save, because the ordinary save writes brand, description, abv and character whether or not they were sent -- so a dispensers page that only wants to say \"this one cost 24 now\" would have to send the whole catalogue row back to avoid blanking it.\n\nIt is also the honest name for what is happening. Drinks already poured keep the price they were poured at; this is the price from here on.",
+        "operationId": "post__ws_ingredients_{ingredient_id}_bottle",
+        "parameters": [
+          {
+            "description": "",
+            "in": "path",
+            "name": "ingredient_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BottleLoad"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedId"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "A fresh bottle, at whatever it cost this time.",
         "tags": []
       }
     },

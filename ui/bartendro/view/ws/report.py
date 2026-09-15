@@ -128,9 +128,23 @@ def ws_report_pours():
     # This used to join the log to drink_ingredient, so editing a recipe
     # rewrote the past; and every drink ingredient came back as zero
     # millilitres, because the old log kept a total and nothing else.
+    #
+    # The cost alongside it works the same way and for the same reason: the
+    # price written on the line is what that pour actually cost, and the
+    # bottle's current price is the fallback for a line recorded before costs
+    # were kept. `unpriced` counts the lines neither could answer for, so a
+    # sum over half the evening is never presented as the bill.
     top_ingredients = _rows("""
         SELECT i.id AS id, i.name AS name,
-               COUNT(DISTINCT pi.pour_id) AS n, COALESCE(SUM(pi.ml), 0) AS ml
+               COUNT(DISTINCT pi.pour_id) AS n, COALESCE(SUM(pi.ml), 0) AS ml,
+               COALESCE(SUM(COALESCE(
+                   pi.cost,
+                   CASE WHEN i.bottle_ml > 0 AND i.bottle_cost > 0
+                        THEN pi.ml * i.bottle_cost / i.bottle_ml END,
+                   0)), 0) AS cost,
+               SUM(CASE WHEN pi.cost IS NULL
+                         AND NOT (i.bottle_ml > 0 AND i.bottle_cost > 0)
+                        THEN 1 ELSE 0 END) AS unpriced
           FROM pour_ingredient pi
           JOIN pour p ON p.id = pi.pour_id
           JOIN ingredient i ON i.id = pi.ingredient_id
@@ -156,9 +170,13 @@ def ws_report_pours():
         top_drinks=[DrinkTally(drink_id=r.id, name=r.name,
                                count=r.n, volume_ml=int(r.ml)) for r in top_drinks],
         top_ingredients=[IngredientTally(ingredient_id=r.id, name=r.name,
-                                         count=int(r.n), volume_ml=int(r.ml))
+                                         count=int(r.n), volume_ml=int(r.ml),
+                                         cost=round(float(r.cost), 2),
+                                         cost_known=not int(r.unpriced))
                          for r in top_ingredients],
         by_day=[DayTally(date=r.day, count=r.n, volume_ml=int(r.ml)) for r in by_day],
+        cost=round(sum(float(r.cost) for r in top_ingredients), 2),
+        cost_known=all(not int(r.unpriced) for r in top_ingredients),
     )
 
 

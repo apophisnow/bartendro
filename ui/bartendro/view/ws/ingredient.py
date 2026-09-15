@@ -13,8 +13,10 @@ from bartendro.spec import api
 from bartendro.auth import admin_required, staff_required
 from bartendro.schema import (Ok, Ingredient as IngredientOut,
                               IngredientComponent as ComponentOut,
-                              SavedId, BulkSaved, ImageSaved, IngredientDraft,
-                              IngredientPlacements, ComponentDrafts)
+                              SavedId, BulkSaved, BottleLoad, ImageSaved,
+                              IngredientDraft, IngredientPlacements,
+                              ComponentDrafts)
+from time import time
 
 @app.route('/ws/ingredients')
 @staff_required
@@ -42,6 +44,13 @@ def ws_ingredient_list():
             # An ingredient with a recipe is a mix: made from what is loaded
             # rather than poured from a bottle of its own.
             components=[ComponentOut(**c.json()) for c in b.components],
+            bottle_ml=b.bottle_ml or 0,
+            bottle_cost=b.bottle_cost or 0,
+            bottle_priced_at=b.bottle_priced_at or 0,
+            # Divided here so no screen has to decide what a 0 means. The
+            # flag is the answer: unpriced and free are not the same thing.
+            cost_per_ml=b.cost_per_ml or 0,
+            priced=b.cost_per_ml is not None,
         )
         for b in ingredients
     ]
@@ -82,6 +91,13 @@ def ws_ingredient_save_json():
     if 'image_dark' in sent:
         ingredient.image_dark = draft.image_dark
 
+    # Only when sent, unlike brand and abv above. The dispensers page loads a
+    # bottle without touching anything else, and the ingredient editor saves
+    # the catalogue without knowing what the current bottle cost.
+    if 'bottle_ml' in sent or 'bottle_cost' in sent:
+        _price(ingredient, draft.bottle_ml if 'bottle_ml' in sent else None,
+               draft.bottle_cost if 'bottle_cost' in sent else None)
+
     if 'substitute_rank' in sent:
         ingredient.substitute_rank = draft.substitute_rank
     if 'can_substitute' in sent:
@@ -104,6 +120,57 @@ def ws_ingredient_save_json():
     db.session.commit()
     _invalidate_menu_cache()
 
+    return SavedId(id=ingredient.id)
+
+
+def _price(ingredient, bottle_ml, bottle_cost):
+    """Put a price on the bottle standing on the machine.
+
+    Either figure may be None, meaning leave it as it was -- so the size can
+    be corrected without re-entering the price and the other way round.
+
+    Nothing already poured changes. Every pour wrote down what it cost at the
+    moment it happened, which is what makes buying the next bottle at a
+    different price a thing this can represent at all.
+    """
+
+    changed = False
+    if bottle_ml is not None and float(bottle_ml) != (ingredient.bottle_ml or 0):
+        ingredient.bottle_ml = max(0.0, float(bottle_ml))
+        changed = True
+    if bottle_cost is not None and float(bottle_cost) != (ingredient.bottle_cost or 0):
+        ingredient.bottle_cost = max(0.0, float(bottle_cost))
+        changed = True
+    if changed:
+        ingredient.bottle_priced_at = int(time())
+
+
+@app.route('/ws/ingredients/<int:ingredient_id>/bottle', methods=['POST'])
+@admin_required
+@api.validate(json=BottleLoad, resp=Spec(HTTP_200=SavedId))
+def ws_ingredient_bottle(ingredient_id):
+    """A fresh bottle, at whatever it cost this time.
+
+    Its own address rather than a field on the ordinary save, because the
+    ordinary save writes brand, description, abv and character whether or not
+    they were sent -- so a dispensers page that only wants to say "this one
+    cost 24 now" would have to send the whole catalogue row back to avoid
+    blanking it.
+
+    It is also the honest name for what is happening. Drinks already poured
+    keep the price they were poured at; this is the price from here on.
+    """
+
+    ingredient = db.session.get(Ingredient, ingredient_id)
+    if ingredient is None:
+        raise NotFound("No such ingredient: %d" % ingredient_id)
+
+    body = request.context.json
+    sent = body.model_fields_set
+    _price(ingredient,
+           body.bottle_ml if 'bottle_ml' in sent else None,
+           body.bottle_cost if 'bottle_cost' in sent else None)
+    db.session.commit()
     return SavedId(id=ingredient.id)
 
 

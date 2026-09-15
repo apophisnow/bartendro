@@ -159,18 +159,24 @@ def _record_pour(drink, recipe, size_ml, when=None):
     # written: half a pour in the log is worse than none of it.
     db.session.flush()
 
-    # The strength is copied out of the catalogue here rather than joined to it
-    # later, for the same reason the drink's name is copied: the catalogue
-    # describes the bottle on the machine now, and "how strong was Saturday"
-    # is not a question about now. Re-pointing a pump would otherwise silently
-    # rewrite the history.
+    # Strength and price are copied out of the catalogue here rather than
+    # joined to it later, for the same reason the drink's name is copied: the
+    # catalogue describes the bottle on the machine now, and neither "what did
+    # Saturday cost" nor "how strong was Saturday" is a question about now.
+    # Re-branding a pump or buying the next bottle cheaper would otherwise
+    # silently rewrite the history of both.
     for ingredient_id, ml in recipe.items():
         ingredient = db.session.get(Ingredient, ingredient_id)
+        per_ml = ingredient.cost_per_ml if ingredient else None
         db.session.add(PourIngredient(
             pour_id=pour.id,
             ingredient_id=ingredient_id,
             ml=ml,
             abv=float(ingredient.abv or 0) if ingredient else None,
+            # None, not 0: an unpriced bottle and a free one are different
+            # facts, and a total that treats the first as the second is a
+            # total nobody should trust.
+            cost=(per_ml * ml) if per_ml is not None else None,
         ))
     db.session.commit()
     return pour

@@ -67,13 +67,29 @@ def _history(user_id=None, limit=DEFAULT_LIMIT):
     # hundred round trips otherwise, on a machine with an SD card for a disk.
     ids = [row.id for row in rows]
     lines = {}
-    for line, name in (db.session.query(PourIngredient, Ingredient.name)
-                       .outerjoin(Ingredient,
-                                  Ingredient.id == PourIngredient.ingredient_id)
-                       .filter(PourIngredient.pour_id.in_(ids)).all()):
+    for line, ingredient in (db.session.query(PourIngredient, Ingredient)
+                             .outerjoin(Ingredient,
+                                        Ingredient.id == PourIngredient.ingredient_id)
+                             .filter(PourIngredient.pour_id.in_(ids)).all()):
+        # What the line wrote down at the time, falling back to the catalogue
+        # as it stands for a pour made before either was recorded. The
+        # fallback is a guess and is the best one available; `cost_known` is
+        # what stops a guessed price being added into a total.
+        cost = line.cost
+        if cost is None and ingredient is not None:
+            per_ml = ingredient.cost_per_ml
+            cost = per_ml * (line.ml or 0) if per_ml is not None else None
+        abv = line.abv
+        if abv is None and ingredient is not None:
+            abv = ingredient.abv or 0
+
         lines.setdefault(line.pour_id, []).append(
             PourLine(ingredient_id=line.ingredient_id or 0,
-                     name=name or '', ml=line.ml or 0))
+                     name=(ingredient.name if ingredient else '') or '',
+                     ml=line.ml or 0,
+                     abv=abv or 0,
+                     cost=cost or 0,
+                     cost_known=cost is not None))
 
     people = {u.id: u.name for u in db.session.query(User)
               .filter(User.id.in_([r.user_id for r in rows if r.user_id])).all()} \
@@ -82,8 +98,14 @@ def _history(user_id=None, limit=DEFAULT_LIMIT):
                .filter(Glass.id.in_([r.glass_id for r in rows if r.glass_id])).all()} \
         if any(r.glass_id for r in rows) else {}
 
-    return PourHistory(more=more, pours=[
-        PourEntry(
+    entries = []
+    for row in rows:
+        mine = lines.get(row.id, [])
+        # A drink is priced only when every part of it is. One unpriced
+        # ingredient makes the sum an understatement, and an understatement
+        # presented as a total is worse than admitting the gap.
+        known = bool(mine) and all(line.cost_known for line in mine)
+        entries.append(PourEntry(
             id=row.id,
             time=row.time or 0,
             drink_id=row.drink_id or 0,
@@ -92,10 +114,17 @@ def _history(user_id=None, limit=DEFAULT_LIMIT):
             user_id=row.user_id or 0,
             user=people.get(row.user_id, ''),
             glass=glasses.get(row.glass_id, ''),
-            ingredients=lines.get(row.id, []),
-        )
-        for row in rows
-    ])
+            ingredients=mine,
+            cost=round(sum(line.cost for line in mine), 4) if known else 0,
+            cost_known=known,
+        ))
+
+    return PourHistory(
+        more=more,
+        pours=entries,
+        cost=round(sum(e.cost for e in entries if e.cost_known), 2),
+        priced=sum(1 for e in entries if e.cost_known),
+    )
 
 
 @app.route('/ws/pours/me')

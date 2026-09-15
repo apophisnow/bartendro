@@ -53,6 +53,7 @@ import { proposeTidy } from "@/lib/tidyNames";
 import ImagePicker from "@/components/ImagePicker";
 import Thumb from "@/components/Thumb";
 import { SwitchRow } from "@/components/OptionRows";
+import { useUnits } from "@/hooks/useUnits";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -71,6 +72,8 @@ const EMPTY_INGREDIENT: Partial<Ingredient> = {
   abv: 0,
   character: 0,
   external: false,
+  bottle_ml: 0,
+  bottle_cost: 0,
   parent_id: 0,
   can_substitute: true,
   substitute_rank: 0,
@@ -1029,6 +1032,7 @@ function IngredientFields({
   setEditing: React.Dispatch<React.SetStateAction<Partial<Ingredient> | null>>;
   autoFocus?: boolean;
 }) {
+  const units = useUnits();
   const set = (patch: Partial<Ingredient>) => setEditing((e) => (e ? { ...e, ...patch } : e));
 
   return (
@@ -1064,6 +1068,35 @@ function IngredientFields({
           className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         />
       </Field>
+      {/* What a bottle of it holds and what it cost. Two numbers and a
+          division: that is the whole of the cost tracking, and every pour
+          writes down the answer at the moment it pours, so buying the next
+          bottle at a different price is simply typing the new one here. */}
+      <div className="flex gap-4">
+        <Field label="Bottle (ml)">
+          <NumberInput
+            min={0}
+            value={editing.bottle_ml ?? 0}
+            onChange={(bottle_ml) => set({ bottle_ml })}
+            className={INPUT_CLASS.replace("w-full", "w-24")}
+          />
+        </Field>
+        <Field label={`Bottle cost (${units.currency})`}>
+          <NumberInput
+            min={0}
+            value={editing.bottle_cost ?? 0}
+            onChange={(bottle_cost) => set({ bottle_cost })}
+            className={INPUT_CLASS.replace("w-full", "w-24")}
+          />
+        </Field>
+        {(editing.bottle_ml ?? 0) > 0 && (editing.bottle_cost ?? 0) > 0 && (
+          <p className="self-end pb-2 text-xs text-muted-foreground">
+            {units.money(((editing.bottle_cost ?? 0) / (editing.bottle_ml ?? 1)) * 44)} per{" "}
+            {units.volume(44)}
+          </p>
+        )}
+      </div>
+
       <div className="flex gap-4">
         <Field label="ABV %">
           <NumberInput

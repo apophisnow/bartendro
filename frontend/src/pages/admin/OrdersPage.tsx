@@ -4,6 +4,7 @@ import { fetchPours, fetchUsers } from "@/api";
 import type { PourEntry, UserAccount } from "@/types";
 import PourList from "@/components/PourList";
 import Avatar from "@/components/Avatar";
+import { useUnits } from "@/hooks/useUnits";
 import { Button } from "@/components/ui/button";
 import { RefreshCw } from "lucide-react";
 
@@ -24,11 +25,14 @@ const PAGE = 100;
 
 export default function OrdersPage() {
   const [pours, setPours] = useState<PourEntry[] | null>(null);
+  const [cost, setCost] = useState(0);
+  const [priced, setPriced] = useState(0);
   const [more, setMore] = useState(false);
   const [limit, setLimit] = useState(PAGE);
   const [people, setPeople] = useState<UserAccount[]>([]);
   const [who, setWho] = useState(0);
   const [busy, setBusy] = useState(false);
+  const units = useUnits();
 
   /**
    * Read the log.
@@ -44,6 +48,8 @@ export default function OrdersPage() {
       .then((history) => {
         setPours(history.pours);
         setMore(history.more);
+        setCost(history.cost);
+        setPriced(history.priced);
       })
       .catch((err) => toast.error((err as Error).message))
       .finally(() => setBusy(false));
@@ -68,6 +74,12 @@ export default function OrdersPage() {
   }, []);
 
   const drinkers = people.filter((p) => p.role === "guest" || p.last_seen > 0);
+
+  // Only worth a line at all once somebody has put a price on a bottle. And
+  // only worth calling a total when every drink in the list has one -- a sum
+  // over half the rows presented as "spent" is a number somebody will quote.
+  const showCost = priced > 0;
+  const whole = pours !== null && priced === pours.length;
 
   return (
     <div className="mx-auto max-w-lg space-y-4 px-4 py-6">
@@ -103,6 +115,15 @@ export default function OrdersPage() {
         </div>
       )}
 
+      {showCost && (
+        <div className="flex items-baseline justify-between rounded-lg border px-3 py-2">
+          <span className="text-sm text-muted-foreground">
+            {whole ? "Poured" : `Poured (${priced} of ${pours?.length} priced)`}
+          </span>
+          <span className="text-lg font-semibold tabular-nums">{units.money(cost)}</span>
+        </div>
+      )}
+
       {pours === null ? (
         <div className="flex justify-center pt-12">
           <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
@@ -112,6 +133,7 @@ export default function OrdersPage() {
           <PourList
             pours={pours}
             showWho={who === 0}
+            showCost={showCost}
             empty={who === 0 ? "Nothing poured yet." : "Nothing for them yet."}
           />
           {more && (

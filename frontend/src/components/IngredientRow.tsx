@@ -4,6 +4,7 @@ import { ChevronRight, GripVertical, Link2, Link2Off, Plus } from "lucide-react"
 import Thumb from "@/components/Thumb";
 import { Badge } from "@/components/ui/badge";
 import { INDENT } from "@/lib/ingredientTree";
+import { useUnits } from "@/hooks/useUnits";
 import { INGREDIENT_CHARACTERS } from "@/types";
 import type { Ingredient } from "@/types";
 
@@ -51,6 +52,7 @@ export default function IngredientRow({
   onToggleEdge,
   onAddChild,
 }: Props) {
+  const units = useUnits();
   const {
     attributes,
     listeners,
@@ -169,6 +171,16 @@ export default function IngredientRow({
           )}
           {item.abv > 0 && (
             <span className="hidden text-sm text-muted-foreground sm:inline">{item.abv}%</span>
+          )}
+          {/* What a standard measure of it costs, rather than the price per
+              millilitre -- nobody can picture a price per millilitre. */}
+          {item.priced && (
+            <span
+              className="hidden text-sm tabular-nums text-muted-foreground sm:inline"
+              title={`${units.money(item.bottle_cost)} for ${item.bottle_ml} ml`}
+            >
+              {units.money(item.cost_per_ml * 44)}
+            </span>
           )}
           {/* Filing something new is the common reason to be looking at a row,
               so it starts here rather than at the top of the page followed by

@@ -29,11 +29,15 @@ function when(stamp: number): string {
 export default function PourList({
   pours,
   showWho = false,
+  showCost = false,
   empty = "Nothing poured yet.",
 }: {
   pours: PourEntry[];
   /** The Orders page needs whose it was; your own evening does not. */
   showWho?: boolean;
+  /** Only where somebody has priced the bottles; otherwise it is a column of
+   *  blanks that looks like a fault. */
+  showCost?: boolean;
   empty?: string;
 }) {
   const units = useUnits();
@@ -80,6 +84,14 @@ export default function PourList({
               </span>
             )}
           </span>
+          {showCost && (
+            <span className="shrink-0 text-sm tabular-nums text-muted-foreground">
+              {/* A dash, not a zero. An unpriced bottle and a free one are
+                  different facts, and the screen must not pass one off as
+                  the other. */}
+              {pour.cost_known ? units.money(pour.cost) : "--"}
+            </span>
+          )}
         </div>
       ))}
     </div>

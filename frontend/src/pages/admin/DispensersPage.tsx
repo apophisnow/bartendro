@@ -25,6 +25,7 @@ import { SaveStatus } from "@/components/OptionRows";
 import IngredientSelect from "@/components/IngredientSelect";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import { useUnits } from "@/hooks/useUnits";
+import BottleDialog from "@/components/BottleDialog";
 import { reparentOrphans } from "@/lib/ingredientTree";
 
 const STATUS_LABELS: Record<number, string> = {
@@ -36,6 +37,10 @@ const STATUS_LABELS: Record<number, string> = {
 export default function DispensersPage() {
   const { options: display } = useDisplayOptions();
   const units = useUnits();
+  // Which bottle is being priced, if any. Here rather than on the ingredient
+  // editor alone because this is the page somebody is looking at with the
+  // empty bottle in their hand.
+  const [pricing, setPricing] = useState<number | null>(null);
   const [dispensers, setDispensers] = useState<DispenserInfo[]>([]);
   const [ingredientList, setIngredientList] = useState<Ingredient[]>([]);
   const [loading, setLoading] = useState(true);
@@ -282,6 +287,22 @@ export default function DispensersPage() {
                 >
                   Test
                 </Button>
+                {/* Loading a bottle is a thing that happens at this machine,
+                    with this page open, so the price goes in here rather than
+                    only in the catalogue editor two pages away. */}
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={!d.ingredient_id}
+                  title={
+                    d.ingredient_id
+                      ? "Record what this bottle cost, for drinks poured from here on"
+                      : "Nothing loaded in this dispenser"
+                  }
+                  onClick={() => setPricing(d.ingredient_id)}
+                >
+                  New bottle
+                </Button>
                 {/* Pours one standard measure of whatever is loaded here. The
                     amount is the Standard pour setting on the Menu page. */}
                 <Button
@@ -335,6 +356,14 @@ export default function DispensersPage() {
           No dispensers found. Make sure the backend is running.
         </p>
       )}
+
+      {pricing !== null &&
+        (() => {
+          const ingredient = ingredientList.find((b) => b.id === pricing);
+          return ingredient ? (
+            <BottleDialog ingredient={ingredient} onClose={() => setPricing(null)} onSaved={load} />
+          ) : null;
+        })()}
     </div>
   );
 }

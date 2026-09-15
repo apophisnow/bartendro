@@ -577,6 +577,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ws/ingredients/{ingredient_id}/bottle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A fresh bottle, at whatever it cost this time.
+         * @description Its own address rather than a field on the ordinary save, because the ordinary save writes brand, description, abv and character whether or not they were sent -- so a dispensers page that only wants to say "this one cost 24 now" would have to send the whole catalogue row back to avoid blanking it.
+         *
+         *     It is also the honest name for what is happening. Drinks already poured keep the price they were poured at; this is the price from here on.
+         */
+        post: operations["post__ws_ingredients_{ingredient_id}_bottle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ws/ingredients/{ingredient_id}/components": {
         parameters: {
             query?: never;
@@ -1368,6 +1390,26 @@ export interface components {
         BarBac: {
             /** People */
             people: components["schemas"]["UserBac"][];
+        };
+        /**
+         * BottleLoad
+         * @description A fresh bottle on the machine, at whatever it cost this time.
+         *
+         *     The whole of the cost model. Pours already made keep the price they were
+         *     poured at, because each one wrote down what it cost at the time; this sets
+         *     the price for everything poured from here on.
+         */
+        BottleLoad: {
+            /**
+             * Bottle Cost
+             * @default 0
+             */
+            bottle_cost?: number;
+            /**
+             * Bottle Ml
+             * @default 0
+             */
+            bottle_ml?: number;
         };
         /** BulkSaved */
         BulkSaved: {
@@ -2192,6 +2234,21 @@ export interface components {
              */
             abv: number;
             /**
+             * Bottle Cost
+             * @default 0
+             */
+            bottle_cost: number;
+            /**
+             * Bottle Ml
+             * @default 0
+             */
+            bottle_ml: number;
+            /**
+             * Bottle Priced At
+             * @default 0
+             */
+            bottle_priced_at: number;
+            /**
              * Brand
              * @default
              */
@@ -2208,6 +2265,11 @@ export interface components {
             character: number;
             /** Components */
             components: components["schemas"]["IngredientComponent"][];
+            /**
+             * Cost Per Ml
+             * @default 0
+             */
+            cost_per_ml: number;
             /**
              * Desc
              * @default
@@ -2245,6 +2307,11 @@ export interface components {
              * @default 0
              */
             parent_id: number;
+            /**
+             * Priced
+             * @default false
+             */
+            priced: boolean;
             /**
              * Short Name
              * @default
@@ -2305,6 +2372,16 @@ export interface components {
              * @default 0
              */
             abv?: number;
+            /**
+             * Bottle Cost
+             * @default 0
+             */
+            bottle_cost?: number;
+            /**
+             * Bottle Ml
+             * @default 0
+             */
+            bottle_ml?: number;
             /**
              * Brand
              * @default
@@ -2414,6 +2491,16 @@ export interface components {
         };
         /** IngredientTally */
         IngredientTally: {
+            /**
+             * Cost
+             * @default 0
+             */
+            cost: number;
+            /**
+             * Cost Known
+             * @default false
+             */
+            cost_known: boolean;
             /**
              * Count
              * @default 0
@@ -2970,6 +3057,16 @@ export interface components {
          */
         PourEntry: {
             /**
+             * Cost
+             * @default 0
+             */
+            cost: number;
+            /**
+             * Cost Known
+             * @default false
+             */
+            cost_known: boolean;
+            /**
              * Drink Id
              * @default 0
              */
@@ -3015,18 +3112,43 @@ export interface components {
          */
         PourHistory: {
             /**
+             * Cost
+             * @default 0
+             */
+            cost: number;
+            /**
              * More
              * @default false
              */
             more: boolean;
             /** Pours */
             pours: components["schemas"]["PourEntry"][];
+            /**
+             * Priced
+             * @default 0
+             */
+            priced: number;
         };
         /**
          * PourLine
          * @description One ingredient that actually left a bottle, and how much of it.
          */
         PourLine: {
+            /**
+             * Abv
+             * @default 0
+             */
+            abv: number;
+            /**
+             * Cost
+             * @default 0
+             */
+            cost: number;
+            /**
+             * Cost Known
+             * @default false
+             */
+            cost_known: boolean;
             /**
              * Ingredient Id
              * @default 0
@@ -3052,6 +3174,16 @@ export interface components {
             begin: number;
             /** By Day */
             by_day: components["schemas"]["DayTally"][];
+            /**
+             * Cost
+             * @default 0
+             */
+            cost: number;
+            /**
+             * Cost Known
+             * @default false
+             */
+            cost_known: boolean;
             drinks: components["schemas"]["Tally"];
             /** End */
             end: number;
@@ -4931,6 +5063,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["IngredientDraft"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedId"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    "post__ws_ingredients_{ingredient_id}_bottle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ingredient_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BottleLoad"];
             };
         };
         responses: {

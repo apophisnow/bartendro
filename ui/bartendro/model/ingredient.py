@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 from bartendro import db
-from sqlalchemy import (Column, Integer, UnicodeText, UniqueConstraint, Index,
-                        Boolean, ForeignKey)
+from sqlalchemy import (Column, Float, Integer, UnicodeText, UniqueConstraint,
+                        Index, Boolean, ForeignKey)
 
 # What an ingredient contributes to a drink -- what it tastes of and whether it
 # carries alcohol. Whether anyone pumps it is a separate question; see
@@ -62,6 +62,29 @@ class Ingredient(db.Model):
     # Cleared for a bottle that should never stand in for its category.
     can_substitute = Column(Boolean, default=True)
 
+    # --- what the bottle costs ----------------------------------------------
+    #
+    # Deliberately not an inventory system. Two numbers describe the bottle
+    # standing on the machine right now; dividing one by the other gives a
+    # price per millilitre, and every pour writes down what it cost at the
+    # moment it happened. That is the whole model.
+    #
+    # It answers the question that made this worth having -- the same bottle
+    # bought again at a different price. Loading the new one means putting the
+    # new price here, which changes what future pours are charged and leaves
+    # what has already been poured recorded at what it actually cost. No
+    # purchase ledger, no stock level, no depletion: those are a different
+    # program, and this one only has to be able to add up a party.
+
+    #: What a full bottle of it holds. 0 means nobody has said.
+    bottle_ml = Column(Float, nullable=False, default=0)
+    #: What that bottle cost, in whatever currency the bar is counting in --
+    #: there is one bar and it buys in one place. 0 means nobody has said.
+    bottle_cost = Column(Float, nullable=False, default=0)
+    #: When that price was last set, so the ingredient list can say how stale
+    #: it is. 0 for never.
+    bottle_priced_at = Column(Integer, nullable=False, default=0)
+
     # add unique constraint for name
     UniqueConstraint('name', name='ingredient_name_undx')
 
@@ -76,6 +99,21 @@ class Ingredient(db.Model):
         self.desc = desc
         self.abv = abv
         self.character = character
+        self.bottle_ml = 0
+        self.bottle_cost = 0
+        self.bottle_priced_at = 0
+
+    @property
+    def cost_per_ml(self):
+        """What one millilitre of this costs, or None if nobody has said.
+
+        None rather than 0: an ingredient nobody has priced and one that is
+        genuinely free are different answers, and a total that silently treats
+        the first as the second is a total nobody should trust.
+        """
+        if not self.bottle_ml or not self.bottle_cost:
+            return None
+        return float(self.bottle_cost) / float(self.bottle_ml)
 
     def update(self, data):
         self.name = data['name']

@@ -80,27 +80,31 @@ class PourIngredient(db.Model):
 
     # --- what was true at the time -------------------------------------------
     #
-    # A copy of something the ingredient row still holds, kept for the same
-    # reason the drink's name is copied: the catalogue describes the bottle on
-    # the machine now, and "how strong were Saturday's drinks" is not a
-    # question about now. Re-pointing a pump at something weaker must not
-    # retroactively sober everybody up.
+    # Both are copies of something the ingredient row still holds, and both are
+    # copied for the same reason the drink's name is: the catalogue describes
+    # the bottle on the machine now, and neither question here is about now.
+    # A bar that re-brands a pump or buys the next bottle cheaper must not
+    # thereby rewrite what Saturday cost or how strong Saturday's drinks were.
     #
     # Null, not zero, for a row written before this was recorded: unknown and
-    # alcohol-free are different answers. The readers fall back to the
-    # ingredient as it stands, which is the best guess available, and mark it
-    # as a guess where that matters.
+    # free are different answers, and so are unknown and alcohol-free. The
+    # readers fall back to the ingredient as it stands, which is the best guess
+    # available and is marked as a guess where it matters.
 
     #: Percent alcohol by volume as the catalogue had it when this poured.
     abv = Column(Float, nullable=True)
+    #: What this much of it cost, at the price of the bottle that was loaded.
+    cost = Column(Float, nullable=True)
 
     query = db.session.query_property()
 
-    def __init__(self, pour_id=None, ingredient_id=None, ml=0, abv=None):
+    def __init__(self, pour_id=None, ingredient_id=None, ml=0, abv=None,
+                 cost=None):
         self.pour_id = pour_id
         self.ingredient_id = ingredient_id
         self.ml = ml
         self.abv = abv
+        self.cost = cost
 
     def __repr__(self):
         return "<PourIngredient(%s,%s,%sml)>" % (

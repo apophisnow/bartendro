@@ -509,6 +509,29 @@ export async function saveIngredient(ingredient: IngredientDraft): Promise<{ id:
  * would walk the tree through states where two siblings share a rank -- and
  * strand it in one of them if the page died midway.
  */
+/**
+ * A fresh bottle, at whatever it cost this time.
+ *
+ * Its own address rather than a field on the ordinary save, which writes
+ * brand, description, abv and character whether or not they were sent -- so a
+ * screen that only wants to say "this one cost 24 now" would have to send the
+ * whole catalogue row back to avoid blanking it.
+ *
+ * What has already been poured keeps the price it was poured at.
+ */
+export async function loadBottle(
+  ingredientId: number,
+  bottle: { bottle_ml?: number; bottle_cost?: number }
+): Promise<{ id: number }> {
+  const res = await fetch(`${API_BASE}/ws/ingredients/${ingredientId}/bottle`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(bottle),
+  });
+  if (!res.ok) throw new Error(await explain(res, `Could not save that: ${res.status}`));
+  return res.json();
+}
+
 export async function saveIngredientsBulk(rows: IngredientPlacement[]): Promise<void> {
   if (rows.length === 0) return;
   const res = await fetch(`${API_BASE}/ws/ingredients/bulk`, {
