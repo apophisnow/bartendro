@@ -53,6 +53,19 @@ bartendro_options = {
     'ask_for_photo': True,
     'ask_for_email': False,
     'ask_for_password': True,
+    # How long a guest identified only by their glass stays logged in without
+    # touching anything. Somebody wanting to know whose glass this is taps it,
+    # reads the answer and walks off -- and the next person at the machine
+    # should not be pouring on their tab. Seconds; 0 never logs them out.
+    #
+    # Does not apply to staff or admins: they typed a password to get in, and
+    # being thrown out of a half-finished recipe is its own bug.
+    'guest_idle_seconds': 30,
+    # A shot of tequila you did not ask for, occasionally, when feeling lucky.
+    # Off, because a bar that has not asked for this will not enjoy it.
+    'bill_murray': False,
+    #: Percent of lucky presses that go this way, when it is on at all.
+    'bill_murray_chance': 10,
     'turbo_mode': False,
     # Largest amount of any one ingredient an ordinary drink may pour. This is
     # the everyday sanity check -- a recipe asking for half a litre of gin is

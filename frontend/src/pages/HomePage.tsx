@@ -8,7 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { fetchDrinks, fetchTrending, pourDrink } from "@/api";
-import { pickLucky } from "@/lib/lucky";
+import { pickLuckyOutcome } from "@/lib/lucky";
+import type { LuckyChoice } from "@/lib/lucky";
+import LuckyModal from "@/components/LuckyModal";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import WelcomeOverlay from "@/components/WelcomeOverlay";
 import { useAuth } from "@/context/AuthContext";
@@ -56,7 +58,10 @@ export default function HomePage() {
   const [query, setQuery] = useState("");
   const [showUnavailable, setShowUnavailable] = useState(false);
   const [recent, setRecent] = useState<Map<number, number>>(new Map());
-  const [lucky, setLucky] = useState<Drink | null>(null);
+  // What the last press of "feeling lucky" turned out to mean. The modal owns
+  // the pour from here: putting a card on the menu and leaving it there made a
+  // surprise into an errand.
+  const [lucky, setLucky] = useState<LuckyChoice<Drink> | null>(null);
 
   useEffect(() => {
     fetchDrinks()
@@ -111,13 +116,13 @@ export default function HomePage() {
   const popular = searching
     ? []
     : visible
-        .filter((d) => d.available && score(d) > 0 && d.id !== lucky?.id)
+        .filter((d) => d.available && score(d) > 0)
         .sort((a, b) => score(b) - score(a))
         .slice(0, POPULAR_COUNT);
   const popularIds = new Set(popular.map((d) => d.id));
 
   // Shown once. A card that appears twice in one grid reads as a fault.
-  const rest = visible.filter((d) => !popularIds.has(d.id) && d.id !== lucky?.id);
+  const rest = visible.filter((d) => !popularIds.has(d.id));
   const byStyle: Record<string, Drink[]> = {};
   for (const d of rest) {
     const style = d.style || UNFILED;
@@ -168,6 +173,10 @@ export default function HomePage() {
         required={Boolean(display.must_login_to_dispense) && !session.authenticated}
       />
 
+      {/* A drink nobody chose, poured on purpose. Owns the warning and the
+          pour, so the surprise does not turn into an errand. */}
+      {lucky && <LuckyModal choice={lucky} onClose={() => setLucky(null)} />}
+
       {/* Who the machine currently thinks is standing here. Without it a tap
           is a toast that fades, and nobody can tell whether their drinks are
           being logged to them or to the last person holding that glass. */}
@@ -207,10 +216,16 @@ export default function HomePage() {
               variant="outline"
               className="shrink-0"
               onClick={() => {
-                // Puts one in front of you rather than pouring it: a drink you
-                // did not choose arriving in a glass you are not holding is
-                // not a happy surprise.
-                setLucky(pickLucky(pourable, lucky));
+                // Offered rather than poured on the spot: a drink arriving in a
+                // glass nobody is holding is a puddle. The modal says so, then
+                // pours when somebody presses the button.
+                setLucky(
+                  pickLuckyOutcome(pourable, null, {
+                    enabled: Boolean(display.bill_murray),
+                    chance: Number(display.bill_murray_chance ?? 0),
+                    ingredientId: Number(display.tequila_ingredient_id ?? 0),
+                  })
+                );
                 setQuery("");
               }}
             >
@@ -237,13 +252,6 @@ export default function HomePage() {
         </div>
       ) : (
         <div className="space-y-10 px-4 py-6">
-          {lucky && (
-            <section>
-              <SectionBanner title="Your drink" count={1} />
-              {renderCards([lucky])}
-            </section>
-          )}
-
           {popular.length > 0 && (
             <section>
               <SectionBanner

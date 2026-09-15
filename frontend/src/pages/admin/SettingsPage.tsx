@@ -148,12 +148,46 @@ export default function SettingsPage() {
             checked={options.must_login_to_dispense}
             onChange={(v) => commit("must_login_to_dispense", v)}
           />
+          <NumberRow
+            label="Forget an idle guest after (seconds)"
+            hint="A guest identified only by their glass is logged out after this long without touching anything — somebody who tapped a glass to see whose it was walks off, and the next person must not pour on their tab. 0 never forgets them. Staff and admins are unaffected."
+            value={options.guest_idle_seconds}
+            onChange={(v) => update("guest_idle_seconds", v)}
+            onCommit={(v) => commit("guest_idle_seconds", v)}
+          />
           <SwitchRow
             label="Guests can add their own glass"
             hint="Tapping a glass the machine has not seen offers the welcome form and enters it. Off, an unknown glass has to be added by staff."
             checked={options.guests_may_add_glasses}
             onChange={(v) => commit("guests_may_add_glasses", v)}
           />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">Bill Murray</CardTitle>
+          <p className="text-xs text-muted-foreground">
+            Every so often, "feeling lucky" is not a drink off the menu but a shot of tequila nobody
+            ordered. Needs a tequila plumbed in; with none loaded it never fires.
+          </p>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <SwitchRow
+            label="No one will believe you"
+            hint="Off by default, because a bar that has not asked for this will not enjoy it."
+            checked={options.bill_murray}
+            onChange={(v) => commit("bill_murray", v)}
+          />
+          {options.bill_murray && (
+            <NumberRow
+              label="Chance (%)"
+              hint="How often a lucky press goes that way rather than offering a drink."
+              value={options.bill_murray_chance}
+              onChange={(v) => update("bill_murray_chance", v)}
+              onCommit={(v) => commit("bill_murray_chance", v)}
+            />
+          )}
         </CardContent>
       </Card>
 

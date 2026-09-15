@@ -170,3 +170,28 @@ def test_you_cannot_rename_yourself_into_somebody_else(bar):
     bar.post('/ws/users/me', json={'name': 'karl'})
     assert me(bar).get_json()['name'] == 'sam'
 
+
+# --- authenticated is not authorised -------------------------------------------
+
+def test_a_guest_is_refused_the_settings(bar):
+    """Tapping a glass logs somebody in. It must not hand them the machine.
+
+    The screens are gated in the browser too, but that is a courtesy: this is
+    the part that decides, and it has to hold whatever the menu offers.
+    """
+    claim(bar)
+    assert bar.get('/ws/options').status_code == 403
+    assert bar.post('/ws/options', json={'options': {'turbo_mode': True}}).status_code == 403
+
+
+def test_a_guest_is_refused_the_people_and_the_glasses(bar):
+    claim(bar)
+    assert bar.get('/ws/users').status_code == 403
+    assert bar.get('/ws/glasses').status_code == 403
+
+
+def test_a_guest_may_still_read_the_menu_and_their_own_account(bar):
+    """The line, drawn from the other side: being known is what a guest gets."""
+    claim(bar)
+    assert bar.get('/ws/display-options').status_code == 200
+    assert bar.get('/ws/users/me').status_code == 200

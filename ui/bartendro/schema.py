@@ -248,6 +248,14 @@ class SystemOptions(BaseModel):
     ask_for_photo: bool = True
     ask_for_email: bool = False
     ask_for_password: bool = True
+    #: How long a guest known only by their glass stays logged in without
+    #: touching anything. Seconds; 0 never logs them out. Staff and admins are
+    #: exempt -- they typed a password to get in.
+    guest_idle_seconds: int = 30
+    #: A shot of tequila nobody asked for, occasionally, when feeling lucky.
+    bill_murray: bool = False
+    #: Percent of lucky presses that go that way, when it is on at all.
+    bill_murray_chance: int = 10
     turbo_mode: bool = False
     #: Everyday ceiling on any one ingredient in a drink. Batch pours bypass it.
     max_ingredient_ml: int = 120
@@ -298,9 +306,18 @@ class DisplayOptions(BaseModel):
     ask_for_photo: bool = True
     ask_for_email: bool = False
     ask_for_password: bool = True
+    #: Seconds a guest may stand there doing nothing before the machine forgets
+    #: them. 0 never does.
+    guest_idle_seconds: int = 30
+    bill_murray: bool = False
+    bill_murray_chance: int = 10
     max_ingredient_ml: int = 120
     #: Not an option: the absolute failsafe nothing may exceed, batch included.
     max_dispense_ml: int
+    #: Not an option either: which ingredient a tequila shot would pour from,
+    #: or 0 if none is plumbed in. Worked out from what is loaded, so the
+    #: screen does not have to guess.
+    tequila_ingredient_id: int = 0
 
 
 class UploadAccepted(BaseModel):

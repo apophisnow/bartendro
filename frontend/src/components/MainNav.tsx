@@ -5,10 +5,23 @@ import Avatar from "@/components/Avatar";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Separator } from "@/components/ui/separator";
-import { Menu, Settings } from "lucide-react";
+import { UserRound } from "lucide-react";
 import StatusIndicator from "./StatusIndicator";
 import ThemeToggle from "./ThemeToggle";
 
+/**
+ * The bar across the top, and the one menu behind it.
+ *
+ * That menu is about *you* -- who you are, and how you stop being it. Running
+ * the machine is not here: those screens are tabs along the top of the admin
+ * area, including Admin itself, because a bar cannot be set up from a
+ * hamburger nobody thinks to open. What is left is the way in for somebody
+ * standing at the drinks menu, which is the one thing tabs cannot offer.
+ *
+ * So the trigger is a face rather than three lines. It says who the machine
+ * thinks is standing here -- which on a shared tablet is the thing most worth
+ * saying -- and opening it is how you stop being them.
+ */
 export default function MainNav() {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
@@ -26,9 +39,9 @@ export default function MainNav() {
   };
 
   return (
-    <div className="flex items-center justify-between px-4 py-3 border-b">
+    <div className="flex items-center justify-between border-b px-4 py-3">
       <h1
-        className="text-2xl font-bold tracking-tight cursor-pointer"
+        className="cursor-pointer text-2xl font-bold tracking-tight"
         onClick={() => navigate("/")}
       >
         Bender 9000
@@ -36,38 +49,26 @@ export default function MainNav() {
       <div className="flex items-center gap-1">
         <StatusIndicator />
         <ThemeToggle />
-        {isAuthenticated && isStaff && (
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Settings"
-            title="Settings"
-            onClick={() => navigate("/admin/dispensers")}
-          >
-            <Settings className="h-5 w-5" />
-          </Button>
-        )}
-        {/* Who the machine thinks is standing here, and the way to your own
-            account. A guest who tapped a glass gets this too -- it is how they
-            put a face and a password on the name. */}
-        {isAuthenticated && (
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={`${session.user} — your account`}
-            title={`${session.user} — your account`}
-            onClick={() => navigate("/me")}
-          >
-            <Avatar name={session.user} photo={session.photo} size={28} />
-          </Button>
-        )}
         <Sheet open={open} onOpenChange={setOpen}>
-          <SheetTrigger render={<Button variant="ghost" size="icon" />}>
-            <Menu className="h-5 w-5" />
+          <SheetTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={isAuthenticated ? `${session.user} — your account` : "Your account"}
+                title={isAuthenticated ? session.user : "Your account"}
+              />
+            }
+          >
+            {isAuthenticated ? (
+              <Avatar name={session.user} photo={session.photo} size={28} />
+            ) : (
+              <UserRound className="h-5 w-5" />
+            )}
           </SheetTrigger>
           <SheetContent side="right" className="w-[250px]">
             <SheetHeader>
-              <SheetTitle>Menu</SheetTitle>
+              <SheetTitle>{isAuthenticated ? session.user : "Not logged in"}</SheetTitle>
             </SheetHeader>
             <nav className="flex flex-col gap-1 pt-4">
               <Button variant="ghost" className="justify-start" onClick={() => go("/")}>
@@ -76,9 +77,10 @@ export default function MainNav() {
               <Separator className="my-2" />
               {isAuthenticated ? (
                 <>
-                  {/* A guest is authenticated and not authorised. Offering
-                      them the admin pages would be a menu that lies: every
-                      endpoint behind them refuses a guest. */}
+                  {/* The only way into the admin area from the drinks menu,
+                      where there are no tabs to carry you there. A guest is
+                      authenticated and not authorised, so they do not get it:
+                      every endpoint behind those screens refuses them. */}
                   {isStaff && (
                     <>
                       <Button
@@ -86,14 +88,7 @@ export default function MainNav() {
                         className="justify-start"
                         onClick={() => go("/admin/dispensers")}
                       >
-                        Drinks admin
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        className="justify-start"
-                        onClick={() => go("/admin/settings")}
-                      >
-                        Settings
+                        Run the bar
                       </Button>
                       <Separator className="my-2" />
                     </>
@@ -102,12 +97,12 @@ export default function MainNav() {
                     Your account
                   </Button>
                   <Button variant="ghost" className="justify-start" onClick={handleLogout}>
-                    Logout
+                    Log out
                   </Button>
                 </>
               ) : (
                 <Button variant="ghost" className="justify-start" onClick={() => go("/login")}>
-                  Settings
+                  Log in
                 </Button>
               )}
             </nav>

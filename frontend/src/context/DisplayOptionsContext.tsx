@@ -31,6 +31,15 @@ const DEFAULTS: DisplayOptions = {
   ask_for_photo: true,
   ask_for_email: false,
   ask_for_password: true,
+  // Matching the machine's own default. If it cannot be reached, a guest is
+  // still forgotten after half a minute rather than left logged in forever on
+  // a tablet nobody is standing at.
+  guest_idle_seconds: 30,
+  bill_murray: false,
+  bill_murray_chance: 10,
+  // Not an option: worked out from what is plumbed in. 0 means no tequila, so
+  // the joke cannot fire against a machine we could not ask.
+  tequila_ingredient_id: 0,
   // Matches the machine's own default. If it cannot be reached, a guest who
   // taps an unfamiliar glass gets the welcome form rather than a refusal --
   // and the claim itself is refused by the server if the bar has it off, so

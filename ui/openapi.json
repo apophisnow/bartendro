@@ -457,9 +457,24 @@
             "title": "Ask For Photo",
             "type": "boolean"
           },
+          "bill_murray": {
+            "default": false,
+            "title": "Bill Murray",
+            "type": "boolean"
+          },
+          "bill_murray_chance": {
+            "default": 10,
+            "title": "Bill Murray Chance",
+            "type": "integer"
+          },
           "drink_size": {
             "default": 150,
             "title": "Drink Size",
+            "type": "integer"
+          },
+          "guest_idle_seconds": {
+            "default": 30,
+            "title": "Guest Idle Seconds",
             "type": "integer"
           },
           "guests_may_add_glasses": {
@@ -531,6 +546,11 @@
             "title": "Taster Size",
             "type": "integer"
           },
+          "tequila_ingredient_id": {
+            "default": 0,
+            "title": "Tequila Ingredient Id",
+            "type": "integer"
+          },
           "use_shotbot_ui": {
             "default": false,
             "title": "Use Shotbot Ui",
@@ -541,7 +561,10 @@
           "ask_for_email",
           "ask_for_password",
           "ask_for_photo",
+          "bill_murray",
+          "bill_murray_chance",
           "drink_size",
+          "guest_idle_seconds",
           "guests_may_add_glasses",
           "max_dispense_ml",
           "max_ingredient_ml",
@@ -556,6 +579,7 @@
           "standard_pour_ml",
           "strength_steps",
           "taster_size",
+          "tequila_ingredient_id",
           "use_shotbot_ui"
         ],
         "title": "DisplayOptions",
@@ -1915,9 +1939,24 @@
             "title": "Ask For Photo",
             "type": "boolean"
           },
+          "bill_murray": {
+            "default": false,
+            "title": "Bill Murray",
+            "type": "boolean"
+          },
+          "bill_murray_chance": {
+            "default": 10,
+            "title": "Bill Murray Chance",
+            "type": "integer"
+          },
           "drink_size": {
             "default": 150,
             "title": "Drink Size",
+            "type": "integer"
+          },
+          "guest_idle_seconds": {
+            "default": 30,
+            "title": "Guest Idle Seconds",
             "type": "integer"
           },
           "guests_may_add_glasses": {
@@ -2592,9 +2631,24 @@
             "title": "Ask For Photo",
             "type": "boolean"
           },
+          "bill_murray": {
+            "default": false,
+            "title": "Bill Murray",
+            "type": "boolean"
+          },
+          "bill_murray_chance": {
+            "default": 10,
+            "title": "Bill Murray Chance",
+            "type": "integer"
+          },
           "drink_size": {
             "default": 150,
             "title": "Drink Size",
+            "type": "integer"
+          },
+          "guest_idle_seconds": {
+            "default": 30,
+            "title": "Guest Idle Seconds",
             "type": "integer"
           },
           "guests_may_add_glasses": {
@@ -2719,7 +2773,10 @@
           "ask_for_email",
           "ask_for_password",
           "ask_for_photo",
+          "bill_murray",
+          "bill_murray_chance",
           "drink_size",
+          "guest_idle_seconds",
           "guests_may_add_glasses",
           "max_ingredient_ml",
           "metric",

@@ -1482,10 +1482,25 @@ export interface components {
              */
             ask_for_photo: boolean;
             /**
+             * Bill Murray
+             * @default false
+             */
+            bill_murray: boolean;
+            /**
+             * Bill Murray Chance
+             * @default 10
+             */
+            bill_murray_chance: number;
+            /**
              * Drink Size
              * @default 150
              */
             drink_size: number;
+            /**
+             * Guest Idle Seconds
+             * @default 30
+             */
+            guest_idle_seconds: number;
             /**
              * Guests May Add Glasses
              * @default true
@@ -1553,6 +1568,11 @@ export interface components {
              * @default 30
              */
             taster_size: number;
+            /**
+             * Tequila Ingredient Id
+             * @default 0
+             */
+            tequila_ingredient_id: number;
             /**
              * Use Shotbot Ui
              * @default false
@@ -2499,10 +2519,25 @@ export interface components {
              */
             ask_for_photo?: boolean;
             /**
+             * Bill Murray
+             * @default false
+             */
+            bill_murray?: boolean;
+            /**
+             * Bill Murray Chance
+             * @default 10
+             */
+            bill_murray_chance?: number;
+            /**
              * Drink Size
              * @default 150
              */
             drink_size?: number;
+            /**
+             * Guest Idle Seconds
+             * @default 30
+             */
+            guest_idle_seconds?: number;
             /**
              * Guests May Add Glasses
              * @default true
@@ -2999,10 +3034,25 @@ export interface components {
              */
             ask_for_photo: boolean;
             /**
+             * Bill Murray
+             * @default false
+             */
+            bill_murray: boolean;
+            /**
+             * Bill Murray Chance
+             * @default 10
+             */
+            bill_murray_chance: number;
+            /**
              * Drink Size
              * @default 150
              */
             drink_size: number;
+            /**
+             * Guest Idle Seconds
+             * @default 30
+             */
+            guest_idle_seconds: number;
             /**
              * Guests May Add Glasses
              * @default true

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240" role="img" aria-label="A shot of tequila, from a stranger">
+  <!--
+    Deliberately not a photograph.
+
+    Bill Murray is a real person, and shipping a picture of him in a drinks
+    machine is not ours to do. This is a silhouette and a shot glass; an
+    operator who has an image they are entitled to use can drop it in beside
+    this file as bill-murray.jpg and the modal will prefer it.
+  -->
+  <defs>
+    <linearGradient id="dusk" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2b2118"/>
+      <stop offset="100%" stop-color="#13100d"/>
+    </linearGradient>
+  </defs>
+  <rect width="240" height="240" rx="12" fill="url(#dusk)"/>
+  <!-- shoulders and head -->
+  <path d="M40 240c0-42 36-64 80-64s80 22 80 64z" fill="#0b0908" opacity="0.92"/>
+  <circle cx="120" cy="120" r="44" fill="#0b0908" opacity="0.92"/>
+  <!-- the shot, held out -->
+  <g transform="translate(150 150)">
+    <path d="M0 0h34l-5 40H5z" fill="#f2c14e"/>
+    <path d="M0 0h34l-1.6 13H1.6z" fill="#fff3d0" opacity="0.65"/>
+    <rect x="-3" y="-4" width="40" height="5" rx="2.5" fill="#e6e1d8"/>
+  </g>
+  <text x="120" y="222" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif"
+        font-size="13" fill="#e6e1d8" opacity="0.75">No one will believe you</text>
+</svg>

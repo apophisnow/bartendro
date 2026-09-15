@@ -183,11 +183,33 @@ token: whoever picks it up off the bar is logged in as its owner, so without
 that rule the password meant to survive losing the glass could be taken by
 finding it.
 
+A guest is forgotten again after half a minute of doing nothing (Settings ->
+Who may pour, 0 to never). Tapping a glass is both a question -- whose is this?
+-- and a claim, and somebody who only wanted the question walks away still
+logged in, leaving the next person at the machine pouring on their tab. Staff
+and admins are exempt: they typed a password to get in.
+
 What the welcome screen asks for is the bar's decision, at Settings -> Data
 collection. A name is always asked, because without one there is nobody to
 attribute a drink to; the photo, the address and the password are each
 switchable, and all three are asked rather than required -- somebody who skips
 a field still gets their drink.
+
+## Bill Murray
+
+Off by default. Switched on, some fraction of "feeling lucky" presses is not a
+drink off the menu but a shot of tequila nobody ordered, with the appropriate
+quotation. It never fires on a machine with no tequila plumbed in: the server
+works out which ingredient a shot would come from by walking up the ingredient
+tree from what is actually loaded, and sends 0 when the answer is none.
+
+The picture is `frontend/public/images/bill-murray.jpg`, with a drawn
+silhouette beside it at `bill-murray.svg` that the screen falls back to if the
+photograph is ever missing. The photograph in this tree was added by the
+machine's owner for their own bar. Bill Murray is a real person and his
+likeness is not this project's to license, so anyone forking this should
+satisfy themselves about the picture they ship -- deleting the .jpg leaves the
+feature working on the silhouette.
 
 ## https, and why
 

@@ -1,14 +1,11 @@
 import { useEffect, useRef } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/context/AuthContext";
 
 /**
- * Drinks only.
- *
- * These are the screens worked during a party -- what is loaded, what can be
- * poured, how it is offered. Configuring the machine itself (network, login,
- * sensors, backups) is set up once and then left alone, so it lives under
- * Settings rather than taking up room here.
+ * The screens worked during a party: what is loaded, what can be poured, how
+ * it is offered.
  */
 const TABS = [
   { to: "/admin/dispensers", label: "Dispensers" },
@@ -18,9 +15,21 @@ const TABS = [
   { to: "/admin/menu", label: "Menu" },
 ];
 
+/**
+ * Configuring the machine itself: network, people, sensors, backups.
+ *
+ * Here rather than hidden behind a menu, because it is one of the places you
+ * go, and a bar cannot be set up from a hamburger nobody opens. Last, and
+ * admins only -- staff work the bar, they do not re-plumb it, and the
+ * endpoints behind every one of these refuse anybody else.
+ */
+const ADMIN_TAB = { to: "/admin/settings", label: "Admin" };
+
 export default function AdminTabs() {
   const { pathname } = useLocation();
+  const { isAdmin } = useAuth();
   const activeRef = useRef<HTMLAnchorElement | null>(null);
+  const tabs = isAdmin ? [...TABS, ADMIN_TAB] : TABS;
 
   // On a phone or the robot's own screen most tabs are off to the right, so
   // bring the current one into view rather than leaving it hidden.
@@ -36,7 +45,7 @@ export default function AdminTabs() {
       className="sticky top-0 z-20 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80"
     >
       <div className="flex gap-1 overflow-x-auto px-2 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {TABS.map((tab) => (
+        {tabs.map((tab) => (
           <NavLink
             key={tab.to}
             to={tab.to}

@@ -47,9 +47,43 @@ DISPLAY_OPTIONS = (
     'ask_for_photo',
     'ask_for_email',
     'ask_for_password',
+    'guest_idle_seconds',
+    'bill_murray',
+    'bill_murray_chance',
     'max_ingredient_ml',
 )
 
+#: Sent to the drinks screen but not settings: worked out fresh each time from
+#: the state of the machine, so there is nothing for anybody to configure.
+COMPUTED = {'max_dispense_ml', 'tequila_ingredient_id'}
+
+
+def loaded_tequila_id():
+    """Which ingredient a shot of tequila would pour from, or 0.
+
+    Matched on the name, and on the names of the categories above it, so a
+    dispenser loaded with "Espolon Blanco" answers because it sits under
+    Tequila in the ingredient tree. Crude, and deliberately so: the alternative
+    is a "this is a tequila" flag on every ingredient, which is a schema change
+    and a screenful of admin for one joke.
+
+    Not filtered by the liquid-level sensors. A bottle the sensor calls empty
+    still has a dispenser assigned, and the pour itself refuses on its own --
+    better that than the joke silently never firing because of a sensor nobody
+    has calibrated.
+    """
+    from bartendro.model.dispenser import Dispenser
+    from bartendro.model.ingredient import Ingredient
+
+    for disp in db.session.query(Dispenser).order_by(Dispenser.id).all():
+        seen = set()
+        ing = db.session.get(Ingredient, disp.ingredient_id)
+        while ing is not None and ing.id not in seen:
+            if 'tequila' in (ing.name or '').lower():
+                return disp.ingredient_id
+            seen.add(ing.id)
+            ing = db.session.get(Ingredient, ing.parent_id) if ing.parent_id else None
+    return 0
 
 
 @app.route('/ws/display-options')
@@ -74,6 +108,7 @@ def ws_display_options():
     # Not an option: the absolute failsafe, which nothing may exceed even in a
     # batch. Sent so the screen can warn before the machine refuses.
     data['max_dispense_ml'] = mixer.MAX_DISPENSE
+    data['tequila_ingredient_id'] = loaded_tequila_id()
 
     # The 0/1 the database stores becomes a real boolean here, because the
     # model says which of these are flags.

@@ -53,13 +53,14 @@ def test_the_drinks_screen_can_read_everything_it_is_promised():
     ships a screen that is told the setting exists and always sees its default,
     which is exactly how "show size option" came to be saved and then ignored.
 
-    max_dispense_ml is not an option at all: it is the absolute failsafe, sent
-    so the screen can warn before the machine refuses.
+    Two fields are not options at all and so are not in the list: the absolute
+    failsafe, sent so the screen can warn before the machine refuses, and which
+    ingredient a tequila shot would come from, worked out from what is loaded.
     """
     from bartendro.schema import DisplayOptions
-    from bartendro.view.ws.option import DISPLAY_OPTIONS
+    from bartendro.view.ws.option import COMPUTED, DISPLAY_OPTIONS
 
-    promised = set(DisplayOptions.model_fields) - {'max_dispense_ml'}
+    promised = set(DisplayOptions.model_fields) - COMPUTED
     missing = promised - set(DISPLAY_OPTIONS)
     assert not missing, (
         "the drinks screen is promised these and never sent them: %s"
@@ -286,3 +287,71 @@ def test_the_drinks_screen_still_answers_before_the_machine_has_booted(client):
     # warn before the machine refuses.
     assert body['max_dispense_ml'] > 0
 
+
+# --- is there a tequila plumbed in? --------------------------------------------
+
+def _load(dispenser_id, ingredient_id):
+    """Plumb an ingredient into a dispenser."""
+    from bartendro import db
+    from bartendro.model.dispenser import Dispenser
+    from bartendro.model.ingredient import Ingredient
+    row = Dispenser(db.session.get(Ingredient, ingredient_id))
+    row.id = dispenser_id
+    db.session.add(row)
+    db.session.commit()
+
+
+def test_no_tequila_is_no_tequila(tree):
+    """The tree fixture is whiskey and vodka. The joke must not fire."""
+    from bartendro.view.ws.option import loaded_tequila_id
+    _load(1, 3)  # Eagle Rare
+    assert loaded_tequila_id() == 0
+
+
+def test_a_tequila_by_name_is_found(tree):
+    from bartendro import db
+    from bartendro.model.ingredient import Ingredient
+    from bartendro.view.ws.option import loaded_tequila_id
+
+    row = Ingredient(name='Tequila', desc='')
+    row.id = 40
+    db.session.add(row)
+    db.session.commit()
+    _load(1, 40)
+    assert loaded_tequila_id() == 40
+
+
+def test_a_named_bottle_under_tequila_is_found_and_is_what_pours(tree):
+    """A dispenser holds "Espolon Blanco", not the category above it. The shot
+    has to pour what is actually in the bottle."""
+    from bartendro import db
+    from bartendro.model.ingredient import Ingredient
+    from bartendro.view.ws.option import loaded_tequila_id
+
+    for id_, name, parent in ((40, 'Tequila', None), (41, 'Espolon Blanco', 40)):
+        row = Ingredient(name=name, desc='')
+        row.id = id_
+        row.parent_id = parent
+        db.session.add(row)
+    db.session.commit()
+    _load(1, 41)
+
+    assert loaded_tequila_id() == 41, "should pour the bottle, not the category"
+
+
+def test_a_cycle_in_the_tree_does_not_hang_the_drinks_screen(tree):
+    """Walking up parents is only safe if the tree really is one. This endpoint
+    is public and polled, so a loop here would take the menu down."""
+    from bartendro import db
+    from bartendro.model.ingredient import Ingredient
+    from bartendro.view.ws.option import loaded_tequila_id
+
+    for id_, parent in ((50, 51), (51, 50)):
+        row = Ingredient(name='knot %d' % id_, desc='')
+        row.id = id_
+        row.parent_id = parent
+        db.session.add(row)
+    db.session.commit()
+    _load(1, 50)
+
+    assert loaded_tequila_id() == 0

@@ -1,0 +1,150 @@
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
+import { pourDrink } from "@/api";
+import { planPour, sizeLadder, themedImage } from "@/formula";
+import { useTheme } from "@/context/ThemeContext";
+import { useDisplayOptions } from "@/context/DisplayOptionsContext";
+import type { Drink } from "@/types";
+import type { LuckyChoice } from "@/lib/lucky";
+import { Button } from "@/components/ui/button";
+import { GlassWater, Sparkles } from "lucide-react";
+
+/**
+ * A drink you did not choose, poured on purpose.
+ *
+ * Feeling lucky used to put a card on the menu and leave it there, which meant
+ * a surprise you then had to go and find, expand and pour -- by which point it
+ * is not a surprise, it is an errand. This asks once and pours.
+ *
+ * The warning is the point of the modal. A drink arriving in a glass nobody is
+ * holding is a puddle, so the sequence is: say what is about to happen, wait
+ * for a deliberate press, then pour. There is no countdown afterwards and no
+ * second confirmation -- the press was the confirmation, and a machine that
+ * asks twice teaches people to stop reading.
+ */
+
+/** What the operator can drop in to replace the shipped silhouette. */
+const MURRAY_PHOTO = "/images/bill-murray.jpg";
+const MURRAY_FALLBACK = "/images/bill-murray.svg";
+
+type Phase = "asking" | "pouring" | "done";
+
+export default function LuckyModal({
+  choice,
+  onClose,
+}: {
+  choice: LuckyChoice<Drink>;
+  onClose: () => void;
+}) {
+  const [phase, setPhase] = useState<Phase>("asking");
+  const { resolved: theme } = useTheme();
+  const { options: display } = useDisplayOptions();
+  const isMurray = choice.kind === "tequila";
+  const drink = choice.drink;
+
+  // A standard serving at recipe strength. Feeling lucky is not the place to
+  // offer a size ladder: the whole proposition is not choosing.
+  const plan = useMemo(() => {
+    if (!drink) return null;
+    const standard =
+      sizeLadder(drink.sugg_size).find((s) => s.label === "Standard") ??
+      sizeLadder(drink.sugg_size)[0];
+    return planPour(drink.ingredients, {
+      targetMl: standard?.ml,
+      strength: 1,
+      standardPourMl: display.standard_pour_ml,
+    });
+  }, [drink, display.standard_pour_ml]);
+
+  const title = isMurray ? "Tequila" : (drink?.name ?? "A drink");
+  const image = drink
+    ? themedImage(drink.image_light, drink.image_dark, theme, "/images/drinks/default.svg")
+    : MURRAY_PHOTO;
+
+  const pour = async () => {
+    setPhase("pouring");
+    try {
+      if (isMurray) {
+        // drink id 0 is a pour with no recipe behind it -- a shot. The machine
+        // logs it as one, which is what it is.
+        await pourDrink(0, [{ ingredient_id: choice.ingredientId, ml: display.shot_size }]);
+      } else if (drink && plan) {
+        await pourDrink(drink.id, plan.pours);
+      }
+      setPhase("done");
+    } catch (err) {
+      toast.error((err as Error).message);
+      // Back to asking rather than closing: they still have a glass under the
+      // dispenser and may well want to try again.
+      setPhase("asking");
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-md"
+      role="dialog"
+      aria-modal="true"
+      aria-label={isMurray ? "A shot of tequila" : `Pour ${title}`}
+    >
+      <div className="w-full max-w-sm rounded-xl border bg-card p-6 text-center shadow-lg">
+        {phase === "asking" && (
+          <>
+            <GlassWater className="mx-auto h-12 w-12 text-muted-foreground" aria-hidden />
+            <h2 className="mt-3 text-xl font-bold">Put your glass under the dispenser</h2>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Press pour and it starts straight away — there is no countdown, and the machine will
+              not wait for you.
+            </p>
+            <div className="mt-5 flex gap-2">
+              <Button variant="secondary" className="flex-1" onClick={onClose}>
+                Not yet
+              </Button>
+              <Button className="flex-1" onClick={pour}>
+                <Sparkles className="mr-1.5 h-4 w-4" />
+                Pour
+              </Button>
+            </div>
+          </>
+        )}
+
+        {phase !== "asking" && (
+          <>
+            <img
+              src={image}
+              alt=""
+              className="mx-auto h-44 w-44 rounded-lg object-cover"
+              // The operator may drop a real photograph in beside the shipped
+              // silhouette; nothing breaks if they never do.
+              onError={(e) => {
+                const img = e.currentTarget;
+                if (isMurray && img.src.endsWith(MURRAY_PHOTO)) img.src = MURRAY_FALLBACK;
+              }}
+            />
+            {isMurray ? (
+              <p className="mt-4 text-base font-medium">
+                Bill Murray hands you a shot of tequila and says{" "}
+                <span className="italic">“No one will believe you!”</span>
+              </p>
+            ) : (
+              <h2 className="mt-4 text-xl font-bold">
+                {phase === "pouring" ? "Pouring" : "Poured"} {title}
+              </h2>
+            )}
+
+            {phase === "pouring" ? (
+              <div className="mt-4 flex items-center justify-center gap-2 text-sm text-muted-foreground">
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                Hold still
+              </div>
+            ) : (
+              <Button className="mt-5 w-full" onClick={onClose}>
+                Thanks
+              </Button>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
