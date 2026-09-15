@@ -181,3 +181,57 @@ def test_someone_else_can_be_removed(bar):
     as_admin(bar)
     assert bar.delete('/ws/users/%d' % uid('sam')).status_code == 200
     assert 'sam' not in users(bar)
+
+
+# --- when were they last here? -------------------------------------------------
+#
+# The people page answers this per row, and it is the only thing that
+# distinguishes an account somebody uses from one entered months ago and
+# forgotten. It used to say "seen today" about both, because the constructor
+# stamped last_seen with the creation time.
+
+def test_somebody_entered_on_the_people_page_has_never_been_seen(bar):
+    as_admin(bar)
+    bar.post('/ws/users', json={'name': 'newbie', 'role': ROLE_STAFF,
+                                'password': 'pumps'})
+
+    row = users(bar)['newbie']
+    assert row['last_seen'] == 0, (
+        "an account nobody has used yet reads as seen; the people page shows "
+        "that as 'seen today'")
+    assert row['created_at'] > 0, "but they were certainly created"
+
+
+def test_logging_in_is_what_makes_somebody_seen(bar):
+    as_admin(bar)
+    bar.post('/ws/users', json={'name': 'newbie', 'role': ROLE_STAFF,
+                                'password': 'pumps'})
+    assert users(bar)['newbie']['last_seen'] == 0
+    bar.delete('/ws/session')
+
+    login(bar, 'newbie', 'pumps')
+    bar.delete('/ws/session')
+
+    as_admin(bar)
+    assert users(bar)['newbie']['last_seen'] > 0
+
+
+def test_a_guest_who_taps_a_glass_has_been_seen(bar):
+    """The other half, and the reason the fix is not "clear it everywhere".
+
+    A guest row is made by claiming a glass, so for them created and seen are
+    the same second -- and that is the truth, not a default nobody updated.
+    """
+    from time import time as now
+    from bartendro.model.glass import Glass
+    db.session.add(Glass('04A224B1', '7', 350, int(now())))
+    db.session.commit()
+
+    bar.delete('/ws/session')
+    # Not 'Sam': the fixture already has a staff member called sam, and names
+    # are matched without regard to case, so the claim would be refused.
+    bar.post('/ws/glasses/claim', json={'nfc_uid': '04A224B1', 'name': 'Robin'})
+    bar.delete('/ws/session')
+
+    as_admin(bar)
+    assert users(bar)['Robin']['last_seen'] > 0

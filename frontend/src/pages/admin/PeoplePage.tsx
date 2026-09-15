@@ -38,12 +38,23 @@ const ROLES: { value: Role; title: string; detail: string }[] = [
 ];
 
 function since(stamp: number): string {
-  if (!stamp) return "never";
   const days = Math.floor((Date.now() / 1000 - stamp) / 86400);
   if (days <= 0) return "today";
   if (days === 1) return "yesterday";
   if (days < 30) return `${days} days ago`;
   return new Date(stamp * 1000).toLocaleDateString();
+}
+
+/**
+ * When somebody was last here, in words.
+ *
+ * 0 means they have never turned up: an account entered on this page for
+ * somebody who has not walked in yet. Worth saying plainly, because it is the
+ * only thing that tells an account in use from one made months ago and
+ * forgotten -- and it used to say "seen today" about both.
+ */
+function seenPhrase(stamp: number): string {
+  return stamp ? `seen ${since(stamp)}` : "never seen";
 }
 
 interface Draft {
@@ -164,7 +175,10 @@ export default function PeoplePage() {
                       )}
                       {person.has_password ? "password set" : "known by their glass"}
                       <span aria-hidden>·</span>
-                      seen {since(person.last_seen)}
+                      {/* "never seen", not "seen never" -- the word order has
+                          to change with the case, so the whole phrase comes
+                          from one place. */}
+                      {seenPhrase(person.last_seen)}
                     </span>
                     {person.email && (
                       <span className="block truncate text-xs text-muted-foreground">

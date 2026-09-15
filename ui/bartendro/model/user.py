@@ -52,9 +52,10 @@ class User(UserMixin, db.Model):
     #: the way drink and ingredient pictures are: a URL under the uploads dir.
     photo = Column(UnicodeText, nullable=False, default='')
     created_at = Column(Integer, nullable=False, default=0)
-    #: Last swipe or login. What a "clear the guests from last night" action
-    #: sorts on -- deleting someone mid-party because they nursed one drink for
-    #: two hours is worse than a stale list.
+    #: Last swipe or login, and 0 for somebody who has never turned up at all.
+    #: What a "clear the guests from last night" action sorts on -- deleting
+    #: someone mid-party because they nursed one drink for two hours is worse
+    #: than a stale list.
     last_seen = Column(Integer, nullable=False, default=0)
 
     query = db.session.query_property()
@@ -65,7 +66,12 @@ class User(UserMixin, db.Model):
         self.email = ''
         self.photo = ''
         self.created_at = created_at
-        self.last_seen = created_at
+        # Not `created_at`. Being entered on the people page is not being seen,
+        # and an account an administrator made this morning for somebody who
+        # has not turned up yet read as "seen today" -- which is the one thing
+        # that column exists to answer. Whoever actually turns up sets it:
+        # logging in does, and so does tapping a glass.
+        self.last_seen = 0
 
     # --- passwords ----------------------------------------------------------
     #
