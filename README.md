@@ -170,6 +170,25 @@ None of it is required to pour. No reader, no `evdev`, or a device that will
 not open leaves the machine serving drinks exactly as before; guests just go
 unattributed.
 
+### What a guest becomes
+
+Tapping a glass makes an account. It is authenticated and not authorised: the
+machine knows whose drink that was, and nothing else follows from it. From
+their own account at `/me` they can add a photo -- which becomes their icon
+wherever staff see them -- an email address, and a password, which is how they
+get their name back when the glass is in the dishwasher.
+
+Changing a password they already have needs the old one. A glass is a bearer
+token: whoever picks it up off the bar is logged in as its owner, so without
+that rule the password meant to survive losing the glass could be taken by
+finding it.
+
+What the welcome screen asks for is the bar's decision, at Settings -> Data
+collection. A name is always asked, because without one there is nobody to
+attribute a drink to; the photo, the address and the password are each
+switchable, and all three are asked rather than required -- somebody who skips
+a field still gets their drink.
+
 ## https, and why
 
 Chrome offers Web NFC to a secure context and nothing else, so a phone can read

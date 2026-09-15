@@ -43,6 +43,11 @@ class User(UserMixin, db.Model):
     #: Null means there is no password, not that the password is blank. Only a
     #: guest may be in that state.
     password_hash = Column(UnicodeText)
+    #: Optional, and nothing reads it yet: nobody logs in with it and nothing
+    #: is sent to it. Not unique, because a claim at the welcome screen must
+    #: not fail for a reason somebody standing at a drinks machine cannot act
+    #: on. "" means not given.
+    email = Column(UnicodeText, nullable=False, default='')
     #: A picture taken at the tablet when they first claimed a glass. Stored
     #: the way drink and ingredient pictures are: a URL under the uploads dir.
     photo = Column(UnicodeText, nullable=False, default='')
@@ -57,6 +62,7 @@ class User(UserMixin, db.Model):
     def __init__(self, name='', role=ROLE_GUEST, created_at=0):
         self.name = name
         self.role = role
+        self.email = ''
         self.photo = ''
         self.created_at = created_at
         self.last_seen = created_at

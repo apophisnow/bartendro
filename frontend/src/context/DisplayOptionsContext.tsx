@@ -25,6 +25,12 @@ const DEFAULTS: DisplayOptions = {
   strength_steps: 2,
   use_shotbot_ui: false,
   must_login_to_dispense: false,
+  // Which fields the welcome form puts up. Matching the machine's own
+  // defaults: if it cannot be reached, somebody claiming a glass gets the
+  // ordinary form rather than a stripped one.
+  ask_for_photo: true,
+  ask_for_email: false,
+  ask_for_password: true,
   // Matches the machine's own default. If it cannot be reached, a guest who
   // taps an unfamiliar glass gets the welcome form rather than a refusal --
   // and the claim itself is refused by the server if the bar has it off, so

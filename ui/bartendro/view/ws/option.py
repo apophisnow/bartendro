@@ -44,8 +44,12 @@ DISPLAY_OPTIONS = (
     'use_shotbot_ui',
     'must_login_to_dispense',
     'guests_may_add_glasses',
+    'ask_for_photo',
+    'ask_for_email',
+    'ask_for_password',
     'max_ingredient_ml',
 )
+
 
 
 @app.route('/ws/display-options')
@@ -57,7 +61,13 @@ def ws_display_options():
     /ws/options, which is why these settings were being ignored entirely.
     """
 
-    options = app.options
+    # Same guard as the save below, for the same reason: app.options is built
+    # by load_options() at boot, and until it has run there is nothing to read.
+    # On a real machine that means startup failed and before_request is already
+    # refusing everything -- and the drinks screen falling back to the shipped
+    # defaults is a better answer than a 500 either way, since a customer
+    # staring at a blank menu learns nothing.
+    options = getattr(app, 'options', None)
     data = {key: getattr(options, key, bartendro_options.get(key))
             for key in DISPLAY_OPTIONS}
 

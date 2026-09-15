@@ -5,6 +5,7 @@ import { useAuth } from "@/context/AuthContext";
 import type { Role, UserAccount } from "@/types";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import Avatar from "@/components/Avatar";
 import { Input } from "@/components/ui/input";
 import {
   AlertDialog,
@@ -147,6 +148,7 @@ export default function PeoplePage() {
             <CardContent className="space-y-2">
               {group.map((person) => (
                 <div key={person.id} className="flex items-center gap-3 rounded-lg border p-3">
+                  <Avatar name={person.name} photo={person.photo} size={36} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium">
                       {person.name}
@@ -164,6 +166,11 @@ export default function PeoplePage() {
                       <span aria-hidden>·</span>
                       seen {since(person.last_seen)}
                     </span>
+                    {person.email && (
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {person.email}
+                      </span>
+                    )}
                   </span>
                   <Button
                     variant="ghost"

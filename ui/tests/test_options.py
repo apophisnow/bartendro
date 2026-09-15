@@ -44,6 +44,38 @@ def test_defaults_agree_on_the_value():
         "stored default != model default for: %s" % differing)
 
 
+def test_the_drinks_screen_can_read_everything_it_is_promised():
+    """DisplayOptions is a promise; DISPLAY_OPTIONS is what keeps it.
+
+    The drinks screen is not logged in, so it cannot read /ws/options -- these
+    are the settings copied out to it, and the list of keys to copy lives apart
+    from the model that describes them. Adding a field to one and not the other
+    ships a screen that is told the setting exists and always sees its default,
+    which is exactly how "show size option" came to be saved and then ignored.
+
+    max_dispense_ml is not an option at all: it is the absolute failsafe, sent
+    so the screen can warn before the machine refuses.
+    """
+    from bartendro.schema import DisplayOptions
+    from bartendro.view.ws.option import DISPLAY_OPTIONS
+
+    promised = set(DisplayOptions.model_fields) - {'max_dispense_ml'}
+    missing = promised - set(DISPLAY_OPTIONS)
+    assert not missing, (
+        "the drinks screen is promised these and never sent them: %s"
+        % sorted(missing))
+
+
+def test_nothing_is_copied_out_that_the_screen_cannot_describe():
+    from bartendro.schema import DisplayOptions
+    from bartendro.view.ws.option import DISPLAY_OPTIONS
+
+    extra = set(DISPLAY_OPTIONS) - set(DisplayOptions.model_fields)
+    assert not extra, (
+        "copied to the drinks screen but in no model, so it is dropped on the "
+        "way out: %s" % sorted(extra))
+
+
 def test_the_advanced_tools_are_off_to_begin_with():
     """Settings pages fill up with things nobody came for.
 
@@ -221,3 +253,36 @@ def test_a_flag_loads_as_the_number_everything_reads(client, monkeypatch):
     loaded = load_options()
     assert loaded.turbo_mode == 1
     assert loaded.wifi_ssid == ''
+
+
+# --- what the drinks screen is handed ------------------------------------------
+
+def test_the_drinks_screen_reads_the_settings_the_bar_chose(client, options):
+    """It is not logged in, so this endpoint is the only way it learns anything.
+
+    Until now it answered 500 outside a booted machine, for the same reason
+    saving did -- which is why the copying-out above was never covered either.
+    """
+    options.ask_for_photo = False
+    options.ask_for_email = True
+    options.ask_for_password = False
+
+    body = client.get('/ws/display-options').get_json()
+    assert body['ask_for_photo'] is False
+    assert body['ask_for_email'] is True
+    assert body['ask_for_password'] is False
+
+
+def test_the_drinks_screen_still_answers_before_the_machine_has_booted(client):
+    """Falling back to the shipped defaults, because a customer staring at a
+    blank menu learns nothing from a 500."""
+    from bartendro import app
+    assert not hasattr(app, 'options')
+
+    body = client.get('/ws/display-options').get_json()
+    assert body['ask_for_photo'] is True
+    assert body['ask_for_email'] is False
+    # Not an option at all -- the absolute failsafe, sent so the screen can
+    # warn before the machine refuses.
+    assert body['max_dispense_ml'] > 0
+

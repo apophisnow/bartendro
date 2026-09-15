@@ -85,6 +85,10 @@ class Session(BaseModel):
     #: browser may do: pour, if the machine is set to allow it, and read the
     #: menu. So a screen can ask one question rather than two.
     role: Role = "guest"
+    #: Their picture, so the bar screen can show whose evening this is without
+    #: fetching the account behind it on every page. Blank if they have none,
+    #: which is most people: the nav falls back to their initial.
+    photo: str = ""
 
 
 class Restarting(BaseModel):
@@ -238,6 +242,12 @@ class SystemOptions(BaseModel):
     #: Whether tapping an unknown glass offers the welcome form and enters the
     #: glass, or tells the guest to find a member of staff.
     guests_may_add_glasses: bool = True
+    #: What the welcome screen asks for. A name is not among them: it is not
+    #: optional, because without one there is nobody to attribute a drink to.
+    #: These are asked, never required -- a guest who skips one still drinks.
+    ask_for_photo: bool = True
+    ask_for_email: bool = False
+    ask_for_password: bool = True
     turbo_mode: bool = False
     #: Everyday ceiling on any one ingredient in a drink. Batch pours bypass it.
     max_ingredient_ml: int = 120
@@ -282,6 +292,12 @@ class DisplayOptions(BaseModel):
     must_login_to_dispense: bool = False
     #: Whether the welcome screen offers to enter a glass it has never seen.
     guests_may_add_glasses: bool = True
+    #: Which fields that screen puts up. It is shown to a browser that is not
+    #: logged in, which is why these have to be here and not only in
+    #: SystemOptions.
+    ask_for_photo: bool = True
+    ask_for_email: bool = False
+    ask_for_password: bool = True
     max_ingredient_ml: int = 120
     #: Not an option: the absolute failsafe nothing may exceed, batch included.
     max_dispense_ml: int
@@ -309,6 +325,8 @@ class UserAccount(BaseModel):
     #: Whether one is set, which is all a screen needs to show a placeholder
     #: rather than an empty box.
     has_password: bool = False
+    #: Optional and unused: nobody logs in with it and nothing is sent to it.
+    email: str = ""
     photo: str = ""
     created_at: int = 0
     #: Last login or swipe. What "clear out last night's guests" sorts on.
@@ -731,6 +749,33 @@ class GlassClaim(BaseModel):
     #: Optional, and only useful later: it is how somebody gets their name back
     #: without the glass -- a different tumbler, a phone, a return visit.
     password: str = ""
+    #: Optional, and asked for only if the bar has turned the field on.
+    email: str = ""
+
+
+class ProfileUpdate(BaseModel):
+    """What somebody may change about their own account.
+
+    Not their name and not their role. The name is what they log in with and
+    what every pour of theirs is filed under, and the role is the whole of the
+    authorisation model -- neither is a thing to let an account holder set on
+    their own behalf. Both are an administrator's job, on the people page.
+
+    An absent field is left alone, which is why none of these is required:
+    saving an email must not silently clear a password.
+    """
+
+    email: str = ""
+    #: The new password. Blank is not "remove it" -- see `clear_password` on
+    #: UserDraft for why an empty string cannot mean that.
+    password: str = ""
+    #: The one they have now, required when they have one at all.
+    #:
+    #: A guest session is got by tapping a glass, so whoever is holding the
+    #: glass is already them -- and without this, picking up somebody's tumbler
+    #: would let you change the password that is meant to be how they get their
+    #: identity back without it.
+    current_password: str = ""
 
 
 class ScanRequest(BaseModel):
@@ -754,6 +799,7 @@ class UserDraft(BaseModel):
     #: Leave a guest identified only by the glass in their hand. Refused for
     #: staff and admins, who have no other way in.
     clear_password: bool = False
+    email: str = ""
     photo: str = ""
 
 

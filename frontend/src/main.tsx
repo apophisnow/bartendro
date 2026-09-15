@@ -27,6 +27,7 @@ const BackupPage = lazy(() => import("@/pages/admin/BackupPage"));
 const PeoplePage = lazy(() => import("@/pages/admin/PeoplePage"));
 const GlassesPage = lazy(() => import("@/pages/admin/GlassesPage"));
 const ScanPage = lazy(() => import("@/pages/admin/ScanPage"));
+const ProfilePage = lazy(() => import("@/pages/ProfilePage"));
 const ReportPage = lazy(() => import("./pages/admin/ReportPage"));
 const DebugPage = lazy(() => import("./pages/admin/DebugPage"));
 
@@ -45,7 +46,21 @@ const router = createBrowserRouter([
       { path: "/", element: <HomePage /> },
       { path: "/login", element: <LoginPage /> },
       {
+        // Your own account. A guest who tapped a glass has one.
         element: <ProtectedRoute />,
+        children: [
+          {
+            path: "/me",
+            element: (
+              <Suspense fallback={<PageFallback />}>
+                <ProfilePage />
+              </Suspense>
+            ),
+          },
+        ],
+      },
+      {
+        element: <ProtectedRoute staffOnly />,
         children: [
           {
             path: "/admin/dispensers",

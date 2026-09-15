@@ -16,12 +16,14 @@ from typing import List
 from flask import request
 from flask_login import current_user
 from spectree import Response as Spec
-from werkzeug.exceptions import BadRequest, Conflict, NotFound
+from werkzeug.exceptions import (BadRequest, Conflict, Forbidden, NotFound,
+                                 Unauthorized)
 
-from bartendro import app, db
+from bartendro import app, db, images
 from bartendro.auth import admin_required
 from bartendro.model.user import User, ROLE_ADMIN, ROLE_GUEST
-from bartendro.schema import Ok, UserAccount, UserDraft
+from bartendro.schema import (ImageSaved, Ok, ProfileUpdate, UserAccount,
+                              UserDraft)
 from bartendro.spec import api
 
 
@@ -32,6 +34,7 @@ def _out(user):
         role=user.role or ROLE_GUEST,
         # Whether one is set. The hash itself never leaves the machine.
         has_password=user.has_password,
+        email=user.email or '',
         photo=user.photo or '',
         created_at=user.created_at or 0,
         last_seen=user.last_seen or 0,
@@ -117,6 +120,9 @@ def ws_user_save(user_id):
             raise BadRequest("%s is the only administrator" % user.name)
         user.role = draft.role
 
+    if 'email' in sent:
+        user.email = draft.email.strip()
+
     if 'photo' in sent:
         user.photo = draft.photo
 
@@ -155,3 +161,89 @@ def ws_user_delete(user_id):
     db.session.delete(user)
     db.session.commit()
     return Ok()
+
+
+# --- your own account -------------------------------------------------------
+#
+# Everything above is an administrator editing somebody else. This is somebody
+# editing themselves, which is a different privilege and so a different
+# address: /ws/users/<id> would have to decide, per request, whether the caller
+# is allowed to be talking about that id, and "me" cannot be got wrong.
+#
+# A guest gets here at all because tapping a glass logs them in. That is the
+# point of the feature -- somebody who has been served a drink can put a face
+# and a password on the name, so next week they are the same person rather than
+# a new one.
+
+
+@app.route('/ws/users/me')
+@api.validate(resp=Spec(HTTP_200=UserAccount))
+def ws_me():
+    """The account this browser is logged in as."""
+    if not current_user.is_authenticated:
+        raise Unauthorized("Nobody is logged in")
+    return _out(current_user)
+
+
+@app.route('/ws/users/me', methods=['POST'])
+@api.validate(json=ProfileUpdate, resp=Spec(HTTP_200=UserAccount))
+def ws_me_save():
+    """Change your own account: an address, a password.
+
+    Not your name and not your role. The name is what every pour of yours is
+    filed under and what staff log in with, and the role is the whole of the
+    authorisation model -- letting an account holder set either on their own
+    behalf turns a guest into whatever they fancy. Both stay an administrator's
+    job on the people page.
+    """
+    if not current_user.is_authenticated:
+        raise Unauthorized("Nobody is logged in")
+
+    body = request.context.json
+    sent = body.model_fields_set
+
+    if 'email' in sent:
+        current_user.email = body.email.strip()
+
+    if body.password:
+        # Whoever is holding the glass is already logged in as its owner, so
+        # without this, picking somebody's tumbler up off the bar would let you
+        # change the password that exists precisely so they can get their
+        # identity back without the glass.
+        #
+        # Nothing to prove when there is no password yet: that is the ordinary
+        # case -- a guest who tapped a glass and is now setting one for the
+        # first time -- and there is no secret to ask them for.
+        if current_user.has_password and not current_user.check_password(
+                body.current_password):
+            raise Forbidden("That is not your current password")
+        current_user.set_password(body.password)
+
+    db.session.commit()
+    return _out(current_user)
+
+
+@app.route('/ws/users/me/photo', methods=['POST'])
+@api.validate(resp=Spec(HTTP_200=ImageSaved))
+def ws_me_photo():
+    """Your own picture, taken at the tablet or picked on a phone.
+
+    Only ever your own. An address of the form /ws/users/<id>/photo would let
+    anybody replace anybody's, and a tablet on a bar is not a device with one
+    owner.
+
+    Posted after the claim rather than with it, because the claim is what
+    creates the guest and a picture needs a row to belong to.
+    """
+    if not current_user.is_authenticated:
+        raise Unauthorized("Swipe a glass first")
+
+    url = images.save_upload('guests', current_user.id, 'light',
+                             request.files.get('file'))
+    # The old one goes: people re-take a photo because they did not like the
+    # first, and keeping it leaves a face nobody chose on the disk.
+    if current_user.photo and current_user.photo != url:
+        images.remove_upload(current_user.photo)
+    current_user.photo = url
+    db.session.commit()
+    return ImageSaved(url=url)

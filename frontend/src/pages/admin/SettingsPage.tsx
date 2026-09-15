@@ -159,6 +159,37 @@ export default function SettingsPage() {
 
       <Card>
         <CardHeader>
+          <CardTitle className="text-lg">Data collection</CardTitle>
+          <p className="text-xs text-muted-foreground">
+            What the welcome screen asks somebody for when they tap a glass. A name is always asked:
+            without one there is nobody to attribute a drink to. Everything here is asked, never
+            required — a guest who skips a field still gets their drink.
+          </p>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <SwitchRow
+            label="Ask for a photo"
+            hint="Taken at the tablet. It becomes their icon, so staff can see whose glass is whose."
+            checked={options.ask_for_photo}
+            onChange={(v) => commit("ask_for_photo", v)}
+          />
+          <SwitchRow
+            label="Ask for an email address"
+            hint="Stored and nothing more: nothing is sent to it and nobody logs in with it."
+            checked={options.ask_for_email}
+            onChange={(v) => commit("ask_for_email", v)}
+          />
+          <SwitchRow
+            label="Offer a password"
+            hint="How a guest gets their name back without the glass — a different tumbler, a phone, or next week. Off, guests are known by their glass alone. Staff and admins always have one; it is how they log in."
+            checked={options.ask_for_password}
+            onChange={(v) => commit("ask_for_password", v)}
+          />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
           <CardTitle className="text-lg">Machine</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">

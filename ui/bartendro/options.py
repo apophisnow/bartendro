@@ -42,6 +42,17 @@ bartendro_options = {
     # tag is then a message rather than a new row, and any NFC card in
     # somebody's wallet stops being able to become a glass.
     'guests_may_add_glasses': True,
+    # What the welcome screen asks somebody for when they claim a glass.
+    #
+    # A name is not here because it is not optional: it is the whole point --
+    # without one there is nobody to attribute a drink to. The rest are, and a
+    # bar that wants a name and nothing else should be able to say so. Asked,
+    # never required: a guest who skips the field still gets their drink,
+    # because the alternative is somebody standing at a machine that will not
+    # serve them until they type an address.
+    'ask_for_photo': True,
+    'ask_for_email': False,
+    'ask_for_password': True,
     'turbo_mode': False,
     # Largest amount of any one ingredient an ordinary drink may pour. This is
     # the everyday sanity check -- a recipe asking for half a litre of gin is

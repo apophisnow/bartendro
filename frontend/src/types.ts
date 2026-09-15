@@ -145,6 +145,15 @@ export type Credentials = S["Credentials"];
 /** A person being added or changed. An absent field is left as it was. */
 export type UserDraft = S["UserDraft"];
 
+/**
+ * What somebody may change about their own account.
+ *
+ * Deliberately smaller than UserDraft: no name and no role. Those are what
+ * they log in with and what they are allowed to do, and neither is a thing to
+ * let an account holder set on their own behalf.
+ */
+export type ProfileUpdate = S["ProfileUpdate"];
+
 /** How much of what to put in the glass. */
 export type PourRequest = S["PourRequest"];
 

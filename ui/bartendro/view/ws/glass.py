@@ -23,13 +23,13 @@ from flask_login import current_user, login_user
 from spectree import Response as Spec
 from werkzeug.exceptions import BadRequest, Conflict, Forbidden, NotFound
 
-from bartendro import app, db, images
+from bartendro import app, db
 from bartendro import scanner
 from bartendro.auth import staff_required
 from bartendro.model.glass import Glass
 from bartendro.model.user import User, ROLE_GUEST
 from bartendro.schema import (Ok, Glass as GlassOut, GlassClaim, GlassDraft,
-                              ImageSaved, ScanRequest, ScanResult, UserAccount)
+                              ScanRequest, ScanResult, UserAccount)
 from bartendro.spec import api
 from bartendro.view.ws.misc import session_for
 
@@ -62,7 +62,8 @@ def _held_by(glass, now=None):
 def _user_out(user):
     return UserAccount(
         id=user.id, name=user.name or '', role=user.role or ROLE_GUEST,
-        has_password=user.has_password, photo=user.photo or '',
+        has_password=user.has_password, email=user.email or '',
+        photo=user.photo or '',
         created_at=user.created_at or 0, last_seen=user.last_seen or 0)
 
 
@@ -199,6 +200,8 @@ def ws_glass_claim():
 
     if claim.photo:
         user.photo = claim.photo
+    if claim.email:
+        user.email = claim.email.strip()
     if claim.password:
         user.set_password(claim.password)
     user.last_seen = now
@@ -317,31 +320,6 @@ def ws_scan_simulate():
     return Ok()
 
 
-@app.route('/ws/guests/me/photo', methods=['POST'])
-@api.validate(resp=Spec(HTTP_200=ImageSaved))
-def ws_guest_photo():
-    """A picture of whoever is holding the glass, taken at the tablet.
-
-    Only ever your own, and only while you are a guest: an address of the form
-    /ws/guests/<id>/photo would let anybody replace anybody's, and a tablet on
-    a bar is not a device with one owner. Staff and admins are managed from the
-    people page instead, where changing a photo is an administrator's act.
-
-    Posted after the claim rather than with it, because the claim is what
-    creates the guest and a picture needs a row to belong to.
-    """
-    if not current_user.is_authenticated or current_user.role != ROLE_GUEST:
-        raise BadRequest("Swipe a glass first")
-
-    url = images.save_upload('guests', current_user.id, 'light',
-                             request.files.get('file'))
-    # The old one goes: a guest re-takes their photo because they did not like
-    # the first, and keeping it would leave a face nobody chose on the disk.
-    if current_user.photo and current_user.photo != url:
-        images.remove_upload(current_user.photo)
-    current_user.photo = url
-    db.session.commit()
-    return ImageSaved(url=url)
 
 
 # --- the glasses themselves -------------------------------------------------

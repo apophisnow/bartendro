@@ -102,7 +102,7 @@ def test_claiming_makes_a_guest_and_logs_them_in(bar):
     assert body['glass']['held_by']['role'] == 'guest'
     assert body['session'] == {'authenticated': True, 'user': 'Sam',
                                'user_id': body['glass']['held_by']['id'],
-                               'role': 'guest'}
+                               'role': 'guest', 'photo': ''}
 
 
 def test_swiping_a_claimed_glass_logs_that_person_back_in(bar):

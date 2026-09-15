@@ -186,6 +186,9 @@ def session_for():
         user=current_user.name or '',
         user_id=current_user.id or 0,
         role=current_user.role,
+        # Sent with the session so the bar screen can show whose evening this
+        # is without fetching the account behind it on every page load.
+        photo=current_user.photo or '',
     )
 
 

@@ -43,17 +43,24 @@ export default function WelcomeOverlay({ required }: { required: boolean }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
+  const [email, setEmail] = useState("");
   const [photo, setPhoto] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const camera = useRef<HTMLInputElement>(null);
   const { refresh } = useAuth();
   const { options: display } = useDisplayOptions();
   const guestsMayAdd = Boolean(display.guests_may_add_glasses);
+  // Which fields the bar has asked for. A name is never among them: without
+  // one there is nobody to attribute a drink to.
+  const askPhoto = Boolean(display.ask_for_photo);
+  const askEmail = Boolean(display.ask_for_email);
+  const askPassword = Boolean(display.ask_for_password);
 
   const reset = useCallback(() => {
     setStage({ at: "waiting" });
     setName("");
     setPassword("");
+    setEmail("");
     setPhoto(null);
   }, []);
 
@@ -108,6 +115,7 @@ export default function WelcomeOverlay({ required }: { required: boolean }) {
         nfc_uid: uid,
         name: name.trim(),
         ...(password ? { password } : {}),
+        ...(email.trim() ? { email: email.trim() } : {}),
       });
       // After the claim, because the claim is what creates the guest and a
       // picture needs a row to belong to. A photo that will not upload is not
@@ -193,41 +201,60 @@ export default function WelcomeOverlay({ required }: { required: boolean }) {
                 </span>
               </label>
 
-              <div className="space-y-1">
-                <span className="text-sm font-medium">Photo</span>
-                <input
-                  ref={camera}
-                  type="file"
-                  accept="image/*"
-                  capture="user"
-                  className="hidden"
-                  onChange={(e) => setPhoto(e.target.files?.[0] ?? null)}
-                />
-                <Button
-                  type="button"
-                  variant="secondary"
-                  className="w-full"
-                  onClick={() => camera.current?.click()}
-                >
-                  <Camera className="mr-2 h-4 w-4" />
-                  {photo ? "Retake" : "Take a photo"}
-                </Button>
-                {photo && <span className="block text-xs text-muted-foreground">{photo.name}</span>}
-              </div>
+              {askPhoto && (
+                <div className="space-y-1">
+                  <span className="text-sm font-medium">Photo</span>
+                  <input
+                    ref={camera}
+                    type="file"
+                    accept="image/*"
+                    capture="user"
+                    className="hidden"
+                    onChange={(e) => setPhoto(e.target.files?.[0] ?? null)}
+                  />
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="w-full"
+                    onClick={() => camera.current?.click()}
+                  >
+                    <Camera className="mr-2 h-4 w-4" />
+                    {photo ? "Retake" : "Take a photo"}
+                  </Button>
+                  {photo && (
+                    <span className="block text-xs text-muted-foreground">{photo.name}</span>
+                  )}
+                </div>
+              )}
 
-              <label className="block space-y-1">
-                <span className="text-sm font-medium">Password (optional)</span>
-                <Input
-                  type="password"
-                  autoComplete="new-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-                <span className="block text-xs text-muted-foreground">
-                  Only worth setting if you want your name back without this glass — a different
-                  tumbler, or your phone.
-                </span>
-              </label>
+              {askEmail && (
+                <label className="block space-y-1">
+                  <span className="text-sm font-medium">Email (optional)</span>
+                  <Input
+                    type="email"
+                    autoComplete="email"
+                    value={email}
+                    placeholder="sam@example.com"
+                    onChange={(e) => setEmail(e.target.value)}
+                  />
+                </label>
+              )}
+
+              {askPassword && (
+                <label className="block space-y-1">
+                  <span className="text-sm font-medium">Password (optional)</span>
+                  <Input
+                    type="password"
+                    autoComplete="new-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                  <span className="block text-xs text-muted-foreground">
+                    Only worth setting if you want your name back without this glass — a different
+                    tumbler, or your phone.
+                  </span>
+                </label>
+              )}
 
               <div className="flex gap-2">
                 {/* No way out while a login is required to pour: dismissing it

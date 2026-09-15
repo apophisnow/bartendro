@@ -12,6 +12,7 @@ import type {
   DisplayOptions,
   Outcome,
   Session,
+  ProfileUpdate,
   UserAccount,
   Glass,
   ScanResult,
@@ -75,7 +76,13 @@ async function explain(res: Response, fallback: string): Promise<string> {
 // answer, and then asking a second endpoint who we had turned out to be.
 
 /** Nobody, as the server describes it. Anonymous and guest are the same thing. */
-const NOBODY: Session = { authenticated: false, user: "", user_id: 0, role: "guest" };
+const NOBODY: Session = {
+  authenticated: false,
+  user: "",
+  user_id: 0,
+  role: "guest",
+  photo: "",
+};
 
 export async function login(name: string, password: string): Promise<Session> {
   const res = await fetch(`${API_BASE}/ws/session`, {
@@ -185,19 +192,51 @@ export async function releaseGlass(glassId: number): Promise<ScanResult> {
 }
 
 /**
- * A photo of whoever is holding the glass, taken at the tablet.
+ * Your own photo, taken at the tablet or picked on a phone.
  *
  * Sent after the claim, not with it: the claim is what creates the guest, and
- * a picture needs a row to belong to.
+ * a picture needs a row to belong to. Only ever your own -- an address of the
+ * form /ws/users/<id>/photo would let anybody replace anybody's, and a tablet
+ * on a bar is not a device with one owner.
  */
 export async function uploadMyPhoto(file: File): Promise<{ url: string }> {
   const formData = new FormData();
   formData.append("file", file);
-  const res = await fetch(`${API_BASE}/ws/guests/me/photo`, {
+  const res = await fetch(`${API_BASE}/ws/users/me/photo`, {
     method: "POST",
     body: formData,
   });
   if (!res.ok) throw new Error(await explain(res, `Could not save the photo: ${res.status}`));
+  return res.json();
+}
+
+// --- your own account ---
+//
+// Separate from the people endpoints above, which are an administrator editing
+// somebody else. "me" cannot be got wrong, where /ws/users/<id> would have to
+// decide per request whether the caller is allowed to be talking about that id.
+
+/** The account this browser is logged in as. */
+export async function fetchMe(): Promise<UserAccount> {
+  const res = await fetch(`${API_BASE}/ws/users/me`);
+  if (!res.ok) throw new Error(await explain(res, `Could not read your account: ${res.status}`));
+  return res.json();
+}
+
+/**
+ * Change your own account. Anything left out is left alone.
+ *
+ * Not your name and not your role: both are an administrator's job. Changing a
+ * password you already have needs the old one, because a glass is a bearer
+ * token -- whoever picks it up is logged in as its owner.
+ */
+export async function saveProfile(update: ProfileUpdate): Promise<UserAccount> {
+  const res = await fetch(`${API_BASE}/ws/users/me`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(update),
+  });
+  if (!res.ok) throw new Error(await explain(res, `Could not save that: ${res.status}`));
   return res.json();
 }
 

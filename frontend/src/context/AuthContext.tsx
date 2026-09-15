@@ -31,7 +31,13 @@ interface AuthContextType {
   refresh: () => Promise<void>;
 }
 
-const NOBODY: Session = { authenticated: false, user: "", user_id: 0, role: "guest" };
+const NOBODY: Session = {
+  authenticated: false,
+  user: "",
+  user_id: 0,
+  role: "guest",
+  photo: "",
+};
 
 const AuthContext = createContext<AuthContextType | null>(null);
 

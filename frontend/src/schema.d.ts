@@ -436,28 +436,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/ws/guests/me/photo": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * A picture of whoever is holding the glass, taken at the tablet.
-         * @description Only ever your own, and only while you are a guest: an address of the form /ws/guests/<id>/photo would let anybody replace anybody's, and a tablet on a bar is not a device with one owner. Staff and admins are managed from the people page instead, where changing a photo is an administrator's act.
-         *
-         *     Posted after the claim rather than with it, because the claim is what creates the guest and a picture needs a row to belong to.
-         */
-        post: operations["post__ws_guests_me_photo"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/ws/ingredient/{ingredient_id}/image": {
         parameters: {
             query?: never;
@@ -1141,6 +1119,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ws/users/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The account this browser is logged in as. */
+        get: operations["get__ws_users_me"];
+        put?: never;
+        /**
+         * Change your own account: an address, a password.
+         * @description Not your name and not your role. The name is what every pour of yours is filed under and what staff log in with, and the role is the whole of the authorisation model -- letting an account holder set either on their own behalf turns a guest into whatever they fancy. Both stay an administrator's job on the people page.
+         */
+        post: operations["post__ws_users_me"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ws/users/me/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Your own picture, taken at the tablet or picked on a phone.
+         * @description Only ever your own. An address of the form /ws/users/<id>/photo would let anybody replace anybody's, and a tablet on a bar is not a device with one owner.
+         *
+         *     Posted after the claim rather than with it, because the claim is what creates the guest and a picture needs a row to belong to.
+         */
+        post: operations["post__ws_users_me_photo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ws/users/{user_id}": {
         parameters: {
             query?: never;
@@ -1445,6 +1466,21 @@ export interface components {
          *     nobody remembered to exclude it.
          */
         DisplayOptions: {
+            /**
+             * Ask For Email
+             * @default false
+             */
+            ask_for_email: boolean;
+            /**
+             * Ask For Password
+             * @default true
+             */
+            ask_for_password: boolean;
+            /**
+             * Ask For Photo
+             * @default true
+             */
+            ask_for_photo: boolean;
             /**
              * Drink Size
              * @default 150
@@ -1836,6 +1872,11 @@ export interface components {
          *     A name nobody has used yet makes a guest.
          */
         GlassClaim: {
+            /**
+             * Email
+             * @default
+             */
+            email?: string;
             /** Name */
             name: string;
             /** Nfc Uid */
@@ -2443,6 +2484,21 @@ export interface components {
              */
             ap_ssid?: string;
             /**
+             * Ask For Email
+             * @default false
+             */
+            ask_for_email?: boolean;
+            /**
+             * Ask For Password
+             * @default true
+             */
+            ask_for_password?: boolean;
+            /**
+             * Ask For Photo
+             * @default true
+             */
+            ask_for_photo?: boolean;
+            /**
              * Drink Size
              * @default 150
              */
@@ -2650,6 +2706,35 @@ export interface components {
              */
             ok: true;
         };
+        /**
+         * ProfileUpdate
+         * @description What somebody may change about their own account.
+         *
+         *     Not their name and not their role. The name is what they log in with and
+         *     what every pour of theirs is filed under, and the role is the whole of the
+         *     authorisation model -- neither is a thing to let an account holder set on
+         *     their own behalf. Both are an administrator's job, on the people page.
+         *
+         *     An absent field is left alone, which is why none of these is required:
+         *     saving an email must not silently clear a password.
+         */
+        ProfileUpdate: {
+            /**
+             * Current Password
+             * @default
+             */
+            current_password?: string;
+            /**
+             * Email
+             * @default
+             */
+            email?: string;
+            /**
+             * Password
+             * @default
+             */
+            password?: string;
+        };
         /** RecipeBulkDelete */
         RecipeBulkDelete: {
             /** Ids */
@@ -2799,6 +2884,11 @@ export interface components {
             /** Authenticated */
             authenticated: boolean;
             /**
+             * Photo
+             * @default
+             */
+            photo: string;
+            /**
              * Role
              * @default guest
              * @enum {string}
@@ -2893,6 +2983,21 @@ export interface components {
              * @default bartendro
              */
             ap_ssid: string;
+            /**
+             * Ask For Email
+             * @default false
+             */
+            ask_for_email: boolean;
+            /**
+             * Ask For Password
+             * @default true
+             */
+            ask_for_password: boolean;
+            /**
+             * Ask For Photo
+             * @default true
+             */
+            ask_for_photo: boolean;
             /**
              * Drink Size
              * @default 150
@@ -3090,6 +3195,11 @@ export interface components {
              */
             created_at: number;
             /**
+             * Email
+             * @default
+             */
+            email: string;
+            /**
              * Has Password
              * @default false
              */
@@ -3134,6 +3244,11 @@ export interface components {
              * @default false
              */
             clear_password?: boolean;
+            /**
+             * Email
+             * @default
+             */
+            email?: string;
             /**
              * Name
              * @default
@@ -3991,35 +4106,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScanResult"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ValidationError"];
-                };
-            };
-        };
-    };
-    post__ws_guests_me_photo: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ImageSaved"];
                 };
             };
             /** @description Unprocessable Content */
@@ -5316,6 +5402,97 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserAccount"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    get__ws_users_me: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserAccount"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    post__ws_users_me: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserAccount"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    post__ws_users_me_photo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageSaved"];
                 };
             };
             /** @description Unprocessable Content */

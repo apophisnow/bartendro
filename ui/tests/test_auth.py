@@ -96,7 +96,8 @@ def test_nobody_logged_in_reads_as_a_guest(bar):
     """So a screen asks one question rather than two: an anonymous browser may
     do exactly what a guest may do."""
     body = session(bar)
-    assert body == {'authenticated': False, 'user': '', 'user_id': 0, 'role': 'guest'}
+    assert body == {'authenticated': False, 'user': '', 'user_id': 0,
+                    'role': 'guest', 'photo': ''}
 
 
 def test_a_password_is_not_stored_in_the_clear(bar):

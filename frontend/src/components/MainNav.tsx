@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
+import Avatar from "@/components/Avatar";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Separator } from "@/components/ui/separator";
@@ -11,7 +12,7 @@ import ThemeToggle from "./ThemeToggle";
 export default function MainNav() {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
-  const { isAuthenticated, logout } = useAuth();
+  const { isAuthenticated, isStaff, logout, session } = useAuth();
 
   const go = (path: string) => {
     navigate(path);
@@ -35,7 +36,7 @@ export default function MainNav() {
       <div className="flex items-center gap-1">
         <StatusIndicator />
         <ThemeToggle />
-        {isAuthenticated && (
+        {isAuthenticated && isStaff && (
           <Button
             variant="ghost"
             size="icon"
@@ -44,6 +45,20 @@ export default function MainNav() {
             onClick={() => navigate("/admin/dispensers")}
           >
             <Settings className="h-5 w-5" />
+          </Button>
+        )}
+        {/* Who the machine thinks is standing here, and the way to your own
+            account. A guest who tapped a glass gets this too -- it is how they
+            put a face and a password on the name. */}
+        {isAuthenticated && (
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`${session.user} — your account`}
+            title={`${session.user} — your account`}
+            onClick={() => navigate("/me")}
+          >
+            <Avatar name={session.user} photo={session.photo} size={28} />
           </Button>
         )}
         <Sheet open={open} onOpenChange={setOpen}>
@@ -61,21 +76,31 @@ export default function MainNav() {
               <Separator className="my-2" />
               {isAuthenticated ? (
                 <>
-                  <Button
-                    variant="ghost"
-                    className="justify-start"
-                    onClick={() => go("/admin/dispensers")}
-                  >
-                    Drinks admin
+                  {/* A guest is authenticated and not authorised. Offering
+                      them the admin pages would be a menu that lies: every
+                      endpoint behind them refuses a guest. */}
+                  {isStaff && (
+                    <>
+                      <Button
+                        variant="ghost"
+                        className="justify-start"
+                        onClick={() => go("/admin/dispensers")}
+                      >
+                        Drinks admin
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        className="justify-start"
+                        onClick={() => go("/admin/settings")}
+                      >
+                        Settings
+                      </Button>
+                      <Separator className="my-2" />
+                    </>
+                  )}
+                  <Button variant="ghost" className="justify-start" onClick={() => go("/me")}>
+                    Your account
                   </Button>
-                  <Button
-                    variant="ghost"
-                    className="justify-start"
-                    onClick={() => go("/admin/settings")}
-                  >
-                    Settings
-                  </Button>
-                  <Separator className="my-2" />
                   <Button variant="ghost" className="justify-start" onClick={handleLogout}>
                     Logout
                   </Button>

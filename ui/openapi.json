@@ -442,6 +442,21 @@
       "DisplayOptions": {
         "description": "What the drinks screen is allowed to know.\n\nAn allowlist, not a filtered copy of the options table: that table holds\nthe admin password, and an option added later must not leak simply because\nnobody remembered to exclude it.",
         "properties": {
+          "ask_for_email": {
+            "default": false,
+            "title": "Ask For Email",
+            "type": "boolean"
+          },
+          "ask_for_password": {
+            "default": true,
+            "title": "Ask For Password",
+            "type": "boolean"
+          },
+          "ask_for_photo": {
+            "default": true,
+            "title": "Ask For Photo",
+            "type": "boolean"
+          },
           "drink_size": {
             "default": 150,
             "title": "Drink Size",
@@ -523,6 +538,9 @@
           }
         },
         "required": [
+          "ask_for_email",
+          "ask_for_password",
+          "ask_for_photo",
           "drink_size",
           "guests_may_add_glasses",
           "max_dispense_ml",
@@ -1039,6 +1057,11 @@
       "GlassClaim": {
         "description": "Who is picking this glass up.\n\nA name that is already known claims the glass for that person -- a regular\ncoming back, or somebody who put their glass down and picked up another.\nA name nobody has used yet makes a guest.",
         "properties": {
+          "email": {
+            "default": "",
+            "title": "Email",
+            "type": "string"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -1877,6 +1900,21 @@
             "title": "Ap Ssid",
             "type": "string"
           },
+          "ask_for_email": {
+            "default": false,
+            "title": "Ask For Email",
+            "type": "boolean"
+          },
+          "ask_for_password": {
+            "default": true,
+            "title": "Ask For Password",
+            "type": "boolean"
+          },
+          "ask_for_photo": {
+            "default": true,
+            "title": "Ask For Photo",
+            "type": "boolean"
+          },
           "drink_size": {
             "default": 150,
             "title": "Drink Size",
@@ -2159,6 +2197,28 @@
         "title": "Poured",
         "type": "object"
       },
+      "ProfileUpdate": {
+        "description": "What somebody may change about their own account.\n\nNot their name and not their role. The name is what they log in with and\nwhat every pour of theirs is filed under, and the role is the whole of the\nauthorisation model -- neither is a thing to let an account holder set on\ntheir own behalf. Both are an administrator's job, on the people page.\n\nAn absent field is left alone, which is why none of these is required:\nsaving an email must not silently clear a password.",
+        "properties": {
+          "current_password": {
+            "default": "",
+            "title": "Current Password",
+            "type": "string"
+          },
+          "email": {
+            "default": "",
+            "title": "Email",
+            "type": "string"
+          },
+          "password": {
+            "default": "",
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "title": "ProfileUpdate",
+        "type": "object"
+      },
       "RecipeBulkDelete": {
         "properties": {
           "ids": {
@@ -2379,6 +2439,11 @@
             "title": "Authenticated",
             "type": "boolean"
           },
+          "photo": {
+            "default": "",
+            "title": "Photo",
+            "type": "string"
+          },
           "role": {
             "default": "guest",
             "enum": [
@@ -2402,6 +2467,7 @@
         },
         "required": [
           "authenticated",
+          "photo",
           "role",
           "user",
           "user_id"
@@ -2510,6 +2576,21 @@
             "default": "bartendro",
             "title": "Ap Ssid",
             "type": "string"
+          },
+          "ask_for_email": {
+            "default": false,
+            "title": "Ask For Email",
+            "type": "boolean"
+          },
+          "ask_for_password": {
+            "default": true,
+            "title": "Ask For Password",
+            "type": "boolean"
+          },
+          "ask_for_photo": {
+            "default": true,
+            "title": "Ask For Photo",
+            "type": "boolean"
           },
           "drink_size": {
             "default": 150,
@@ -2635,6 +2716,9 @@
         "required": [
           "ap_passwd",
           "ap_ssid",
+          "ask_for_email",
+          "ask_for_password",
+          "ask_for_photo",
           "drink_size",
           "guests_may_add_glasses",
           "max_ingredient_ml",
@@ -2784,6 +2868,11 @@
             "title": "Created At",
             "type": "integer"
           },
+          "email": {
+            "default": "",
+            "title": "Email",
+            "type": "string"
+          },
           "has_password": {
             "default": false,
             "title": "Has Password",
@@ -2821,6 +2910,7 @@
         },
         "required": [
           "created_at",
+          "email",
           "has_password",
           "id",
           "last_seen",
@@ -2845,6 +2935,11 @@
             "default": false,
             "title": "Clear Password",
             "type": "boolean"
+          },
+          "email": {
+            "default": "",
+            "title": "Email",
+            "type": "string"
           },
           "name": {
             "default": "",
@@ -3942,37 +4037,6 @@
           }
         },
         "summary": "Put a glass down. Anyone may: the worst it costs is a name re-entered.",
-        "tags": []
-      }
-    },
-    "/ws/guests/me/photo": {
-      "post": {
-        "description": "Only ever your own, and only while you are a guest: an address of the form /ws/guests/<id>/photo would let anybody replace anybody's, and a tablet on a bar is not a device with one owner. Staff and admins are managed from the people page instead, where changing a photo is an administrator's act.\n\nPosted after the claim rather than with it, because the claim is what creates the guest and a picture needs a row to belong to.",
-        "operationId": "post__ws_guests_me_photo",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ImageSaved"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationError"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          }
-        },
-        "summary": "A picture of whoever is holding the glass, taken at the tablet.",
         "tags": []
       }
     },
@@ -5512,6 +5576,107 @@
           }
         },
         "summary": "ws_user_create <POST>",
+        "tags": []
+      }
+    },
+    "/ws/users/me": {
+      "get": {
+        "description": "",
+        "operationId": "get__ws_users_me",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserAccount"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "The account this browser is logged in as.",
+        "tags": []
+      },
+      "post": {
+        "description": "Not your name and not your role. The name is what every pour of yours is filed under and what staff log in with, and the role is the whole of the authorisation model -- letting an account holder set either on their own behalf turns a guest into whatever they fancy. Both stay an administrator's job on the people page.",
+        "operationId": "post__ws_users_me",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserAccount"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Change your own account: an address, a password.",
+        "tags": []
+      }
+    },
+    "/ws/users/me/photo": {
+      "post": {
+        "description": "Only ever your own. An address of the form /ws/users/<id>/photo would let anybody replace anybody's, and a tablet on a bar is not a device with one owner.\n\nPosted after the claim rather than with it, because the claim is what creates the guest and a picture needs a row to belong to.",
+        "operationId": "post__ws_users_me_photo",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageSaved"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Your own picture, taken at the tablet or picked on a phone.",
         "tags": []
       }
     },
