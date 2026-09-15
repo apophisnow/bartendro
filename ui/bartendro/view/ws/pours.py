@@ -18,7 +18,7 @@ from flask_login import current_user
 from spectree import Response as Spec
 from werkzeug.exceptions import BadRequest, Unauthorized
 
-from bartendro import app, db
+from bartendro import app, db, naming
 from bartendro.auth import staff_required
 from bartendro.model.glass import Glass
 from bartendro.model.ingredient import Ingredient
@@ -85,7 +85,7 @@ def _history(user_id=None, limit=DEFAULT_LIMIT):
 
         lines.setdefault(line.pour_id, []).append(
             PourLine(ingredient_id=line.ingredient_id or 0,
-                     name=(ingredient.name if ingredient else '') or '',
+                     name=naming.full(ingredient.name) if ingredient else '',
                      ml=line.ml or 0,
                      abv=abv or 0,
                      cost=cost or 0,

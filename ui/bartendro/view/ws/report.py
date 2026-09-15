@@ -16,7 +16,7 @@ from flask import request
 from werkzeug.exceptions import BadRequest
 from sqlalchemy import text
 
-from bartendro import app, db
+from bartendro import app, db, naming
 from bartendro.model.pour import Pour
 from spectree import Response as Spec
 from bartendro.spec import api
@@ -303,7 +303,12 @@ def ws_report_pours():
         shots=Tally(count=shots.n, volume_ml=int(shots.ml)),
         top_drinks=[DrinkTally(drink_id=r.id, name=r.name,
                                count=r.n, volume_ml=int(r.ml)) for r in top_drinks],
-        top_ingredients=[IngredientTally(ingredient_id=r.id, name=r.name,
+        # naming.full, because the stored name carries braces around the
+        # words a short label can do without -- "Lemon {Juice}" -- and those
+        # are the editor's business. Read straight out of SQL they went to
+        # the report, and from there onto a dashboard.
+        top_ingredients=[IngredientTally(ingredient_id=r.id,
+                                         name=naming.full(r.name),
                                          count=int(r.n), volume_ml=int(r.ml),
                                          cost=round(float(r.cost), 2),
                                          cost_known=not int(r.unpriced))
