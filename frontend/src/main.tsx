@@ -45,6 +45,9 @@ const router = createBrowserRouter([
     children: [
       { path: "/", element: <HomePage /> },
       { path: "/login", element: <LoginPage /> },
+      // Anything else goes to the drinks. A mistyped address on a machine in a
+      // bar should put the menu up, not a stack trace.
+      { path: "*", element: <Navigate to="/" replace /> },
       {
         // Your own account. A guest who tapped a glass has one.
         element: <ProtectedRoute />,
@@ -154,6 +157,14 @@ const router = createBrowserRouter([
                 <NetworkPage />
               </Suspense>
             ),
+          },
+          {
+            // Typed by hand by somebody trying to get in -- which is the whole
+            // reason it exists. There was no /admin route at all, only the
+            // sections beneath it, so it matched nothing and React Router
+            // showed its own error page.
+            path: "/admin",
+            element: <Navigate to="/admin/dispensers" replace />,
           },
           {
             // The old combined options page split into Menu and Settings.

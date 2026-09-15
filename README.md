@@ -189,6 +189,14 @@ Who may pour, 0 to never). Tapping a glass is both a question -- whose is this?
 logged in, leaving the next person at the machine pouring on their tab. Staff
 and admins are exempt: they typed a password to get in.
 
+The same clock puts the welcome screen back. With "require login to dispense"
+on, that screen is up from the start but can be waved away with "Just looking",
+because reading the menu is not pouring from it -- and because a screen with no
+way past it also has no way to the button staff log in with. It returns once
+whoever waved it away stops touching the machine. The server still refuses to
+pour for anybody not logged in, so dismissing it buys the menu and nothing
+else.
+
 What the welcome screen asks for is the bar's decision, at Settings -> Data
 collection. A name is always asked, because without one there is nobody to
 attribute a drink to; the photo, the address and the password are each

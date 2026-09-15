@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { scanTag, claimGlass, uploadMyPhoto, watchScans } from "@/api";
 import { useAuth } from "@/context/AuthContext";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
+import { useIdle } from "@/hooks/useIdle";
 import type { Glass } from "@/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -25,9 +26,15 @@ import { Camera, Nfc } from "lucide-react";
  *   unknown    nothing carries that tag, and nobody at a drinks menu can do
  *              anything about it. A message, not a screen.
  *
- * `required` is the machine's "log in before pouring" setting: with it on, the
- * overlay is up from the start and cannot be dismissed, because a menu you can
- * browse but not pour from is a worse answer than being asked for a name.
+ * `required` is the machine's "log in before pouring" setting. With it on the
+ * overlay is up from the start -- but it can be waved away, because somebody
+ * who only wants to read the menu should be able to, and because a screen with
+ * no way past it also has no way to the button staff log in with.
+ *
+ * Waving it away is not permanent. It comes back once whoever did it stops
+ * touching the machine, on the same clock that logs an idle guest out: the
+ * person who dismissed it has walked off, and the next one at the bar should
+ * be asked who they are rather than inheriting a screen somebody else cleared.
  */
 
 type Stage =
@@ -41,6 +48,9 @@ type Stage =
 export default function WelcomeOverlay({ required }: { required: boolean }) {
   const [stage, setStage] = useState<Stage>({ at: "waiting" });
   const [open, setOpen] = useState(false);
+  //: Waved away by somebody who only wants to read the menu. Cleared again the
+  //: moment they stop reading it.
+  const [waved, setWaved] = useState(false);
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [email, setEmail] = useState("");
@@ -66,8 +76,17 @@ export default function WelcomeOverlay({ required }: { required: boolean }) {
 
   const close = useCallback(() => {
     setOpen(false);
+    setWaved(true);
     reset();
   }, [reset]);
+
+  // A tap always beats the dismissal: somebody holding a glass up to the
+  // reader has answered the question the overlay was asking.
+  const openFor = useCallback((next: Stage) => {
+    setStage(next);
+    setWaved(false);
+    setOpen(true);
+  }, []);
 
   const handleTap = useCallback(
     async (uid: string) => {
@@ -75,8 +94,7 @@ export default function WelcomeOverlay({ required }: { required: boolean }) {
       try {
         const result = await scanTag(uid);
         if (result.status === "claimed") {
-          setStage({ at: "hello", name: result.session.user });
-          setOpen(true);
+          openFor({ at: "hello", name: result.session.user });
           // Refreshed after the greeting has been up for a moment: re-reading
           // the session is what lets the overlay go, and doing it first would
           // replace "Hello, Sam" with a drinks list before anybody read it.
@@ -85,16 +103,13 @@ export default function WelcomeOverlay({ required }: { required: boolean }) {
             close();
           }, 1600);
         } else if (result.status === "unclaimed" && result.glass) {
-          setStage({ at: "welcome", uid: result.nfc_uid, glass: result.glass });
-          setOpen(true);
+          openFor({ at: "welcome", uid: result.nfc_uid, glass: result.glass });
         } else if (guestsMayAdd) {
           // A glass nobody has entered is not a dead end: say who you are and
           // it becomes yours. Beats finding a member of staff mid-party.
-          setStage({ at: "welcome", uid: result.nfc_uid, glass: null });
-          setOpen(true);
+          openFor({ at: "welcome", uid: result.nfc_uid, glass: null });
         } else {
-          setStage({ at: "unknown", uid: result.nfc_uid });
-          setOpen(true);
+          openFor({ at: "unknown", uid: result.nfc_uid });
         }
       } catch (err) {
         toast.error((err as Error).message);
@@ -102,7 +117,7 @@ export default function WelcomeOverlay({ required }: { required: boolean }) {
         setBusy(false);
       }
     },
-    [close, guestsMayAdd, refresh]
+    [close, guestsMayAdd, openFor, refresh]
   );
 
   useEffect(() => watchScans(handleTap), [handleTap]);
@@ -139,7 +154,15 @@ export default function WelcomeOverlay({ required }: { required: boolean }) {
     }
   };
 
-  const showing = open || required;
+  // Back it comes, once whoever waved it away stops using the machine. Same
+  // clock as the guest logout: both are asking whether this is still the same
+  // person standing here.
+  useIdle(required && waved, Number(display.guest_idle_seconds ?? 0), () => {
+    setWaved(false);
+    reset();
+  });
+
+  const showing = open || (required && !waved);
   if (!showing) return null;
 
   return (
@@ -160,6 +183,11 @@ export default function WelcomeOverlay({ required }: { required: boolean }) {
             <p className="text-sm text-muted-foreground">
               Hold it against the reader and the machine will know whose drinks are whose.
             </p>
+            {required && (
+              <Button variant="ghost" size="sm" className="mt-1" onClick={close}>
+                Just looking
+              </Button>
+            )}
           </div>
         )}
 
@@ -173,7 +201,7 @@ export default function WelcomeOverlay({ required }: { required: boolean }) {
                 Nothing here carries the tag <code className="font-mono">{stage.uid}</code>.
                 Somebody behind the bar can add it.
               </p>
-              <Button variant="secondary" className="w-full" onClick={required ? reset : close}>
+              <Button variant="secondary" className="w-full" onClick={reset}>
                 Try another glass
               </Button>
             </CardContent>
@@ -257,15 +285,11 @@ export default function WelcomeOverlay({ required }: { required: boolean }) {
               )}
 
               <div className="flex gap-2">
-                {/* No way out while a login is required to pour: dismissing it
-                    would leave a menu that refuses everything. */}
-                <Button
-                  variant="secondary"
-                  className="flex-1"
-                  onClick={required ? reset : close}
-                  disabled={busy}
-                >
-                  {required ? "Not me" : "Cancel"}
+                {/* Goes back to waiting rather than closing: they are holding
+                    a glass the machine has just read, so the useful next step
+                    is another tap, not an empty menu. */}
+                <Button variant="secondary" className="flex-1" onClick={reset} disabled={busy}>
+                  Not me
                 </Button>
                 <Button
                   className="flex-1"

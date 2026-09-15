@@ -149,8 +149,8 @@ export default function SettingsPage() {
             onChange={(v) => commit("must_login_to_dispense", v)}
           />
           <NumberRow
-            label="Forget an idle guest after (seconds)"
-            hint="A guest identified only by their glass is logged out after this long without touching anything — somebody who tapped a glass to see whose it was walks off, and the next person must not pour on their tab. 0 never forgets them. Staff and admins are unaffected."
+            label="Forget whoever is standing there after (seconds)"
+            hint="How long the machine keeps assuming the same person is standing there. An idle guest is logged out, and a welcome screen somebody waved away comes back. 0 does neither. Staff and admins are unaffected."
             value={options.guest_idle_seconds}
             onChange={(v) => update("guest_idle_seconds", v)}
             onCommit={(v) => commit("guest_idle_seconds", v)}
