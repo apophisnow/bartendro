@@ -100,6 +100,10 @@ DISPENSE_DIM = 30
 # segment interpolates from its own colour towards the next one over its own
 # length, so red followed by black is a slow dim. Red, red-for-no-time, black
 # jumps instead, which is what somebody across a room can actually read.
+# How many times to insist on closing a pattern definition. See
+# _finish_pattern: a definition left open costs the pump every later colour.
+PATTERN_FINISH_TRIES = 3
+
 ERROR_STEPS = 49
 ERROR_FLASH = [((255, 0, 0), ERROR_STEPS), ((255, 0, 0), 0),
                ((0, 0, 0), ERROR_STEPS), ((0, 0, 0), 0)]
@@ -939,6 +943,7 @@ class RouterDriver(object):
         with self.bus, self._quiet_leds():
             if not self.pattern_define(dispenser, pattern):
                 return False
+            sent = True
             try:
                 for (red, green, blue), steps in segments:
                     # Counted whether or not the add is acknowledged: a lost
@@ -948,10 +953,31 @@ class RouterDriver(object):
                     self.led_segments_used[dispenser] = \
                         self.led_segments_used.get(dispenser, 0) + 1
                     if not self.pattern_add_segment(dispenser, red, green, blue, steps):
-                        return False
-                return True
+                        sent = False
+                        break
             finally:
-                self.pattern_finish(dispenser)
+                finished = self._finish_pattern(dispenser)
+            return sent and finished
+
+    def _finish_pattern(self, dispenser):
+        """Close a definition, and keep trying, because not closing it is worse.
+
+        A board part way through a definition refuses every later one until it
+        is power cycled -- so a lost finish does not cost this colour, it costs
+        every colour this pump will be given for the rest of the evening. On a
+        noisy chain the answer to it does go missing; seen as five pumps in a
+        row losing exactly this packet and nothing else.
+        """
+        for attempt in range(PATTERN_FINISH_TRIES):
+            if self.pattern_finish(dispenser):
+                return True
+            log.warning("Dispenser %d did not acknowledge the end of an LED "
+                        "pattern (try %d of %d).",
+                        dispenser + 1, attempt + 1, PATTERN_FINISH_TRIES)
+        log.error("Dispenser %d is stuck part way through an LED pattern and "
+                  "will refuse the next one until it is power cycled.",
+                  dispenser + 1)
+        return False
 
     @contextmanager
     def _quiet_leds(self):

@@ -480,3 +480,61 @@ def test_the_sync_signal_stays_down_across_the_whole_colour():
     bot.set_dispenser_color(0, 1, 2, 3)
 
     assert fake.sync_states == [0, 1], "down once, up once"
+
+
+# --- closing the definition ------------------------------------------------
+#
+# A board part way through a definition refuses every later one until it is
+# power cycled, so a lost finish does not cost one colour, it costs every
+# colour that pump will be given for the rest of the evening. The robot's own
+# log showed five pumps in a row losing exactly this packet and nothing else.
+
+def test_a_finish_that_is_not_acknowledged_is_sent_again():
+    bot, fake = make_driver()
+    answers = {'left': 2}
+
+    def flaky(dest, type, val0, val1=0, val2=0, val3=0):
+        fake.sent.append((dest, type, val0, val1, val2, val3))
+        if type == driver_module.PACKET_PATTERN_FINISH and answers['left'] > 0:
+            answers['left'] -= 1
+            return False
+        return True
+
+    bot._send_packet8 = flaky
+    assert bot.set_dispenser_pattern(0, 0, [((1, 2, 3), 10)]) is True
+
+    finishes = [t for _d, t, *_ in fake.sent if t == driver_module.PACKET_PATTERN_FINISH]
+    assert len(finishes) == 3, "two that went missing and the one that landed"
+
+
+def test_a_pattern_that_was_never_closed_is_not_counted_as_sent(caplog):
+    """Or the machine reports every pump lit while some of them are stuck."""
+    bot, fake = make_driver()
+
+    def never_finishes(dest, type, val0, val1=0, val2=0, val3=0):
+        fake.sent.append((dest, type, val0, val1, val2, val3))
+        return type != driver_module.PACKET_PATTERN_FINISH
+
+    bot._send_packet8 = never_finishes
+    assert bot.set_dispenser_pattern(0, 0, [((1, 2, 3), 10)]) is False
+
+    tries = [t for _d, t, *_ in fake.sent if t == driver_module.PACKET_PATTERN_FINISH]
+    assert len(tries) == driver_module.PATTERN_FINISH_TRIES
+    assert any("power cycled" in r.getMessage() for r in caplog.records)
+
+
+def test_giving_up_on_one_pump_does_not_stop_the_rest(stocked):
+    client, fake = stocked
+    client.post('/ws/dispensers/save',
+                json=[{'id': 1, 'led_color': '#111111'}, {'id': 2, 'led_color': '#222222'}])
+    fake.sent.clear()
+
+    from bartendro import app
+
+    def deaf_to_one(dest, type, val0, val1=0, val2=0, val3=0):
+        fake.sent.append((dest, type, val0, val1, val2, val3))
+        return not (dest == 0 and type == driver_module.PACKET_PATTERN_FINISH)
+
+    app.driver._send_packet8 = deaf_to_one
+    assert client.post('/ws/dispensers/leds').get_json() == {'lit': 1}
+    assert 1 in told(fake), "the pump that was fine still got its colour"
