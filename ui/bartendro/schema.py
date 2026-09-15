@@ -241,6 +241,8 @@ class SystemOptions(BaseModel):
     turbo_mode: bool = False
     #: Everyday ceiling on any one ingredient in a drink. Batch pours bypass it.
     max_ingredient_ml: int = 120
+    #: Whether the settings page offers the set-up and diagnosis tools.
+    show_advanced_tools: bool = False
     wifi_mode: str = "ap"
     wifi_ssid: str = ""
     wifi_passwd: str = ""

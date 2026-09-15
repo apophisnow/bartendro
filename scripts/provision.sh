@@ -288,7 +288,8 @@ Done.
       http://bartendro.local/bartendro-ca.crt
 
   then Settings -> Security -> Encryption & credentials -> Install a
-  certificate -> CA certificate. Staff -> Settings -> Scan with a phone.
+  certificate -> CA certificate. The glasses page can then read tags
+  with the phone that is looking at it.
 
   Default login is 'bartendro'. Check on it with:
       systemctl status bartendro

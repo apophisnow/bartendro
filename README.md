@@ -156,12 +156,15 @@ something to leave open; `BARTENDRO_USER` and `BARTENDRO_PASSWORD` override the
 credentials. The glasses page has the same thing behind "No reader plugged in?
 Simulate a tap", for when you are already looking at it.
 
-An Android phone can be the reader too, at Settings -> Scan with a phone. It
-posts what it reads to that same `POST /ws/scans`, so a tap on the phone raises
-the welcome screen on the tablet exactly as a tap on the machine does. Worth
-having for entering a boxful of new glasses -- you carry the reader to the box
-rather than the box to the reader -- and it needs https, which is the next
-section.
+An Android phone can be the reader too. Open the glasses page on one and it
+offers "Scan with this phone": each tag read goes to `POST /ws/scans` and comes
+back down the stream, so it lands in the glasses list exactly as a tap on the
+machine's own reader would. That is the answer to entering a boxful of new
+glasses -- you carry the reader to the box rather than the box to the reader.
+It needs https, which is the next section.
+
+The same reader on its own, with no glasses list attached, is at Settings ->
+Show advanced tools -> Tag reader, for checking that a tag reads at all.
 
 None of it is required to pour. No reader, no `evdev`, or a device that will
 not open leaves the machine serving drinks exactly as before; guests just go
@@ -192,8 +195,8 @@ To trust the machine on a phone, once:
 2. Settings -> Security -> Encryption & credentials -> Install a certificate ->
    CA certificate.
 
-Then `https://bartendro.local/` loads clean, and Settings -> Scan with a phone
-works.
+Then `https://bartendro.local/` loads clean, and the glasses page can read tags
+with the phone that is looking at it.
 
 ### Addresses have to be spelled out
 

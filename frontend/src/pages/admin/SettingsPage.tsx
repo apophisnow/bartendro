@@ -39,12 +39,6 @@ const SECTIONS = [
     detail: "The tagged glasses, and whose hand each one is in.",
   },
   {
-    to: "/admin/scan",
-    icon: Smartphone,
-    title: "Scan with a phone",
-    detail: "Read tags with an Android phone instead of the machine's reader.",
-  },
-  {
     to: "/admin/network",
     icon: Wifi,
     title: "Network",
@@ -76,6 +70,49 @@ const SECTIONS = [
   },
 ];
 
+/**
+ * Reachable, but not in anybody's way.
+ *
+ * The glasses page reads tags with the phone that is looking at it, which is
+ * what anybody entering glasses actually wants. This is the same reader
+ * without the glasses list attached: useful for checking that a tag reads at
+ * all, or for putting one on the stream while working on something else.
+ */
+const ADVANCED = [
+  {
+    to: "/admin/scan",
+    icon: Smartphone,
+    title: "Tag reader",
+    detail: "Read tags with this phone and put them on the machine's scan stream.",
+  },
+];
+
+function SectionLink({
+  to,
+  icon: Icon,
+  title,
+  detail,
+}: {
+  to: string;
+  icon: typeof Users;
+  title: string;
+  detail: string;
+}) {
+  return (
+    <Link
+      to={to}
+      className="flex items-center gap-3 rounded-lg border p-3 transition-colors hover:bg-accent"
+    >
+      <Icon className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-medium">{title}</span>
+        <span className="block text-xs text-muted-foreground">{detail}</span>
+      </span>
+      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+    </Link>
+  );
+}
+
 export default function SettingsPage() {
   const { options, loading, saving, savedAt, commit, update } = useLiveOptions();
   const { status } = useStatus();
@@ -95,19 +132,8 @@ export default function SettingsPage() {
       <h2 className="text-2xl font-bold text-center">Settings</h2>
 
       <div className="space-y-2">
-        {SECTIONS.map(({ to, icon: Icon, title, detail }) => (
-          <Link
-            key={to}
-            to={to}
-            className="flex items-center gap-3 rounded-lg border p-3 transition-colors hover:bg-accent"
-          >
-            <Icon className="h-5 w-5 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-medium">{title}</span>
-              <span className="block text-xs text-muted-foreground">{detail}</span>
-            </span>
-            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-          </Link>
+        {SECTIONS.map((section) => (
+          <SectionLink key={section.to} {...section} />
         ))}
       </div>
 
@@ -230,6 +256,22 @@ export default function SettingsPage() {
               {status?.software_only ? "Simulated (no router board)" : "Connected"}
             </span>
           </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">Advanced</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <SwitchRow
+            label="Show advanced tools"
+            hint="Extra pages for setting a machine up or working out why one is misbehaving. Nothing here is needed to run a bar."
+            checked={options.show_advanced_tools}
+            onChange={(v) => commit("show_advanced_tools", v)}
+          />
+          {options.show_advanced_tools &&
+            ADVANCED.map((section) => <SectionLink key={section.to} {...section} />)}
         </CardContent>
       </Card>
 

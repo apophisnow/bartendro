@@ -7,20 +7,20 @@ import { Button } from "@/components/ui/button";
 import { Nfc, ShieldAlert, Smartphone } from "lucide-react";
 
 /**
- * Turn the phone you are holding into the machine's tag reader.
+ * The phone you are holding, as a bare tag reader.
  *
- * Meant to be opened on an Android phone rather than on the tablet at the bar,
- * and useful in two ways that turn out to be the same way. Entering a box of
- * new glasses means holding each one against something that can read it, and
- * walking the tablet round the room is not that. And a machine with no reader
- * plugged in -- a bench, a half-built one -- still needs its whole tap-to-pour
- * flow exercised.
+ * Entering glasses does not come here -- the glasses page reads tags with the
+ * phone looking at it, which is where somebody with a boxful is already
+ * standing. What is left is the reader on its own: checking that a tag reads
+ * at all, that a particular glass still answers, or putting a tap on the
+ * stream while working on something else. That is a set-up and diagnosis job,
+ * so it sits behind Settings -> Show advanced tools.
  *
- * Both work because nothing downstream knows where a tag came from. What is
+ * It works because nothing downstream knows where a tag came from. What is
  * read here is posted to `/ws/scans`, the same hub the wired reader publishes
- * into, and comes back down the stream to every screen watching. So a tap here
- * raises the welcome screen on the bar tablet exactly as a real tap does: this
- * is the real path, not an imitation of it.
+ * into, and comes back down the stream to every screen watching. A tap here
+ * raises the welcome screen on the bar tablet exactly as a real tap does:
+ * this is the real path, not an imitation of it.
  */
 
 interface Tap {
@@ -77,7 +77,7 @@ export default function ScanPage() {
   if (support !== "ready") {
     return (
       <div className="mx-auto max-w-lg space-y-4 px-4 py-6">
-        <h2 className="text-center text-2xl font-bold">Scan with this phone</h2>
+        <h2 className="text-center text-2xl font-bold">Tag reader</h2>
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-lg">
@@ -138,7 +138,7 @@ export default function ScanPage() {
 
   return (
     <div className="mx-auto max-w-lg space-y-6 px-4 py-6">
-      <h2 className="text-center text-2xl font-bold">Scan with this phone</h2>
+      <h2 className="text-center text-2xl font-bold">Tag reader</h2>
 
       <div className="flex flex-col items-center gap-4 text-center">
         <Nfc

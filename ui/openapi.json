@@ -1907,6 +1907,11 @@
             "title": "Shot Size",
             "type": "integer"
           },
+          "show_advanced_tools": {
+            "default": false,
+            "title": "Show Advanced Tools",
+            "type": "boolean"
+          },
           "show_double": {
             "default": true,
             "title": "Show Double",
@@ -2536,6 +2541,11 @@
             "title": "Shot Size",
             "type": "integer"
           },
+          "show_advanced_tools": {
+            "default": false,
+            "title": "Show Advanced Tools",
+            "type": "boolean"
+          },
           "show_double": {
             "default": true,
             "title": "Show Double",
@@ -2631,6 +2641,7 @@
           "metric",
           "must_login_to_dispense",
           "shot_size",
+          "show_advanced_tools",
           "show_double",
           "show_feeling_lucky",
           "show_size",

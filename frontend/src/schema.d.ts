@@ -2473,6 +2473,11 @@ export interface components {
              */
             shot_size?: number;
             /**
+             * Show Advanced Tools
+             * @default false
+             */
+            show_advanced_tools?: boolean;
+            /**
              * Show Double
              * @default true
              */
@@ -2918,6 +2923,11 @@ export interface components {
              * @default 30
              */
             shot_size: number;
+            /**
+             * Show Advanced Tools
+             * @default false
+             */
+            show_advanced_tools: boolean;
             /**
              * Show Double
              * @default true

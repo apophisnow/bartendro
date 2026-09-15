@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import {
   fetchGlasses,
@@ -25,7 +24,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Archive, Hand, Nfc, Pencil, Trash2, Undo2 } from "lucide-react";
+import { Archive, Hand, Nfc, Pencil, Smartphone, Trash2, Undo2 } from "lucide-react";
+import { nfcSupport, explainNfcFailure, ignoreRepeats, readTags } from "@/lib/webnfc";
 
 /**
  * The glasses, and whose hand each one is in.
@@ -63,6 +63,13 @@ export default function GlassesPage() {
   const [clearing, setClearing] = useState(false);
   const [recognised, setRecognised] = useState<number | null>(null);
   const [simulated, setSimulated] = useState("");
+  // Whether the device looking at this page can read a tag itself. Settled
+  // once: it cannot change without a reload, and it decides whether this page
+  // offers a button or waits on the reader wired to the machine.
+  const [support] = useState(nfcSupport);
+  const [reading, setReading] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const stopReading = useRef<(() => void) | null>(null);
   // Read inside the scan handler, which is set up once: without this it would
   // close over an empty list and every tap would look like a new glass.
   const known = useRef<Glass[]>([]);
@@ -126,6 +133,44 @@ export default function GlassesPage() {
     }
   };
 
+  /**
+   * Read tags with this phone, for entering a boxful of new glasses.
+   *
+   * Each tag goes to the machine rather than straight into the form below, and
+   * comes back down the scan stream this page is already listening to. The
+   * round trip is the point: a tap read here is then indistinguishable from
+   * one read by the reader wired to the machine, so there is one path through
+   * this page instead of two that have to be kept agreeing.
+   */
+  const startReading = async () => {
+    setStarting(true);
+    try {
+      stopReading.current = await readTags({
+        // A phone held against a glass reports for as long as it is held
+        // there, and every one of those would be another tap on every screen.
+        onTag: ignoreRepeats((uid) => {
+          simulateScan(uid).catch((err) => toast.error((err as Error).message));
+        }),
+        onTrouble: (message) => toast.error(message),
+      });
+      setReading(true);
+    } catch (err) {
+      toast.error(explainNfcFailure(err));
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  const halt = () => {
+    stopReading.current?.();
+    stopReading.current = null;
+    setReading(false);
+  };
+
+  // Leaving the page puts the radio down, or tags go on arriving at the bar
+  // from a phone in somebody's pocket.
+  useEffect(() => () => stopReading.current?.(), []);
+
   if (!glasses) {
     return (
       <div className="flex justify-center pt-12">
@@ -144,11 +189,45 @@ export default function GlassesPage() {
 
       <Card>
         <CardContent className="flex flex-col items-center gap-2 py-6 text-center">
-          <Nfc className="h-8 w-8 text-muted-foreground" aria-hidden />
-          <p className="text-sm font-medium">Tap a glass on the reader</p>
+          <Nfc
+            className={`h-8 w-8 ${reading ? "animate-pulse text-primary" : "text-muted-foreground"}`}
+            aria-hidden
+          />
+          <p className="text-sm font-medium">
+            {reading ? "Hold the phone against a glass" : "Tap a glass on the reader"}
+          </p>
           <p className="text-xs text-muted-foreground">
             One it has not seen becomes a new glass to label. One it knows lights up below.
           </p>
+
+          {support === "ready" && (
+            <Button
+              size="sm"
+              className="mt-2"
+              disabled={starting}
+              variant={reading ? "secondary" : "default"}
+              onClick={reading ? halt : startReading}
+            >
+              <Smartphone className="mr-2 h-4 w-4" />
+              {starting ? "Starting..." : reading ? "Stop scanning" : "Scan with this phone"}
+            </Button>
+          )}
+
+          {/* Over http Chrome hides the NFC API altogether, so there is no
+              telling a phone that could do this from a tablet that never
+              could. Say the condition rather than promise the capability. */}
+          {support === "insecure" && (
+            <p className="mt-1 text-xs text-muted-foreground">
+              If this device has NFC, open{" "}
+              <a
+                className="font-medium text-foreground underline"
+                href={`https://${window.location.host.replace(/:\d+$/, "")}${window.location.pathname}`}
+              >
+                this page over https
+              </a>{" "}
+              and it can read the glasses itself.
+            </p>
+          )}
         </CardContent>
       </Card>
 
@@ -357,14 +436,6 @@ export default function GlassesPage() {
             Tap
           </Button>
         </form>
-        <p className="pt-3 text-xs text-muted-foreground">
-          Entering a boxful? Open{" "}
-          <Link to="/admin/scan" className="underline">
-            Scan with a phone
-          </Link>{" "}
-          on an Android phone and hold it against each glass in turn -- no typing, and the same
-          stream.
-        </p>
       </details>
 
       <AlertDialog open={clearing} onOpenChange={setClearing}>

@@ -48,6 +48,11 @@ bartendro_options = {
     # a mistake, not an order. Batch pours deliberately bypass it; the hard
     # failsafe in mixer.MAX_DISPENSE still applies to everything.
     'max_ingredient_ml': 120,
+    # Whether the settings page offers the tools that are only wanted while
+    # setting a machine up or working out what is wrong with one. Off, because
+    # every entry on that page is something somebody has to read past to find
+    # what they came for, and these are not what anybody came for.
+    'show_advanced_tools': False,
     # Network: run our own access point, or join an existing one. See
     # bartendro/network.py -- 'client' is only honoured if wifi_ssid is set.
     'wifi_mode': "ap",
