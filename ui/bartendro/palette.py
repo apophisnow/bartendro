@@ -10,13 +10,16 @@ ends of the machine can be similar without anyone minding.
 import colorsys
 from math import gcd
 
-# Where the colours sit: strong enough to read across a room, not so dark that
-# a cheap LED renders them all as the same muddy glow.
-SATURATION = 0.78
-LIGHTNESS = 0.52
-# How far the lightness moves between consecutive pumps, so more than a dozen
-# can still be told apart once hue alone stops being enough.
-LIGHTNESS_SWING = 0.13
+# Full chroma, and nothing else. At this saturation and lightness every colour
+# comes out with one channel wide open and another right off, which is the most
+# a three-colour LED behind a bottle can do -- anything mixed towards white or
+# down towards grey arrives as the same pale wash from across a room.
+#
+# The cost is that hue is the only thing telling two pumps apart, so fifteen
+# pumps are twenty-four degrees apart rather than being spread over lightness
+# as well. Worth it: a washed-out colour nobody can name is not a label.
+SATURATION = 1.0
+LIGHTNESS = 0.5
 
 
 def distinct_colours(count):
@@ -28,8 +31,7 @@ def distinct_colours(count):
     out = []
     for position in range(count):
         hue = ((position * stride) % count) / float(count)
-        lightness = LIGHTNESS + LIGHTNESS_SWING * ((position % 3) - 1)
-        red, green, blue = colorsys.hls_to_rgb(hue, lightness, SATURATION)
+        red, green, blue = colorsys.hls_to_rgb(hue, LIGHTNESS, SATURATION)
         out.append("#%02x%02x%02x" % (round(red * 255), round(green * 255), round(blue * 255)))
     return out
 

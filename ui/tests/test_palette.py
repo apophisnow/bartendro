@@ -42,3 +42,14 @@ def test_nothing_comes_out_black_or_white():
 def test_the_same_machine_gets_the_same_colours_every_time():
     """So reassigning does not shuffle a bar somebody has learned."""
     assert distinct_colours(15) == distinct_colours(15)
+
+
+@pytest.mark.parametrize("count", [1, 2, 3, 5, 12, 15, 24])
+def test_every_colour_is_full_chroma(count):
+    """One channel wide open and another right off, which is the most a
+    three-colour LED behind a bottle can do. Anything mixed towards white or
+    down towards grey arrives as the same pale wash from across a room."""
+    for colour in distinct_colours(count):
+        red, green, blue = rgb(colour)
+        assert max(red, green, blue) == 255, colour
+        assert min(red, green, blue) == 0, colour
