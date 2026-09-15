@@ -68,7 +68,30 @@ export default function MainNav() {
           </SheetTrigger>
           <SheetContent side="right" className="w-[250px]">
             <SheetHeader>
-              <SheetTitle>{isAuthenticated ? session.user : "Not logged in"}</SheetTitle>
+              {/* Bigger than the one in the bar, and beside the name rather
+                  than above it. The trigger has to be small enough to sit in a
+                  row of icons; here there is room to actually recognise a
+                  face, which on a tablet a whole party shares is the point of
+                  having one. */}
+              <div className="flex items-center gap-3">
+                {isAuthenticated ? (
+                  <Avatar name={session.user} photo={session.photo} size={48} />
+                ) : (
+                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                    <UserRound className="h-6 w-6" aria-hidden />
+                  </span>
+                )}
+                <span className="min-w-0 flex-1">
+                  <SheetTitle className="truncate">
+                    {isAuthenticated ? session.user : "Not logged in"}
+                  </SheetTitle>
+                  {isAuthenticated && (
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {session.role === "guest" ? "Drinking here" : session.role}
+                    </span>
+                  )}
+                </span>
+              </div>
             </SheetHeader>
             <nav className="flex flex-col gap-1 pt-4">
               <Button variant="ghost" className="justify-start" onClick={() => go("/")}>
