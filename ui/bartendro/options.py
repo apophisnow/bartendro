@@ -121,18 +121,28 @@ def load_options():
 
     options = Options()
     for o in db.session.query(Option).all():
-        try:
-            if isinstance(bartendro_options[o.key], int):
-                value = int(o.value)
-            elif isinstance(bartendro_options[o.key], str):
-                value = str(o.value)
-            elif isinstance(bartendro_options[o.key], boolean):
-                value = boolean(o.value)
-            else:
-                raise BadConfigOptionsError
-        except KeyError:
-            # Ignore options we don't understand
-            pass
+        if o.key not in bartendro_options:
+            # A row this version has no setting for: left behind by a
+            # downgrade, or by a setting that has since been removed. It was
+            # meant to be ignored, and the `except KeyError: pass` above the
+            # setattr did not ignore it -- it fell through still holding the
+            # *previous* row's value and filed that under this row's name, and
+            # raised UnboundLocalError outright if the very first row was one
+            # of these. Skipped properly now. The same mistake in the endpoint
+            # that reads these out was fixed separately; this was its twin.
+            log.info("Ignoring option '%s', which this version has no setting "
+                     "for" % o.key)
+            continue
+
+        default = bartendro_options[o.key]
+        # bool is a subclass of int, so a flag lands here and comes back as
+        # 1/0 -- which is what everything reading app.options has always got.
+        if isinstance(default, int):
+            value = int(o.value)
+        elif isinstance(default, str):
+            value = str(o.value)
+        else:
+            raise BadConfigOptionsError(o.key)
 
         setattr(options, o.key, value)
 

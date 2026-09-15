@@ -106,6 +106,16 @@ def ws_options_save():
     # number load_options() expects to read back.
     data = body.options.model_dump(exclude_unset=True)
 
+    # The in-memory copy of the settings the rest of the process reads, built
+    # by load_options() at boot. Absent only before that has run, which on a
+    # real machine means startup failed and before_request is already refusing
+    # everything -- so this guard fixes nothing a customer would ever see. What
+    # it does fix is that writing the database used to depend on it, which made
+    # this endpoint impossible to test at all: every save raised AttributeError
+    # after the rows had already been written, so the settings page had no
+    # coverage whatsoever.
+    in_memory = getattr(app, 'options', None)
+
     # Update only the keys actually sent. This used to delete the whole options
     # table and rewrite it from the payload, which meant any partial save
     # silently destroyed every option the client did not happen to include --
@@ -129,7 +139,8 @@ def ws_options_save():
             option.value = value
         else:
             db.session.add(Option(key, value))
-        setattr(app.options, key, value)
+        if in_memory is not None:
+            setattr(in_memory, key, value)
 
     db.session.commit()
     try:

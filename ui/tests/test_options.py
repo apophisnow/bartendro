@@ -54,3 +54,170 @@ def test_the_advanced_tools_are_off_to_begin_with():
     assert bartendro_options['show_advanced_tools'] is False
     assert SystemOptions.model_fields['show_advanced_tools'].default is False
 
+
+# --- saving them ------------------------------------------------------------
+#
+# None of this had any coverage until now: every save raised AttributeError on
+# app.options after the rows were already written, so the endpoint answered 500
+# while having done its job. Which means the behaviour below -- all of it
+# deliberate, and most of it put there to fix something that went wrong on a
+# real machine -- was resting on nobody touching it.
+
+import sqlalchemy
+
+
+def updates_to_the_option_table(db):
+    """Count UPDATE statements actually issued against the option table.
+
+    A list rather than a counter so a failure can say what was written. The
+    matcher is case-insensitive on purpose: an earlier attempt at this test
+    looked for `UPDATE "OPTION"` and never matched what SQLite emits, so it
+    passed whether or not the code under test did the right thing.
+    """
+    seen = []
+
+    @sqlalchemy.event.listens_for(db.engine, "before_cursor_execute")
+    def record(conn, cursor, statement, parameters, context, executemany):
+        if statement.lstrip().lower().startswith("update option"):
+            seen.append((statement, parameters))
+
+    return seen
+
+
+def save(client, **options):
+    return client.post('/ws/options', json={'options': options})
+
+
+def test_saving_a_setting_answers_200_and_writes_it(client):
+    assert save(client, max_ingredient_ml=99).status_code == 200
+    assert client.get('/ws/options').get_json()['options']['max_ingredient_ml'] == 99
+
+
+def test_a_save_leaves_the_settings_it_was_not_sent_alone(client):
+    """The regression that stranded a headless machine on its own hotspot.
+
+    This endpoint used to empty the option table and rewrite it from the
+    payload, so saving one switch from a page that did not happen to include
+    the wifi configuration silently threw the wifi configuration away -- and
+    the machine came back up on its own access point with nobody near it.
+    """
+    save(client, wifi_mode='client', wifi_ssid='the-house', wifi_passwd='hunter2')
+
+    save(client, turbo_mode=True)
+
+    after = client.get('/ws/options').get_json()['options']
+    assert after['wifi_ssid'] == 'the-house'
+    assert after['wifi_passwd'] == 'hunter2'
+    assert after['wifi_mode'] == 'client'
+    assert after['turbo_mode'] is True
+
+
+def test_a_flag_survives_the_round_trip_as_a_flag(client):
+    """Stored as 1/0, because load_options reads a flag back through int()."""
+    save(client, show_advanced_tools=True)
+    assert client.get('/ws/options').get_json()['options']['show_advanced_tools'] is True
+
+    save(client, show_advanced_tools=False)
+    assert client.get('/ws/options').get_json()['options']['show_advanced_tools'] is False
+
+
+def test_saving_an_unchanged_value_writes_nothing(client):
+    """SD cards wear out, and a live-updating settings page saves constantly.
+
+    The subtle half is the flag: the stored form of True is "1", which never
+    equals str(True), so before that was handled every save of a switch
+    rewrote its row however many times the card was re-rendered.
+    """
+    from bartendro import db
+    save(client, max_ingredient_ml=42, turbo_mode=True)
+
+    writes = updates_to_the_option_table(db)
+    save(client, max_ingredient_ml=42, turbo_mode=True)
+    assert writes == [], "rewrote rows that had not changed: %r" % (writes,)
+
+    save(client, max_ingredient_ml=43)
+    assert len(writes) == 1, "a real change should have been written once"
+
+
+def test_the_running_machine_sees_the_change_at_once(client, options):
+    """Settings are read from app.options, not from the database, on every pour.
+
+    Without this the new value sits in the table until the next restart, and
+    the machine goes on pouring to the old one.
+    """
+    from bartendro import app
+    assert app.options.max_ingredient_ml == 0
+
+    save(client, max_ingredient_ml=150)
+    assert app.options.max_ingredient_ml == 150
+
+
+def test_saving_works_before_the_options_have_been_loaded(client):
+    """app.options does not exist until load_options() has run.
+
+    It always has on a real machine -- and when it has not, startup failed and
+    before_request refuses everything anyway. But the write should not depend
+    on it, and it used to: the row was saved and the request then died 500.
+    """
+    from bartendro import app
+    assert not hasattr(app, 'options')
+
+    assert save(client, drink_size=175).status_code == 200
+    assert client.get('/ws/options').get_json()['options']['drink_size'] == 175
+
+
+# --- loading them at boot ---------------------------------------------------
+
+def test_a_setting_this_version_does_not_know_is_ignored(client, monkeypatch):
+    """A row left behind by a downgrade, or by a setting since removed.
+
+    It was meant to be ignored and was not. The `except KeyError: pass` sat
+    above the setattr rather than around it, so an unrecognised row fell
+    through still holding the *previous* row's value and filed that under this
+    row's name -- and raised UnboundLocalError outright when the unknown row
+    came first, which is a machine that will not boot.
+    """
+    from types import SimpleNamespace
+    from bartendro import app, db
+    from bartendro.model.option import Option
+    from bartendro.options import load_options
+
+    # load_options asks the hardware how many dispensers answered.
+    monkeypatch.setattr(app, 'driver', SimpleNamespace(count=lambda: 15),
+                        raising=False)
+
+    # First, so it is the row that used to leave `value` undefined.
+    db.session.add(Option('login_passwd', 'boozemeup'))
+    db.session.commit()
+    assert db.session.query(Option).first().key == 'login_passwd'
+
+    loaded = load_options()
+
+    assert not hasattr(loaded, 'login_passwd'), \
+        "a setting this version has no default for was loaded anyway"
+    # And the settings around it are still their own values, not each other's.
+    assert loaded.drink_size == 150
+    assert loaded.max_ingredient_ml == 120
+    assert loaded.ap_ssid == 'bartendro'
+
+
+def test_a_flag_loads_as_the_number_everything_reads(client, monkeypatch):
+    """bool is a subclass of int, so flags have always come back as 1/0.
+
+    Pinned because it is load-bearing and invisible: the branch that looked
+    like it handled booleans named an undefined `boolean`, and would have
+    raised NameError the first time it ran. It never ran.
+    """
+    from types import SimpleNamespace
+    from bartendro import app, db
+    from bartendro.model.option import Option
+    from bartendro.options import load_options
+
+    monkeypatch.setattr(app, 'driver', SimpleNamespace(count=lambda: 15),
+                        raising=False)
+    db.session.add(Option('turbo_mode', 1))
+    db.session.commit()
+
+    loaded = load_options()
+    assert loaded.turbo_mode == 1
+    assert loaded.wifi_ssid == ''
