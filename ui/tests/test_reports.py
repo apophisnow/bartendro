@@ -149,8 +149,21 @@ def test_a_fixed_window_works_too(history):
 
 
 def test_days_are_broken_out_for_a_chart(history):
+    """One row per day something was poured.
+
+    The expected number of days is worked out from the same timestamps the
+    fixture poured at rather than written down as 2. It was 2, and that was
+    true for twenty-two hours out of every twenty-four: run this shortly after
+    local midnight and "an hour ago" and "two hours ago" fall on different
+    dates, so the chart has three rows and the test failed for reasons nobody
+    had changed.
+    """
+    from datetime import date
+
     _, body = report(history, '?hours=96')
-    assert len(body['by_day']) == 2
+    poured_on = {date.fromtimestamp(t)
+                 for t in (NOW - HOUR, NOW - 2 * HOUR, NOW - 72 * HOUR)}
+    assert len(body['by_day']) == len(poured_on)
     assert sum(d['count'] for d in body['by_day']) == 3
 
 
