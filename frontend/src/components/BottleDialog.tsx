@@ -5,6 +5,7 @@ import { useUnits } from "@/hooks/useUnits";
 import type { Ingredient } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import VolumeInput from "@/components/VolumeInput";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -72,15 +73,8 @@ export default function BottleDialog({
           </p>
           <div className="flex gap-3">
             <label className="block flex-1 space-y-1">
-              <span className="text-sm font-medium">Bottle (ml)</span>
-              <Input
-                type="number"
-                inputMode="decimal"
-                min={0}
-                autoFocus
-                value={size}
-                onChange={(e) => setSize(e.target.value)}
-              />
+              <span className="text-sm font-medium">Bottle ({units.unit})</span>
+              <VolumeInput min={0} value={ml} onCommit={(next) => setSize(String(next))} />
             </label>
             <label className="block flex-1 space-y-1">
               <span className="text-sm font-medium">Cost ({units.currency})</span>

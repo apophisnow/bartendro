@@ -54,6 +54,7 @@ import ImagePicker from "@/components/ImagePicker";
 import Thumb from "@/components/Thumb";
 import { SwitchRow } from "@/components/OptionRows";
 import { useUnits } from "@/hooks/useUnits";
+import VolumeInput from "@/components/VolumeInput";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -1073,12 +1074,12 @@ function IngredientFields({
           writes down the answer at the moment it pours, so buying the next
           bottle at a different price is simply typing the new one here. */}
       <div className="flex gap-4">
-        <Field label="Bottle (ml)">
-          <NumberInput
+        <Field label={`Bottle (${units.unit})`}>
+          <VolumeInput
             min={0}
             value={editing.bottle_ml ?? 0}
-            onChange={(bottle_ml) => set({ bottle_ml })}
-            className={INPUT_CLASS.replace("w-full", "w-24")}
+            onCommit={(bottle_ml) => set({ bottle_ml })}
+            className="w-24"
           />
         </Field>
         <Field label={`Bottle cost (${units.currency})`}>

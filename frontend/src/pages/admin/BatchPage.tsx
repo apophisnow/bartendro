@@ -2,7 +2,8 @@ import { useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
 import type { Drink } from "@/types";
 import { fetchDrinks, pourDrink } from "@/api";
-import { planPour, mlToOz, ozToMl } from "@/formula";
+import { planPour, ozToMl } from "@/formula";
+import { useUnits } from "@/hooks/useUnits";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import { useStatus } from "@/context/StatusContext";
 import Thumb from "@/components/Thumb";
@@ -53,6 +54,8 @@ export default function BatchPage() {
   const [confirming, setConfirming] = useState(false);
   const [pouring, setPouring] = useState(false);
 
+  const units = useUnits();
+
   useEffect(() => {
     fetchDrinks({ all: true })
       .then(setDrinks)
@@ -60,7 +63,7 @@ export default function BatchPage() {
       .finally(() => setLoading(false));
   }, []);
 
-  const unit = options.metric ? "ml" : "oz";
+  const unit = units.unit;
   // A pitcher, roughly: a quart in ounces, a litre in millilitres.
   const defaultAmount = options.metric ? "1000" : "32";
   const amount = typed ?? defaultAmount;
@@ -95,8 +98,7 @@ export default function BatchPage() {
   const biggest = plan ? Math.max(0, ...plan.pours.map((p) => p.ml)) : 0;
   const overFailsafe = biggest > options.max_dispense_ml;
 
-  const show = (ml: number) =>
-    options.metric ? `${Math.round(ml)} ml` : `${mlToOz(ml).toFixed(1)} oz`;
+  const show = units.volume;
 
   /**
    * Why Dispense is unavailable, in the order a person works through the form.

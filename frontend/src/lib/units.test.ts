@@ -1,6 +1,9 @@
 import { describe, it, expect } from "vitest";
 import {
   alsoIn,
+  fromDisplayVolume,
+  toDisplayVolume,
+  volumeEdit,
   formatBac,
   formatLargeVolume,
   formatMoney,
@@ -43,13 +46,101 @@ describe("volumes", () => {
   });
 });
 
-describe("the conversion hint on a field stored in millilitres", () => {
-  it("offers the other unit when the bar reads ounces", () => {
-    expect(alsoIn(150, false)).toBe("150 ml is 5.1 oz");
+describe("editing a field that is stored in millilitres", () => {
+  it("shows the stored figure in whichever unit the bar reads", () => {
+    expect(toDisplayVolume(150, false)).toBe(5.1);
+    expect(toDisplayVolume(150, true)).toBe(150);
+    expect(toDisplayVolume(44, false)).toBe(1.5);
   });
 
-  it("says nothing when the field is already in the unit being read", () => {
-    // Otherwise the hint under a millilitre field reads "150 ml is 150 ml".
+  it("gives a small amount the places it needs to be settable", () => {
+    // A tenth of an ounce is 3 ml. At one decimal place a 10 ml test dispense
+    // reads 0.3 oz and its neighbours are 9 ml and 12 ml -- so 10 ml is not a
+    // value an operator in ounces could choose at all.
+    expect(toDisplayVolume(10, false)).toBe(0.34);
+    expect(fromDisplayVolume(0.34, false)).toBe(10);
+    expect(toDisplayVolume(15, false)).toBe(0.51);
+    expect(fromDisplayVolume(0.51, false)).toBe(15);
+  });
+
+  it("stores the nearest whole millilitre for anything typed in ounces", () => {
+    // The machine meters in whole millilitres and every stored size is an
+    // integer, so an ounce figure is resolved once, here, rather than left as
+    // a fraction for a pump driver to truncate later in its own way.
+    expect(fromDisplayVolume(1.5, false)).toBe(44); // 44.36 -> 44
+    expect(fromDisplayVolume(5.1, false)).toBe(151); // 150.82 -> 151
+    expect(fromDisplayVolume(5.2, false)).toBe(154); // 153.78 -> 154
+    expect(fromDisplayVolume(2, false)).toBe(59); // 59.15 -> 59
+    expect(fromDisplayVolume(0.51, false)).toBe(15); // 15.08 -> 15, rounding down
+  });
+
+  it("never stores a fraction of a millilitre, at any input", () => {
+    for (let oz = 0; oz <= 60; oz += 0.1) {
+      const stored = fromDisplayVolume(Number(oz.toFixed(1)), false);
+      expect(Number.isInteger(stored)).toBe(true);
+    }
+  });
+
+  it("stores millilitres unchanged when that is what was typed", () => {
+    expect(fromDisplayVolume(150, true)).toBe(150);
+  });
+
+  it("round-trips the displayed number exactly, which is what stops drift", () => {
+    // 150 ml shows as 5.1 oz and 5.1 oz stores as 151 -- so the stored figure
+    // is NOT what round-trips. What has to is the number on screen: a form
+    // that writes only when the displayed number changes can then be clicked
+    // through all day without walking a calibrated pour size.
+    for (const shown of [0.34, 0.51, 1, 1.5, 2, 2.5, 4, 5.1, 6.8, 10, 33.8]) {
+      expect(toDisplayVolume(fromDisplayVolume(shown, false), false)).toBe(shown);
+    }
+    for (const shown of [30, 44, 45, 150, 750, 1000]) {
+      expect(toDisplayVolume(fromDisplayVolume(shown, true), true)).toBe(shown);
+    }
+  });
+
+  it("round-trips every serving size the presets offer", () => {
+    for (const ml of [5, 10, 15, 20, 30, 44, 45, 59, 60, 90, 120, 150, 180, 250]) {
+      const shown = toDisplayVolume(ml, false);
+      expect(toDisplayVolume(fromDisplayVolume(shown, false), false)).toBe(shown);
+    }
+  });
+});
+
+describe("finishing an edit to a volume field", () => {
+  it("writes nothing when the number on screen did not change", () => {
+    // The bug this exists for: 150 ml shows as 5.1 oz, 5.1 oz stores as 151.
+    // Tabbing through a settings page would otherwise creep every pour size.
+    expect(volumeEdit(5.1, 150, false)).toBeNull();
+    expect(volumeEdit(1.5, 44, false)).toBeNull();
+    expect(volumeEdit(150, 150, true)).toBeNull();
+  });
+
+  it("writes what they meant when they did change it", () => {
+    expect(volumeEdit(5.2, 150, false)).toBe(154);
+    expect(volumeEdit(2, 44, false)).toBe(59);
+    expect(volumeEdit(200, 150, true)).toBe(200);
+  });
+
+  it("leaves a settings page alone however many times it is opened", () => {
+    // Every stored value the machine ships with, tabbed through repeatedly.
+    for (const stored of [15, 30, 44, 45, 59, 60, 90, 120, 150, 250, 750, 1000]) {
+      let ml = stored;
+      for (let i = 0; i < 20; i++) {
+        const next = volumeEdit(toDisplayVolume(ml, false), ml, false);
+        expect(next).toBeNull();
+        ml = next ?? ml;
+      }
+      expect(ml).toBe(stored);
+    }
+  });
+});
+
+describe("the caption beside a field being edited in ounces", () => {
+  it("says what the machine will actually be told", () => {
+    expect(alsoIn(150, false)).toBe("150 ml");
+  });
+
+  it("says nothing when the box already shows millilitres", () => {
     expect(alsoIn(150, true)).toBeUndefined();
   });
 });

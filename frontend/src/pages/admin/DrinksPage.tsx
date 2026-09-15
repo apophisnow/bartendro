@@ -32,6 +32,7 @@ import {
 } from "@/lib/ingredientTree";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import { useUnits } from "@/hooks/useUnits";
+import VolumeInput from "@/components/VolumeInput";
 import { Button } from "@/components/ui/button";
 import RecipeBulkList from "./RecipeBulkList";
 import MenuArranger from "./MenuArranger";
@@ -538,36 +539,29 @@ export default function DrinksPage() {
                   />
                 </div>
                 <div className="space-y-2">
-                  {/* Stored in millilitres and edited in millilitres, with
-                      the bar's own unit alongside rather than in the field:
-                      round-tripping a calibrated number through a conversion
-                      on every save walks it away from where it was put. */}
-                  <Label htmlFor="r-size">
-                    Serving size (ml)
-                    {!units.metric && (
-                      <span className="ml-2 font-normal text-muted-foreground">
-                        {units.volume(serving.derived ? serving.ml : draft.sugg_size)}
-                      </span>
-                    )}
-                  </Label>
+                  <Label htmlFor="r-size">Serving size ({units.unit})</Label>
                   {serving.derived ? (
                     // The amounts already add up to a size; an editable field
                     // here would only let the two disagree.
                     <>
-                      <Input id="r-size" type="number" value={serving.ml} disabled readOnly />
+                      <Input
+                        id="r-size"
+                        type="text"
+                        value={units.volume(serving.ml)}
+                        disabled
+                        readOnly
+                      />
                       <p className="text-xs text-muted-foreground">
                         Added up from the amounts below.
                       </p>
                     </>
                   ) : (
                     <>
-                      <Input
+                      <VolumeInput
                         id="r-size"
-                        type="number"
-                        min={10}
-                        max={500}
+                        min={0}
                         value={draft.sugg_size}
-                        onChange={(e) => patch({ sugg_size: Number(e.target.value) })}
+                        onCommit={(ml) => patch({ sugg_size: ml })}
                       />
                       <p className="text-xs text-muted-foreground">
                         Parts are a ratio, so this recipe needs a size of its own.
@@ -921,7 +915,7 @@ export default function DrinksPage() {
                     />
                     <Stat
                       label="Alcohol"
-                      value={`${strength.ethanolMl.toFixed(1)} ml`}
+                      value={units.volume(strength.ethanolMl)}
                       sub="pure ethanol"
                     />
                     <Stat

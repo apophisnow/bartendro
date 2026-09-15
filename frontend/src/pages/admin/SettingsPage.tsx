@@ -7,7 +7,7 @@ import { useStatus } from "@/context/StatusContext";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { SwitchRow, NumberRow, SaveStatus } from "@/components/OptionRows";
+import { SwitchRow, NumberRow, VolumeRow, SaveStatus } from "@/components/OptionRows";
 import {
   BarChart3,
   Image as ImageIcon,
@@ -528,18 +528,16 @@ export default function SettingsPage() {
             checked={options.use_shotbot_ui}
             onChange={(v) => commit("use_shotbot_ui", v)}
           />
-          <NumberRow
-            label="Max per ingredient in a drink (ml)"
+          <VolumeRow
+            label="Max per ingredient in a drink"
             hint="Sanity check on an ordinary pour, so a mistyped recipe cannot empty a bottle. Batch pours ignore it."
             value={options.max_ingredient_ml}
-            onChange={(v) => update("max_ingredient_ml", v)}
             onCommit={(v) => commit("max_ingredient_ml", v)}
           />
-          <NumberRow
-            label="Test dispense (ml)"
+          <VolumeRow
+            label="Test dispense"
             hint="How much the Test button on the Dispensers page pours."
             value={options.test_dispense_ml}
-            onChange={(v) => update("test_dispense_ml", v)}
             onCommit={(v) => commit("test_dispense_ml", v)}
           />
         </CardContent>

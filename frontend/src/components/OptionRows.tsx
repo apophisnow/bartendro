@@ -1,5 +1,8 @@
 import { Switch } from "@/components/ui/switch";
 import NumberInput from "@/components/NumberInput";
+import VolumeInput from "@/components/VolumeInput";
+import { useUnits } from "@/hooks/useUnits";
+import { alsoIn, formatVolume } from "@/lib/units";
 import { Check } from "lucide-react";
 
 export function Field({ label, children }: { label: string; children: React.ReactNode }) {
@@ -85,31 +88,82 @@ export function SaveStatus({ saving, savedAt }: { saving: boolean; savedAt: numb
 }
 
 /**
+ * An amount of liquid, in whichever unit the bar reads.
+ *
+ * Stored in millilitres regardless -- that is what the pumps are calibrated in
+ * and what every recipe is written in -- but edited in ounces when the bar is
+ * set to ounces, because a settings page labelled "(ml)" under a switch that
+ * says "oz" is simply wrong.
+ *
+ * The write is guarded rather than the unit avoided. 150 ml shows as 5.1 oz
+ * and 5.1 oz stores as 151, so committing on every blur would walk a
+ * calibrated pour size a millilitre at a time just by being clicked through.
+ * Nothing is written unless the number on screen actually changed.
+ */
+export function VolumeRow({
+  label,
+  hint,
+  value,
+  onCommit,
+}: {
+  /** Without a unit in it: this adds the one the bar is reading. */
+  label: string;
+  hint?: string;
+  /** Millilitres, as stored. */
+  value: number;
+  /** Given millilitres, and only when the displayed number changed. */
+  onCommit: (ml: number) => void;
+}) {
+  const units = useUnits();
+  const stored = alsoIn(value, units.metric);
+
+  return (
+    <div className="flex items-start justify-between gap-4">
+      <div className="min-w-0">
+        <span className="text-sm">
+          {label} <span className="text-muted-foreground">({units.unit})</span>
+        </span>
+        {hint && <p className="pt-0.5 text-xs text-muted-foreground">{hint}</p>}
+      </div>
+      <div className="shrink-0 text-right">
+        <VolumeInput value={value} onCommit={onCommit} className="w-24 text-right" />
+        {/* What the machine is actually told. A caption, not the field: an
+            operator setting a pour should be able to see the number the pumps
+            work in without having to edit in it. */}
+        {stored && (
+          <span className="block pt-0.5 text-xs tabular-nums text-muted-foreground">{stored}</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
  * A size chosen from the usual measures, with a way out for anything else.
  *
- * Stored in millilitres whatever is shown, because that is what the machine
- * pours in -- the presets are the conversions, so picking "1.5 oz" stores 44
- * rather than a number that drifts on every round trip.
+ * The presets are stored in millilitres and labelled in whatever the bar
+ * reads, so "1.5 oz" and "45 ml" are the same button on two different
+ * machines and neither stores a number that drifts.
  */
 export function PresetMlRow({
   label,
   hint,
   value,
-  metric,
   presets,
   onCommit,
 }: {
   label: string;
   hint?: string;
+  /** Millilitres, as stored. */
   value: number;
-  metric: boolean;
-  /** ml, with the caption to show for each. */
-  presets: { ml: number; label: string }[];
+  /** Millilitres. Labelled here, so a page does not keep two lists. */
+  presets: number[];
   onCommit: (ml: number) => void;
 }) {
+  const units = useUnits();
   // Within a millilitre counts as the same measure: 1 oz is 29.57 ml, and a
   // stored 30 should still light up the 1 oz button.
-  const matched = presets.find((p) => Math.abs(p.ml - value) <= 1);
+  const matched = presets.find((ml) => Math.abs(ml - value) <= 1);
 
   return (
     <div className="space-y-2">
@@ -118,37 +172,35 @@ export function PresetMlRow({
           <span className="text-sm">{label}</span>
           {hint && <p className="pt-0.5 text-xs text-muted-foreground">{hint}</p>}
         </div>
-        <span className="shrink-0 text-sm tabular-nums text-muted-foreground">{value} ml</span>
+        <span className="shrink-0 text-sm tabular-nums text-muted-foreground">
+          {formatVolume(value, units.metric)}
+        </span>
       </div>
       <div className="flex flex-wrap gap-2">
-        {presets.map((p) => (
+        {presets.map((ml) => (
           <button
-            key={p.ml}
+            key={ml}
             type="button"
-            onClick={() => onCommit(p.ml)}
+            onClick={() => onCommit(ml)}
             className={
               "min-h-9 rounded-md border px-3 text-sm transition-colors " +
-              (matched?.ml === p.ml
+              (matched === ml
                 ? "border-primary bg-secondary font-medium text-secondary-foreground"
                 : "hover:bg-accent")
             }
           >
-            {p.label}
+            {formatVolume(ml, units.metric)}
           </button>
         ))}
-        <input
-          type="number"
-          min={1}
+        <VolumeInput
+          min={0}
           value={value}
-          aria-label={`${label}, custom amount in millilitres`}
-          onChange={(e) => onCommit(Number(e.target.value))}
-          className={
-            "h-9 w-20 rounded-md border border-input bg-transparent px-2 text-right text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring " +
-            (matched ? "" : "border-primary")
-          }
+          aria-label={`${label}, custom amount in ${units.unit}`}
+          onCommit={onCommit}
+          className={"w-20 px-2 text-right text-sm " + (matched ? "" : "border-primary")}
         />
         <span className="self-center text-xs text-muted-foreground">
-          {matched ? "or set ml" : metric ? "custom" : "custom ml"}
+          {matched ? `or set ${units.unit}` : units.unit}
         </span>
       </div>
     </div>

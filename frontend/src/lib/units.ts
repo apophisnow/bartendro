@@ -7,12 +7,18 @@
  * reports -- and the database is untouched, which is what makes the switch
  * safe to flip back.
  *
- * That is also why editing is deliberately not symmetrical. A field that
- * *stores* millilitres stays in millilitres even when the display unit is
- * ounces: round-tripping 44 ml through 1.5 oz and back gives 44.36, and doing
- * that on every save walks a calibrated number away from where somebody put
- * it. Those fields show the conversion alongside instead, which is what
- * `alsoIn` is for.
+ * Fields that store millilitres are edited in the display unit too. They have
+ * to be: a settings page still labelled "(ml)" while the bar is set to ounces
+ * is the bug this was meant to fix, not a subtlety worth explaining to whoever
+ * is standing at the machine.
+ *
+ * The hazard that made that tempting is real, though, and is handled rather
+ * than avoided. 150 ml shows as 5.1 oz, and 5.1 oz converts back to 151 -- so
+ * a field that wrote on every blur would walk a calibrated number a millilitre
+ * at a time, just by being clicked. The rule is that a write happens only when
+ * the *displayed* number changes: `toDisplayVolume` and `fromDisplayVolume`
+ * round-trip exactly in that direction, so clicking through a form touches
+ * nothing, while typing 5.2 means 5.2.
  */
 
 export const ML_PER_OZ = 29.5735;
@@ -81,13 +87,54 @@ export function fromDisplayWeight(shown: number, metric: boolean): number {
 }
 
 /**
- * The other unit, for a field that is stored in millilitres and stays that
- * way. Undefined when the field is already in the unit being read, so the
- * caller can leave the hint off rather than print "150 ml is 150 ml".
+ * A stored millilitre figure as it should appear in an editable field.
+ *
+ * Precision follows the size, the same way `formatVolume` does, and for a
+ * sharper reason here than readability. A tenth of an ounce is 3 ml, so a
+ * 10 ml test dispense shown as "0.3 oz" cannot be set to 10 ml at all -- the
+ * neighbouring values are 9 and 12. Two places below an ounce puts 0.34 back
+ * within half a millilitre and gives the small fields real control, while
+ * anything a person pours stays at the one decimal they would write.
+ */
+export function toDisplayVolume(ml: number, metric: boolean): number {
+  if (metric) return Math.round(ml);
+  const oz = mlToOz(ml);
+  return Number(oz.toFixed(oz < 1 ? 2 : 1));
+}
+
+/** What to store for a number typed into such a field. */
+export function fromDisplayVolume(shown: number, metric: boolean): number {
+  return metric ? Math.round(shown) : Math.round(ozToMl(shown));
+}
+
+/**
+ * What to store for a volume field somebody has finished editing.
+ *
+ * `null` means write nothing, which is the whole point. 150 ml shows as 5.1 oz
+ * and 5.1 oz converts back to 151, so a field that wrote whatever it converted
+ * would walk a calibrated pour size a millilitre at a time just by being
+ * tabbed through -- and an operator who never touched it would find their
+ * standard pour had crept. Comparing what is on screen rather than what is
+ * stored is what tells "they typed something" from "they looked at it".
+ */
+export function volumeEdit(typed: number, storedMl: number, metric: boolean): number | null {
+  const shown = toDisplayVolume(storedMl, metric);
+  if (typed === shown) return null;
+  return fromDisplayVolume(typed, metric);
+}
+
+/**
+ * What the machine will actually be told, for a field being edited in ounces.
+ *
+ * Shown beside the box rather than instead of it. The stored figure is what
+ * the pumps are calibrated against and what every recipe is written in, so an
+ * operator setting a standard pour should be able to see it -- but it is a
+ * caption, not the field, which is the part this got wrong before.
+ *
+ * Undefined when the box is already showing millilitres.
  */
 export function alsoIn(ml: number, metric: boolean): string | undefined {
-  if (metric) return undefined;
-  return `${Math.round(ml)} ml is ${formatVolume(ml, false)}`;
+  return metric ? undefined : `${Math.round(ml)} ml`;
 }
 
 /**

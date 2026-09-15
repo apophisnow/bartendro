@@ -1,7 +1,6 @@
 import { useLiveOptions } from "@/hooks/useLiveOptions";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
-import { SwitchRow, NumberRow, PresetMlRow, SaveStatus } from "@/components/OptionRows";
-import { alsoIn as otherUnit } from "@/lib/units";
+import { SwitchRow, NumberRow, PresetMlRow, VolumeRow, SaveStatus } from "@/components/OptionRows";
 
 /**
  * How drinks are presented to whoever walks up to the machine.
@@ -21,83 +20,43 @@ export default function MenuPage() {
   }
   if (!options) return null;
 
-  /**
-   * Sizes are stored in millilitres whatever the guest screen shows, so the
-   * field stays in ml and the other unit is offered alongside. Editing in the
-   * display unit would round-trip through a conversion on every save and walk
-   * the stored value away from what was typed.
-   *
-   * Which unit that is lives under Settings, with the currency: it changes
-   * every screen rather than this one, so it was in the wrong place here.
-   */
-  const alsoIn = (ml: number) => otherUnit(ml, options.metric);
-
   return (
     <div className="max-w-lg mx-auto px-4 py-6 space-y-6">
       <h2 className="text-2xl font-bold text-center">Menu</h2>
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Serving sizes (ml)</CardTitle>
+          <CardTitle className="text-lg">Serving sizes</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <NumberRow
+          <VolumeRow
             label="Default size for parts recipes"
             hint={
               "Used by recipes written in parts, which are a ratio and have no " +
               "size of their own. A recipe written in ml or oz already says how " +
-              "big it is and ignores this." +
-              (options.metric ? "" : ` ${alsoIn(options.drink_size)}.`)
+              "big it is and ignores this."
             }
             value={options.drink_size}
-            onChange={(v) => update("drink_size", v)}
             onCommit={(v) => commit("drink_size", v)}
           />
           <PresetMlRow
             label="Standard pour"
             hint="How much of a drink's base spirit goes in, whatever the recipe says. Mixers are untouched, so raising this makes drinks stronger and lowering it makes them longer. Applies to drinks built on a single spirit; equal-parts drinks like a Negroni keep the balance their recipe sets. A guest's Double applies on top."
             value={options.standard_pour_ml}
-            metric={options.metric}
-            presets={
-              options.metric
-                ? [
-                    { ml: 30, label: "30 ml" },
-                    { ml: 45, label: "45 ml" },
-                    { ml: 60, label: "60 ml" },
-                  ]
-                : [
-                    { ml: 30, label: "1 oz" },
-                    { ml: 44, label: "1\u00bd oz" },
-                    { ml: 59, label: "2 oz" },
-                  ]
-            }
+            presets={options.metric ? [30, 45, 60] : [30, 44, 59]}
             onCommit={(v) => commit("standard_pour_ml", v)}
           />
           <PresetMlRow
             label="Shot"
             hint="A spirit poured on its own, which need not match the standard pour. This is what the Shot button on the Dispensers page delivers."
             value={options.shot_size}
-            metric={options.metric}
-            presets={
-              options.metric
-                ? [
-                    { ml: 30, label: "30 ml" },
-                    { ml: 45, label: "45 ml" },
-                    { ml: 60, label: "60 ml" },
-                  ]
-                : [
-                    { ml: 30, label: "1 oz" },
-                    { ml: 44, label: "1\u00bd oz" },
-                    { ml: 59, label: "2 oz" },
-                  ]
-            }
+            presets={options.metric ? [30, 45, 60] : [30, 44, 59]}
             onCommit={(v) => commit("shot_size", v)}
           />
-          <NumberRow
+          <VolumeRow
             label="Taster"
-            hint={alsoIn(options.taster_size)}
+            hint="A quarter-size pour, when the size choices offer one."
             value={options.taster_size}
-            onChange={(v) => update("taster_size", v)}
             onCommit={(v) => commit("taster_size", v)}
           />
         </CardContent>

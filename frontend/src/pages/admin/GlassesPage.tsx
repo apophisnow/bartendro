@@ -14,6 +14,8 @@ import type { Glass } from "@/types";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import VolumeInput from "@/components/VolumeInput";
+import { useUnits } from "@/hooks/useUnits";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -56,6 +58,7 @@ function held(glass: Glass): string {
 }
 
 export default function GlassesPage() {
+  const units = useUnits();
   const [glasses, setGlasses] = useState<Glass[] | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
@@ -264,7 +267,7 @@ export default function GlassesPage() {
                   {glass.label || "unlabelled"}
                   {glass.capacity_ml > 0 && (
                     <span className="ml-2 text-xs font-normal text-muted-foreground">
-                      {glass.capacity_ml} ml
+                      {units.volume(glass.capacity_ml)}
                     </span>
                   )}
                 </span>
@@ -386,12 +389,11 @@ export default function GlassesPage() {
                 />
               </label>
               <label className="block space-y-1">
-                <span className="text-sm font-medium">Capacity (ml)</span>
-                <Input
-                  type="number"
-                  inputMode="numeric"
-                  value={draft.capacity_ml}
-                  onChange={(e) => setDraft({ ...draft, capacity_ml: e.target.value })}
+                <span className="text-sm font-medium">Capacity ({units.unit})</span>
+                <VolumeInput
+                  min={0}
+                  value={Number(draft.capacity_ml) || 0}
+                  onCommit={(ml) => setDraft({ ...draft, capacity_ml: String(ml) })}
                 />
                 <span className="block text-xs text-muted-foreground">
                   Filled to the brim. What a pour can be measured against.
