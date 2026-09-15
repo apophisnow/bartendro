@@ -30,9 +30,17 @@ export default function OrdersPage() {
   const [who, setWho] = useState(0);
   const [busy, setBusy] = useState(false);
 
+  /**
+   * Read the log.
+   *
+   * Nothing is set synchronously here, so the effect below can call it
+   * without kicking off a cascading render -- every setState is inside a
+   * promise callback. The spinner on the refresh button is started by
+   * whoever pressed it instead, which is the only time it is worth showing:
+   * the first load already has the page's own spinner.
+   */
   const load = useCallback(() => {
-    setBusy(true);
-    fetchPours({ userId: who || undefined, limit })
+    return fetchPours({ userId: who || undefined, limit })
       .then((history) => {
         setPours(history.pours);
         setMore(history.more);
@@ -41,7 +49,14 @@ export default function OrdersPage() {
       .finally(() => setBusy(false));
   }, [who, limit]);
 
-  useEffect(load, [load]);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const refresh = () => {
+    setBusy(true);
+    load();
+  };
 
   // Only people who have actually drunk something are worth filtering by, but
   // the list has to come from somewhere -- and a guest who poured nothing is
@@ -58,7 +73,7 @@ export default function OrdersPage() {
     <div className="mx-auto max-w-lg space-y-4 px-4 py-6">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-2xl font-bold">Orders</h2>
-        <Button variant="ghost" size="icon" aria-label="Refresh" disabled={busy} onClick={load}>
+        <Button variant="ghost" size="icon" aria-label="Refresh" disabled={busy} onClick={refresh}>
           <RefreshCw className={`h-4 w-4 ${busy ? "animate-spin" : ""}`} />
         </Button>
       </div>

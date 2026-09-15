@@ -1,9 +1,8 @@
 import { useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
+import { useUnits } from "@/hooks/useUnits";
 import { fetchPourReport, type ReportWindow } from "@/api";
 import type { PourReport } from "@/types";
-import { mlToOz } from "@/formula";
-import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 
@@ -15,7 +14,7 @@ const PERIODS: { label: string; hours: number }[] = [
 ];
 
 export default function ReportPage() {
-  const { options: display } = useDisplayOptions();
+  const units = useUnits();
   const [hours, setHours] = useState(24);
   const [report, setReport] = useState<PourReport | null>(null);
   const [shown, setShown] = useState<number | null>(null);
@@ -42,11 +41,7 @@ export default function ReportPage() {
     };
   }, [hours]);
 
-  const volume = useMemo(
-    () => (ml: number) =>
-      display.metric ? `${(ml / 1000).toFixed(1)} L` : `${mlToOz(ml).toFixed(0)} oz`,
-    [display.metric]
-  );
+  const volume = units.largeVolume;
 
   const busiest = useMemo(
     () => Math.max(1, ...(report?.by_day ?? []).map((d) => d.count)),

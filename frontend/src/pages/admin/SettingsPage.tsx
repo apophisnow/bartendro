@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { clearBackground, restartServer, uploadBackground } from "@/api";
 import { useLiveOptions } from "@/hooks/useLiveOptions";
 import { useStatus } from "@/context/StatusContext";
+import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { SwitchRow, NumberRow, SaveStatus } from "@/components/OptionRows";
@@ -13,6 +14,7 @@ import {
   ChevronRight,
   Database,
   Droplet,
+  Ruler,
   Smartphone,
   Stethoscope,
   Users,
@@ -117,6 +119,10 @@ function SectionLink({
 export default function SettingsPage() {
   const { options, loading, saving, savedAt, commit, update, reload } = useLiveOptions();
   const { status } = useStatus();
+  // Units and currency are read by every screen through the display options,
+  // which are fetched once. Without this the admin flips to millilitres and
+  // the menu behind them goes on saying ounces until somebody reloads.
+  const { reload: reloadDisplay } = useDisplayOptions();
   const [restarting, setRestarting] = useState(false);
   const [papering, setPapering] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
@@ -139,6 +145,68 @@ export default function SettingsPage() {
           <SectionLink key={section.to} {...section} />
         ))}
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">Units and money</CardTitle>
+          <p className="text-xs text-muted-foreground">
+            How numbers are shown, everywhere — the menu, recipes, orders, reports. Volumes are
+            stored in millilitres whatever this says, so switching back and forth changes nothing
+            the machine pours.
+          </p>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <span className="text-sm">Show volumes in</span>
+              <p className="pt-0.5 text-xs text-muted-foreground">
+                Weights follow it too: pounds with ounces, kilos with millilitres.
+              </p>
+            </div>
+            <div className="flex shrink-0 gap-2">
+              {[
+                { metric: false, label: "oz" },
+                { metric: true, label: "ml" },
+              ].map((choice) => (
+                <Button
+                  key={choice.label}
+                  type="button"
+                  size="sm"
+                  variant={options.metric === choice.metric ? "default" : "secondary"}
+                  onClick={async () => {
+                    await commit("metric", choice.metric);
+                    reloadDisplay();
+                  }}
+                >
+                  <Ruler className="mr-1.5 h-3.5 w-3.5" />
+                  {choice.label}
+                </Button>
+              ))}
+            </div>
+          </div>
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <span className="text-sm">Currency</span>
+              <p className="pt-0.5 text-xs text-muted-foreground">
+                The symbol put in front of what a drink cost. One bar buying in one place, so a
+                symbol is all there is to it.
+              </p>
+            </div>
+            <input
+              type="text"
+              maxLength={3}
+              value={options.currency_symbol}
+              aria-label="Currency symbol"
+              onChange={(e) => update("currency_symbol", e.target.value)}
+              onBlur={async (e) => {
+                await commit("currency_symbol", e.target.value || "$");
+                reloadDisplay();
+              }}
+              className="flex h-9 w-16 shrink-0 rounded-md border border-input bg-transparent px-3 py-1 text-center text-base shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            />
+          </div>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>
@@ -258,29 +326,45 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
+      {/* The switch that turns the button on used to live on the Menu page
+          and the joke that rides on it lived here, two sections apart, so
+          turning the joke on did nothing visible and nothing said why. */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Bill Murray</CardTitle>
-          <p className="text-xs text-muted-foreground">
-            Every so often, "feeling lucky" is not a drink off the menu but a shot of tequila nobody
-            ordered. Needs a tequila plumbed in; with none loaded it never fires.
-          </p>
+          <CardTitle className="text-lg">I'm feeling lucky</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <SwitchRow
-            label="No one will believe you"
-            hint="Off by default, because a bar that has not asked for this will not enjoy it."
-            checked={options.bill_murray}
-            onChange={(v) => commit("bill_murray", v)}
+            label="Offer the button"
+            hint="Picks something off the menu and pours it, once the guest has their glass under the nozzle."
+            checked={options.show_feeling_lucky}
+            onChange={(v) => {
+              commit("show_feeling_lucky", v);
+              reloadDisplay();
+            }}
           />
-          {options.bill_murray && (
-            <NumberRow
-              label="Chance (%)"
-              hint="How often a lucky press goes that way rather than offering a drink."
-              value={options.bill_murray_chance}
-              onChange={(v) => update("bill_murray_chance", v)}
-              onCommit={(v) => commit("bill_murray_chance", v)}
-            />
+          {options.show_feeling_lucky && (
+            <>
+              <SwitchRow
+                label="Bill Murray"
+                hint={
+                  "Every so often it is not a drink off the menu but a shot of tequila nobody " +
+                  "ordered. Needs a tequila plumbed in; with none loaded it never fires. Off by " +
+                  "default, because a bar that has not asked for this will not enjoy it."
+                }
+                checked={options.bill_murray}
+                onChange={(v) => commit("bill_murray", v)}
+              />
+              {options.bill_murray && (
+                <NumberRow
+                  label="Chance (%)"
+                  hint="How often a lucky press goes that way rather than offering a drink."
+                  value={options.bill_murray_chance}
+                  onChange={(v) => update("bill_murray_chance", v)}
+                  onCommit={(v) => commit("bill_murray_chance", v)}
+                />
+              )}
+            </>
           )}
         </CardContent>
       </Card>
@@ -321,6 +405,22 @@ export default function SettingsPage() {
           <CardTitle className="text-lg">Machine</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
+          {/* What it found, above the switches that change what it does with
+              it. This was a card of its own at the bottom of the page, which
+              put the answer to "is the hardware there" below three screens of
+              settings about the hardware. */}
+          <div className="space-y-1 rounded-md border border-dashed px-3 py-2 text-sm">
+            <div className="flex justify-between gap-4">
+              <span className="text-muted-foreground">Dispensers found</span>
+              <span className="font-medium">{status?.dispensers ?? "--"}</span>
+            </div>
+            <div className="flex justify-between gap-4">
+              <span className="text-muted-foreground">Hardware</span>
+              <span className="font-medium">
+                {status?.software_only ? "Simulated (no router board)" : "Connected"}
+              </span>
+            </div>
+          </div>
           <SwitchRow
             label="Liquid level sensors"
             hint="Refuse to pour from a bottle the sensors say is empty."
@@ -397,24 +497,6 @@ export default function SettingsPage() {
             onChange={(v) => update("test_dispense_ml", v)}
             onCommit={(v) => commit("test_dispense_ml", v)}
           />
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">This machine</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-2 text-sm">
-          <div className="flex justify-between gap-4">
-            <span className="text-muted-foreground">Dispensers found</span>
-            <span className="font-medium">{status?.dispensers ?? "--"}</span>
-          </div>
-          <div className="flex justify-between gap-4">
-            <span className="text-muted-foreground">Hardware</span>
-            <span className="font-medium">
-              {status?.software_only ? "Simulated (no router board)" : "Connected"}
-            </span>
-          </div>
         </CardContent>
       </Card>
 

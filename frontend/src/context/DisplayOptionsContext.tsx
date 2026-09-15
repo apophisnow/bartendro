@@ -10,7 +10,10 @@ import { fetchDisplayOptions } from "@/api";
  * so switches like "show size option" were saved and then ignored.
  */
 const DEFAULTS: DisplayOptions = {
+  // Ounces, and dollars. Volumes are stored in millilitres whatever this
+  // says; it decides how they are read, and nothing else.
   metric: false,
+  currency_symbol: "$",
   drink_size: 150,
   taster_size: 30,
   shot_size: 30,

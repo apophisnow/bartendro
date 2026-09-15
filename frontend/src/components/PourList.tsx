@@ -1,4 +1,5 @@
 import type { PourEntry } from "@/types";
+import { useUnits } from "@/hooks/useUnits";
 import { GlassWater } from "lucide-react";
 
 /**
@@ -35,6 +36,8 @@ export default function PourList({
   showWho?: boolean;
   empty?: string;
 }) {
+  const units = useUnits();
+
   if (pours.length === 0) {
     return <p className="py-6 text-center text-sm text-muted-foreground">{empty}</p>;
   }
@@ -49,7 +52,7 @@ export default function PourList({
               {titleOf(pour)}
               {pour.size_ml > 0 && (
                 <span className="ml-2 text-xs font-normal text-muted-foreground">
-                  {pour.size_ml} ml
+                  {units.volume(pour.size_ml)}
                 </span>
               )}
             </span>
@@ -72,7 +75,7 @@ export default function PourList({
             {pour.ingredients.length > 0 && (
               <span className="block truncate text-xs text-muted-foreground/80">
                 {pour.ingredients
-                  .map((i) => `${i.name || "something"} ${Math.round(i.ml)}ml`)
+                  .map((i) => `${i.name || "something"} ${units.volume(i.ml)}`)
                   .join(" · ")}
               </span>
             )}

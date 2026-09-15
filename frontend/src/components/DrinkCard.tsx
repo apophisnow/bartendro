@@ -2,15 +2,14 @@ import { useState, useEffect, useMemo } from "react";
 import type { Drink, DrinkIngredient } from "@/types";
 import { useTheme } from "@/context/ThemeContext";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
+import { useUnits } from "@/hooks/useUnits";
 import {
   planPour,
   sizeLadder,
   strengthLadder,
-  formatVolume,
   measurableAmount,
   garnishStep,
   themedImage,
-  mlToOz,
   STD_DRINK_ML,
 } from "@/formula";
 import {
@@ -38,6 +37,7 @@ interface DrinkCardProps {
 export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCardProps) {
   const { resolved: theme } = useTheme();
   const { options: display } = useDisplayOptions();
+  const units = useUnits();
   const [isExpanded, setIsExpanded] = useState(false);
   // One strength control or the other: a stepped ladder when the operator
   // offers choices, otherwise the plain Double switch. Held as a rung index so
@@ -111,7 +111,7 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
 
     const byHandAmount = (i: DrinkIngredient) => {
       const hand = plan.byHand.find((b) => b.ingredient_id === i.ingredient_id);
-      return hand ? measurableAmount(i, hand.scaledMl) : i.amount;
+      return hand ? measurableAmount(i, hand.scaledMl, units.metric) : i.amount;
     };
 
     for (const i of drink.ingredients) {
@@ -155,7 +155,7 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
     }
 
     return out;
-  }, [drink.ingredients, plan.byHand]);
+  }, [drink.ingredients, plan.byHand, units.metric]);
 
   const standardDrinks = plan.ethanolMl / STD_DRINK_ML;
   const strong = standardDrinks > 2;
@@ -326,7 +326,7 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
                     {p.askedFor}
                     {p.askedFor !== p.name && <span className="opacity-70"> ({p.name})</span>}
                   </span>
-                  <span className="shrink-0 tabular-nums">{formatVolume(p.ml)}</span>
+                  <span className="shrink-0 tabular-nums">{units.volume(p.ml)}</span>
                 </div>
               ))}
               {plan.byHand.map((i) => (
@@ -338,12 +338,14 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
                     <Hand className="h-3 w-3" />
                     {i.name}
                   </span>
-                  <span className="tabular-nums">{measurableAmount(i, i.scaledMl)}</span>
+                  <span className="tabular-nums">
+                    {measurableAmount(i, i.scaledMl, units.metric)}
+                  </span>
                 </div>
               ))}
               <div className="flex justify-between pt-1 text-base font-medium">
                 <span>Total</span>
-                <span className="tabular-nums">{formatVolume(plan.totalMl)}</span>
+                <span className="tabular-nums">{units.volume(plan.totalMl)}</span>
               </div>
               <div className="flex justify-between text-xs text-muted-foreground">
                 <span>Alcohol</span>
@@ -365,7 +367,7 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
                 <div className="flex justify-between text-sm">
                   <span>Size</span>
                   <span className="text-muted-foreground">
-                    {selectedSize.label} ({mlToOz(selectedSize.ml).toFixed(1)} oz)
+                    {selectedSize.label} ({units.volume(selectedSize.ml)})
                   </span>
                 </div>
                 <Slider
@@ -435,7 +437,7 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
                       .filter((i) => i.character !== "garnish")
                       .map((i) => (
                         <li key={i.ingredient_id}>
-                          Add {measurableAmount(i, i.scaledMl)} {i.name}
+                          Add {measurableAmount(i, i.scaledMl, units.metric)} {i.name}
                         </li>
                       ))}
                     {garnish && <li>{garnish}</li>}

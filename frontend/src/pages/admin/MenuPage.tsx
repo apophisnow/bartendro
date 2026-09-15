@@ -1,8 +1,7 @@
 import { useLiveOptions } from "@/hooks/useLiveOptions";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
 import { SwitchRow, NumberRow, PresetMlRow, SaveStatus } from "@/components/OptionRows";
-import { mlToOz } from "@/formula";
+import { alsoIn as otherUnit } from "@/lib/units";
 
 /**
  * How drinks are presented to whoever walks up to the machine.
@@ -27,9 +26,11 @@ export default function MenuPage() {
    * field stays in ml and the other unit is offered alongside. Editing in the
    * display unit would round-trip through a conversion on every save and walk
    * the stored value away from what was typed.
+   *
+   * Which unit that is lives under Settings, with the currency: it changes
+   * every screen rather than this one, so it was in the wrong place here.
    */
-  const alsoIn = (ml: number) =>
-    options.metric ? undefined : `${Math.round(ml)} ml is ${mlToOz(ml).toFixed(1)} oz`;
+  const alsoIn = (ml: number) => otherUnit(ml, options.metric);
 
   return (
     <div className="max-w-lg mx-auto px-4 py-6 space-y-6">
@@ -137,19 +138,6 @@ export default function MenuPage() {
             hint="Adds a quarter-size pour to the size choices."
             checked={options.show_taster}
             onChange={(v) => commit("show_taster", v)}
-          />
-          <SwitchRow
-            label="I'm feeling lucky"
-            hint="Not built yet in this interface -- the switch has no effect."
-            checked={options.show_feeling_lucky}
-            onChange={(v) => commit("show_feeling_lucky", v)}
-          />
-          <Separator />
-          <SwitchRow
-            label="Metric units"
-            hint="Millilitres rather than ounces."
-            checked={options.metric}
-            onChange={(v) => commit("metric", v)}
           />
         </CardContent>
       </Card>

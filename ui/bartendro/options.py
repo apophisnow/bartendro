@@ -12,10 +12,18 @@ bartendro_options = {
     'simulate_hardware': False,
     'use_liquid_level_sensors': False,
     'must_login_to_dispense': False,
-    # Who may log in is the user table's business now. These were two rows
+    # Who may log in is the user table's business now. There were two rows
     # here, in plain text, which meant /ws/options handed the admin password to
     # the browser on every settings load.
+    #
+    # Ounces or millilitres, for everything anybody reads: menu, recipes,
+    # reports, the lot. Volumes are stored in millilitres whatever this says
+    # -- it changes how a number is shown and never what is written down. Off,
+    # so the default is ounces.
     'metric': False,
+    # What the bar counts money in. One bar, buying in one place, so a symbol
+    # is the whole of the currency support that is wanted here.
+    'currency_symbol': "$",
     'drink_size': 150,
     'taster_size': 30,
     'shot_size': 30,

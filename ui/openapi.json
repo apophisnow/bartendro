@@ -482,6 +482,11 @@
             "title": "Bill Murray Chance",
             "type": "integer"
           },
+          "currency_symbol": {
+            "default": "$",
+            "title": "Currency Symbol",
+            "type": "string"
+          },
           "drink_size": {
             "default": 150,
             "title": "Drink Size",
@@ -581,6 +586,7 @@
           "background_image",
           "bill_murray",
           "bill_murray_chance",
+          "currency_symbol",
           "drink_size",
           "guest_idle_seconds",
           "guests_may_add_glasses",
@@ -1982,6 +1988,11 @@
             "title": "Bill Murray Chance",
             "type": "integer"
           },
+          "currency_symbol": {
+            "default": "$",
+            "title": "Currency Symbol",
+            "type": "string"
+          },
           "drink_size": {
             "default": 150,
             "title": "Drink Size",
@@ -2803,6 +2814,11 @@
             "title": "Bill Murray Chance",
             "type": "integer"
           },
+          "currency_symbol": {
+            "default": "$",
+            "title": "Currency Symbol",
+            "type": "string"
+          },
           "drink_size": {
             "default": 150,
             "title": "Drink Size",
@@ -2940,6 +2956,7 @@
           "background_image",
           "bill_murray",
           "bill_murray_chance",
+          "currency_symbol",
           "drink_size",
           "guest_idle_seconds",
           "guests_may_add_glasses",

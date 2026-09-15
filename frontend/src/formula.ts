@@ -1,15 +1,12 @@
 import type { DrinkIngredient, PourVolume, UnitName } from "./types";
+import { ML_PER_OZ, formatVolume } from "./lib/units";
 
-export const ML_PER_OZ = 29.5735;
+// The conversions live in lib/units, with the formatting that goes with them.
+// Re-exported here because this module is where half the app already reaches
+// for arithmetic about drinks.
+export { ML_PER_OZ, mlToOz, ozToMl } from "./lib/units";
+
 const WARNING_ML = 8 * ML_PER_OZ; // 8oz warning threshold
-
-export function mlToOz(ml: number): number {
-  return ml / ML_PER_OZ;
-}
-
-export function ozToMl(oz: number): number {
-  return oz * ML_PER_OZ;
-}
 
 export interface PourOptions {
   sizeScale?: number;
@@ -72,13 +69,6 @@ export function totalVolumeMl(pourVolumes: PourVolume[]): number {
 
 export function isOverWarningThreshold(pourVolumes: PourVolume[]): boolean {
   return totalVolumeMl(pourVolumes) > WARNING_ML;
-}
-
-export function formatVolume(ml: number, metric = false): string {
-  if (metric) {
-    return `${Math.round(ml)} ml`;
-  }
-  return `${mlToOz(ml).toFixed(1)} oz`;
 }
 
 export { WARNING_ML };
@@ -351,14 +341,16 @@ export function sizeLadder(servingMl: number): { label: string; ml: number }[] {
  */
 export function measurableAmount(
   line: { unit: UnitName; amount: string },
-  scaledMl: number
+  scaledMl: number,
+  metric = false
 ): string {
   if (line.unit !== "parts") return line.amount;
   if (!scaledMl) return line.amount;
-  // Ounces stop being useful well before a splash.
+  // Ounces stop being useful well before a splash, so a small amount is given
+  // in millilitres whatever the bar normally reads.
   return scaledMl < 15
     ? `${scaledMl < 1 ? scaledMl.toFixed(1) : Math.round(scaledMl)} ml`
-    : formatVolume(scaledMl);
+    : formatVolume(scaledMl, metric);
 }
 
 /**

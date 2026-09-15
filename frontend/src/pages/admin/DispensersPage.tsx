@@ -24,6 +24,7 @@ import Thumb from "@/components/Thumb";
 import { SaveStatus } from "@/components/OptionRows";
 import IngredientSelect from "@/components/IngredientSelect";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
+import { useUnits } from "@/hooks/useUnits";
 import { reparentOrphans } from "@/lib/ingredientTree";
 
 const STATUS_LABELS: Record<number, string> = {
@@ -34,6 +35,7 @@ const STATUS_LABELS: Record<number, string> = {
 
 export default function DispensersPage() {
   const { options: display } = useDisplayOptions();
+  const units = useUnits();
   const [dispensers, setDispensers] = useState<DispenserInfo[]>([]);
   const [ingredientList, setIngredientList] = useState<Ingredient[]>([]);
   const [loading, setLoading] = useState(true);
@@ -288,11 +290,13 @@ export default function DispensersPage() {
                   disabled={!d.ingredient_id}
                   title={
                     d.ingredient_id
-                      ? `Pour ${display.shot_size} ml of ${d.ingredient_name}`
+                      ? `Pour ${units.volume(display.shot_size)} of ${d.ingredient_name}`
                       : "Nothing loaded in this dispenser"
                   }
                   onClick={() =>
-                    handleAction(`Poured ${display.shot_size} ml`, () => pourShot(d.ingredient_id))
+                    handleAction(`Poured ${units.volume(display.shot_size)}`, () =>
+                      pourShot(d.ingredient_id)
+                    )
                   }
                 >
                   Shot

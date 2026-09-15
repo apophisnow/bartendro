@@ -21,14 +21,7 @@ import {
   uploadDrinkImage,
   removeDrinkImage,
 } from "@/api";
-import {
-  recipeStrength,
-  garnishStep,
-  REFERENCE_ABV,
-  ML_PER_OZ,
-  mlToOz,
-  servingSizeOf,
-} from "@/formula";
+import { recipeStrength, garnishStep, REFERENCE_ABV, mlToOz, servingSizeOf } from "@/formula";
 import UnitBadge from "@/components/UnitBadge";
 import {
   childrenOf,
@@ -38,6 +31,7 @@ import {
   substitutesUnder,
 } from "@/lib/ingredientTree";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
+import { useUnits } from "@/hooks/useUnits";
 import { Button } from "@/components/ui/button";
 import RecipeBulkList from "./RecipeBulkList";
 import MenuArranger from "./MenuArranger";
@@ -127,6 +121,7 @@ function draftFrom(drink: Drink): RecipeDraftState {
 
 export default function DrinksPage() {
   const { options: display } = useDisplayOptions();
+  const units = useUnits();
   const [drinks, setDrinks] = useState<Drink[]>([]);
   const [catalogue, setCatalogue] = useState<Ingredient[]>([]);
   const [loadedIds, setLoadedIds] = useState<Set<number>>(new Set());
@@ -543,11 +538,17 @@ export default function DrinksPage() {
                   />
                 </div>
                 <div className="space-y-2">
+                  {/* Stored in millilitres and edited in millilitres, with
+                      the bar's own unit alongside rather than in the field:
+                      round-tripping a calibrated number through a conversion
+                      on every save walks it away from where it was put. */}
                   <Label htmlFor="r-size">
                     Serving size (ml)
-                    <span className="ml-2 font-normal text-muted-foreground">
-                      {mlToOz(serving.derived ? serving.ml : draft.sugg_size).toFixed(1)} oz
-                    </span>
+                    {!units.metric && (
+                      <span className="ml-2 font-normal text-muted-foreground">
+                        {units.volume(serving.derived ? serving.ml : draft.sugg_size)}
+                      </span>
+                    )}
                   </Label>
                   {serving.derived ? (
                     // The amounts already add up to a size; an editable field
@@ -915,8 +916,8 @@ export default function DrinksPage() {
                   <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
                     <Stat
                       label="Volume"
-                      value={`${strength.totalMl.toFixed(0)} ml`}
-                      sub={`${mlToOz(strength.totalMl).toFixed(1)} oz`}
+                      value={units.volume(strength.totalMl)}
+                      sub={units.metric ? "total" : `${strength.totalMl.toFixed(0)} ml`}
                     />
                     <Stat
                       label="Alcohol"
@@ -930,7 +931,7 @@ export default function DrinksPage() {
                     />
                     <Stat
                       label="Equivalent"
-                      value={`${(strength.ethanolMl / (ML_PER_OZ * REFERENCE_ABV)).toFixed(2)} oz`}
+                      value={units.volume(strength.ethanolMl / REFERENCE_ABV)}
                       sub="of 80 proof"
                     />
                   </dl>

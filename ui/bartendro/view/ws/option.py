@@ -31,6 +31,7 @@ DB_BACKUP_DIR = '.db-backups'
 # exclude it.
 DISPLAY_OPTIONS = (
     'metric',
+    'currency_symbol',
     'drink_size',
     'taster_size',
     'shot_size',

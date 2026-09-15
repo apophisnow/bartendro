@@ -1570,6 +1570,11 @@ export interface components {
              */
             bill_murray_chance: number;
             /**
+             * Currency Symbol
+             * @default $
+             */
+            currency_symbol: string;
+            /**
              * Drink Size
              * @default 150
              */
@@ -2622,6 +2627,11 @@ export interface components {
              */
             bill_murray_chance?: number;
             /**
+             * Currency Symbol
+             * @default $
+             */
+            currency_symbol?: string;
+            /**
              * Drink Size
              * @default 150
              */
@@ -3230,6 +3240,11 @@ export interface components {
              * @default 10
              */
             bill_murray_chance: number;
+            /**
+             * Currency Symbol
+             * @default $
+             */
+            currency_symbol: string;
             /**
              * Drink Size
              * @default 150

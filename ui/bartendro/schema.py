@@ -224,7 +224,11 @@ class SystemOptions(BaseModel):
     simulate_hardware: bool = False
     use_liquid_level_sensors: bool = False
     must_login_to_dispense: bool = False
+    #: Ounces or millilitres, for everything anybody reads. Volumes are stored
+    #: in millilitres whatever this says.
     metric: bool = False
+    #: What the bar counts money in.
+    currency_symbol: str = "$"
     drink_size: int = 150
     taster_size: int = 30
     shot_size: int = 30
@@ -292,6 +296,7 @@ class DisplayOptions(BaseModel):
     """
 
     metric: bool = False
+    currency_symbol: str = "$"
     drink_size: int = 150
     taster_size: int = 30
     shot_size: int = 30
