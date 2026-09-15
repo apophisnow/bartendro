@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """Giving each pump a colour of its own."""
+import threading
+
 import pytest
 
 from bartendro import db
@@ -15,10 +17,27 @@ class FakeDriver:
     def __init__(self):
         self.sent = []
         self.software_only = False
+        # Every state the sync line was put into, in order.
+        self.sync_states = []
 
     def _send_packet8(self, dest, type, val0, val1=0, val2=0, val3=0):
         self.sent.append((dest, type, val0, val1, val2, val3))
         return True
+
+    def sync(self, state):
+        """Stands in for the router board, which drives the sync line."""
+        self.sync_states.append(state)
+
+
+def told(fake):
+    """Which pumps were spoken to, ignoring anything broadcast to all of them."""
+    return {dest for dest, *_ in fake.sent if dest != driver_module.DEST_BROADCAST}
+
+
+def broadcasts(fake):
+    """The types of the packets sent to every pump at once, in order."""
+    return [type for dest, type, *_ in fake.sent
+            if dest == driver_module.DEST_BROADCAST]
 
 
 def make_driver():
@@ -26,6 +45,9 @@ def make_driver():
     fake = FakeDriver()
     bot.software_only = False
     bot._send_packet8 = fake._send_packet8
+    # The real thing sets these up in __init__, which __new__ skips.
+    bot.bus = threading.RLock()
+    bot.dispenser_select = fake
     return bot, fake
 
 
@@ -147,7 +169,7 @@ def test_a_colour_is_saved_and_pushed_to_its_pump(stocked):
     db.session.expire_all()
     assert db.session.get(Dispenser, 2).led_color == '#00b4b4'
     # Dispenser 2 is index 1 on the bus.
-    assert {dest for dest, *_ in fake.sent} == {1}
+    assert told(fake) == {1}
 
 
 def test_nonsense_is_refused_rather_than_stored(stocked):
@@ -164,7 +186,7 @@ def test_a_colour_can_be_cleared(stocked):
     client.post('/ws/dispensers/save', json=[{'id': 1, 'led_color': ''}])
     db.session.expire_all()
     assert db.session.get(Dispenser, 1).led_color == ''
-    assert fake.sent == [], "nothing to say to a pump with no colour"
+    assert told(fake) == set(), "nothing to say to a pump with no colour"
 
 
 def test_saving_an_ingredient_still_leaves_the_colour_alone(stocked):
@@ -185,7 +207,7 @@ def test_every_colour_can_be_pushed_again_after_a_restart(stocked):
 
     res = client.post('/ws/dispensers/leds')
     assert res.get_json() == {'lit': 2}
-    assert {dest for dest, *_ in fake.sent} == {0, 1}
+    assert told(fake) == {0, 1}
 
 
 def test_an_unreachable_pump_does_not_fail_the_save(stocked):
@@ -268,7 +290,7 @@ def test_every_pump_is_given_a_colour(stocked):
     given = colours()
     assert all(given.values())
     assert len(set(given.values())) == 2, "and not the same one twice"
-    assert {dest for dest, *_ in fake.sent} == {0, 1}, "both pumps told"
+    assert told(fake) == {0, 1}, "both pumps told"
 
 
 def test_a_colour_somebody_chose_is_left_alone(stocked):
@@ -317,3 +339,26 @@ def test_the_whole_lot_can_be_redone_on_purpose(stocked):
 
 def test_a_machine_with_no_pumps_is_not_an_error(tree, options, globals_stub, client):
     assert client.post('/ws/dispensers/leds/assign', json={}).get_json() == {'assigned': 0}
+
+
+# --- uploading is not showing ----------------------------------------------
+#
+# The bug this covers: every colour went out, every packet was acknowledged,
+# the count came back as the number of pumps, and not one light changed. A
+# board keeps its animations in a table and the animation already playing
+# holds the segments it was handed when it started, so rewriting the table
+# changes nothing until something starts it again.
+
+def test_uploading_a_colour_is_followed_by_the_command_that_starts_it(stocked):
+    client, fake = stocked
+    client.post('/ws/dispensers/save',
+                json=[{'id': 1, 'led_color': '#111111'}, {'id': 2, 'led_color': '#222222'}])
+
+    assert broadcasts(fake) == [driver_module.PACKET_LED_IDLE]
+
+    # And after the uploads, not before, or it starts the old ones again.
+    last_upload = max(i for i, (dest, *_) in enumerate(fake.sent)
+                      if dest != driver_module.DEST_BROADCAST)
+    idle = fake.sent.index((driver_module.DEST_BROADCAST,
+                            driver_module.PACKET_LED_IDLE, 0, 0, 0, 0))
+    assert idle > last_upload

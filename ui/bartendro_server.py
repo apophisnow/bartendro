@@ -213,16 +213,12 @@ def fall_back_to_simulation(err):
 
 def light_the_dispensers():
     """Push every stored pump colour. Never worth failing a startup over."""
-    from bartendro.view.ws.dispenser import apply_dispenser_colour
-    from bartendro.model.dispenser import Dispenser
-    lit = 0
+    from bartendro.view.ws.dispenser import show_dispenser_lights
     try:
-        for dispenser in db.session.query(Dispenser).order_by(Dispenser.id).all():
-            if apply_dispenser_colour(dispenser):
-                lit += 1
+        return show_dispenser_lights()
     except Exception as e:  # noqa: BLE001 -- a dark LED is not a startup failure
         logging.warning("Could not light the dispensers: %s" % e)
-    return lit
+    return 0
 
 
 device = determine_serial_device()

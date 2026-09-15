@@ -750,6 +750,9 @@ class RouterDriver(object):
         Segments interpolate towards the next one and wrap, so a lone segment
         holds a steady colour and a bright/dim pair breathes rather than
         blinks.
+
+        Uploading is not showing: see show_patterns, which every caller owes
+        the pumps once it has finished uploading to all of them.
         """
         dim = tuple(value * DISPENSE_DIM // 100 for value in (red, green, blue))
         return (self.set_dispenser_pattern(
@@ -757,6 +760,18 @@ class RouterDriver(object):
                 and self.set_dispenser_pattern(
                     dispenser, LED_PATTERN_DISPENSE,
                     [((red, green, blue), BREATHE_STEPS), (dim, BREATHE_STEPS)]))
+
+    def show_patterns(self):
+        """Make uploaded patterns the ones actually playing.
+
+        An upload only rewrites the board's table of animations. The animation
+        already running holds the segments it was given when it started, so
+        until something starts it again the pump goes on showing what it was
+        showing -- which is why colours appeared to be accepted, reported as
+        sent, and changed nothing at all. Idle is where the machine sits
+        between drinks, so idle is what to start.
+        """
+        return self.led_idle()
 
     def set_dispenser_pattern(self, dispenser, pattern, segments):
         """Upload one animation to one pump: define, segments, finish.
@@ -767,6 +782,16 @@ class RouterDriver(object):
 
         A define that is never finished leaves the board refusing the next one,
         so the finish goes out even when a segment fails on the way.
+
+        The whole define-segments-finish conversation is one turn on the bus.
+        Letting another thread's packet in partway is not a lost colour but a
+        permanent one: the board is left mid-definition, and every later define
+        it is sent is refused until it is power cycled.
+
+        The sync signal stops for the duration, as it does for every other LED
+        command. While it runs, each board bit-bangs its LED between the bytes
+        of an arriving packet, and the receiver is polled with nowhere to put a
+        byte that lands meanwhile.
         """
         if not 0 <= pattern < MAX_LED_PATTERNS:
             raise ValueError("LED pattern must be 0..%d" % (MAX_LED_PATTERNS - 1))
@@ -781,15 +806,20 @@ class RouterDriver(object):
             if not 0 <= steps <= 254:
                 raise ValueError("a step count is 0..254")
 
-        if not self.pattern_define(dispenser, pattern):
-            return False
-        try:
-            for (red, green, blue), steps in segments:
-                if not self.pattern_add_segment(dispenser, red, green, blue, steps):
+        with self.bus:
+            self._sync(0)
+            try:
+                if not self.pattern_define(dispenser, pattern):
                     return False
-            return True
-        finally:
-            self.pattern_finish(dispenser)
+                try:
+                    for (red, green, blue), steps in segments:
+                        if not self.pattern_add_segment(dispenser, red, green, blue, steps):
+                            return False
+                    return True
+                finally:
+                    self.pattern_finish(dispenser)
+            finally:
+                self._sync(1)
 
     def pattern_define(self, dispenser, pattern):
         if self.software_only:

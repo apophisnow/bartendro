@@ -87,8 +87,8 @@ def ws_dispensers_save():
 
     # Pushed after the write, so what the pumps are showing agrees with what
     # was saved even if the hardware is unreachable and this does nothing.
-    for d in relit:
-        apply_dispenser_colour(d)
+    if relit:
+        show_dispenser_lights()
     try:
         app.mc.delete("top_drinks")
         app.mc.delete("other_drinks")
@@ -285,21 +285,52 @@ def parse_colour(text):
         return None
 
 
-def apply_dispenser_colour(dispenser):
+def apply_dispenser_colour(dispenser, index=None):
     """Tell one pump what colour to be. Quiet when it cannot be told.
 
     A machine with no hardware attached, or a pump that has been unplugged,
     should not turn saving a colour into an error: the colour is a preference,
     and it is pushed again whenever the lights are reapplied.
+
+    Uploading is not showing. The board keeps its animations in a table, and
+    the animation already playing holds the segments it was handed when it
+    started -- so a pump sent a new colour goes on showing the old one until
+    something starts it again. `show_dispenser_lights` is what does that, and
+    it is why this is not called on its own.
     """
+    if index is None:
+        index = dispenser.id - 1
     colour = parse_colour(dispenser.led_color)
     if colour is None:
         return False
     try:
-        return bool(app.driver.set_dispenser_color(dispenser.id - 1, *colour))
+        return bool(app.driver.set_dispenser_color(index, *colour))
     except Exception as err:  # noqa: BLE001 -- a dark LED is not worth a 500
         log.warning("Could not colour dispenser %d: %s", dispenser.id, err)
         return False
+
+
+def show_dispenser_lights(show=True):
+    """Put every pump right and then make them show it.
+
+    The second half is the part that was missing for as long as the button
+    existed: every colour was uploaded, every upload was acknowledged, the
+    count came back as the number of pumps, and not one light changed.
+
+    `show=False` uploads without starting anything, for callers that are about
+    to start an animation of their own.
+    """
+    lit = 0
+    for index, dispenser in enumerate(
+            db.session.query(Dispenser).order_by(Dispenser.id).all()):
+        if apply_dispenser_colour(dispenser, index):
+            lit += 1
+    if show:
+        try:
+            app.driver.show_patterns()
+        except Exception as err:  # noqa: BLE001 -- as above
+            log.warning("Could not start the pump animations: %s", err)
+    return lit
 
 
 @app.route('/ws/dispensers/leds', methods=['POST'])
@@ -312,11 +343,7 @@ def ws_dispensers_leds():
     on -- the lights live in the dispensers' own memory and a power cycle
     forgets them.
     """
-    lit = 0
-    for dispenser in db.session.query(Dispenser).order_by(Dispenser.id).all():
-        if apply_dispenser_colour(dispenser):
-            lit += 1
-    return LedsApplied(lit=lit)
+    return LedsApplied(lit=show_dispenser_lights())
 
 
 @app.route('/ws/dispensers/leds/assign', methods=['POST'])
@@ -356,8 +383,7 @@ def ws_dispensers_assign_colours():
             dispenser.led_color = wanted[dispenser.id]
     db.session.commit()
 
-    for dispenser in dispensers:
-        if dispenser.id in wanted:
-            apply_dispenser_colour(dispenser)
+    if wanted:
+        show_dispenser_lights()
 
     return ColoursAssigned(assigned=len(wanted))
