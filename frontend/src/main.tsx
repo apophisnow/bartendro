@@ -27,6 +27,7 @@ const BackupPage = lazy(() => import("@/pages/admin/BackupPage"));
 const PeoplePage = lazy(() => import("@/pages/admin/PeoplePage"));
 const GlassesPage = lazy(() => import("@/pages/admin/GlassesPage"));
 const ScanPage = lazy(() => import("@/pages/admin/ScanPage"));
+const OrdersPage = lazy(() => import("@/pages/admin/OrdersPage"));
 const ProfilePage = lazy(() => import("@/pages/ProfilePage"));
 const ReportPage = lazy(() => import("./pages/admin/ReportPage"));
 const DebugPage = lazy(() => import("./pages/admin/DebugPage"));
@@ -131,6 +132,14 @@ const router = createBrowserRouter([
             element: (
               <Suspense fallback={<PageFallback />}>
                 <ScanPage />
+              </Suspense>
+            ),
+          },
+          {
+            path: "/admin/orders",
+            element: (
+              <Suspense fallback={<PageFallback />}>
+                <OrdersPage />
               </Suspense>
             ),
           },

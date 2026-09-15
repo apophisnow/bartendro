@@ -713,6 +713,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ws/pours": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Everything poured, newest first, optionally for one person.
+         * @description Staff, not admin: knowing what has been poured is working the bar, not configuring it -- and somebody asking "did that go through?" is usually the person holding the shaker.
+         */
+        get: operations["get__ws_pours"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ws/pours/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your own evening.
+         * @description Open to anybody logged in, which includes a guest -- being able to see what you have had is most of what being known by your glass buys you.
+         */
+        get: operations["get__ws_pours_me"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ws/recipe/save": {
         parameters: {
             query?: never;
@@ -2690,6 +2730,85 @@ export interface components {
             message: string;
             /** Ok */
             ok: boolean;
+        };
+        /**
+         * PourEntry
+         * @description One act of the machine pouring, as a person would read it back.
+         */
+        PourEntry: {
+            /**
+             * Drink Id
+             * @default 0
+             */
+            drink_id: number;
+            /**
+             * Drink Name
+             * @default
+             */
+            drink_name: string;
+            /**
+             * Glass
+             * @default
+             */
+            glass: string;
+            /** Id */
+            id: number;
+            /** Ingredients */
+            ingredients: components["schemas"]["PourLine"][];
+            /**
+             * Size Ml
+             * @default 0
+             */
+            size_ml: number;
+            /**
+             * Time
+             * @default 0
+             */
+            time: number;
+            /**
+             * User
+             * @default
+             */
+            user: string;
+            /**
+             * User Id
+             * @default 0
+             */
+            user_id: number;
+        };
+        /**
+         * PourHistory
+         * @description Drinks poured, newest first.
+         */
+        PourHistory: {
+            /**
+             * More
+             * @default false
+             */
+            more: boolean;
+            /** Pours */
+            pours: components["schemas"]["PourEntry"][];
+        };
+        /**
+         * PourLine
+         * @description One ingredient that actually left a bottle, and how much of it.
+         */
+        PourLine: {
+            /**
+             * Ingredient Id
+             * @default 0
+             */
+            ingredient_id: number;
+            /**
+             * Ml
+             * @default 0
+             */
+            ml: number;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
         };
         /**
          * PourReport
@@ -4710,6 +4829,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OptionsSaved"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    get__ws_pours: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PourHistory"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    get__ws_pours_me: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PourHistory"];
                 };
             };
             /** @description Unprocessable Content */

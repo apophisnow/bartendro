@@ -12,6 +12,7 @@ import type {
   DisplayOptions,
   Outcome,
   Session,
+  PourHistory,
   ProfileUpdate,
   UserAccount,
   Glass,
@@ -207,6 +208,33 @@ export async function uploadMyPhoto(file: File): Promise<{ url: string }> {
     body: formData,
   });
   if (!res.ok) throw new Error(await explain(res, `Could not save the photo: ${res.status}`));
+  return res.json();
+}
+
+// --- what has been poured ---
+//
+// Two doors onto one query. "me" is its own address rather than a user id to
+// pass, so a guest reading their own evening has nowhere to put somebody
+// else's number.
+
+/** Your own drinks, newest first. */
+export async function fetchMyPours(limit?: number): Promise<PourHistory> {
+  const q = limit ? `?limit=${limit}` : "";
+  const res = await fetch(`${API_BASE}/ws/pours/me${q}`);
+  if (!res.ok) throw new Error(await explain(res, `Could not read your drinks: ${res.status}`));
+  return res.json();
+}
+
+/** Everything poured, newest first, optionally for one person. Staff only. */
+export async function fetchPours(
+  opts: { userId?: number; limit?: number } = {}
+): Promise<PourHistory> {
+  const params = new URLSearchParams();
+  if (opts.userId) params.set("user_id", String(opts.userId));
+  if (opts.limit) params.set("limit", String(opts.limit));
+  const query = params.toString();
+  const res = await fetch(`${API_BASE}/ws/pours${query ? `?${query}` : ""}`);
+  if (!res.ok) throw new Error(await explain(res, `Could not read the orders: ${res.status}`));
   return res.json();
 }
 

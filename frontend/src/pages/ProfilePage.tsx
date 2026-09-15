@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { fetchMe, saveProfile, uploadMyPhoto } from "@/api";
+import { fetchMe, fetchMyPours, saveProfile, uploadMyPhoto } from "@/api";
 import { useAuth } from "@/context/AuthContext";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
-import type { UserAccount } from "@/types";
+import type { PourEntry, UserAccount } from "@/types";
+import PourList from "@/components/PourList";
 import Avatar from "@/components/Avatar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -25,6 +26,7 @@ import { Camera } from "lucide-react";
 
 export default function ProfilePage() {
   const [me, setMe] = useState<UserAccount | null>(null);
+  const [drinks, setDrinks] = useState<PourEntry[] | null>(null);
   const [email, setEmail] = useState("");
   const [current, setCurrent] = useState("");
   const [password, setPassword] = useState("");
@@ -50,6 +52,15 @@ export default function ProfilePage() {
   }, []);
 
   useEffect(load, [load]);
+
+  // Most of what being known by your glass buys you: seeing what you have had.
+  // Failing quietly, because an account page that will not load because the
+  // history did is a worse page than one with a gap in it.
+  useEffect(() => {
+    fetchMyPours(50)
+      .then((history) => setDrinks(history.pours))
+      .catch(() => setDrinks([]));
+  }, []);
 
   const takePhoto = async (file: File) => {
     setBusy(true);
@@ -142,6 +153,22 @@ export default function ProfilePage() {
           {me.photo ? "Retake photo" : "Take a photo"}
         </Button>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">Your drinks</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {drinks === null ? (
+            <p className="py-4 text-center text-sm text-muted-foreground">Looking...</p>
+          ) : (
+            <PourList
+              pours={drinks}
+              empty="Nothing yet. Tap your glass at the machine and the next one is yours."
+            />
+          )}
+        </CardContent>
+      </Card>
 
       {(!isGuest || display.ask_for_email) && (
         <Card>

@@ -350,6 +350,42 @@ class UserAccount(BaseModel):
     last_seen: int = 0
 
 
+class PourLine(BaseModel):
+    """One ingredient that actually left a bottle, and how much of it."""
+
+    ingredient_id: int = 0
+    name: str = ""
+    ml: float = 0
+
+
+class PourEntry(BaseModel):
+    """One act of the machine pouring, as a person would read it back."""
+
+    id: int
+    time: int = 0
+    #: 0 when the recipe has since been deleted, or there never was one.
+    drink_id: int = 0
+    #: What it was called at the time. Blank means a shot or a custom mix --
+    #: the id cannot tell you that, because deleting a recipe clears it.
+    drink_name: str = ""
+    size_ml: int = 0
+    #: Who it was poured for. 0 and blank when nobody had swiped a glass,
+    #: which is an ordinary thing rather than a gap.
+    user_id: int = 0
+    user: str = ""
+    #: The glass it went into, as it is labelled.
+    glass: str = ""
+    ingredients: List[PourLine] = Field(default_factory=list)
+
+
+class PourHistory(BaseModel):
+    """Drinks poured, newest first."""
+
+    pours: List[PourEntry] = Field(default_factory=list)
+    #: Whether older pours were left behind by the limit.
+    more: bool = False
+
+
 class UserAccounts(BaseModel):
     users: List[UserAccount] = Field(default_factory=list)
 

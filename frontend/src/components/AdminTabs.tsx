@@ -13,6 +13,7 @@ const TABS = [
   { to: "/admin/ingredients", label: "Ingredients" },
   { to: "/admin/batch", label: "Batch" },
   { to: "/admin/menu", label: "Menu" },
+  { to: "/admin/orders", label: "Orders" },
 ];
 
 /**

@@ -203,6 +203,21 @@ attribute a drink to; the photo, the address and the password are each
 switchable, and all three are asked rather than required -- somebody who skips
 a field still gets their drink.
 
+## What has been poured
+
+Two pages, answering two different questions. **Pours** (Settings -> Pours) is
+totals: how many, how much, top drinks, a chart by day. **Orders** is the log
+-- one row per drink, newest first, with the name it had at the time and whose
+hand it went into, filterable by person. That is the one asked during a party:
+did that go through, what did they have.
+
+Orders is staff, not admin. Somebody asking is usually the person holding the
+shaker.
+
+A guest sees their own on their own page at `/me`, and only their own. "Me" is
+its own address rather than a user id passed in, so there is nowhere to put
+somebody else's number; asking the staff endpoint for one is refused outright.
+
 ## Bill Murray
 
 Off by default. Switched on, some fraction of "feeling lucky" presses is not a

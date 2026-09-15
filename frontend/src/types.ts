@@ -154,6 +154,12 @@ export type UserDraft = S["UserDraft"];
  */
 export type ProfileUpdate = S["ProfileUpdate"];
 
+/** Drinks poured, newest first. */
+export type PourHistory = S["PourHistory"];
+
+/** One act of the machine pouring, as a person reads it back. */
+export type PourEntry = S["PourEntry"];
+
 /** How much of what to put in the glass. */
 export type PourRequest = S["PourRequest"];
 

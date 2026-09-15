@@ -2141,6 +2141,120 @@
         "title": "Outcome",
         "type": "object"
       },
+      "PourEntry": {
+        "description": "One act of the machine pouring, as a person would read it back.",
+        "properties": {
+          "drink_id": {
+            "default": 0,
+            "title": "Drink Id",
+            "type": "integer"
+          },
+          "drink_name": {
+            "default": "",
+            "title": "Drink Name",
+            "type": "string"
+          },
+          "glass": {
+            "default": "",
+            "title": "Glass",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "ingredients": {
+            "items": {
+              "$ref": "#/components/schemas/PourLine"
+            },
+            "title": "Ingredients",
+            "type": "array"
+          },
+          "size_ml": {
+            "default": 0,
+            "title": "Size Ml",
+            "type": "integer"
+          },
+          "time": {
+            "default": 0,
+            "title": "Time",
+            "type": "integer"
+          },
+          "user": {
+            "default": "",
+            "title": "User",
+            "type": "string"
+          },
+          "user_id": {
+            "default": 0,
+            "title": "User Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "drink_id",
+          "drink_name",
+          "glass",
+          "id",
+          "ingredients",
+          "size_ml",
+          "time",
+          "user",
+          "user_id"
+        ],
+        "title": "PourEntry",
+        "type": "object"
+      },
+      "PourHistory": {
+        "description": "Drinks poured, newest first.",
+        "properties": {
+          "more": {
+            "default": false,
+            "title": "More",
+            "type": "boolean"
+          },
+          "pours": {
+            "items": {
+              "$ref": "#/components/schemas/PourEntry"
+            },
+            "title": "Pours",
+            "type": "array"
+          }
+        },
+        "required": [
+          "more",
+          "pours"
+        ],
+        "title": "PourHistory",
+        "type": "object"
+      },
+      "PourLine": {
+        "description": "One ingredient that actually left a bottle, and how much of it.",
+        "properties": {
+          "ingredient_id": {
+            "default": 0,
+            "title": "Ingredient Id",
+            "type": "integer"
+          },
+          "ml": {
+            "default": 0,
+            "title": "Ml",
+            "type": "number"
+          },
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ingredient_id",
+          "ml",
+          "name"
+        ],
+        "title": "PourLine",
+        "type": "object"
+      },
       "PourReport": {
         "description": "Everything poured in a period, by drink, by ingredient and by day.",
         "properties": {
@@ -4762,6 +4876,68 @@
           }
         },
         "summary": "Write the options that were sent, and only those.",
+        "tags": []
+      }
+    },
+    "/ws/pours": {
+      "get": {
+        "description": "Staff, not admin: knowing what has been poured is working the bar, not configuring it -- and somebody asking \"did that go through?\" is usually the person holding the shaker.",
+        "operationId": "get__ws_pours",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PourHistory"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Everything poured, newest first, optionally for one person.",
+        "tags": []
+      }
+    },
+    "/ws/pours/me": {
+      "get": {
+        "description": "Open to anybody logged in, which includes a guest -- being able to see what you have had is most of what being known by your glass buys you.",
+        "operationId": "get__ws_pours_me",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PourHistory"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Your own evening.",
         "tags": []
       }
     },

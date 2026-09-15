@@ -113,7 +113,8 @@ from bartendro.auth import load_user, unauthorized  # noqa: F401 -- registers bo
 from bartendro.view.ws import ingredient as ws_ingredient, dispenser as ws_dispenser, drink as ws_drink, \
                               misc as ws_misc, liquidlevel, option as ws_options, \
                               network as ws_network, report as ws_report, \
-                              user as ws_user, glass as ws_glass
+                              user as ws_user, glass as ws_glass, \
+                              pours as ws_pours
 
 
 @app.before_request
