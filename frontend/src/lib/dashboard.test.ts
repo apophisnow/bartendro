@@ -1,5 +1,13 @@
 import { describe, it, expect } from "vitest";
-import { busiest, bucketLabel, describePeriod, height, labelled, peak } from "./dashboard";
+import {
+  busiest,
+  bucketLabel,
+  describePeriod,
+  height,
+  labelled,
+  peak,
+  MIN_CEILING,
+} from "./dashboard";
 import type { Bucket } from "@/types";
 
 const bucket = (at: number, count: number): Bucket => ({ at, count, volume_ml: count * 90 });
@@ -7,8 +15,8 @@ const bucket = (at: number, count: number): Bucket => ({ at, count, volume_ml: c
 describe("scaling the columns", () => {
   it("never divides by nothing", () => {
     // An empty chart still gets drawn, and 0/0 is a blank page.
-    expect(peak([])).toBe(1);
-    expect(peak([bucket(0, 0), bucket(1, 0)])).toBe(1);
+    expect(peak([])).toBe(MIN_CEILING);
+    expect(peak([bucket(0, 0), bucket(1, 0)])).toBe(MIN_CEILING);
   });
 
   it("measures against the tallest column", () => {
@@ -17,12 +25,27 @@ describe("scaling the columns", () => {
     expect(height(0, 7)).toBe(0);
   });
 
-  it("gives one lonely drink a bar you can actually see", () => {
-    // Against a busy hour, one drink is under half a percent -- which draws
-    // as nothing, and "quiet" then looks identical to "closed". The empty
-    // buckets are sent precisely so those two can be told apart.
-    expect(height(1, 300)).toBeGreaterThanOrEqual(4);
-    expect(height(0, 300)).toBe(0);
+  it("does not let a single drink fill the whole chart", () => {
+    // Scaled to the busiest column alone, one drink is 100% -- a heaving bar
+    // rather than one drink, and a frame that changes shape dramatically
+    // between the first drink and the second.
+    const quiet = [bucket(0, 1), bucket(1, 0), bucket(2, 0)];
+    expect(height(1, peak(quiet))).toBeLessThanOrEqual(30);
+    expect(height(1, peak(quiet))).toBeGreaterThan(0);
+  });
+
+  it("stops holding the ceiling up once the night is busy", () => {
+    const busy = Array.from({ length: 6 }, (_, i) => bucket(i, 20));
+    expect(peak(busy)).toBe(20);
+    expect(height(20, peak(busy))).toBe(100);
+  });
+
+  it("is proportion and nothing else", () => {
+    // What keeps a lonely drink visible is a floor in pixels, set where the
+    // chart is drawn -- the same series is rendered at two heights, and a
+    // percentage floor would mean two different answers.
+    expect(height(1, 300)).toBe(0);
+    expect(height(150, 300)).toBe(50);
   });
 });
 

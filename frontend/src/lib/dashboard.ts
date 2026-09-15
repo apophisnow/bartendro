@@ -9,21 +9,31 @@ import type { Bucket } from "@/types";
  * do with a chart that is one column wide.
  */
 
-/** The tallest column, and never 0 -- everything is divided by this. */
+//: The shortest the top of the chart may be.
+//:
+//: Scaling to the busiest column alone means one drink fills the whole frame,
+//: which reads as a heaving bar rather than as one drink. Holding the ceiling
+//: at four keeps a quiet evening looking quiet, and stops the chart changing
+//: shape dramatically between the first drink and the second.
+export const MIN_CEILING = 4;
+
+/** What the top of the chart represents. Never 0 -- everything divides by it. */
 export function peak(series: Bucket[]): number {
-  return Math.max(1, ...series.map((b) => b.count));
+  return Math.max(MIN_CEILING, ...series.map((b) => b.count));
 }
 
 /**
- * How tall to draw a column, as a percentage.
+ * How tall to draw a column, as a percentage of the chart.
  *
- * A bucket with one drink in it gets a visible sliver rather than a line
- * indistinguishable from an empty one, because "quiet" and "nothing" are
- * different readings and the whole reason the empty buckets are sent.
+ * Proportion only. A bucket with one drink in a busy night is a fraction of a
+ * percent, and making sure that still draws as something is a job for a floor
+ * measured in pixels rather than one measured in percent -- the same chart is
+ * rendered at two heights, and a percentage floor means two different results.
+ * See PourChart, which sets it.
  */
 export function height(count: number, most: number): number {
   if (count <= 0) return 0;
-  return Math.max(4, Math.round((count / most) * 100));
+  return Math.round((count / most) * 100);
 }
 
 /** A column's moment, as a clock or a date. */

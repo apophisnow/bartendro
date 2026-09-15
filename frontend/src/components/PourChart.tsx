@@ -13,6 +13,15 @@ import { bucketLabel, height, labelled, peak } from "@/lib/dashboard";
  * of what a bar chart is, and it costs nothing on a machine serving a tablet
  * over its own access point.
  */
+
+//: The shortest a bar with anything in it may be drawn.
+//:
+//: In pixels rather than as a percentage of the chart, because visibility is
+//: measured in pixels: the same series is drawn at two heights here, and a
+//: percentage floor would come out as two different answers. Six is about the
+//: smallest mark that still reads as a bar rather than as a thicker baseline.
+const MIN_BAR_PX = 6;
+
 export default function PourChart({
   series,
   bucket,
@@ -39,30 +48,39 @@ export default function PourChart({
 
   return (
     <div>
+      {/* items-stretch, not items-end. With the columns sized to their own
+          content a percentage height has nothing to resolve against and
+          collapses to nothing -- so every bar with a drink in it was
+          invisible and only the fixed-pixel empty ones drew, which is exactly
+          backwards. The bar is pushed to the bottom by justify-end instead. */}
       <div
-        className={`flex items-end gap-px ${big ? "h-56 sm:h-72" : "h-28"}`}
+        className={`flex items-stretch gap-0.5 border-b sm:gap-1 ${big ? "h-56 sm:h-72" : "h-28"}`}
         role="img"
         aria-label={`Pours by ${bucket}, ${series.length} columns, busiest ${most}`}
       >
         {series.map((b) => (
           <div
             key={b.at}
-            className="group relative flex min-w-0 flex-1 flex-col justify-end"
+            className="group flex min-w-0 flex-1 flex-col justify-end"
             // The only text an empty column carries, so a gap can still be
             // asked about rather than only looked at.
             title={`${bucketLabel(b.at, bucket)} — ${b.count}`}
           >
-            <div
-              className={
-                "w-full rounded-t-sm transition-[height] " +
-                (b.count > 0 ? "bg-primary" : "bg-muted-foreground/15")
-              }
-              style={{ height: b.count > 0 ? `${height(b.count, most)}%` : "2px" }}
-            />
+            {/* Nothing at all for an empty slice: the baseline under the
+                whole row already says where the floor is, and a stub there
+                reads as a very quiet hour rather than as no hour. The column
+                itself stays full height, so it can still be hovered for the
+                count. */}
+            {b.count > 0 && (
+              <div
+                className="w-full rounded-t-sm bg-emerald-500 transition-all group-hover:bg-emerald-400"
+                style={{ height: `${height(b.count, most)}%`, minHeight: MIN_BAR_PX }}
+              />
+            )}
           </div>
         ))}
       </div>
-      <div className={`flex gap-px pt-1 ${big ? "text-sm" : "text-[10px]"}`}>
+      <div className={`flex gap-0.5 pt-1.5 sm:gap-1 ${big ? "text-sm" : "text-[10px]"}`}>
         {series.map((b, i) => (
           <span key={b.at} className="min-w-0 flex-1 truncate text-center text-muted-foreground">
             {captions.has(i) ? bucketLabel(b.at, bucket) : " "}
