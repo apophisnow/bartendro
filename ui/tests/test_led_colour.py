@@ -182,7 +182,11 @@ def test_nonsense_is_refused_rather_than_stored(stocked):
                        json=[{'id': 1, 'led_color': 'teal'}]).status_code == 400
 
 
-def test_a_colour_can_be_cleared(stocked):
+def test_clearing_a_colour_puts_the_pump_back_the_way_it_came(stocked):
+    """Sending nothing is not the same as putting it back. There is no packet
+    that says "forget what I told you" -- a definition replaces what is in the
+    slot -- so a pump whose colour was cleared goes on showing the cleared
+    colour until somebody sends it the originals."""
     client, fake = stocked
     client.post('/ws/dispensers/save', json=[{'id': 1, 'led_color': '#ffffff'}])
     fake.sent.clear()
@@ -190,7 +194,29 @@ def test_a_colour_can_be_cleared(stocked):
     client.post('/ws/dispensers/save', json=[{'id': 1, 'led_color': ''}])
     db.session.expire_all()
     assert db.session.get(Dispenser, 1).led_color == ''
-    assert told(fake) == set(), "nothing to say to a pump with no colour"
+    assert told(fake) == {0}
+
+    segments = [(v0, v1, v2, v3) for dest, type, v0, v1, v2, v3 in fake.sent
+                if dest == 0 and type == driver_module.PACKET_PATTERN_ADD_SEGMENT]
+    assert segments == [(r, g, b, steps) for (r, g, b), steps
+                        in driver_module.STOCK_IDLE + driver_module.STOCK_DISPENSE]
+
+
+def test_a_pump_that_never_had_a_colour_is_left_alone(stocked):
+    """A board just found is already showing what it came with, and every
+    segment sent is taken from a pool of thirty-two it never hands back."""
+    from bartendro.view.ws.dispenser import show_dispenser_lights
+
+    client, fake = stocked
+    show_dispenser_lights()
+    assert told(fake) == set()
+
+
+def test_the_stock_patterns_are_the_ones_the_firmware_ships():
+    """Copied out of led.c. If they drift, a pump put back is put back wrong."""
+    assert driver_module.STOCK_IDLE == [((255, 0, 0), 100), ((0, 255, 0), 100),
+                                        ((0, 0, 255), 100)]
+    assert driver_module.STOCK_DISPENSE == [((255, 0, 0), 50), ((0, 0, 255), 50)]
 
 
 def test_saving_an_ingredient_still_leaves_the_colour_alone(stocked):
@@ -538,3 +564,40 @@ def test_giving_up_on_one_pump_does_not_stop_the_rest(stocked):
     app.driver._send_packet8 = deaf_to_one
     assert client.post('/ws/dispensers/leds').get_json() == {'lit': 1}
     assert 1 in told(fake), "the pump that was fine still got its colour"
+
+
+def test_a_pump_put_back_to_stock_is_not_counted_as_lit(stocked):
+    """The number goes to somebody who just pressed Set lights. Putting a pump
+    back to what it came with is work done, but it is not a pump lit."""
+    client, _fake = stocked
+    client.post('/ws/dispensers/save', json=[{'id': 1, 'led_color': '#00b4b4'}])
+
+    # Pump 1 has a colour, pump 2 has never been given one.
+    assert client.post('/ws/dispensers/leds').get_json() == {'lit': 1}
+
+
+def test_an_upload_that_failed_is_tried_again_rather_than_believed():
+    """Half of it may have landed, so the pump is in a state nobody can name.
+    Recording that as the stock animations would read as "already right" and
+    stop the next attempt going out at all."""
+    bot, fake = make_driver()
+    working = {'yes': False}
+
+    def sometimes(dest, type, val0, val1=0, val2=0, val3=0):
+        fake.sent.append((dest, type, val0, val1, val2, val3))
+        return working['yes'] or type != driver_module.PACKET_PATTERN_ADD_SEGMENT
+
+    bot._send_packet8 = sometimes
+
+    # A colour first, so the pump is somewhere other than stock to begin with.
+    working['yes'] = True
+    assert bot.show_dispenser(0, (0, 180, 180)) is True
+
+    # Now put it back, and lose the upload half way.
+    working['yes'] = False
+    assert bot.show_dispenser(0, driver_module.STOCK) is False
+    fake.sent.clear()
+
+    working['yes'] = True
+    assert bot.show_dispenser(0, driver_module.STOCK) is True
+    assert told(fake) == {0}, "the second attempt has to actually go out"

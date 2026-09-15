@@ -14,6 +14,7 @@ from bartendro.model.ingredient import Ingredient
 from bartendro.model.dispenser import Dispenser
 from bartendro import fsm
 from bartendro.error import BartendroBusyError, BartendroBrokenError, BartendroCantPourError, BartendroCurrentSenseError
+from bartendro.router import driver
 from bartendro.router.driver import MOTOR_DIRECTION_FORWARD, MOTOR_DIRECTION_BACKWARD
 from spectree import Response as Spec
 from bartendro.spec import api
@@ -297,24 +298,25 @@ def _faulted(index):
 
 
 def wanted_light(dispenser, index):
-    """What this pump should be showing: a colour, None to flash, or skip.
+    """What this pump should be showing: a colour, the error flash, or stock.
 
-    None means the error flash. A `False` return means leave this pump alone
-    -- either nobody has chosen a colour for it, or the stock animations are
-    what it should have.
+    Stock is what a pump with no colour of its own gets, and it is a thing to
+    be sent rather than a reason to send nothing: clearing a colour has to put
+    the pump back, and until it is told to, it goes on showing the colour that
+    was cleared.
     """
     if _faulted(index):
-        return None
+        return driver.ERROR
     # Only when the sensors are actually in use: level_state is whatever the
     # last check left behind, and on a machine with the sensors switched off
     # that is a reading from whenever they were last switched on.
     options = getattr(app, 'options', None)
     if (getattr(options, 'use_liquid_level_sensors', False)
             and dispenser.level_state == mixer.LEVEL_OUT):
-        return None
+        return driver.ERROR
     colour = parse_colour(dispenser.led_color)
     if colour is None:
-        return False
+        return driver.STOCK
     return colour
 
 
@@ -334,13 +336,15 @@ def apply_dispenser_colour(dispenser, index=None, force=False):
     if index is None:
         index = dispenser.id - 1
     wanted = wanted_light(dispenser, index)
-    if wanted is False:
-        return False
     try:
-        return bool(app.driver.show_dispenser(index, wanted, force=force))
+        ok = bool(app.driver.show_dispenser(index, wanted, force=force))
     except Exception as err:  # noqa: BLE001 -- a dark LED is not worth a 500
         log.warning("Could not light dispenser %d: %s", dispenser.id, err)
         return False
+    # Counted only when the pump ended up showing a colour of its own. Putting
+    # one back to the animations it came with is work done, but it is not a
+    # pump lit, and the number goes to somebody who just pressed Set lights.
+    return ok and wanted != driver.STOCK
 
 
 def show_dispenser_lights(show=True, force=False):

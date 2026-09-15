@@ -108,6 +108,14 @@ ERROR_STEPS = 49
 ERROR_FLASH = [((255, 0, 0), ERROR_STEPS), ((255, 0, 0), 0),
                ((0, 0, 0), ERROR_STEPS), ((0, 0, 0), 0)]
 
+# The two animations the firmware ships with, copied from led.c so a pump can
+# be put back the way it came. There is no packet that says "forget what I told
+# you" -- a definition replaces what is in the slot and the originals are only
+# reachable again through a power cycle -- so putting one back means sending it
+# back. Only the two slots a colour overwrites: the rest are never touched.
+STOCK_IDLE = [((255, 0, 0), 100), ((0, 255, 0), 100), ((0, 0, 255), 100)]
+STOCK_DISPENSE = [((255, 0, 0), 50), ((0, 0, 255), 50)]
+
 PACKET_PATTERN_DEFINE = 23
 PACKET_PATTERN_ADD_SEGMENT = 24
 PACKET_PATTERN_FINISH = 25
@@ -131,8 +139,15 @@ MOTOR_DIRECTION_BACKWARD = 0
 
 log = logging.getLogger('bartendro')
 
-# "Nothing was ever sent", which None cannot stand for here: None is a pump
-# that was sent the error flash.
+# What a pump can be asked to show besides a colour of its own.
+#: Flashing red: the machine has given up on this pump.
+ERROR = 'error'
+#: The animations the firmware came with, for a pump nobody has chosen a
+#: colour for.
+STOCK = 'stock'
+
+# "This pump is in a state nobody can name", which neither of the above can
+# stand for: it compares equal to nothing, so it always provokes a resend.
 _NOTHING = object()
 
 
@@ -197,7 +212,10 @@ class RouterDriver(object):
         self._sync_depth = 0
 
         # What each pump was last successfully told to show, by position: an
-        # (r, g, b) tuple, or None for the error flash. See show_dispenser.
+        # (r, g, b) tuple, ERROR, or STOCK. A pump that is not in here has not
+        # been told anything since the boards were last found, and a board that
+        # has just been found is showing the animations it came with -- so the
+        # absence reads as STOCK rather than as "unknown". See show_dispenser.
         self.led_showing = {}
 
         # How much of each board's custom-segment pool has been spent. The
@@ -852,6 +870,20 @@ class RouterDriver(object):
                     and self.set_dispenser_pattern(
                         dispenser, LED_PATTERN_DISPENSE, ERROR_FLASH))
 
+    def set_dispenser_stock(self, dispenser):
+        """Put one pump back to the animations it came with.
+
+        What a pump does when nobody has chosen a colour for it. Not the same
+        as sending nothing: a pump that had a colour and then had it cleared
+        would otherwise go on showing the cleared colour until the machine was
+        switched off and on.
+        """
+        with self.bus, self._quiet_leds():
+            return (self.set_dispenser_pattern(
+                        dispenser, LED_PATTERN_IDLE, STOCK_IDLE)
+                    and self.set_dispenser_pattern(
+                        dispenser, LED_PATTERN_DISPENSE, STOCK_DISPENSE))
+
     def show_patterns(self):
         """Make uploaded patterns the ones actually playing.
 
@@ -864,10 +896,11 @@ class RouterDriver(object):
         """
         return self.led_idle()
 
-    def show_dispenser(self, dispenser, colour, force=False):
+    def show_dispenser(self, dispenser, want, force=False):
         """Give one pump the animation it should be showing, if it is not already.
 
-        `colour` is an (r, g, b) tuple, or None for the error flash.
+        `want` is an (r, g, b) tuple, or ERROR for the flash, or STOCK for the
+        animations the firmware came with.
 
         Skipping what is already there is not a saved round trip, it is the
         whole thing working. Every custom segment a board is sent is taken from
@@ -882,18 +915,18 @@ class RouterDriver(object):
         situation the button is for -- and a memory of what they were told is
         exactly what is wrong by then.
         """
-        if not force and self.led_showing.get(dispenser, _NOTHING) == colour:
+        if not force and self.led_showing.get(dispenser, STOCK) == want:
             return True
-        if colour is None:
+        if want == ERROR:
             ok = self.set_dispenser_error(dispenser)
+        elif want == STOCK:
+            ok = self.set_dispenser_stock(dispenser)
         else:
-            ok = self.set_dispenser_color(dispenser, *colour)
-        if ok:
-            self.led_showing[dispenser] = colour
-        else:
-            # Half an upload may have landed. Say nothing is known rather than
-            # claim what was wanted, so the next attempt actually goes out.
-            self.led_showing.pop(dispenser, None)
+            ok = self.set_dispenser_color(dispenser, *want)
+        # Half an upload may have landed, so a failure is recorded as knowing
+        # nothing rather than as the stock animations -- which would read as
+        # "already right" and stop the next attempt going out at all.
+        self.led_showing[dispenser] = want if ok else _NOTHING
         return ok
 
     def mark_faulted(self, dispenser, why):
