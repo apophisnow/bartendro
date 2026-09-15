@@ -10,6 +10,8 @@ import { Switch } from "@/components/ui/switch";
 import { fetchDrinks, fetchTrending, pourDrink } from "@/api";
 import { pickLucky } from "@/lib/lucky";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
+import WelcomeOverlay from "@/components/WelcomeOverlay";
+import { useAuth } from "@/context/AuthContext";
 
 const POPULAR_COUNT = 5;
 
@@ -47,6 +49,7 @@ const TRENDING_HOURS = 24 * 7;
 
 export default function HomePage() {
   const { options: display } = useDisplayOptions();
+  const { session } = useAuth();
   const [drinks, setDrinks] = useState<Drink[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -154,6 +157,23 @@ export default function HomePage() {
               </button>
             </AlertDescription>
           </Alert>
+        </div>
+      )}
+
+      {/* A guest taps a glass at the menu, not at a screen they had to go and
+          find. The overlay owns every tap; with "log in to dispense" on it is
+          up from the start, because a menu you can browse but not pour from is
+          a worse answer than being asked for a name. */}
+      <WelcomeOverlay
+        required={Boolean(display.must_login_to_dispense) && !session.authenticated}
+      />
+
+      {/* Who the machine currently thinks is standing here. Without it a tap
+          is a toast that fades, and nobody can tell whether their drinks are
+          being logged to them or to the last person holding that glass. */}
+      {session.role === "guest" && session.authenticated && (
+        <div className="border-b bg-primary/5 px-4 py-2 text-center text-sm">
+          Pouring for <span className="font-medium">{session.user}</span>
         </div>
       )}
 

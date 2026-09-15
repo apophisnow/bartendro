@@ -13,7 +13,7 @@ SQLALCHEMY_DATABASE_FILE = 'bartendro.db'
 # does it there.
 SQLALCHEMY_DATABASE_URI = os.environ.get(
     'BARTENDRO_DATABASE_URI', 'sqlite:///../' + SQLALCHEMY_DATABASE_FILE)
-SECRET_KEY = 'let our bot get you drunk!'
+
 
 STATIC_PATH = "/static"
 STATIC_FOLDER = "content/static"
@@ -24,6 +24,14 @@ app = Flask(__name__,
             static_folder=os.path.join("..", STATIC_FOLDER),
             template_folder=os.path.join("..", TEMPLATE_FOLDER))
 app.config.from_object(__name__)
+
+# Per machine, made on first boot and kept in the instance directory. This was
+# a constant in this file, shared by every Bartendro ever built -- and the
+# session cookie it signs is the whole of the authentication check, so anyone
+# with the repo could mint one. See bartendro/secrets_file.py.
+from bartendro import secrets_file  # noqa: E402
+app.config['SECRET_KEY'] = secrets_file.load_or_create(app.instance_path)
+
 db = SQLAlchemy(app)
 
 login_manager = LoginManager()
@@ -42,10 +50,13 @@ from bartendro.model.ingredient import Ingredient
 from bartendro.model.ingredient_component import IngredientComponent
 
 from bartendro.model.dispenser import Dispenser
-from bartendro.model.drink_log import DrinkLog
-from bartendro.model.shot_log import ShotLog
 from bartendro.model.version import DatabaseVersion
 from bartendro.model.option import Option
+
+# Who drank what, and out of which glass.
+from bartendro.model.glass import Glass
+from bartendro.model.user import User
+from bartendro.model.pour import Pour, PourIngredient
 
 Drink.name = relationship(DrinkName, backref=backref("drink"))
 Drink.style = relationship(DrinkStyle, backref=backref("drinks"))
@@ -81,17 +92,38 @@ Ingredient.children = relationship(
 )
 CustomDrink.drink = relationship(Drink, backref=backref("custom_drink"))
 
-DrinkLog.drink = relationship(Drink)
-ShotLog.ingredient = relationship(Ingredient)
+# A pour keeps the drink's name of its own, so this is for reading forward
+# from a recipe, not for finding out what a pour was called.
+Pour.drink = relationship(Drink)
+Pour.glass = relationship(Glass)
+Glass.user = relationship(User)
+Pour.user = relationship(User)
+Pour.ingredients = relationship(PourIngredient, backref=backref("pour"),
+                                cascade="all, delete-orphan")
+PourIngredient.ingredient = relationship(Ingredient)
 
 # Import views
-# The API, which is all there is now.
+# The API, which is all there is. There was a whole second UI here in Jinja --
+# a drinks page, a shots page, an admin section -- reachable only by hitting
+# Flask directly, since nginx serves the React bundle for everything it does
+# not proxy. It outlived its usefulness the moment logging in stopped needing
+# an HTML form, and until it went, `dev.sh` put a convincing but dead copy of
+# the machine on port 8080 next to the real one on 5173.
+from bartendro.auth import load_user, unauthorized  # noqa: F401 -- registers both
 from bartendro.view.ws import ingredient as ws_ingredient, dispenser as ws_dispenser, drink as ws_drink, \
                               misc as ws_misc, liquidlevel, option as ws_options, \
-                              network as ws_network, report as ws_report
+                              network as ws_network, report as ws_report, \
+                              user as ws_user, glass as ws_glass
+
 
 @app.before_request
 def before_request(exception=None):
+    """Refuse everything while the machine has not come up.
+
+    JSON, because every caller left is the API. This used to answer with an
+    HTML page, which /ws/status -- the one endpoint whose whole job is to
+    report a startup failure -- could then never get past.
+    """
     if not app.startup_err or request.path.startswith("/static"):
         return
     return jsonify(state="error", ok=False, busy=False,

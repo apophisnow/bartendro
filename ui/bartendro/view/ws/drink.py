@@ -6,7 +6,7 @@ import os
 from time import time
 
 from flask import request
-from flask_login import login_required, current_user
+from flask_login import current_user
 from werkzeug.exceptions import (ServiceUnavailable, BadRequest,
                                  InternalServerError, NotFound, Unauthorized)
 
@@ -15,13 +15,17 @@ from bartendro.model import units
 from bartendro.model.dispenser import Dispenser
 from bartendro.model.drink import Drink
 from bartendro.model.drink_ingredient import DrinkIngredient
-from bartendro.model.drink_log import DrinkLog
+from bartendro.model.pour import Pour, PourIngredient
+from bartendro.view.ws.glass import in_hand
 from typing import List
 from spectree import Response as Spec
 from bartendro.spec import api
+from bartendro.auth import admin_required, staff_required
 from bartendro.schema import (Ok, Outcome, Poured, Deleted, BulkUpdated,
                               Unfiled, Arranged, ImageSaved,
-                              Drink as DrinkOut, DrinkStyle as StyleOut)
+                              Drink as DrinkOut, DrinkStyle as StyleOut,
+                              PourRequest, RecipeDraft, RecipeBulkUpdate,
+                              RecipeBulkDelete, StyleDrafts, MenuPlacements)
 from bartendro.model.drink_name import DrinkName
 from bartendro.model.drink_step import DrinkStep
 from bartendro.model.drink_style import DrinkStyle
@@ -108,9 +112,57 @@ def _dispenser_map():
 
 
 def _pour_counts():
-    rows = (db.session.query(DrinkLog.drink_id, db.func.count(DrinkLog.id))
-            .group_by(DrinkLog.drink_id).all())
+    """How many times each recipe has been made.
+
+    Pours with no recipe -- shots, custom mixes -- group under None and are
+    dropped: this counts drinks on the menu, and nothing on the menu is None.
+    """
+    rows = (db.session.query(Pour.drink_id, db.func.count(Pour.id))
+            .filter(Pour.drink_id != None)  # noqa: E711
+            .group_by(Pour.drink_id).all())
     return {drink_id: count for drink_id, count in rows}
+
+
+def _record_pour(drink, recipe, size_ml, when=None):
+    """Write down what just happened, ingredient by ingredient.
+
+    `recipe` is the plan the pumps were actually given: keyed by the ingredient
+    that poured, after any substitution, and after a mix has been divided
+    between its parts. This is the only moment that is known. The report used
+    to reconstruct it afterwards by joining the log to the recipe as it stands
+    now, so editing a recipe rewrote last month's history -- and it recorded no
+    volumes at all, because the old log kept only a total.
+
+    The drink's name is copied rather than referenced, so a rename or a delete
+    does not take the history with it.
+
+    Who it was for comes from the session, which a guest gets by swiping the
+    glass in their hand -- so the attribution is a side effect of the thing
+    they were going to do anyway, rather than a login nobody at a party will
+    sit through. Both stay null when nobody swiped, which is a normal pour and
+    not a gap.
+    """
+
+    poured_for = current_user.id if current_user.is_authenticated else None
+    glass = in_hand(poured_for)
+
+    pour = Pour(
+        time=int(time()) if when is None else when,
+        drink_id=drink.id if drink else None,
+        drink_name=drink.name.name if drink else '',
+        size_ml=int(round(size_ml)),
+        glass_id=glass.id if glass else None,
+        user_id=poured_for,
+    )
+    db.session.add(pour)
+    # The lines need the pour's id, and nothing is committed until they are all
+    # written: half a pour in the log is worse than none of it.
+    db.session.flush()
+    for ingredient_id, ml in recipe.items():
+        db.session.add(PourIngredient(pour_id=pour.id,
+                                      ingredient_id=ingredient_id, ml=ml))
+    db.session.commit()
+    return pour
 
 
 def _line_json(line, total_ml, total_parts, dispensers):
@@ -337,20 +389,18 @@ def ws_drinks_list():
 
 
 @app.route('/ws/drink/<int:drink_id>/pour', methods=["POST"])
-@api.validate(resp=Spec(HTTP_200=Poured))
+@api.validate(json=PourRequest, resp=Spec(HTTP_200=Poured))
 def ws_drink_pour(drink_id):
     """Pour a drink.
 
-    Body: {"volumes": {"<ingredient_id>": ml, ...}}. Ingredient names are still
-    accepted as keys so older clients keep working, but ids are preferred --
-    a name stops matching the moment someone renames an ingredient.
+    Ingredient names are still accepted as keys of `volumes` so older clients
+    keep working, but ids are preferred -- a name stops matching the moment
+    someone renames an ingredient.
     """
     if app.options.must_login_to_dispense and not current_user.is_authenticated:
         raise Unauthorized("Log in to pour")
 
-    data = request.json
-    if not data or 'volumes' not in data:
-        raise BadRequest("Missing volumes in request body")
+    order = request.context.json
 
     by_id = {i.id: i for i in db.session.query(Ingredient).all()}
     # Matched on the readable form as well as the stored one, so a client
@@ -363,7 +413,7 @@ def ws_drink_pour(drink_id):
 
     recipe = {}
     total_ml = 0
-    for key, ml in data['volumes'].items():
+    for key, ml in order.volumes.items():
         ml = int(ml)
         if ml <= 0:
             continue
@@ -393,7 +443,7 @@ def ws_drink_pour(drink_id):
     # A batch is a deliberate request for a lot of liquid, so it is exempt from
     # the everyday ceiling. It is still bounded by mixer.MAX_DISPENSE, which is
     # there to stop a corrupt recipe emptying a bottle.
-    if not data.get('batch'):
+    if not order.batch:
         limit = int(getattr(app.options, 'max_ingredient_ml', 0) or 0)
         if limit > 0:
             for ingredient_id, ml in recipe.items():
@@ -416,36 +466,16 @@ def ws_drink_pour(drink_id):
     except mixer.BartendroBusyError as err:
         raise ServiceUnavailable(err)
 
-    if poured:
-        # What was asked for, not what the pumps were told: a mix is split
-        # between its parts, and the drink is still one drink of that size.
-        db.session.add(DrinkLog(poured.id, int(time()), total_ml))
-        db.session.commit()
+    # Recorded whether or not there was a recipe behind it. A custom pour used
+    # to be dispensed and then not written down at all, because the log had
+    # nowhere to put a drink with no id.
+    #
+    # `total_ml` is what was asked for, which is not the sum of the lines: a
+    # mix is split between its parts, and the drink is still one drink of that
+    # size. Both numbers are kept, because they answer different questions.
+    _record_pour(poured, recipe, total_ml)
 
     return Poured(ml=total_ml)
-
-
-@app.route('/ws/drink/<int:drink_id>')
-@api.validate(resp=Spec(HTTP_200=Poured))
-def ws_drink_legacy(drink_id):
-    """Original query-string pour, kept for the legacy Jinja UI."""
-    if app.options.must_login_to_dispense and not current_user.is_authenticated:
-        raise Unauthorized("Log in to pour")
-
-    recipe = {}
-    for arg in request.args:
-        recipe[int(arg[5:])] = int(request.args.get(arg))
-
-    try:
-        app.mixer.make_drink(db.session.get(Drink, drink_id), recipe)
-    except mixer.BartendroCantPourError as err:
-        raise BadRequest(err)
-    except mixer.BartendroBrokenError as err:
-        raise InternalServerError(err)
-    except mixer.BartendroBusyError as err:
-        raise ServiceUnavailable(err)
-
-    return Poured(ml=sum(recipe.values()))
 
 
 @app.route('/ws/shots/<int:ingredient_id>')
@@ -459,8 +489,9 @@ def ws_shots(ingredient_id):
     if not dispenser:
         return Outcome(ok=False, message="Nothing on the machine holds that.")
 
+    ml = app.options.shot_size
     try:
-        app.mixer.dispense_shot(dispenser, app.options.shot_size)
+        app.mixer.dispense_shot(dispenser, ml)
     except mixer.BartendroCantPourError as err:
         raise BadRequest(err)
     except mixer.BartendroBrokenError as err:
@@ -468,10 +499,17 @@ def ws_shots(ingredient_id):
     except mixer.BartendroBusyError as err:
         raise ServiceUnavailable(err)
 
+    # A shot is a pour of one ingredient and no recipe. It used to have a table
+    # of its own, which existed only because changing the schema was avoided.
+    # Written here rather than in the mixer for the same reason a drink is:
+    # the record is the caller's business, and there was once more than one
+    # place writing it.
+    _record_pour(None, {ingredient_id: ml}, ml)
+
     return Outcome(ok=True)
 
 
-def _serving_size(data):
+def _serving_size(draft):
     """How much one serving of this recipe makes.
 
     A recipe written in real amounts already says how big it is: two ounces of
@@ -484,43 +522,44 @@ def _serving_size(data):
     the editor sent, falling back to the house default.
     """
 
-    lines = data.get('ingredients') or []
     absolute_ml = 0.0
     has_parts = False
 
-    for item in lines:
-        unit = units.by_name(item.get('unit'))
+    for item in draft.ingredients:
+        unit = units.by_name(item.unit)
         if unit == units.UNIT_PARTS:
             has_parts = True
             continue
-        ml = units.to_ml(float(item.get('value') or 0), unit)
+        ml = units.to_ml(item.value, unit)
         if ml:
             absolute_ml += ml
 
     if not has_parts and absolute_ml > 0:
         return int(round(absolute_ml))
 
-    return (int(data.get('sugg_size') or 0)
+    return (draft.sugg_size
             or int(getattr(app.options, 'drink_size', 0) or 0)
             or 120)
 
 
-def _style_id(data):
+def _style_id(payload):
     """The style a payload names, by id or by name, creating it if need be.
 
-    Accepts a name so a recipe can be imported, or typed, without anyone
-    looking up an id first -- matched case-insensitively, because "Classic"
-    and "classic" being two sections of the same menu is what this replaced.
+    Takes anything carrying `style_id` and `style` -- a whole recipe, or the
+    changes of a bulk edit. An id that was sent wins, and 0 sent deliberately
+    is how a drink is unfiled; naming a style is the fallback, so a recipe can
+    be imported, or typed, without anyone looking an id up first. Matched
+    case-insensitively, because "Classic" and "classic" being two sections of
+    the same menu is what this replaced.
     """
-    if 'style_id' in data:
-        style_id = int(data.get('style_id') or 0)
-        if not style_id:
+    if 'style_id' in payload.model_fields_set:
+        if not payload.style_id:
             return None
-        if db.session.get(DrinkStyle, style_id) is None:
-            raise BadRequest("No such style: %d" % style_id)
-        return style_id
+        if db.session.get(DrinkStyle, payload.style_id) is None:
+            raise BadRequest("No such style: %d" % payload.style_id)
+        return payload.style_id
 
-    name = (data.get('style') or '').strip()
+    name = payload.style.strip()
     if not name:
         return None
 
@@ -536,16 +575,16 @@ def _style_id(data):
     return style.id
 
 
-def _apply_recipe(drink, data, catalogue):
-    """Write a recipe payload onto a Drink, replacing its lines and steps."""
-    drink.name.name = data['name']
-    drink.name.sortname = data['name'].lower()
-    drink.desc = data.get('desc', '')
-    drink.style_id = _style_id(data)
-    drink.sugg_size = _serving_size(data)
-    drink.available = bool(data.get('available', True))
-    drink.image_light = data.get('image_light', '')
-    drink.image_dark = data.get('image_dark', '')
+def _apply_recipe(drink, draft, catalogue):
+    """Write a recipe draft onto a Drink, replacing its lines and steps."""
+    drink.name.name = draft.name
+    drink.name.sortname = draft.name.lower()
+    drink.desc = draft.desc
+    drink.style_id = _style_id(draft)
+    drink.sugg_size = _serving_size(draft)
+    drink.available = draft.available
+    drink.image_light = draft.image_light
+    drink.image_dark = draft.image_dark
 
     for old in list(drink.steps):
         db.session.delete(old)
@@ -554,47 +593,45 @@ def _apply_recipe(drink, data, catalogue):
     db.session.flush()
 
     steps = []
-    for i, step in enumerate(data.get('steps', [])):
-        text = step.get('text', '') if isinstance(step, dict) else str(step)
-        if not text.strip():
+    for i, step in enumerate(draft.steps):
+        if not step.text.strip():
             continue
-        row = DrinkStep(drink=drink, seq=i + 1, text=text)
+        row = DrinkStep(drink=drink, seq=i + 1, text=step.text)
         db.session.add(row)
         steps.append(row)
     db.session.flush()
 
-    for item in data.get('ingredients', []):
-        ingredient = catalogue.get(item.get('ingredient_id'))
+    for item in draft.ingredients:
+        ingredient = catalogue.get(item.ingredient_id)
         if ingredient is None:
-            raise BadRequest("Unknown ingredient: %s" % item.get('name', item.get('ingredient_id')))
+            raise BadRequest("Unknown ingredient: %s" % item.ingredient_id)
 
-        unit = units.by_name(item.get('unit'))
-
-        step_index = item.get('step')
-        step = steps[step_index] if (isinstance(step_index, int)
-                                     and 0 <= step_index < len(steps)) else None
+        # A line can outlive the step it was attached to, so an index past the
+        # end falls back to the implicit dispensing step rather than refusing
+        # the save.
+        step = (steps[item.step] if item.step is not None
+                and 0 <= item.step < len(steps) else None)
 
         db.session.add(DrinkIngredient(
-            drink=drink, ingredient=ingredient,
-            value=float(item.get('value', item.get('parts', 1))),
-            unit=unit, step=step, manual=bool(item.get('manual', False))))
+            drink=drink, ingredient=ingredient, value=item.value,
+            unit=units.by_name(item.unit), step=step, manual=item.manual))
 
 
 @app.route('/ws/recipe/save', methods=["POST"])
-@login_required
-@api.validate(resp=Spec(HTTP_200=DrinkOut))
+@admin_required
+@api.validate(json=RecipeDraft, resp=Spec(HTTP_200=DrinkOut))
 def ws_recipe_save():
-    data = request.json
-    if not data or not data.get('name', '').strip():
+    draft = request.context.json
+    # The model requires a name; this is the one that is all spaces.
+    if not draft.name.strip():
         raise BadRequest("A recipe needs a name")
 
     catalogue = {i.id: i for i in db.session.query(Ingredient).all()}
-    drink_id = int(data.get('id', 0) or 0)
 
-    if drink_id > 0:
-        drink = db.session.query(Drink).get(drink_id)
+    if draft.id > 0:
+        drink = db.session.query(Drink).get(draft.id)
         if not drink:
-            raise NotFound("No such recipe: %d" % drink_id)
+            raise NotFound("No such recipe: %d" % draft.id)
     else:
         # Drink() builds its own DrinkName and wires the relationship.
         drink = Drink()
@@ -602,7 +639,7 @@ def ws_recipe_save():
         db.session.add(drink)
         db.session.flush()
 
-    _apply_recipe(drink, data, catalogue)
+    _apply_recipe(drink, draft, catalogue)
     db.session.commit()
 
     dispensers = _dispenser_map()
@@ -621,6 +658,17 @@ def _delete_drink(drink):
         db.session.delete(row)
     for row in list(drink.steps):
         db.session.delete(row)
+
+    # The history stays; it just stops pointing at a recipe. `pour.drink_id`
+    # is declared ON DELETE SET NULL, but SQLite only honours that with
+    # PRAGMA foreign_keys ON, which this database does not set -- so left to
+    # the engine the rows would keep an id that resolves to nothing. Each pour
+    # carries the name it was poured under, so the report reads the same
+    # either way; what this prevents is the menu linking to a drink that is
+    # not there.
+    (db.session.query(Pour).filter(Pour.drink_id == drink.id)
+     .update({'drink_id': None}, synchronize_session=False))
+
     db.session.delete(drink)
     db.session.flush()
     if name:
@@ -640,18 +688,8 @@ def _invalidate_menu_cache():
         mc.delete(key)
 
 
-def _requested_ids(data):
-    ids = data.get('ids')
-    if not isinstance(ids, list) or not ids:
-        raise BadRequest("ids must be a non-empty list")
-    try:
-        return [int(i) for i in ids]
-    except (TypeError, ValueError):
-        raise BadRequest("ids must all be integers")
-
-
 @app.route('/ws/recipe/<int:drink_id>', methods=["DELETE"])
-@login_required
+@admin_required
 @api.validate(resp=Spec(HTTP_200=Ok))
 def ws_recipe_delete(drink_id):
     drink = db.session.query(Drink).get(drink_id)
@@ -665,8 +703,8 @@ def ws_recipe_delete(drink_id):
 
 
 @app.route('/ws/recipes/bulk', methods=["POST"])
-@login_required
-@api.validate(resp=Spec(HTTP_200=BulkUpdated))
+@admin_required
+@api.validate(json=RecipeBulkUpdate, resp=Spec(HTTP_200=BulkUpdated))
 def ws_recipes_bulk_update():
     """Apply one set of changes across many recipes.
 
@@ -675,39 +713,35 @@ def ws_recipes_bulk_update():
     stale row would be worse than quietly updating the rest.
     """
 
-    data = request.json or {}
-    ids = _requested_ids(data)
-    changes = data.get('changes') or {}
-    if not isinstance(changes, dict) or not changes:
-        raise BadRequest("changes must be a non-empty object")
+    body = request.context.json
+    changes = body.changes
+    # An empty object parses, so the model cannot refuse it: a bulk edit that
+    # sets nothing is a mistake worth naming rather than a silent no-op.
+    sent = changes.model_fields_set
+    if not sent:
+        raise BadRequest("changes must set at least one of: style, style_id, available")
 
-    unknown = set(changes) - {'style', 'style_id', 'available'}
-    if unknown:
-        raise BadRequest("cannot bulk-set: %s" % ", ".join(sorted(unknown)))
-
-    drinks = db.session.query(Drink).filter(Drink.id.in_(ids)).all()
+    drinks = db.session.query(Drink).filter(Drink.id.in_(body.ids)).all()
     for drink in drinks:
-        if 'style' in changes or 'style_id' in changes:
+        if 'style' in sent or 'style_id' in sent:
             drink.style_id = _style_id(changes)
-        if 'available' in changes:
+        if 'available' in sent:
             # The editorial on-menu flag, not whether the hardware can pour it.
-            drink.available = bool(changes['available'])
+            drink.available = changes.available
 
     db.session.commit()
-    if 'available' in changes:
+    if 'available' in sent:
         _invalidate_menu_cache()
 
     return BulkUpdated(updated=len(drinks))
 
 
 @app.route('/ws/recipes/bulk/delete', methods=["POST"])
-@login_required
-@api.validate(resp=Spec(HTTP_200=Deleted))
+@admin_required
+@api.validate(json=RecipeBulkDelete, resp=Spec(HTTP_200=Deleted))
 def ws_recipes_bulk_delete():
-    data = request.json or {}
-    ids = _requested_ids(data)
-
-    drinks = db.session.query(Drink).filter(Drink.id.in_(ids)).all()
+    drinks = (db.session.query(Drink)
+              .filter(Drink.id.in_(request.context.json.ids)).all())
     for drink in drinks:
         _delete_drink(drink)
 
@@ -718,7 +752,7 @@ def ws_recipes_bulk_delete():
 
 
 @app.route('/ws/drink/<int:drink_id>/image', methods=["POST"])
-@login_required
+@admin_required
 @api.validate(resp=Spec(HTTP_200=ImageSaved))
 def ws_drink_image_upload(drink_id):
     """Attach a picture to a drink for one theme."""
@@ -744,7 +778,7 @@ def ws_drink_image_upload(drink_id):
 
 
 @app.route('/ws/drink/<int:drink_id>/image', methods=["DELETE"])
-@login_required
+@admin_required
 @api.validate(resp=Spec(HTTP_200=Ok))
 def ws_drink_image_delete(drink_id):
     drink = db.session.query(Drink).get(drink_id)
@@ -765,7 +799,7 @@ def ws_drink_image_delete(drink_id):
 # --- menu sections ---------------------------------------------------------
 
 @app.route('/ws/styles')
-@login_required
+@staff_required
 @api.validate(resp=Spec(HTTP_200=List[StyleOut]))
 def ws_styles():
     """Every menu section, in the order the menu shows them."""
@@ -777,24 +811,20 @@ def ws_styles():
 
 
 @app.route('/ws/styles/save', methods=['POST'])
-@login_required
-@api.validate(resp=Spec(HTTP_200=List[StyleOut]))
+@admin_required
+@api.validate(json=StyleDrafts, resp=Spec(HTTP_200=List[StyleOut]))
 def ws_styles_save():
-    """Create, rename and reorder sections in one write.
-
-    Body: [{"id": 0, "name": "Tiki", "sort_order": 2}, ...] -- id 0 creates.
+    """Create, rename and reorder sections in one write. id 0 creates.
 
     The whole list travels because dragging one section past another renumbers
     both, and sending them separately walks the menu through orders nobody
     asked for.
     """
-    rows = request.json
-    if not isinstance(rows, list):
-        raise BadRequest("Expected a list of styles")
+    rows = request.context.json.root
 
     seen = set()
     for row in rows:
-        name = (row.get('name') or '').strip()
+        name = row.name.strip()
         if not name:
             raise BadRequest("A section needs a name")
         if name.lower() in seen:
@@ -803,16 +833,18 @@ def ws_styles_save():
 
     out = []
     for index, row in enumerate(rows):
-        style_id = int(row.get('id') or 0)
-        if style_id:
-            style = db.session.get(DrinkStyle, style_id)
+        if row.id:
+            style = db.session.get(DrinkStyle, row.id)
             if style is None:
-                raise BadRequest("No such style: %d" % style_id)
+                raise BadRequest("No such style: %d" % row.id)
         else:
             style = DrinkStyle()
             db.session.add(style)
-        style.name = (row['name'] or '').strip()
-        style.sort_order = int(row.get('sort_order', index) or 0)
+        style.name = row.name.strip()
+        # Unstated order is the order they arrived in, which is what the list
+        # on the screen already shows.
+        style.sort_order = (row.sort_order if 'sort_order' in row.model_fields_set
+                            else index)
         out.append(style)
 
     db.session.commit()
@@ -821,7 +853,7 @@ def ws_styles_save():
 
 
 @app.route('/ws/styles/<int:style_id>', methods=['DELETE'])
-@login_required
+@admin_required
 @api.validate(resp=Spec(HTTP_200=Unfiled))
 def ws_style_delete(style_id):
     """Remove a section. Its drinks stay, unfiled.
@@ -842,33 +874,27 @@ def ws_style_delete(style_id):
 
 
 @app.route('/ws/recipes/arrange', methods=['POST'])
-@login_required
-@api.validate(resp=Spec(HTTP_200=Arranged))
+@admin_required
+@api.validate(json=MenuPlacements, resp=Spec(HTTP_200=Arranged))
 def ws_recipes_arrange():
     """Where drinks sit on the menu: which section, and in what order.
-
-    Body: [{"id": 12, "style_id": 3, "sort_order": 0}, ...]
 
     One drag moves a drink and renumbers whichever drinks it landed among, so
     a single gesture is several rows changing at once -- the same reason the
     ingredient tree writes in bulk.
     """
-    rows = request.json
-    if not isinstance(rows, list):
-        raise BadRequest("Expected a list of drinks")
-
     known = {s.id for s in db.session.query(DrinkStyle).all()}
     drinks = {d.id: d for d in db.session.query(Drink).all()}
 
     pending = []
-    for row in rows:
-        drink = drinks.get(int(row.get('id') or 0))
+    for row in request.context.json.root:
+        drink = drinks.get(row.id)
         if drink is None:
-            raise BadRequest("Unknown drink: %s" % row.get('id'))
-        style_id = int(row.get('style_id') or 0) or None
+            raise BadRequest("Unknown drink: %s" % row.id)
+        style_id = row.style_id or None
         if style_id is not None and style_id not in known:
             raise BadRequest("No such style: %d" % style_id)
-        pending.append((drink, style_id, int(row.get('sort_order') or 0)))
+        pending.append((drink, style_id, row.sort_order))
 
     for drink, style_id, order in pending:
         drink.style_id = style_id

@@ -25,6 +25,11 @@ const DEFAULTS: DisplayOptions = {
   strength_steps: 2,
   use_shotbot_ui: false,
   must_login_to_dispense: false,
+  // Matches the machine's own default. If it cannot be reached, a guest who
+  // taps an unfamiliar glass gets the welcome form rather than a refusal --
+  // and the claim itself is refused by the server if the bar has it off, so
+  // guessing generously here cannot let anyone past the setting.
+  guests_may_add_glasses: true,
   max_ingredient_ml: 120,
   max_dispense_ml: 1000,
 };

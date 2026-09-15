@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
 """
-The shapes the API answers with.
+The shapes the API answers with, and the ones it accepts.
 
-These are the contract. Endpoints serialise through them, the OpenAPI spec is
-generated from them, and frontend/src/types.ts is generated from that -- so
-there is one description of the API and TypeScript cannot disagree with Flask.
+These are the contract. Endpoints serialise through them, take their bodies
+through them, the OpenAPI spec is generated from them, and
+frontend/src/types.ts is generated from that -- so there is one description of
+the API and TypeScript cannot disagree with Flask.
 
 Two rules hold everywhere:
 
@@ -18,12 +19,15 @@ Two rules hold everywhere:
     caller then has to handle a case the server does not actually produce.
 
 Real failures are HTTP status codes, as they already were: 400 for a bad ask,
-403 for logged out, 503 for busy, 500 for broken.
+403 for logged out, 503 for busy, 500 for broken. A body that is not the shape
+the contract describes is a 422 -- see the Requests section at the foot of this
+file for why that is a separate code from 400.
 """
 
-from typing import List, Literal, Optional
+from typing import Dict, List, Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import (BaseModel, ConfigDict, Field, RootModel, create_model,
+                      model_validator)
 
 
 class Ok(BaseModel):
@@ -64,11 +68,23 @@ class Status(BaseModel):
     simulate_forced: bool = False
 
 
+#: What someone may do. A guest is authenticated without being authorised:
+#: the machine knows who poured that drink and nothing else follows from it.
+Role = Literal["admin", "staff", "guest"]
+
+
 class Session(BaseModel):
-    """Whether this browser is logged in."""
+    """Who this browser is logged in as."""
 
     authenticated: bool
+    #: What they are called. Blank when nobody is logged in.
     user: str = ""
+    #: 0 when nobody is. The pour log attributes to this.
+    user_id: int = 0
+    #: "guest" when nobody is logged in, which is also what an unauthenticated
+    #: browser may do: pour, if the machine is set to allow it, and read the
+    #: menu. So a screen can ask one question rather than two.
+    role: Role = "guest"
 
 
 class Restarting(BaseModel):
@@ -204,8 +220,6 @@ class SystemOptions(BaseModel):
     simulate_hardware: bool = False
     use_liquid_level_sensors: bool = False
     must_login_to_dispense: bool = False
-    login_name: str = "bartendro"
-    login_passwd: str = ""
     metric: bool = False
     drink_size: int = 150
     taster_size: int = 30
@@ -221,6 +235,9 @@ class SystemOptions(BaseModel):
     strength_steps: int = 2
     use_shotbot_ui: bool = False
     show_feeling_lucky: bool = False
+    #: Whether tapping an unknown glass offers the welcome form and enters the
+    #: glass, or tells the guest to find a member of staff.
+    guests_may_add_glasses: bool = True
     turbo_mode: bool = False
     #: Everyday ceiling on any one ingredient in a drink. Batch pours bypass it.
     max_ingredient_ml: int = 120
@@ -261,6 +278,8 @@ class DisplayOptions(BaseModel):
     strength_steps: int = 2
     use_shotbot_ui: bool = False
     must_login_to_dispense: bool = False
+    #: Whether the welcome screen offers to enter a glass it has never seen.
+    guests_may_add_glasses: bool = True
     max_ingredient_ml: int = 120
     #: Not an option: the absolute failsafe nothing may exceed, batch included.
     max_dispense_ml: int
@@ -270,6 +289,81 @@ class UploadAccepted(BaseModel):
     """A database that parsed. Nothing has been replaced yet."""
 
     file_name: str
+
+
+# --- People -----------------------------------------------------------------
+
+class UserAccount(BaseModel):
+    """Someone the machine knows.
+
+    Never carries a password, hashed or otherwise. The credentials used to be
+    two rows of the options table, which meant /ws/options handed the admin
+    password to the browser in plain text on every settings load.
+    """
+
+    id: int
+    name: str = ""
+    role: Role = "guest"
+    #: Whether one is set, which is all a screen needs to show a placeholder
+    #: rather than an empty box.
+    has_password: bool = False
+    photo: str = ""
+    created_at: int = 0
+    #: Last login or swipe. What "clear out last night's guests" sorts on.
+    last_seen: int = 0
+
+
+class UserAccounts(BaseModel):
+    users: List[UserAccount] = Field(default_factory=list)
+
+
+# --- Glasses ----------------------------------------------------------------
+
+class Glass(BaseModel):
+    """A physical glass with an NFC tag in its base.
+
+    Durable inventory: it goes through the dishwasher and comes back to the
+    next party. Who is holding it is a temporary fact, and `held_by` is it.
+    """
+
+    id: int
+    #: As the reader reports it. One tag is one glass.
+    nfc_uid: str = ""
+    #: What is printed on it, if anything -- "7", "the tall one".
+    label: str = ""
+    #: Filled to the brim, in ml, so a pour can be measured against it.
+    capacity_ml: int = 0
+    #: Out of circulation. Kept rather than deleted, so the pours attributed to
+    #: it stay attributed.
+    retired: bool = False
+    #: Whoever is drinking out of it, or null. A claim nobody released goes
+    #: stale on its own rather than following the glass into the dishwasher.
+    held_by: Optional[UserAccount] = None
+    claimed_at: int = 0
+
+
+ScanStatus = Literal["unknown", "unclaimed", "claimed"]
+
+
+class ScanResult(BaseModel):
+    """What a swipe of a tag turned out to mean.
+
+    Three answers, and the screen does something different for each:
+
+      unknown    no glass carries that tag. Somebody has to enter it, which is
+                 what the glasses page is for.
+      unclaimed  a glass nobody is holding. Ask who this is -- the welcome
+                 screen -- and claim it for them.
+      claimed    a glass with somebody's name on it. They are now logged in,
+                 and whatever they pour is logged to them.
+    """
+
+    status: ScanStatus
+    #: The tag that was read, whether or not a glass carries it.
+    nfc_uid: str = ""
+    glass: Optional[Glass] = None
+    #: Who this browser now is. Nobody, unless the glass was claimed.
+    session: Session = Field(default_factory=lambda: Session(authenticated=False))
 
 
 # --- Reports ----------------------------------------------------------------
@@ -360,6 +454,10 @@ class DebugInfo(BaseModel):
 # --- Ingredients ------------------------------------------------------------
 
 ShareMode = Literal["and", "or", "and_or"]
+
+#: How a recipe amount is written down. Parts are a ratio and mean nothing
+#: on their own; the rest are absolute.
+UnitName = Literal["parts", "ml", "oz", "dash", "pcs"]
 
 
 class IngredientComponent(BaseModel):
@@ -468,7 +566,7 @@ class DrinkIngredient(BaseModel):
     #: Nobody pumps this one, whatever the recipe says.
     external: bool = False
     value: float = 0
-    unit: Literal["parts", "ml", "oz", "dash", "pcs"] = "parts"
+    unit: UnitName = "parts"
     #: Ready to read, e.g. "2 dashes".
     amount: str = ""
     #: Null for parts before a size is chosen, and for garnishes.
@@ -540,3 +638,374 @@ class Unfiled(BaseModel):
 
 class Arranged(BaseModel):
     arranged: int
+
+
+# ============================================================================
+# Requests
+# ============================================================================
+#
+# What the endpoints accept, declared the same way as what they answer with.
+# Bodies used to be read straight off `request.json` with `.get()` and a cast
+# per field, so the shape a caller had to send was only discoverable by reading
+# the view -- and frontend/src/types.ts described it from memory.
+#
+# Two conventions, both the mirror of the response rules above:
+#
+#   - a field with a default is genuinely optional for the caller, and stays
+#     optional in the generated TypeScript. That is the opposite of a response,
+#     where pydantic always writes every field, and it is why
+#     scripts/gen-openapi.py marks responses required and leaves these alone.
+#   - where a field being *absent* means "leave this as it is", the view asks
+#     `model_fields_set` which keys actually arrived rather than comparing the
+#     value against a sentinel. A partial update stays partial without any
+#     field having to be nullable to say so, which is what keeps the generated
+#     TypeScript `parent_id?: number` instead of `parent_id?: number | null`.
+#     Null appears only where it is a real value -- a recipe line's `step`.
+#
+# A body that does not match is a 422 carrying pydantic's own account of what
+# was wrong. That is a different failure from the 400s below it: 400 means the
+# machine understood the ask and refuses it -- an unknown ingredient, a drink
+# over the limit -- while 422 means the request was never the shape the
+# contract describes, which is something a generated client cannot send.
+
+
+class ArrayBody:
+    """Mixin for a body that is a JSON array rather than an object.
+
+    spectree hands its validator `request.get_json(silent=True) or {}`, and an
+    empty array is falsy, so `[]` arrives as `{}` and is refused as the wrong
+    type. An empty list means something at every endpoint that takes one -- it
+    is how a mix is unmade, and how a drag that moved nothing is sent -- so it
+    is put back before validation rather than being turned into a 422.
+    """
+
+    @model_validator(mode="before")
+    @classmethod
+    def _an_empty_object_was_an_empty_array(cls, value):
+        return [] if value == {} else value
+
+
+# --- Logging in --------------------------------------------------------------
+
+class Credentials(BaseModel):
+    """Who you say you are, and what proves it.
+
+    A guest is normally identified by the glass in their hand rather than by
+    this. A password is how somebody gets their identity back without the
+    glass -- a different tumbler, a phone instead of the tablet, a return visit
+    next week -- and how staff and admins log in at all.
+    """
+
+    name: str
+    password: str = ""
+
+
+class GlassDraft(BaseModel):
+    """A glass being entered or corrected. An absent field is left as it was."""
+
+    #: As the reader reports it. Normalised to uppercase hex on the way in, so
+    #: two readers that disagree about case still find the same glass.
+    nfc_uid: str = ""
+    label: str = ""
+    capacity_ml: int = 0
+    retired: bool = False
+
+
+class GlassClaim(BaseModel):
+    """Who is picking this glass up.
+
+    A name that is already known claims the glass for that person -- a regular
+    coming back, or somebody who put their glass down and picked up another.
+    A name nobody has used yet makes a guest.
+    """
+
+    #: The glass they are holding, as it was read. A tag the machine has never
+    #: seen becomes a glass, if the bar allows that.
+    nfc_uid: str
+    name: str
+    #: Taken at the tablet. A URL under the uploads directory, as drink and
+    #: ingredient pictures are.
+    photo: str = ""
+    #: Optional, and only useful later: it is how somebody gets their name back
+    #: without the glass -- a different tumbler, a phone, a return visit.
+    password: str = ""
+
+
+class ScanRequest(BaseModel):
+    """A tag, from wherever. The machine cannot tell a reader from a phone
+    from curl, which is what makes this testable with no hardware at all."""
+
+    nfc_uid: str
+
+
+class UserDraft(BaseModel):
+    """A person being added or changed. An absent field is left as it was.
+
+    Blank is not how a password is removed: the machine never sends the current
+    one back, so a screen cannot tell an untouched field from a deliberately
+    emptied one. `clear_password` says so out loud instead.
+    """
+
+    name: str = ""
+    role: Role = "guest"
+    password: str = ""
+    #: Leave a guest identified only by the glass in their hand. Refused for
+    #: staff and admins, who have no other way in.
+    clear_password: bool = False
+    photo: str = ""
+
+
+# --- Pouring ----------------------------------------------------------------
+
+class PourRequest(BaseModel):
+    """How much of what to put in the glass."""
+
+    #: Keyed by ingredient id. Names are still accepted as keys so older
+    #: clients keep working, but a name stops matching the moment someone
+    #: renames an ingredient.
+    volumes: Dict[str, float]
+    #: A batch is a deliberate request for a lot of liquid and is exempt from
+    #: the everyday per-ingredient ceiling. mixer.MAX_DISPENSE still applies.
+    batch: bool = False
+
+
+# --- Recipes ----------------------------------------------------------------
+
+class DraftStep(BaseModel):
+    """One instruction being written. Blank lines are dropped on save."""
+
+    text: str = ""
+
+
+class DraftIngredient(BaseModel):
+    """One line of a recipe as the editor holds it."""
+
+    ingredient_id: int
+    value: float = 1
+    unit: UnitName = "parts"
+    #: Index into the draft's own steps, or null for the implicit dispensing
+    #: step. An index past the end is treated as null rather than refused --
+    #: a line can outlive the step it was attached to.
+    step: Optional[int] = None
+    #: Poured by hand whatever the machine holds.
+    manual: bool = False
+
+
+class RecipeDraft(BaseModel):
+    """A whole recipe, replacing whatever is stored under its id.
+
+    Lines and steps are replaced rather than merged: they only mean anything
+    together, and half of an edit is a recipe nobody wrote.
+    """
+
+    #: 0 creates.
+    id: int = 0
+    name: str
+    desc: str = ""
+    #: The menu section by id, 0 for unfiled. Omit to name one with `style`
+    #: instead; sending both means the id wins.
+    style_id: int = 0
+    #: A section by name, matched case-insensitively and created if it is new,
+    #: so a recipe can be imported without anyone looking an id up first.
+    style: str = ""
+    #: Ignored unless the recipe is written in parts, which are a ratio and
+    #: need a size before they are a drink. Absolute amounts add up to their
+    #: own serving size.
+    sugg_size: int = 0
+    #: On the menu at all -- an editorial choice, not a hardware fact.
+    available: bool = True
+    image_light: str = ""
+    image_dark: str = ""
+    steps: List[DraftStep] = Field(default_factory=list)
+    ingredients: List[DraftIngredient] = Field(default_factory=list)
+
+
+class RecipeChanges(BaseModel):
+    """What a bulk edit sets. Anything not sent is left alone."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    style_id: int = 0
+    style: str = ""
+    available: bool = False
+
+
+class RecipeBulkUpdate(BaseModel):
+    ids: List[int] = Field(min_length=1)
+    changes: RecipeChanges
+
+
+class RecipeBulkDelete(BaseModel):
+    ids: List[int] = Field(min_length=1)
+
+
+# --- The menu ---------------------------------------------------------------
+
+class StyleDraft(BaseModel):
+    """A section of the menu. id 0 creates."""
+
+    id: int = 0
+    name: str
+    #: Left out, a section takes its position in the list that was sent.
+    sort_order: int = 0
+
+
+class StyleDrafts(ArrayBody, RootModel[List[StyleDraft]]):
+    """Every section at once: reordering one renumbers its neighbours."""
+
+
+class MenuPlacement(BaseModel):
+    """Where one drink sits: which section, and in what order."""
+
+    id: int
+    #: 0 is unfiled.
+    style_id: int = 0
+    sort_order: int = 0
+
+
+class MenuPlacements(ArrayBody, RootModel[List[MenuPlacement]]):
+    """One drag moves a drink and renumbers whichever drinks it landed among."""
+
+
+# --- Ingredients ------------------------------------------------------------
+
+class IngredientDraft(BaseModel):
+    """One catalogue row. Absent fields are left as they are.
+
+    Except brand, desc, abv and character, which are written whether or not
+    they were sent: a save that names an ingredient without a brand is saying
+    it has none.
+    """
+
+    #: 0 creates.
+    id: int = 0
+    #: As stored, braces and all: "Lemon {Juice}".
+    name: str = ""
+    brand: str = ""
+    desc: str = ""
+    abv: int = 0
+    #: What it contributes to a drink. See model/ingredient.py. A garnish is
+    #: forced external on save -- nothing perches a lime wheel through tubing.
+    character: int = 0
+    external: bool = False
+    image_light: str = ""
+    image_dark: str = ""
+    #: What this sits under; 0 for none.
+    parent_id: int = 0
+    #: Preference order among siblings; lowest is reached for first.
+    substitute_rank: int = 0
+    #: Cleared for a bottle that should never stand in for its category.
+    can_substitute: bool = True
+
+
+class IngredientPlacement(BaseModel):
+    """Where one ingredient sits in the tree. Structure only.
+
+    Names and pictures go through the ordinary save; a field absent here is
+    left as it was.
+    """
+
+    id: int
+    parent_id: int = 0
+    substitute_rank: int = 0
+    can_substitute: bool = True
+
+
+class IngredientPlacements(ArrayBody, RootModel[List[IngredientPlacement]]):
+    """One drag in the tree moves a row and renumbers the siblings it landed among."""
+
+
+class ComponentDraft(BaseModel):
+    """One thing that goes into a mix, as a share rather than an amount."""
+
+    component_id: int
+    parts: float = 1
+    share_group: int = 0
+    share_mode: ShareMode = "and"
+
+
+class ComponentDrafts(ArrayBody, RootModel[List[ComponentDraft]]):
+    """What an ingredient is made of, replaced wholesale. Empty unmakes it."""
+
+
+# --- Dispensers -------------------------------------------------------------
+
+class DispenserSetting(BaseModel):
+    """What is in one bottle, and what colour its pump glows.
+
+    Each row carries only what it means to change; the rest is left alone.
+    """
+
+    id: int
+    ingredient_id: int = 0
+    #: "#rrggbb", or blank for the stock animations.
+    led_color: str = ""
+
+
+class DispenserSettings(ArrayBody, RootModel[List[DispenserSetting]]):
+    pass
+
+
+class ColourAssignment(BaseModel):
+    """Hand out a colour to every pump that has not been given one."""
+
+    #: True redoes the lot, including colours chosen by hand.
+    replace: bool = False
+
+
+# --- Options ----------------------------------------------------------------
+
+#: Every option, each of them optional: a save writes the keys it was sent and
+#: leaves the rest alone. Built from SystemOptions rather than written out
+#: again, so a new option cannot be readable but unwritable. `extra="forbid"`
+#: because a misspelled key used to be written to the options table as a row
+#: nothing would ever read again.
+OptionsPatch = create_model(
+    "OptionsPatch",
+    __config__=ConfigDict(extra="forbid"),
+    # Each field keeps the type and the default it has as a response, so an
+    # option cannot be readable as one thing and writable as another, and
+    # nothing here is nullable. Which keys were actually sent is
+    # model_fields_set's job, not a sentinel's.
+    **{
+        name: (field.annotation, field.default)
+        for name, field in SystemOptions.model_fields.items()
+    },
+)
+OptionsPatch.__doc__ = "Options to write. Anything not sent is left alone."
+
+
+class OptionsSave(BaseModel):
+    options: OptionsPatch
+    #: Sign this browser out as part of the save, for when the change was the
+    #: password it is logged in with.
+    logout: bool = False
+
+
+class UploadConfirm(BaseModel):
+    """Put a database that already passed /ws/upload in place."""
+
+    file_name: str
+
+
+# --- Network ----------------------------------------------------------------
+
+class NetworkConfig(BaseModel):
+    """Run our own access point, or join an existing network.
+
+    Applied on a worker thread, because the switch pulls the rug out from under
+    whatever connection this request arrived on.
+    """
+
+    mode: Literal["ap", "client"] = "ap"
+    #: The network to join. Required in client mode.
+    ssid: str = ""
+    #: Omitted keeps the stored password; the status endpoint never returns one,
+    #: so a blank field in the UI cannot be told from a deliberate erasure.
+    #: Sent blank *is* a deliberate erasure -- which is the difference between
+    #: a key being absent and a key being empty, and why these read
+    #: model_fields_set rather than looking for None.
+    passwd: str = ""
+    hidden: bool = False
+    ap_ssid: str = ""
+    ap_passwd: str = ""

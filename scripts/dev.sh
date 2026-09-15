@@ -16,7 +16,9 @@ set -m
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PORT="${PORT:-8080}"
 
-MODE="--software-only"
+# Reloading only without hardware: the reloader runs a second process, which
+# would open the serial port twice and grab the tag reader twice.
+MODE="--software-only --reload"
 case "${1:-}" in
     --hardware) MODE="" ;;
     "")         ;;
@@ -43,6 +45,15 @@ API_PID=$!
 # Vite proxies to whatever BARTENDRO says; keep the two agreeing on the port.
 ( cd "$REPO/frontend" && BARTENDRO="http://127.0.0.1:$PORT" exec npm run dev ) &
 UI_PID=$!
+
+# Said out loud, and said last, because both halves log on startup and the one
+# thing you need is otherwise buried. Flask on $PORT answers the API and
+# nothing else -- the whole UI is Vite's.
+sleep 2
+echo
+echo "==> Bartendro is on http://localhost:5173"
+echo "    (the API alone is on http://localhost:$PORT -- there is no UI there)"
+echo
 
 # Stop as soon as either half dies, rather than leaving a dev server cheerfully
 # proxying to a backend that fell over ten minutes ago. `wait -n` would say this

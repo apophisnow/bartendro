@@ -5,8 +5,8 @@ import type {
   Drink,
   DrinkStyle,
   Ingredient,
-  RecipeDraft,
-  DraftIngredient,
+  RecipeDraftState,
+  DraftIngredientState,
   UnitName,
 } from "@/types";
 import { UNIT_NAMES, NON_DISPENSABLE_UNITS, INGREDIENT_CHARACTERS } from "@/types";
@@ -76,7 +76,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
-const EMPTY_LINE: DraftIngredient = {
+const EMPTY_LINE: DraftIngredientState = {
   ingredient_id: 0,
   value: 1,
   unit: "parts",
@@ -84,7 +84,7 @@ const EMPTY_LINE: DraftIngredient = {
   manual: false,
 };
 
-function newDraft(): RecipeDraft {
+function newDraft(): RecipeDraftState {
   return {
     id: 0,
     name: "",
@@ -100,7 +100,7 @@ function newDraft(): RecipeDraft {
 }
 
 /** A saved drink, back into the shape the editor and the save endpoint use. */
-function draftFrom(drink: Drink): RecipeDraft {
+function draftFrom(drink: Drink): RecipeDraftState {
   const stepIndex = new Map(drink.steps.map((s, i) => [s.id, i]));
   return {
     id: drink.id,
@@ -133,7 +133,7 @@ export default function DrinksPage() {
   const [styles, setStyles] = useState<DrinkStyle[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [draft, setDraft] = useState<RecipeDraft | null>(null);
+  const [draft, setDraft] = useState<RecipeDraftState | null>(null);
   const [query, setQuery] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [mode, setMode] = useState<"edit" | "list" | "arrange">("edit");
@@ -230,7 +230,7 @@ export default function DrinksPage() {
    * on the same recipe is what makes a size ambiguous, so the existing lines
    * decide rather than a fixed default.
    */
-  const newLine = (): DraftIngredient => {
+  const newLine = (): DraftIngredientState => {
     const existing = draft?.ingredients ?? [];
     const absolute = existing.length > 0 && existing.every((i) => i.unit !== "parts");
     if (!absolute) return { ...EMPTY_LINE };
@@ -264,9 +264,10 @@ export default function DrinksPage() {
     return drinks.filter((d) => `${d.name} ${d.style}`.toLowerCase().includes(q));
   }, [drinks, query]);
 
-  const patch = (changes: Partial<RecipeDraft>) => setDraft((d) => (d ? { ...d, ...changes } : d));
+  const patch = (changes: Partial<RecipeDraftState>) =>
+    setDraft((d) => (d ? { ...d, ...changes } : d));
 
-  const patchLine = (index: number, changes: Partial<DraftIngredient>) =>
+  const patchLine = (index: number, changes: Partial<DraftIngredientState>) =>
     setDraft((d) =>
       d
         ? {

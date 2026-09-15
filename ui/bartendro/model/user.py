@@ -1,0 +1,103 @@
+# -*- coding: utf-8 -*-
+from flask_login import UserMixin
+from sqlalchemy import Column, Integer, UnicodeText
+from werkzeug.security import check_password_hash, generate_password_hash
+
+from bartendro import db
+
+#: Runs the bar: recipes, ingredients, dispensers, options, network.
+ROLE_ADMIN = 'admin'
+#: Works the bar: pours, cleans, tests pumps, reads reports.
+ROLE_STAFF = 'staff'
+#: Drinks at the bar. No additional access -- being known is the whole point,
+#: so the machine can log what this person poured and show them their own
+#: evening rather than everybody's.
+ROLE_GUEST = 'guest'
+
+ROLES = (ROLE_ADMIN, ROLE_STAFF, ROLE_GUEST)
+
+
+class User(UserMixin, db.Model):
+    """Someone the machine can tell apart from someone else.
+
+    One table for all three roles, because the difference between them is what
+    they may do, not what they are. A guest is authenticated without being
+    authorised: the machine knows who poured that drink and nothing follows
+    from it but a better screen.
+
+    A guest is normally identified by the glass in their hand, so
+    `password_hash` is null for most of them -- a password prompt at a party is
+    a thing nobody will do. It is optional rather than absent because it is how
+    somebody gets their identity back without the glass: a different tumbler, a
+    phone instead of the tablet, or a return visit next week. Staff and admins
+    must have one, which is enforced where accounts are made rather than by the
+    column, since the column cannot tell why it is empty.
+    """
+
+    __tablename__ = 'user'
+    id = Column(Integer, primary_key=True)
+    #: What they are called, and what they type to log in. Unique so that two
+    #: people cannot both be "Sam" and share an evening's drinking.
+    name = Column(UnicodeText, nullable=False, unique=True)
+    role = Column(UnicodeText, nullable=False, default=ROLE_GUEST)
+    #: Null means there is no password, not that the password is blank. Only a
+    #: guest may be in that state.
+    password_hash = Column(UnicodeText)
+    #: A picture taken at the tablet when they first claimed a glass. Stored
+    #: the way drink and ingredient pictures are: a URL under the uploads dir.
+    photo = Column(UnicodeText, nullable=False, default='')
+    created_at = Column(Integer, nullable=False, default=0)
+    #: Last swipe or login. What a "clear the guests from last night" action
+    #: sorts on -- deleting someone mid-party because they nursed one drink for
+    #: two hours is worse than a stale list.
+    last_seen = Column(Integer, nullable=False, default=0)
+
+    query = db.session.query_property()
+
+    def __init__(self, name='', role=ROLE_GUEST, created_at=0):
+        self.name = name
+        self.role = role
+        self.photo = ''
+        self.created_at = created_at
+        self.last_seen = created_at
+
+    # --- passwords ----------------------------------------------------------
+    #
+    # scrypt, by way of werkzeug, which Flask already brings in -- so there is
+    # nothing extra to install and nothing to compile on the Pi. What was here
+    # before was `password == app.options.login_passwd`: the password in plain
+    # text in the options table, sent to the browser on every settings load.
+
+    def set_password(self, raw):
+        """Give this user a password. Blank removes it, which only a guest may
+        be left in -- the caller decides that, since the column cannot."""
+        self.password_hash = generate_password_hash(raw) if raw else None
+
+    def check_password(self, raw):
+        """Whether `raw` is this user's password.
+
+        False when there is no password at all, rather than true: a guest
+        without one is identified by the glass in their hand, and must not be
+        loggable-into by anyone who guesses the empty string.
+        """
+        if not self.password_hash:
+            return False
+        return check_password_hash(self.password_hash, raw)
+
+    @property
+    def has_password(self):
+        return bool(self.password_hash)
+
+    # --- roles ---------------------------------------------------------------
+
+    @property
+    def is_admin(self):
+        return self.role == ROLE_ADMIN
+
+    @property
+    def is_staff(self):
+        """Staff or better. An admin can do anything staff can."""
+        return self.role in (ROLE_ADMIN, ROLE_STAFF)
+
+    def __repr__(self):
+        return "<User(%s,'%s',%s)>" % (self.id or -1, self.name, self.role)

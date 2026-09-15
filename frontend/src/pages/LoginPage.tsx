@@ -20,12 +20,15 @@ export default function LoginPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
-    const ok = await login(user, password);
-    setSubmitting(false);
-    if (ok) {
-      navigate("/admin/options");
-    } else {
-      toast.error("Invalid username or password");
+    try {
+      // The machine says who you turned out to be. A guest gets no further
+      // than the menu, so there is nowhere to send them but back to it.
+      const who = await login(user, password);
+      navigate(who.role === "guest" ? "/" : "/admin/options");
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setSubmitting(false);
     }
   };
 

@@ -2,7 +2,12 @@
 
 The database lives alongside this directory as bartendro.db, exactly where the
 application expects it, so the URL is derived here rather than hard-coded into
-alembic.ini. Set BARTENDRO_DB to point migrations at a different file.
+alembic.ini.
+
+To point migrations somewhere else, set BARTENDRO_DATABASE_URI -- the same
+variable the application reads, so the two cannot disagree about which database
+is being worked on. BARTENDRO_DB still takes a bare path, for the scripts that
+already use it.
 
 Importing the bartendro package pulls in the models and therefore db.metadata,
 which is what autogenerate compares against. That import is safe without
@@ -24,8 +29,12 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-DB_PATH = os.environ.get("BARTENDRO_DB", "bartendro.db")
-config.set_main_option("sqlalchemy.url", "sqlite:///%s" % DB_PATH)
+# The application's variable wins, so that pointing one at a scratch copy and
+# forgetting the other cannot migrate the real database instead.
+DATABASE_URI = os.environ.get("BARTENDRO_DATABASE_URI")
+if not DATABASE_URI:
+    DATABASE_URI = "sqlite:///%s" % os.environ.get("BARTENDRO_DB", "bartendro.db")
+config.set_main_option("sqlalchemy.url", DATABASE_URI)
 
 # Model metadata, for `alembic revision --autogenerate`.
 os.environ.setdefault("BARTENDRO_SOFTWARE_ONLY", "1")

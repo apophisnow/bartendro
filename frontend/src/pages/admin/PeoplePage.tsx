@@ -1,0 +1,283 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
+import { fetchUsers, createUser, saveUser, deleteUser } from "@/api";
+import { useAuth } from "@/context/AuthContext";
+import type { Role, UserAccount } from "@/types";
+import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { KeyRound, Pencil, Trash2, UserPlus, Wine } from "lucide-react";
+
+/**
+ * Who can log in, and what each of them may do.
+ *
+ * This replaces one username and one password kept in the options table, in
+ * plain text, shared by everyone who worked the bar and changed by telling them
+ * all the new one.
+ *
+ * Three roles. An admin runs the bar. A staff member works it. A guest is
+ * authenticated without being authorised -- being known is the whole point, so
+ * the machine can log what they poured and show them their own evening.
+ */
+
+const ROLES: { value: Role; title: string; detail: string }[] = [
+  { value: "admin", title: "Admin", detail: "Runs the bar: recipes, hardware, settings, people." },
+  { value: "staff", title: "Staff", detail: "Works the bar: pours, cleans, calibrates, reports." },
+  { value: "guest", title: "Guest", detail: "Drinks at the bar. Their pours are logged to them." },
+];
+
+function since(stamp: number): string {
+  if (!stamp) return "never";
+  const days = Math.floor((Date.now() / 1000 - stamp) / 86400);
+  if (days <= 0) return "today";
+  if (days === 1) return "yesterday";
+  if (days < 30) return `${days} days ago`;
+  return new Date(stamp * 1000).toLocaleDateString();
+}
+
+interface Draft {
+  id: number | null;
+  name: string;
+  role: Role;
+  password: string;
+  hadPassword: boolean;
+}
+
+const BLANK: Draft = { id: null, name: "", role: "guest", password: "", hadPassword: false };
+
+export default function PeoplePage() {
+  const { session } = useAuth();
+  const [people, setPeople] = useState<UserAccount[] | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [removing, setRemoving] = useState<UserAccount | null>(null);
+
+  const load = useCallback(() => {
+    fetchUsers()
+      .then(setPeople)
+      .catch((err) => toast.error((err as Error).message));
+  }, []);
+
+  useEffect(load, [load]);
+
+  // The last administrator cannot be demoted or removed: there would be nobody
+  // left who could put one back. The machine refuses either way -- this only
+  // stops the button being offered.
+  const admins = useMemo(() => (people ?? []).filter((p) => p.role === "admin").length, [people]);
+  const lastAdmin = (person: UserAccount) => person.role === "admin" && admins <= 1;
+
+  const save = async () => {
+    if (!draft) return;
+    const name = draft.name.trim();
+    if (!name) return toast.error("They need a name");
+    if (draft.role !== "guest" && !draft.password && !draft.hadPassword) {
+      return toast.error("Staff and admins need a password to log in with");
+    }
+
+    setSaving(true);
+    try {
+      // A blank password is left out rather than sent: the machine never gives
+      // the current one back, so blank means untouched, not cleared.
+      const body = {
+        name,
+        role: draft.role,
+        ...(draft.password ? { password: draft.password } : {}),
+      };
+      if (draft.id === null) await createUser(body);
+      else await saveUser(draft.id, body);
+      toast.success(draft.id === null ? `${name} added` : `${name} saved`);
+      setDraft(null);
+      load();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const remove = async () => {
+    if (!removing) return;
+    try {
+      await deleteUser(removing.id);
+      toast.success(`${removing.name} removed`);
+      load();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setRemoving(null);
+    }
+  };
+
+  if (!people) {
+    return (
+      <div className="flex justify-center pt-12">
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-lg mx-auto px-4 py-6 space-y-6">
+      <h2 className="text-2xl font-bold text-center">People</h2>
+
+      <Button className="w-full" onClick={() => setDraft({ ...BLANK })}>
+        <UserPlus className="mr-2 h-4 w-4" />
+        Add someone
+      </Button>
+
+      {ROLES.map(({ value, title, detail }) => {
+        const group = people.filter((p) => p.role === value);
+        if (group.length === 0) return null;
+        return (
+          <Card key={value}>
+            <CardHeader>
+              <CardTitle className="text-lg">{title}</CardTitle>
+              <p className="text-xs text-muted-foreground">{detail}</p>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {group.map((person) => (
+                <div key={person.id} className="flex items-center gap-3 rounded-lg border p-3">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium">
+                      {person.name}
+                      {person.id === session.user_id && (
+                        <span className="ml-2 text-xs font-normal text-muted-foreground">you</span>
+                      )}
+                    </span>
+                    <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                      {person.has_password ? (
+                        <KeyRound className="h-3 w-3" />
+                      ) : (
+                        <Wine className="h-3 w-3" />
+                      )}
+                      {person.has_password ? "password set" : "known by their glass"}
+                      <span aria-hidden>·</span>
+                      seen {since(person.last_seen)}
+                    </span>
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Edit ${person.name}`}
+                    onClick={() =>
+                      setDraft({
+                        id: person.id,
+                        name: person.name,
+                        role: person.role,
+                        password: "",
+                        hadPassword: person.has_password,
+                      })
+                    }
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Remove ${person.name}`}
+                    disabled={person.id === session.user_id || lastAdmin(person)}
+                    onClick={() => setRemoving(person)}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        );
+      })}
+
+      {draft && (
+        <AlertDialog open onOpenChange={(open) => !open && setDraft(null)}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{draft.id === null ? "Add someone" : draft.name}</AlertDialogTitle>
+            </AlertDialogHeader>
+            <div className="space-y-4">
+              <label className="block space-y-1">
+                <span className="text-sm font-medium">Name</span>
+                <Input
+                  value={draft.name}
+                  autoFocus
+                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                />
+              </label>
+
+              <fieldset className="space-y-1">
+                <legend className="text-sm font-medium">Role</legend>
+                <div className="grid grid-cols-3 gap-2">
+                  {ROLES.map(({ value, title }) => (
+                    <Button
+                      key={value}
+                      type="button"
+                      variant={draft.role === value ? "default" : "secondary"}
+                      disabled={
+                        // Demoting the last admin would leave nobody who could
+                        // put one back.
+                        draft.role === "admin" && value !== "admin" && admins <= 1
+                      }
+                      onClick={() => setDraft({ ...draft, role: value })}
+                    >
+                      {title}
+                    </Button>
+                  ))}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {ROLES.find((r) => r.value === draft.role)?.detail}
+                </p>
+              </fieldset>
+
+              <label className="block space-y-1">
+                <span className="text-sm font-medium">Password</span>
+                <Input
+                  type="password"
+                  autoComplete="new-password"
+                  placeholder={draft.hadPassword ? "unchanged" : "none"}
+                  value={draft.password}
+                  onChange={(e) => setDraft({ ...draft, password: e.target.value })}
+                />
+                <span className="block text-xs text-muted-foreground">
+                  {draft.role === "guest"
+                    ? "Optional. A guest is normally known by the glass in their hand; a password is how they get their name back without it."
+                    : "Required. Left blank, whatever they have now is kept."}
+                </span>
+              </label>
+            </div>
+            <AlertDialogFooter>
+              <AlertDialogCancel onClick={() => setDraft(null)}>Cancel</AlertDialogCancel>
+              <AlertDialogAction onClick={save} disabled={saving}>
+                {saving ? "Saving..." : "Save"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
+
+      <AlertDialog open={removing !== null} onOpenChange={(open) => !open && setRemoving(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove {removing?.name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              They will not be able to log in again. What they poured stays in the history, with
+              nobody's name on it.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={remove}>Remove</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}

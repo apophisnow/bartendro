@@ -3,20 +3,21 @@ import json
 from sqlalchemy import asc, func
 from bartendro import app, db, images, naming
 from flask import Flask, request
-from flask_login import login_required
 from werkzeug.exceptions import BadRequest, NotFound
 from bartendro.model.drink import Drink
 from bartendro.model.ingredient import Ingredient, CHARACTER_GARNISH
-from bartendro.model.ingredient_component import IngredientComponent, SHARE_AND, SHARE_MODES
+from bartendro.model.ingredient_component import IngredientComponent
 from typing import List
 from spectree import Response as Spec
 from bartendro.spec import api
+from bartendro.auth import admin_required, staff_required
 from bartendro.schema import (Ok, Ingredient as IngredientOut,
                               IngredientComponent as ComponentOut,
-                              SavedId, BulkSaved, ImageSaved)
+                              SavedId, BulkSaved, ImageSaved, IngredientDraft,
+                              IngredientPlacements, ComponentDrafts)
 
 @app.route('/ws/ingredients')
-@login_required
+@staff_required
 @api.validate(resp=Spec(HTTP_200=List[IngredientOut]))
 def ws_ingredient_list():
     ingredients = Ingredient.query.order_by(asc(func.lower(Ingredient.name))).all()
@@ -47,43 +48,47 @@ def ws_ingredient_list():
 
 
 @app.route('/ws/ingredients/save', methods=['POST'])
-@login_required
-@api.validate(resp=Spec(HTTP_200=SavedId))
+@admin_required
+@api.validate(json=IngredientDraft, resp=Spec(HTTP_200=SavedId))
 def ws_ingredient_save_json():
-    data = request.json
-    ingredient_id = data.get('id', 0)
-    if ingredient_id:
-        ingredient = Ingredient.query.get(ingredient_id)
+    draft = request.context.json
+    sent = draft.model_fields_set
+
+    if draft.id:
+        ingredient = Ingredient.query.get(draft.id)
         if not ingredient:
-            raise NotFound("No such ingredient: %s" % ingredient_id)
+            raise NotFound("No such ingredient: %s" % draft.id)
     else:
         ingredient = Ingredient()
         db.session.add(ingredient)
 
-    ingredient.name = data.get('name', ingredient.name)
-    ingredient.brand = data.get('brand', '')
-    ingredient.desc = data.get('desc', '')
-    ingredient.abv = int(data.get('abv', 0))
-    ingredient.character = int(data.get('character', 0))
-    if 'external' in data:
-        ingredient.external = bool(data['external'])
+    # brand, desc, abv and character are written whether or not they were sent:
+    # a save that names an ingredient without a brand is saying it has none.
+    if 'name' in sent:
+        ingredient.name = draft.name
+    ingredient.brand = draft.brand
+    ingredient.desc = draft.desc
+    ingredient.abv = draft.abv
+    ingredient.character = draft.character
+    if 'external' in sent:
+        ingredient.external = draft.external
     # Nothing perches a lime wheel on a glass through a length of tubing. Held
     # here rather than checked wherever it matters, so the stored row is true
     # on its own and no read path needs to know about the exception.
     if ingredient.character == CHARACTER_GARNISH:
         ingredient.external = True
-    if 'image_light' in data:
-        ingredient.image_light = data.get('image_light') or ''
-    if 'image_dark' in data:
-        ingredient.image_dark = data.get('image_dark') or ''
+    if 'image_light' in sent:
+        ingredient.image_light = draft.image_light
+    if 'image_dark' in sent:
+        ingredient.image_dark = draft.image_dark
 
-    if 'substitute_rank' in data:
-        ingredient.substitute_rank = int(data.get('substitute_rank') or 0)
-    if 'can_substitute' in data:
-        ingredient.can_substitute = bool(data['can_substitute'])
+    if 'substitute_rank' in sent:
+        ingredient.substitute_rank = draft.substitute_rank
+    if 'can_substitute' in sent:
+        ingredient.can_substitute = draft.can_substitute
 
-    if 'parent_id' in data:
-        parent_id = int(data.get('parent_id') or 0)
+    if 'parent_id' in sent:
+        parent_id = draft.parent_id
         if parent_id:
             parent = Ingredient.query.get(parent_id)
             if parent is None:
@@ -121,8 +126,8 @@ def _would_cycle(ingredient, parent):
 
 
 @app.route('/ws/ingredients/bulk', methods=['POST'])
-@login_required
-@api.validate(resp=Spec(HTTP_200=BulkSaved))
+@admin_required
+@api.validate(json=IngredientPlacements, resp=Spec(HTTP_200=BulkSaved))
 def ws_ingredient_bulk_save():
     """Re-file and reorder several ingredients in one write.
 
@@ -136,17 +141,13 @@ def ws_ingredient_bulk_save():
     Only structure is written here -- names and pictures go through the usual
     save. A field absent from an entry is left as it was.
     """
-    rows = request.json
-    if not isinstance(rows, list):
-        raise BadRequest("Expected a list of ingredients")
-
     by_id = {i.id: i for i in db.session.query(Ingredient).all()}
 
     pending = []
-    for row in rows:
-        ingredient = by_id.get(int(row.get('id') or 0))
+    for row in request.context.json.root:
+        ingredient = by_id.get(row.id)
         if ingredient is None:
-            raise BadRequest("Unknown ingredient: %s" % row.get('id'))
+            raise BadRequest("Unknown ingredient: %s" % row.id)
         pending.append((ingredient, row))
 
     # Where everything would sit once the whole gesture lands. Checking each
@@ -154,9 +155,9 @@ def ws_ingredient_bulk_save():
     # other's new parent, since neither is a loop until the other is written.
     proposed = {i.id: i.parent_id for i in by_id.values()}
     for ingredient, row in pending:
-        if 'parent_id' not in row:
+        if 'parent_id' not in row.model_fields_set:
             continue
-        parent_id = int(row.get('parent_id') or 0) or None
+        parent_id = row.parent_id or None
         if parent_id is not None and parent_id not in by_id:
             raise BadRequest("No such ingredient: %d" % parent_id)
         proposed[ingredient.id] = parent_id
@@ -173,12 +174,13 @@ def ws_ingredient_bulk_save():
             node = proposed.get(node)
 
     for ingredient, row in pending:
-        if 'parent_id' in row:
+        sent = row.model_fields_set
+        if 'parent_id' in sent:
             ingredient.parent_id = proposed[ingredient.id]
-        if 'substitute_rank' in row:
-            ingredient.substitute_rank = int(row.get('substitute_rank') or 0)
-        if 'can_substitute' in row:
-            ingredient.can_substitute = bool(row['can_substitute'])
+        if 'substitute_rank' in sent:
+            ingredient.substitute_rank = row.substitute_rank
+        if 'can_substitute' in sent:
+            ingredient.can_substitute = row.can_substitute
 
     db.session.commit()
     _invalidate_menu_cache()
@@ -196,7 +198,7 @@ def _invalidate_menu_cache():
 
 
 @app.route('/ws/ingredient/<int:ingredient_id>/image', methods=["POST"])
-@login_required
+@admin_required
 @api.validate(resp=Spec(HTTP_200=ImageSaved))
 def ws_ingredient_image_upload(ingredient_id):
     """Attach a picture to an ingredient for one theme."""
@@ -222,7 +224,7 @@ def ws_ingredient_image_upload(ingredient_id):
 
 
 @app.route('/ws/ingredient/<int:ingredient_id>/image', methods=["DELETE"])
-@login_required
+@admin_required
 @api.validate(resp=Spec(HTTP_200=Ok))
 def ws_ingredient_image_delete(ingredient_id):
     ingredient = db.session.query(Ingredient).get(ingredient_id)
@@ -241,8 +243,8 @@ def ws_ingredient_image_delete(ingredient_id):
 
 
 @app.route('/ws/ingredients/<int:ingredient_id>/components', methods=['POST'])
-@login_required
-@api.validate(resp=Spec(HTTP_200=List[ComponentOut]))
+@admin_required
+@api.validate(json=ComponentDrafts, resp=Spec(HTTP_200=List[ComponentOut]))
 def ws_ingredient_components(ingredient_id):
     """What an ingredient is made of, replaced wholesale.
 
@@ -260,32 +262,25 @@ def ws_ingredient_components(ingredient_id):
     if ingredient is None:
         raise NotFound("No such ingredient: %d" % ingredient_id)
 
-    rows = request.json
-    if not isinstance(rows, list):
-        raise BadRequest("Expected a list of components")
-
     seen = set()
     wanted = []
-    for index, row in enumerate(rows):
-        component_id = int(row.get('component_id') or 0)
-        component = db.session.get(Ingredient, component_id)
+    for index, row in enumerate(request.context.json.root):
+        component = db.session.get(Ingredient, row.component_id)
         if component is None:
-            raise BadRequest("No such ingredient: %s" % row.get('component_id'))
-        if component_id in seen:
+            raise BadRequest("No such ingredient: %s" % row.component_id)
+        if row.component_id in seen:
             raise BadRequest("%s is listed twice" % naming.full(component.name))
-        seen.add(component_id)
+        seen.add(row.component_id)
 
-        parts = float(row.get('parts', 1) or 0)
-        if parts <= 0:
+        if row.parts <= 0:
             raise BadRequest("%s needs a share bigger than nothing" % naming.full(component.name))
-        if _would_loop(ingredient_id, component_id):
+        if _would_loop(ingredient_id, row.component_id):
             raise BadRequest(
                 "%s is made from %s, so it cannot go into it"
                 % (naming.full(component.name), naming.full(ingredient.name)))
-        mode = row.get('share_mode') or SHARE_AND
-        if mode not in SHARE_MODES:
-            raise BadRequest("share_mode must be one of: %s" % ", ".join(SHARE_MODES))
-        wanted.append((component_id, parts, int(row.get('share_group') or 0), index, mode))
+        # share_mode is a Literal on the model, so an unknown one never arrives.
+        wanted.append((row.component_id, row.parts, row.share_group, index,
+                       row.share_mode))
 
     for old in list(ingredient.components):
         db.session.delete(old)

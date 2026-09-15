@@ -1,0 +1,98 @@
+# -*- coding: utf-8 -*-
+"""Who may do what.
+
+Three roles, and the difference between them is what they may do rather than
+what they are:
+
+  admin   runs the bar -- recipes, ingredients, dispensers, options, network,
+          the database, and the people
+  staff   works the bar -- pours, cleans, tests pumps, calibrates, reads
+          reports
+  guest   drinks at the bar, and is authenticated without being authorised.
+          Being known is the whole point: the machine can log what this person
+          poured and show them their own evening. Nothing else follows.
+
+An anonymous browser gets exactly what a guest gets, so the customer-facing
+screen needs no login and a guest swiping a glass gains no access -- only a
+name on their pours.
+
+Refusals are two different codes, because they want two different answers from
+the caller: 401 means log in, 403 means you are logged in and this is not
+yours. Answering 403 with a login prompt sends someone round a loop that
+cannot help them.
+"""
+
+from functools import wraps
+
+from flask import current_app, request
+from flask_login import current_user
+from werkzeug.exceptions import Forbidden, Unauthorized
+
+from bartendro import db, login_manager
+from bartendro.model.user import User, ROLE_ADMIN, ROLE_STAFF  # noqa: F401 -- re-exported
+
+
+@login_manager.user_loader
+def load_user(user_id):
+    """The user a session cookie names, or None.
+
+    None is the important half: it is what makes a forged or stale cookie
+    resolve to nobody instead of to an authenticated user of that name. What
+    was here built a user out of whatever name the cookie carried and checked
+    it against nothing, so the cookie was not evidence of a password -- it was
+    the credential.
+    """
+    try:
+        return db.session.get(User, int(user_id))
+    except (TypeError, ValueError):
+        return None
+
+
+def authenticate(name, password):
+    """The user those credentials belong to, or None.
+
+    An unknown name and a wrong password answer the same way on purpose: which
+    of the two it was is not the asker's business.
+    """
+    user = (db.session.query(User)
+            .filter(db.func.lower(User.name) == (name or '').strip().lower())
+            .first())
+    if user is None or not user.check_password(password or ''):
+        return None
+    return user
+
+
+@login_manager.unauthorized_handler
+def unauthorized():
+    """What a request that needed a login and did not have one gets back.
+
+    Flask-Login's default is to redirect to a login page. There is no longer
+    one to redirect to -- logging in is POST /ws/session, and the frontend
+    already looks for this status code.
+    """
+    raise Unauthorized("Log in first")
+
+
+def _requires(allowed, description):
+    def decorator(view):
+        @wraps(view)
+        def wrapper(*args, **kwargs):
+            # The same escape hatch flask_login's own login_required honours,
+            # so a test suite turns off every check with one setting rather
+            # than two that can drift apart.
+            if current_app.config.get('LOGIN_DISABLED'):
+                return view(*args, **kwargs)
+            if not current_user.is_authenticated:
+                raise Unauthorized("Log in first")
+            if not allowed(current_user):
+                raise Forbidden("This needs %s" % description)
+            return view(*args, **kwargs)
+        return wrapper
+    return decorator
+
+
+#: Changes how the bar is set up, or what is in it.
+admin_required = _requires(lambda user: user.is_admin, "an administrator")
+
+#: Works the bar. An admin can do anything staff can.
+staff_required = _requires(lambda user: user.is_staff, "a staff login")

@@ -45,7 +45,8 @@ since Flask has no such routes.
 
 ## The API contract
 
-Response types are **generated, not written**. The chain runs one way:
+Both halves — what the machine answers with, and what it accepts — are
+**generated, not written**. The chain runs one way:
 
 ```
 ui/bartendro/schema.py     pydantic models -- the single source of truth
@@ -54,21 +55,32 @@ ui/bartendro/schema.py     pydantic models -- the single source of truth
   -> src/types.ts          readable names for the above
 ```
 
-The endpoints serialise _through_ those models, so a response cannot disagree
-with the spec: where the two differ the request fails rather than quietly
-sending something else. CI then checks the committed `openapi.json` and
-`schema.d.ts` are current, so a response that changes without being
-regenerated fails the build instead of the browser.
+The endpoints take their bodies _through_ those models and serialise their
+answers _through_ them, so neither side can disagree with the spec: a response
+that has drifted fails rather than quietly sending something else, and a body
+that is not the shape described never reaches the view. CI then checks the
+committed `openapi.json` and `schema.d.ts` are current, so a shape that changes
+without being regenerated fails the build instead of the browser.
 
-After changing a response shape:
+After changing a shape:
 
 ```sh
 cd .. && uv run scripts/gen-openapi.py && cd frontend && npm run gen:api
 ```
 
-[src/types.ts](src/types.ts) is now just names for the generated shapes, plus
-the request bodies and UI-only types the server does not model yet. Every call
-still goes through [src/api.ts](src/api.ts).
+[src/types.ts](src/types.ts) is names for the generated shapes and nothing else,
+apart from a couple of things that never cross the wire. Every call still goes
+through [src/api.ts](src/api.ts).
+
+Requests and responses are shaped the opposite way round, deliberately. A
+response carries every field, because pydantic writes them all — so the
+generated type has no optional properties, and nothing has to be guarded
+against an absence the machine cannot produce. A request field with a default
+is genuinely optional, because a caller may leave it out; leaving it out means
+"do not change this", which is why a partial save of the options table cannot
+clobber the wifi settings. Where a screen holds a complete one of something the
+wire will accept in pieces — the recipe editor, say — `types.ts` names that
+with `Required<...>`.
 
 `API_BASE` is the empty string, so every request is relative. The same bundle
 works behind the Vite dev proxy and behind nginx on the robot, with no
@@ -76,9 +88,16 @@ build-time switch and nothing to configure at runtime.
 
 Two conventions hold across the API. Every `/ws/` endpoint answers with JSON,
 never a bare string. And real failures are HTTP status codes — 400 for a bad
-ask, 401 for logged out, 503 for busy, 500 for broken — while something that
-can fail without being an error, such as a pump that will not answer a ping,
-comes back as `{ok: false, message}` at 200.
+ask, 401 for logged out, 422 for a body that is not the shape the contract
+describes, 503 for busy, 500 for broken — while something that can fail without
+being an error, such as a pump that will not answer a ping, comes back as
+`{ok: false, message}` at 200.
+
+400 and 422 are worth keeping apart. A 400 means the machine understood the ask
+and refuses it — an ingredient it does not have, a drink over the limit — and
+carries a sentence worth showing someone. A 422 means the request was never the
+shape the contract describes, and carries pydantic's account of which field was
+wrong; a client generated from that same contract cannot produce one.
 
 
 ## Deploying
@@ -99,7 +118,7 @@ where nginx serves it straight off disk.
 src/
   api.ts          Every call to the backend, in one file.
   schema.d.ts     Generated from ../ui/openapi.json. Do not edit.
-  types.ts        Readable names for the generated shapes, plus requests.
+  types.ts        Readable names for the generated shapes.
   formula.ts      Recipe arithmetic: parts -> ml, strength, sizing.
   main.tsx        Routes. Admin pages are lazy so the kiosk never loads them.
   pages/          One file per screen. pages/admin/ is the staff side.

@@ -1,40 +1,80 @@
 import { createContext, useContext, useState, useEffect, useCallback } from "react";
 import type { ReactNode } from "react";
+import type { Role, Session } from "@/types";
 import { login as apiLogin, logout as apiLogout, checkAuth as apiCheckAuth } from "@/api";
 
+/**
+ * Who this browser is, and what that lets them do.
+ *
+ * Three roles. An admin runs the bar -- recipes, hardware, settings, people. A
+ * staff member works it -- pours, cleans, calibrates, reads reports. A guest is
+ * authenticated without being authorised: the machine knows who poured that
+ * drink and nothing else follows from it.
+ *
+ * Nobody logged in reads as a guest rather than as a blank, because an
+ * anonymous browser may do exactly what a guest may do. Screens ask one
+ * question instead of two.
+ */
 interface AuthContextType {
+  session: Session;
   isAuthenticated: boolean;
+  /** Runs the bar. Everything under Settings, and the people list. */
+  isAdmin: boolean;
+  /** Works the bar. True for admins too -- they can do anything staff can. */
+  isStaff: boolean;
+  role: Role;
   isLoading: boolean;
-  login: (user: string, password: string) => Promise<boolean>;
+  login: (name: string, password: string) => Promise<Session>;
   logout: () => Promise<void>;
+  /** Re-read who we are. Swiping a glass logs you in without going through
+   * `login`, so the screen has to be able to catch up. */
+  refresh: () => Promise<void>;
 }
+
+const NOBODY: Session = { authenticated: false, user: "", user_id: 0, role: "guest" };
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [session, setSession] = useState<Session>(NOBODY);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    apiCheckAuth().then((ok) => {
-      setIsAuthenticated(ok);
+    apiCheckAuth().then((who) => {
+      setSession(who);
       setIsLoading(false);
     });
   }, []);
 
-  const login = useCallback(async (user: string, password: string) => {
-    const ok = await apiLogin(user, password);
-    setIsAuthenticated(ok);
-    return ok;
+  const login = useCallback(async (name: string, password: string) => {
+    const who = await apiLogin(name, password);
+    setSession(who);
+    return who;
   }, []);
 
   const logout = useCallback(async () => {
     await apiLogout();
-    setIsAuthenticated(false);
+    setSession(NOBODY);
+  }, []);
+
+  const refresh = useCallback(async () => {
+    setSession(await apiCheckAuth());
   }, []);
 
   return (
-    <AuthContext.Provider value={{ isAuthenticated, isLoading, login, logout }}>
+    <AuthContext.Provider
+      value={{
+        session,
+        isAuthenticated: session.authenticated,
+        isAdmin: session.role === "admin",
+        isStaff: session.role === "admin" || session.role === "staff",
+        role: session.role,
+        isLoading,
+        login,
+        logout,
+        refresh,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

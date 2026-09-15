@@ -58,7 +58,13 @@ def test_an_unknown_id_takes_the_whole_request_down(tree):
 
 
 def test_a_list_is_required(tree):
-    assert post(tree, {"id": 5})[0] == 400
+    # 422, not 400: the body is not the shape the contract describes, which is
+    # a different failure from a well-formed ask the machine refuses.
+    assert post(tree, {"id": 5})[0] == 422
+
+
+def test_a_row_without_an_id_is_refused(tree):
+    assert post(tree, [{"parent_id": 2}])[0] == 422
 
 
 def test_an_empty_request_is_harmless(tree):

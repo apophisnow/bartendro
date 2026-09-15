@@ -1,56 +1,278 @@
-import type { BulkRow } from "./lib/ingredientTree";
-import type {
-  PourReport,
-  Trending,
-  DebugInfo,
-  DrinkStyle,
-  IngredientComponent,
-  ShareMode,
-} from "./types";
+import type { PourReport, Trending, DebugInfo, DrinkStyle, IngredientComponent } from "./types";
 import type {
   Drink,
   Ingredient,
   DispenserInfo,
   SystemOptions,
-  RecipeDraft,
   HardwareStatus,
   NetworkStatus,
-  NetworkConfig,
   NetworkApplyResult,
   WifiNetwork,
   LiquidLevelState,
   DisplayOptions,
   Outcome,
+  Session,
+  UserAccount,
+  Glass,
+  ScanResult,
+} from "./types";
+// Everything a request body is made of, generated from the same models the
+// server validates against -- so a body this file builds cannot be a shape the
+// machine will refuse.
+import type {
+  ComponentDraft,
+  Credentials,
+  GlassClaim,
+  GlassDraft,
+  DispenserSetting,
+  IngredientDraft,
+  IngredientPlacement,
+  MenuPlacement,
+  NetworkConfig,
+  OptionsPatch,
+  PourRequest,
+  RecipeChanges,
+  RecipeDraft,
+  StyleDraft,
+  UserDraft,
 } from "./types";
 
 const API_BASE = "";
 
-// --- Auth ---
+/**
+ * What went wrong, in a sentence worth showing someone.
+ *
+ * The machine explains its refusals -- over the limit, not loaded, no such
+ * section -- and that sentence is far more use than the status code. Flask
+ * wraps it in an HTML error page, hence the tag stripping.
+ *
+ * A 422 is the one body that is not a sentence: it means the request was not
+ * the shape the contract describes, and spectree answers with pydantic's own
+ * account of which field was wrong. A client generated from that same contract
+ * should not be able to provoke one, so this is for when something else does.
+ */
+async function explain(res: Response, fallback: string): Promise<string> {
+  const body = await res.text().catch(() => "");
+  if (res.status === 422) {
+    try {
+      const [first] = JSON.parse(body) as { loc?: (string | number)[]; msg?: string }[];
+      if (first?.msg) {
+        const field = (first.loc ?? []).join(".");
+        return field ? `${field}: ${first.msg}` : first.msg;
+      }
+    } catch {
+      // Not the body we expected either; fall through and show what came back.
+    }
+  }
+  return body.replace(/<[^>]*>/g, "").trim() || fallback;
+}
 
-export async function login(user: string, password: string): Promise<boolean> {
-  await fetch(`${API_BASE}/admin/login`, {
+// --- Auth ---
+//
+// One endpoint, three verbs. This used to post a form at the Jinja login page,
+// which answered with a redirect on success and a re-rendered HTML page on
+// failure -- neither readable -- so logging in meant posting, ignoring the
+// answer, and then asking a second endpoint who we had turned out to be.
+
+/** Nobody, as the server describes it. Anonymous and guest are the same thing. */
+const NOBODY: Session = { authenticated: false, user: "", user_id: 0, role: "guest" };
+
+export async function login(name: string, password: string): Promise<Session> {
+  const res = await fetch(`${API_BASE}/ws/session`, {
     method: "POST",
-    body: new URLSearchParams({ user, password }),
-    redirect: "manual",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name, password } satisfies Credentials),
   });
-  // The login form answers with a redirect on success and a re-rendered page on
-  // failure, neither of which is worth parsing. Ask who we are instead.
-  return checkAuth();
+  if (res.status === 401) throw new Error("That name and password do not go together");
+  if (!res.ok) throw new Error(await explain(res, `Could not log in: ${res.status}`));
+  return res.json();
 }
 
 export async function logout(): Promise<void> {
-  await fetch(`${API_BASE}/admin/logout`, { redirect: "manual" });
+  await fetch(`${API_BASE}/ws/session`, { method: "DELETE" });
 }
 
-export async function checkAuth(): Promise<boolean> {
+/** Who this browser is. Never throws: a machine that cannot be reached is not
+ * a reason to show a logged-in screen. */
+export async function checkAuth(): Promise<Session> {
   try {
     const res = await fetch(`${API_BASE}/ws/session`);
-    if (!res.ok) return false;
-    const data = await res.json();
-    return Boolean(data.authenticated);
+    if (!res.ok) return NOBODY;
+    return await res.json();
   } catch {
-    return false;
+    return NOBODY;
   }
+}
+
+// --- Glasses ---
+//
+// A tag in the base of a glass is how a guest says who they are. Nothing here
+// knows where a tag came from: a reader wired to the machine, a phone holding
+// the glass against its back, and a typed-in string all post the same body.
+
+/** Read a tag. Claimed glasses log this browser in as whoever holds them. */
+export async function scanTag(nfc_uid: string): Promise<ScanResult> {
+  const res = await fetch(`${API_BASE}/ws/scan`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ nfc_uid }),
+  });
+  if (!res.ok) throw new Error(await explain(res, `Could not read that: ${res.status}`));
+  return res.json();
+}
+
+/**
+ * Tags, as the reader plugged into the machine reads them.
+ *
+ * The reader is a keyboard on the Pi and the screen that cares is a browser
+ * somewhere else, so scans arrive from the server rather than from this
+ * device. Server-sent events: one-way traffic, and EventSource reconnects by
+ * itself if the machine restarts mid-party.
+ *
+ * Returns the function that stops listening.
+ */
+export function watchScans(onScan: (nfcUid: string) => void): () => void {
+  const source = new EventSource(`${API_BASE}/ws/scans`);
+  source.addEventListener("scan", (event) => {
+    try {
+      const { nfc_uid } = JSON.parse((event as MessageEvent).data) as { nfc_uid?: string };
+      if (nfc_uid) onScan(nfc_uid);
+    } catch {
+      // A frame we cannot read is not a reason to tear the stream down; the
+      // next tap will send another.
+    }
+  });
+  return () => source.close();
+}
+
+/**
+ * Put a tag on the stream as though the reader had read it.
+ *
+ * For a machine with no reader plugged in. It goes through the same hub a real
+ * read goes through, so everything after this point is the real path rather
+ * than an imitation of it. Staff only.
+ */
+export async function simulateScan(nfc_uid: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/ws/scans`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ nfc_uid }),
+  });
+  if (!res.ok) throw new Error(await explain(res, `Could not simulate that: ${res.status}`));
+}
+
+/**
+ * Put a name on the glass in your hand, becoming that person while you hold it.
+ *
+ * Keyed by the tag rather than a row id, because the tag is what we have: it
+ * came off the glass a moment ago. A tag the machine has never seen becomes a
+ * glass, unless the bar has turned that off.
+ */
+export async function claimGlass(claim: GlassClaim): Promise<ScanResult> {
+  const res = await fetch(`${API_BASE}/ws/glasses/claim`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(claim),
+  });
+  if (!res.ok) throw new Error(await explain(res, `Could not claim it: ${res.status}`));
+  return res.json();
+}
+
+export async function releaseGlass(glassId: number): Promise<ScanResult> {
+  const res = await fetch(`${API_BASE}/ws/glasses/${glassId}/claim`, { method: "DELETE" });
+  if (!res.ok) throw new Error(await explain(res, `Could not put it down: ${res.status}`));
+  return res.json();
+}
+
+/**
+ * A photo of whoever is holding the glass, taken at the tablet.
+ *
+ * Sent after the claim, not with it: the claim is what creates the guest, and
+ * a picture needs a row to belong to.
+ */
+export async function uploadMyPhoto(file: File): Promise<{ url: string }> {
+  const formData = new FormData();
+  formData.append("file", file);
+  const res = await fetch(`${API_BASE}/ws/guests/me/photo`, {
+    method: "POST",
+    body: formData,
+  });
+  if (!res.ok) throw new Error(await explain(res, `Could not save the photo: ${res.status}`));
+  return res.json();
+}
+
+export async function fetchGlasses(): Promise<Glass[]> {
+  const res = await fetch(`${API_BASE}/ws/glasses`);
+  if (!res.ok) throw new Error(await explain(res, `Failed to fetch glasses: ${res.status}`));
+  return res.json();
+}
+
+export async function createGlass(draft: GlassDraft): Promise<Glass> {
+  const res = await fetch(`${API_BASE}/ws/glasses`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(draft),
+  });
+  if (!res.ok) throw new Error(await explain(res, `Could not add it: ${res.status}`));
+  return res.json();
+}
+
+export async function saveGlass(id: number, draft: GlassDraft): Promise<Glass> {
+  const res = await fetch(`${API_BASE}/ws/glasses/${id}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(draft),
+  });
+  if (!res.ok) throw new Error(await explain(res, `Could not save it: ${res.status}`));
+  return res.json();
+}
+
+export async function deleteGlass(id: number): Promise<void> {
+  const res = await fetch(`${API_BASE}/ws/glasses/${id}`, { method: "DELETE" });
+  if (!res.ok) throw new Error(await explain(res, `Could not remove it: ${res.status}`));
+}
+
+/** Everything back on the shelf. What closing time looks like. */
+export async function releaseAllGlasses(): Promise<void> {
+  const res = await fetch(`${API_BASE}/ws/glasses/release`, { method: "POST" });
+  if (!res.ok) throw new Error(await explain(res, `Could not clear them: ${res.status}`));
+}
+
+// --- People ---
+//
+// Administrators only: anyone who can edit this list can promote themselves,
+// so editing it and being an admin are the same privilege.
+
+export async function fetchUsers(): Promise<UserAccount[]> {
+  const res = await fetch(`${API_BASE}/ws/users`);
+  if (!res.ok) throw new Error(await explain(res, `Failed to fetch people: ${res.status}`));
+  return res.json();
+}
+
+export async function createUser(draft: UserDraft): Promise<UserAccount> {
+  const res = await fetch(`${API_BASE}/ws/users`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(draft),
+  });
+  if (!res.ok) throw new Error(await explain(res, `Could not add them: ${res.status}`));
+  return res.json();
+}
+
+/** Only what is sent changes. A blank password leaves the stored one alone. */
+export async function saveUser(id: number, draft: UserDraft): Promise<UserAccount> {
+  const res = await fetch(`${API_BASE}/ws/users/${id}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(draft),
+  });
+  if (!res.ok) throw new Error(await explain(res, `Could not save them: ${res.status}`));
+  return res.json();
+}
+
+export async function deleteUser(id: number): Promise<void> {
+  const res = await fetch(`${API_BASE}/ws/users/${id}`, { method: "DELETE" });
+  if (!res.ok) throw new Error(await explain(res, `Could not remove them: ${res.status}`));
 }
 
 export async function fetchStatus(): Promise<HardwareStatus> {
@@ -73,25 +295,20 @@ export async function pourDrink(
   opts: { batch?: boolean } = {}
 ): Promise<string> {
   // Keyed by id: a name stops matching the moment an ingredient is renamed.
-  const volumes: Record<string, number> = {};
+  const volumes: PourRequest["volumes"] = {};
   for (const v of pourVolumes) {
     volumes[String(v.ingredient_id)] = Math.round(v.ml);
   }
+  const order: PourRequest = opts.batch ? { volumes, batch: true } : { volumes };
   const res = await fetch(`${API_BASE}/ws/drink/${drinkId}/pour`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(opts.batch ? { volumes, batch: true } : { volumes }),
+    body: JSON.stringify(order),
   });
   if (!res.ok) {
     if (res.status === 503) throw new Error("Bartendro is busy");
-    if (res.status === 400) {
-      // The server says exactly what is wrong -- over a limit, not loaded --
-      // and that is far more use than a generic refusal.
-      const detail = await res.text().catch(() => "");
-      throw new Error(detail.replace(/<[^>]*>/g, "").trim() || "Cannot make this drink right now");
-    }
     if (res.status === 500) throw new Error("Bartendro hardware error");
-    throw new Error(`Pour failed: ${res.status}`);
+    throw new Error(await explain(res, `Pour failed: ${res.status}`));
   }
   const text = await res.text();
   if (text.trim() === "login required") throw new Error("Login required");
@@ -109,10 +326,7 @@ export async function pourDrink(
 async function act(path: string, init?: RequestInit): Promise<void> {
   const res = await fetch(`${API_BASE}${path}`, init);
   if (res.status === 401) throw new Error("Log in first");
-  if (!res.ok) {
-    const detail = await res.text().catch(() => "");
-    throw new Error(detail.replace(/<[^>]*>/g, "").trim() || `Failed: ${res.status}`);
-  }
+  if (!res.ok) throw new Error(await explain(res, `Failed: ${res.status}`));
   const body = (await res.json().catch(() => null)) as Outcome | null;
   if (body && body.ok === false) throw new Error(body.message || "That did not work");
 }
@@ -128,7 +342,7 @@ export async function fetchOptions(): Promise<SystemOptions> {
   return data.options;
 }
 
-export async function saveOptions(options: Partial<SystemOptions>): Promise<{ reload: boolean }> {
+export async function saveOptions(options: OptionsPatch): Promise<{ reload: boolean }> {
   const res = await fetch(`${API_BASE}/ws/options`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -147,9 +361,7 @@ export async function fetchDispensers(): Promise<DispenserInfo[]> {
 }
 
 /** Each row carries only what it means to change; the rest is left alone. */
-export async function saveDispensers(
-  config: { id: number; ingredient_id?: number; led_color?: string }[]
-): Promise<void> {
+export async function saveDispensers(config: DispenserSetting[]): Promise<void> {
   const res = await fetch(`${API_BASE}/ws/dispensers/save`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -176,7 +388,7 @@ export async function fetchIngredients(): Promise<Ingredient[]> {
   return res.json();
 }
 
-export async function saveIngredient(ingredient: Partial<Ingredient>): Promise<{ id: number }> {
+export async function saveIngredient(ingredient: IngredientDraft): Promise<{ id: number }> {
   const res = await fetch(`${API_BASE}/ws/ingredients/save`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -193,17 +405,14 @@ export async function saveIngredient(ingredient: Partial<Ingredient>): Promise<{
  * would walk the tree through states where two siblings share a rank -- and
  * strand it in one of them if the page died midway.
  */
-export async function saveIngredientsBulk(rows: BulkRow[]): Promise<void> {
+export async function saveIngredientsBulk(rows: IngredientPlacement[]): Promise<void> {
   if (rows.length === 0) return;
   const res = await fetch(`${API_BASE}/ws/ingredients/bulk`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(rows),
   });
-  if (!res.ok) {
-    const detail = await res.text().catch(() => "");
-    throw new Error(detail.trim() || `Failed to re-file ingredients: ${res.status}`);
-  }
+  if (!res.ok) throw new Error(await explain(res, `Failed to re-file ingredients: ${res.status}`));
 }
 
 // --- Recipes ---
@@ -220,7 +429,7 @@ export async function saveRecipe(recipe: RecipeDraft): Promise<Drink> {
 
 export async function bulkUpdateRecipes(
   ids: number[],
-  changes: { style?: string; available?: boolean }
+  changes: RecipeChanges
 ): Promise<{ updated: number }> {
   const res = await fetch(`${API_BASE}/ws/recipes/bulk`, {
     method: "POST",
@@ -273,14 +482,7 @@ async function imageFromUrl(
   formData.append("url", url);
   formData.append("mode", mode);
   const res = await fetch(`${API_BASE}${path}`, { method: "POST", body: formData });
-  if (!res.ok) {
-    const detail = await res.text().catch(() => "");
-    // The server explains exactly what went wrong -- unreachable, too big,
-    // not a picture -- and that is far more useful than the status code.
-    throw new Error(
-      detail.replace(/<[^>]*>/g, "").trim() || `Could not fetch that picture: ${res.status}`
-    );
-  }
+  if (!res.ok) throw new Error(await explain(res, `Could not fetch that picture: ${res.status}`));
   return res.json();
 }
 
@@ -346,11 +548,8 @@ export async function saveNetwork(
     body: JSON.stringify(config),
   });
   if (!res.ok) {
-    const detail = await res.text().catch(() => "");
-    if (res.status === 400)
-      throw new Error(detail.replace(/<[^>]*>/g, "").trim() || "Invalid network settings");
     if (res.status === 503) throw new Error("A network change is already in progress");
-    throw new Error(`Failed to apply network settings: ${res.status}`);
+    throw new Error(await explain(res, `Failed to apply network settings: ${res.status}`));
   }
   return res.json();
 }
@@ -483,18 +682,13 @@ export async function fetchStyles(): Promise<DrinkStyle[]> {
 }
 
 /** The whole list travels: reordering one section renumbers its neighbours. */
-export async function saveStyles(
-  styles: { id: number; name: string; sort_order: number }[]
-): Promise<DrinkStyle[]> {
+export async function saveStyles(styles: StyleDraft[]): Promise<DrinkStyle[]> {
   const res = await fetch(`${API_BASE}/ws/styles/save`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(styles),
   });
-  if (!res.ok) {
-    const detail = await res.text().catch(() => "");
-    throw new Error(detail.trim() || `Failed to save menu sections: ${res.status}`);
-  }
+  if (!res.ok) throw new Error(await explain(res, `Failed to save menu sections: ${res.status}`));
   return res.json();
 }
 
@@ -505,19 +699,14 @@ export async function deleteStyle(id: number): Promise<{ unfiled: number }> {
 }
 
 /** Where drinks sit: one drag renumbers everything it landed among. */
-export async function arrangeRecipes(
-  rows: { id: number; style_id: number; sort_order: number }[]
-): Promise<void> {
+export async function arrangeRecipes(rows: MenuPlacement[]): Promise<void> {
   if (rows.length === 0) return;
   const res = await fetch(`${API_BASE}/ws/recipes/arrange`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(rows),
   });
-  if (!res.ok) {
-    const detail = await res.text().catch(() => "");
-    throw new Error(detail.trim() || `Failed to rearrange the menu: ${res.status}`);
-  }
+  if (!res.ok) throw new Error(await explain(res, `Failed to rearrange the menu: ${res.status}`));
 }
 
 /**
@@ -529,22 +718,14 @@ export async function arrangeRecipes(
  */
 export async function saveIngredientComponents(
   id: number,
-  components: {
-    component_id: number;
-    parts: number;
-    share_group: number;
-    share_mode: ShareMode;
-  }[]
+  components: ComponentDraft[]
 ): Promise<IngredientComponent[]> {
   const res = await fetch(`${API_BASE}/ws/ingredients/${id}/components`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(components),
   });
-  if (!res.ok) {
-    const detail = await res.text().catch(() => "");
-    throw new Error(detail.trim() || `Failed to save the recipe: ${res.status}`);
-  }
+  if (!res.ok) throw new Error(await explain(res, `Failed to save the recipe: ${res.status}`));
   return res.json();
 }
 

@@ -7,10 +7,9 @@ import pytest
 from bartendro import db
 from bartendro.model.drink import Drink
 from bartendro.model.drink_ingredient import DrinkIngredient
-from bartendro.model.drink_log import DrinkLog
 from bartendro.model.drink_name import DrinkName
 from bartendro.model.ingredient import Ingredient
-from bartendro.model.shot_log import ShotLog
+from bartendro.model.pour import Pour, PourIngredient
 
 NOW = int(time.time())
 HOUR = 3600
@@ -31,14 +30,27 @@ def history(tree, options, globals_stub, client):
             db.session.add(DrinkIngredient(drink=d, ingredient=db.session.get(Ingredient, i), value=1))
         return d
 
+    def pour(made, when, size_ml, lines):
+        """One pour, and what actually left the bottles. `made` None is a shot."""
+        row = Pour(time=when,
+                   drink_id=made.id if made else None,
+                   drink_name=made.name.name if made else '',
+                   size_ml=size_ml)
+        db.session.add(row)
+        db.session.flush()
+        for ingredient_id, ml in lines.items():
+            db.session.add(PourIngredient(pour_id=row.id,
+                                          ingredient_id=ingredient_id, ml=ml))
+        return row
+
     old_fashioned = drink('Old Fashioned', [3])
     martini = drink('Martini', [11])
     db.session.flush()
 
-    DrinkLog(old_fashioned.id, NOW - HOUR, 90)
-    DrinkLog(old_fashioned.id, NOW - 2 * HOUR, 90)
-    DrinkLog(martini.id, NOW - 72 * HOUR, 120)
-    ShotLog(3, NOW - HOUR, 44)
+    pour(old_fashioned, NOW - HOUR, 90, {3: 90})
+    pour(old_fashioned, NOW - 2 * HOUR, 90, {3: 90})
+    pour(martini, NOW - 72 * HOUR, 120, {11: 120})
+    pour(None, NOW - HOUR, 44, {3: 44})
     db.session.commit()
     return client
 
@@ -83,6 +95,52 @@ def test_ingredients_count_drinks_and_shots_together(history):
     top = {i['name']: i['count'] for i in body['top_ingredients']}
     # Two Old Fashioneds plus a shot of the same bourbon.
     assert top['Eagle Rare'] == 3
+
+
+def test_ingredient_volumes_are_what_actually_left_the_bottles(history):
+    """The restocking question, which the report used to answer with zero.
+
+    It worked the volumes out by joining the log to the recipe as it stood --
+    and then reported `0 AS ml` for every drink ingredient regardless, so only
+    shots ever contributed. Two 90 ml Old Fashioneds and a 44 ml shot is 224 ml
+    of bourbon off the shelf.
+    """
+    _, body = report(history, '?hours=24')
+    volumes = {i['name']: i['volume_ml'] for i in body['top_ingredients']}
+    assert volumes['Eagle Rare'] == 224
+
+
+def test_editing_a_recipe_does_not_rewrite_what_was_poured(history):
+    """What went in the glass was settled the moment it was poured."""
+    from bartendro.model.drink import Drink as DrinkModel
+
+    old_fashioned = db.session.query(DrinkModel).join(DrinkName, DrinkModel.name_id == DrinkName.id) \
+                              .filter(DrinkName.name == 'Old Fashioned').one()
+    for line in list(old_fashioned.ingredients):
+        db.session.delete(line)
+    db.session.add(DrinkIngredient(drink=old_fashioned,
+                                   ingredient=db.session.get(Ingredient, 11), value=1))
+    db.session.commit()
+
+    _, body = report(history, '?hours=24')
+    volumes = {i['name']: i['volume_ml'] for i in body['top_ingredients']}
+    assert volumes['Eagle Rare'] == 224, "the bourbon still left the bottle"
+    assert "Tito's" not in volumes, "swapping the recipe does not pour vodka retroactively"
+
+
+def test_a_deleted_recipe_keeps_its_place_in_the_history(history):
+    from bartendro.model.drink import Drink as DrinkModel
+
+    martini = db.session.query(DrinkModel).join(DrinkName, DrinkModel.name_id == DrinkName.id) \
+                        .filter(DrinkName.name == 'Martini').one()
+    assert history.delete('/ws/recipe/%d' % martini.id).status_code == 200
+
+    _, body = report(history, '?hours=96')
+    names = {d['name']: d['count'] for d in body['top_drinks']}
+    assert names == {'Old Fashioned': 2, 'Martini': 1}
+    # The totals and the breakdown have to agree. An orphaned log row used to
+    # count in one and vanish from the other, with nothing saying why.
+    assert body['drinks']['count'] == sum(names.values())
 
 
 def test_a_fixed_window_works_too(history):

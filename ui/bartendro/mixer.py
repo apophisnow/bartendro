@@ -12,7 +12,6 @@ from bartendro.model.ingredient import Ingredient
 from bartendro import substitution, composition
 from bartendro.model.dispenser import Dispenser
 from bartendro.model.ingredient_component import IngredientComponent
-from bartendro.model.shot_log import ShotLog
 from bartendro.global_lock import BartendroLock
 from bartendro.error import BartendroBrokenError, BartendroCantPourError, BartendroCurrentSenseError, BartendroBusyError
 
@@ -121,10 +120,6 @@ class Mixer(object):
 
         with BartendroLock(app.globals):
             self.do_event(fsm.EVENT_MAKE_SHOT)
-            t = int(time())
-            slog = ShotLog(dispenser.ingredient.id, t, ml)
-            db.session.add(slog)
-            db.session.commit()
 
     def dispense_ml(self, dispenser, ml):
         r = Recipe()
@@ -143,7 +138,7 @@ class Mixer(object):
         self.recipe = r
 
         # `drink` is for the record of what was poured -- the log line, and
-        # the name in it. Writing the DrinkLog is the caller's job: it knows
+        # the name in it. Writing the Pour is the caller's job: it knows
         # what was asked for, where this only sees what the pumps were told,
         # and two writers meant the endpoints had to pass None here to avoid
         # being counted twice. Which they did, so every pour was logged as a

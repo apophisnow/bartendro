@@ -20,27 +20,31 @@ what let the frontend describe fields the server did not have.
 
 ## The contract between them
 
-`ui/bartendro/schema.py` holds a pydantic model per response, and the endpoints
-serialise through them. Everything else is generated from there:
+`ui/bartendro/schema.py` holds a pydantic model per response and per request
+body. The endpoints take their bodies through them and serialise their answers
+through them. Everything else is generated from there:
 
 ```
 ui/bartendro/schema.py   ->   ui/openapi.json   ->   frontend/src/schema.d.ts
                     uv run scripts/gen-openapi.py    npm run gen:api
 ```
 
-Two guards keep it honest. A response that does not match its model fails the
-request instead of quietly sending something else, and CI checks the committed
-spec and types are current -- so changing a response without regenerating
-breaks the build rather than the browser.
+Three guards keep it honest. A response that does not match its model fails the
+request instead of quietly sending something else. A body that does not match
+its model never reaches the view. And CI checks the committed spec and types are
+current -- so changing a shape without regenerating breaks the build rather than
+the browser.
 
 Every `/ws/` endpoint answers with JSON. Real failures are status codes (400
-bad ask, 401 logged out, 503 busy, 500 broken); something that can fail without
-being an error, like a pump that will not answer a ping, comes back as
+bad ask, 401 logged out, 422 a body that is not the shape the contract
+describes, 503 busy, 500 broken); something that can fail without being an
+error, like a pump that will not answer a ping, comes back as
 `{ok: false, message}` at 200.
 
 ## Quick start
 
 ```sh
+cd ui && uv run alembic upgrade head && cd ..   # after pulling a new migration
 ./scripts/dev.sh
 ```
 
@@ -48,6 +52,20 @@ Flask with simulated pumps, Vite in front of it, both on
 <http://localhost:5173>. Nothing needs to be plugged in. Ctrl-C stops both.
 
 Pass `--hardware` to talk to a router board wired to this machine instead.
+
+`ui/bartendro.db` is your own copy and is never committed. The schema it holds
+has to match the branch you are on, so run the upgrade above whenever a branch
+adds one -- otherwise the first request that touches the new tables is where
+you find out. To go back to a branch that predates a migration, downgrade
+first: `cd ui && uv run alembic downgrade 0007`.
+
+To work on a throwaway copy instead of your real one, set the database for both
+the migrations and the server:
+
+```sh
+cp ui/bartendro.db /tmp/scratch.db
+export BARTENDRO_DATABASE_URI=sqlite:////tmp/scratch.db
+```
 
 ## Setting up a robot
 
@@ -89,6 +107,52 @@ Four things on the machine are never overwritten by a deploy, because the
 robot's copies are the real ones: `ui/bartendro.db`, `ui/dispensers.json`
 (which pump is on which port), the uploaded images under
 `ui/content/static/images/`, and `.venv` (built for the Pi's architecture).
+
+## The tag reader
+
+Glasses carry an NFC tag, and a guest taps one to say who they are. The reader
+is a USB device plugged into the Pi that emulates a keyboard: it types the tag
+and presses Enter.
+
+That matters twice over. The keystrokes go to whatever has keyboard focus, so
+`bartendro/scanner.py` opens the device and **grabs** it -- a tag typed into a
+console login prompt is at best noise. And the reader is on the machine while
+the screen that cares is a browser somewhere else, so scans are pushed out over
+server-sent events at `/ws/scans` and the browser posts the tag back to
+`/ws/scan`, which is the same path a typed-in tag takes.
+
+The reader is found by name, because "a device with keys on it" also describes
+the keyboard somebody may be standing at:
+
+```sh
+# /etc/default/bartendro
+BARTENDRO_SCANNER_NAME=RFID          # substring of the device name (default)
+BARTENDRO_SCANNER=/dev/input/event3  # or say exactly which, skipping the search
+```
+
+`python3 -c "import evdev; print([evdev.InputDevice(p).name for p in evdev.list_devices()])"`
+lists what is plugged in. A udev rule giving the reader a stable symlink is
+worth it if event numbers move about; permissions are not an issue, since the
+service runs as root for the I²C bus anyway.
+
+Tags are never typed in as part of using the machine -- a glass is identified
+by being tapped, and nothing else. What a bench without a reader has instead is
+`POST /ws/scans`, which publishes a tag into the same hub the reader publishes
+into, so everything downstream is the real path rather than an imitation of it:
+
+```sh
+./scripts/tap.sh 04:A2:24:B1                 # the dev server
+./scripts/tap.sh 04A224B1 bartendro.local    # a real machine
+```
+
+Staff-only, since putting arbitrary tags on every screen in the building is not
+something to leave open; `BARTENDRO_USER` and `BARTENDRO_PASSWORD` override the
+credentials. The glasses page has the same thing behind "No reader plugged in?
+Simulate a tap", for when you are already looking at it.
+
+None of it is required to pour. No reader, no `evdev`, or a device that will
+not open leaves the machine serving drinks exactly as before; guests just go
+unattributed.
 
 ## Tests
 

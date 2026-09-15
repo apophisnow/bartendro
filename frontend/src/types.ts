@@ -1,21 +1,21 @@
 /**
  * The API contract, as TypeScript.
  *
- * The response shapes are not written here any more -- they are aliases into
+ * Nothing here describes a shape. Every type below is an alias into
  * `schema.d.ts`, which is generated from `../ui/openapi.json`, which is
- * generated from the pydantic models the Flask endpoints serialise through.
- * One description of the API, in `ui/bartendro/schema.py`, and this file
- * cannot disagree with it.
+ * generated from the pydantic models the Flask endpoints take their bodies
+ * through and serialise their answers through. One description of the API, in
+ * `ui/bartendro/schema.py`, and this file cannot disagree with it.
  *
- * To change a response: edit the model, then
+ * To change either half of the contract: edit the model, then
  *
  *     uv run scripts/gen-openapi.py && (cd frontend && npm run gen:api)
  *
- * CI runs `gen-openapi.py --check`, so a response that changed without the
- * spec being regenerated fails the build rather than the browser.
+ * CI runs `gen-openapi.py --check`, so a shape that changed without the spec
+ * being regenerated fails the build rather than the browser.
  *
- * What is still hand-written below is everything the server does not yet
- * model: request bodies, and the few shapes that only exist in the UI.
+ * What remains hand-written is the handful of shapes that never cross the
+ * wire, at the foot of the file.
  */
 
 import type { components } from "./schema";
@@ -48,6 +48,24 @@ export type WifiNetwork = S["WifiNetwork"];
 export type PourReport = S["PourReport"];
 export type Trending = S["Trending"];
 export type DebugInfo = S["DebugInfo"];
+
+/** Who this browser is logged in as. */
+export type Session = S["Session"];
+
+/** Someone the machine knows. Never carries a password. */
+export type UserAccount = S["UserAccount"];
+
+/** What someone may do. Guest is authenticated without being authorised. */
+export type Role = Session["role"];
+
+/** A physical glass with an NFC tag in its base. */
+export type Glass = S["Glass"];
+
+/** What a swipe of a tag turned out to mean. */
+export type ScanResult = S["ScanResult"];
+
+/** unknown: nobody entered that tag. unclaimed: ask who this is. claimed: they are logged in. */
+export type ScanStatus = ScanResult["status"];
 
 /** Whether the machine can pour right now, and why not if it cannot. */
 export type HardwareStatus = S["Status"];
@@ -104,48 +122,92 @@ export const INGREDIENT_CHARACTERS: Record<number, string> = {
   6: "Garnish",
 };
 
-// --- Requests and UI-only shapes, hand-written ----------------------------
+// --- Requests, generated --------------------------------------------------
 //
-// The server does not model request bodies yet, so these are still a
-// transcription. They are the next thing to generate.
+// What each endpoint accepts. These are shaped the opposite way round from the
+// responses above: a field with a default is optional here, because the caller
+// may leave it out, where a response always carries every field.
+//
+// `Required<...>` is how a screen says it holds a complete one. The recipe
+// editor always has a name, a list of steps and a list of lines, even when
+// they are empty -- what is optional is what may be left out of the *request*,
+// not what the editor is allowed to be missing.
+
+/** A glass being entered or corrected. */
+export type GlassDraft = S["GlassDraft"];
+
+/** Who is picking a glass up. */
+export type GlassClaim = S["GlassClaim"];
+
+/** Who you say you are, and what proves it. */
+export type Credentials = S["Credentials"];
+
+/** A person being added or changed. An absent field is left as it was. */
+export type UserDraft = S["UserDraft"];
+
+/** How much of what to put in the glass. */
+export type PourRequest = S["PourRequest"];
+
+/** A recipe as the save endpoint accepts it. Only the name is required. */
+export type RecipeDraft = S["RecipeDraft"];
+
+/** One recipe line as it is sent. */
+export type DraftIngredient = S["DraftIngredient"];
+
+/** One instruction as it is sent. */
+export type DraftStep = S["DraftStep"];
+
+/**
+ * A recipe with every field settled: what the editor holds while you type.
+ *
+ * `style` is left out rather than filled in. Naming a section in words is for
+ * importing a recipe from somewhere that has no ids; the editor picks one from
+ * the menu it already loaded, so it always has an id to send.
+ */
+export type RecipeDraftState = Required<Omit<RecipeDraft, "style" | "steps" | "ingredients">> & {
+  steps: DraftStepState[];
+  ingredients: DraftIngredientState[];
+};
+
+/** One line of the recipe being edited, every field settled. */
+export type DraftIngredientState = Required<DraftIngredient>;
+
+/** One instruction being edited, every field settled. */
+export type DraftStepState = Required<DraftStep>;
+
+/** A catalogue row being saved. An absent field is left as it was. */
+export type IngredientDraft = S["IngredientDraft"];
+
+/** Where one ingredient sits in the tree. Structure only. */
+export type IngredientPlacement = S["IngredientPlacement"];
+
+/** What an ingredient is made of, as one share of a mix. */
+export type ComponentDraft = S["ComponentDraft"];
+
+/** What is in one bottle, and what colour its pump glows. */
+export type DispenserSetting = S["DispenserSetting"];
+
+/** A section of the menu being created, renamed or reordered. id 0 creates. */
+export type StyleDraft = S["StyleDraft"];
+
+/** Where one drink sits on the menu. */
+export type MenuPlacement = S["MenuPlacement"];
+
+/** What a bulk edit sets across many recipes. */
+export type RecipeChanges = S["RecipeChanges"];
+
+/** Options to write. Anything left out keeps the value the machine has. */
+export type OptionsPatch = S["OptionsPatch"];
+
+/** Run our own access point, or join an existing network. */
+export type NetworkConfig = S["NetworkConfig"];
+
+// --- UI-only shapes --------------------------------------------------------
+//
+// What is left: shapes that exist on this side of the wire and nowhere else.
 
 /** A named amount offered on the pour screen. */
 export interface PourVolume {
   name: string;
   ml: number;
-}
-
-/** One ingredient line while a recipe is being edited. */
-export interface DraftIngredient {
-  ingredient_id: number;
-  value: number;
-  unit: UnitName;
-  /** Index into the draft's steps, or null for the implicit dispensing step. */
-  step: number | null;
-  manual: boolean;
-}
-
-/** A recipe in the shape the save endpoint accepts. */
-export interface RecipeDraft {
-  id: number;
-  name: string;
-  desc: string;
-  /** The menu section, by id. 0 for unfiled. */
-  style_id: number;
-  sugg_size: number;
-  available: boolean;
-  image_light: string;
-  image_dark: string;
-  steps: { text: string }[];
-  ingredients: DraftIngredient[];
-}
-
-export interface NetworkConfig {
-  mode: WifiMode;
-  ssid?: string;
-  /** Omit to keep the stored password; the server never returns it. */
-  passwd?: string;
-  hidden?: boolean;
-  ap_ssid?: string;
-  ap_passwd?: string;
 }

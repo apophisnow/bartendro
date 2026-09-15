@@ -8,7 +8,7 @@ from tempfile import mktemp
 from sqlalchemy import asc, func
 from bartendro import app, db, mixer
 from flask import Flask, request
-from flask_login import login_required, logout_user
+from flask_login import logout_user
 from werkzeug.exceptions import InternalServerError, BadRequest
 from bartendro.model.option import Option
 from bartendro.options import bartendro_options
@@ -18,8 +18,10 @@ import logging
 log = logging.getLogger('bartendro')
 from spectree import Response as Spec
 from bartendro.spec import api
+from bartendro.auth import admin_required
 from bartendro.schema import (Outcome, SystemOptions, OptionsResponse,
-                              OptionsSaved, DisplayOptions, UploadAccepted)
+                              OptionsSaved, DisplayOptions, UploadAccepted,
+                              OptionsSave, UploadConfirm)
 
 DB_BACKUP_DIR = '.db-backups'
 
@@ -41,6 +43,7 @@ DISPLAY_OPTIONS = (
     'strength_steps',
     'use_shotbot_ui',
     'must_login_to_dispense',
+    'guests_may_add_glasses',
     'max_ingredient_ml',
 )
 
@@ -71,7 +74,7 @@ def ws_display_options():
 # shapes, and a single function cannot declare both.
 
 @app.route('/ws/options', methods=["GET"])
-@login_required
+@admin_required
 @api.validate(resp=Spec(HTTP_200=OptionsResponse))
 def ws_options_get():
     """Every option, typed."""
@@ -88,19 +91,20 @@ def ws_options_get():
 
 
 @app.route('/ws/options', methods=["POST"])
-@login_required
-@api.validate(resp=Spec(HTTP_200=OptionsSaved))
+@admin_required
+@api.validate(json=OptionsSave, resp=Spec(HTTP_200=OptionsSaved))
 def ws_options_save():
     """Write the options that were sent, and only those."""
 
-    try:
-        data = request.json['options']
-        logout = request.json['logout']
-    except (KeyError, TypeError):
-        raise BadRequest("send {'options': {...}, 'logout': false}")
-
-    if logout:
+    body = request.context.json
+    if body.logout:
         logout_user()
+
+    # exclude_unset, so this stays a patch: the model names every option and
+    # would otherwise hand back a full set of defaults to write over the lot.
+    # The values arrive typed, so a number sent as a string is stored as the
+    # number load_options() expects to read back.
+    data = body.options.model_dump(exclude_unset=True)
 
     # Update only the keys actually sent. This used to delete the whole options
     # table and rewrite it from the payload, which meant any partial save
@@ -109,6 +113,13 @@ def ws_options_save():
     # own hotspot at the next boot. It also made saving one switch rewrite
     # every row, which matters on an SD card.
     for key, value in data.items():
+        # The column is text and load_options() reads a flag back with int(),
+        # so a bool is stored as 1/0. Without this the skip below never fired
+        # for a flag: the stored form of True is "1", which never matches
+        # str(True), and every save of a switch rewrote the row.
+        if isinstance(value, bool):
+            value = int(value)
+
         option = Option.query.filter_by(key=key).first()
         if option:
             # Skip writes that change nothing, so a live-updating UI does not
@@ -130,7 +141,7 @@ def ws_options_save():
     return OptionsSaved(reload=reload)
 
 @app.route('/ws/upload', methods=["POST"])
-@login_required
+@admin_required
 @api.validate(resp=Spec(HTTP_200=UploadAccepted))
 def ws_upload():
     """Take a database file and check it parses. Nothing is replaced yet."""
@@ -153,15 +164,12 @@ def ws_upload():
     # quoted blob the caller had to parse twice. api.ts carried the workaround.
     return UploadAccepted(file_name=file_name)
 @app.route('/ws/upload/confirm', methods=["POST"])
-@login_required
-@api.validate(resp=Spec(HTTP_200=Outcome))
+@admin_required
+@api.validate(json=UploadConfirm, resp=Spec(HTTP_200=Outcome))
 def ws_upload_confirm():
     """Put an uploaded database in place, keeping the old one."""
 
-    try:
-        file_name = request.json['file_name']
-    except (KeyError, TypeError):
-        raise BadRequest("send {'file_name': ...} from /ws/upload")
+    file_name = request.context.json.file_name
 
     log.info("Moving %s into place", file_name)
 

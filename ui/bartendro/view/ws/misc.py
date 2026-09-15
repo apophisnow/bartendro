@@ -1,18 +1,23 @@
 # -*- coding: utf-8 -*-
 import os
-from time import sleep
+from time import sleep, time
 import json
 import threading
 import subprocess
 import logging
-from werkzeug.exceptions import ServiceUnavailable, InternalServerError, BadRequest
+from werkzeug.exceptions import (ServiceUnavailable, InternalServerError,
+                                 BadRequest, Unauthorized)
 from bartendro import app, db, SQLALCHEMY_DATABASE_FILE, fsm, STATIC_FOLDER
 from flask import Flask, request, Response
 from spectree import Response as Spec
 from bartendro.spec import api
-from bartendro.schema import Ok, Outcome, Status, Session, Restarting
-from flask_login import login_required, current_user
+from bartendro.auth import admin_required, staff_required
+from bartendro.schema import (Ok, Outcome, Status, Session, Restarting,
+                              Credentials)
+from flask_login import login_user, logout_user, current_user
 from bartendro.model.drink import Drink
+from bartendro.model.user import ROLE_GUEST
+from bartendro.auth import authenticate
 from bartendro.model.ingredient import Ingredient
 from bartendro.error import BartendroBusyError, BartendroBrokenError, BartendroCantPourError, BartendroCurrentSenseError
 import codecs
@@ -21,7 +26,7 @@ import sqlite3
 log = logging.getLogger('bartendro')
 
 @app.route('/ws/reset')
-@login_required
+@staff_required
 @api.validate(resp=Spec(HTTP_200=Ok))
 def ws_reset():
     driver = app.driver
@@ -34,7 +39,7 @@ def ws_reset():
     return Ok()
 
 @app.route('/ws/test')
-@login_required
+@staff_required
 @api.validate(resp=Spec(HTTP_200=Outcome))
 def ws_test_chain():
     """Ping every pump that should be there, and say which one did not answer."""
@@ -50,7 +55,7 @@ def ws_test_chain():
     return Outcome(ok=True)
 
 @app.route('/ws/checklevels')
-@login_required
+@staff_required
 @api.validate(resp=Spec(HTTP_200=Ok))
 def ws_check_levels():
     mixer = app.mixer
@@ -66,7 +71,7 @@ def ws_check_levels():
     return Ok()
 
 @app.route('/ws/download/bartendro.db')
-@login_required
+@admin_required
 def ws_download_db():
 
     # Flush anything the ORM is still holding, so the snapshot below includes
@@ -167,24 +172,70 @@ def ws_status():
     )
 
 
+def session_for():
+    """This browser's session, for whoever is holding it.
+
+    Nobody logged in reads as a guest rather than as a blank: an anonymous
+    browser may do exactly what a guest may do -- read the menu, and pour if
+    the machine allows it -- so a screen asks one question instead of two.
+    """
+    if not current_user.is_authenticated:
+        return Session(authenticated=False, role=ROLE_GUEST)
+    return Session(
+        authenticated=True,
+        user=current_user.name or '',
+        user_id=current_user.id or 0,
+        role=current_user.role,
+    )
+
+
 @app.route('/ws/session')
 @api.validate(resp=Spec(HTTP_200=Session))
 def ws_session():
-    """Whether this browser is logged in.
+    """Who this browser is logged in as.
 
     The UI used to answer this by requesting an admin endpoint and sniffing the
     content type of whatever came back, which silently mistook a JSON body
     served as text/html for a login page. An explicit endpoint that always
     answers 200 leaves nothing to infer.
     """
-    return Session(
-        authenticated=bool(current_user.is_authenticated),
-        user=getattr(current_user, 'username', '') or '',
-    )
+    return session_for()
+
+
+@app.route('/ws/session', methods=['POST'])
+@api.validate(json=Credentials, resp=Spec(HTTP_200=Session))
+def ws_session_start():
+    """Log in, and say who that turned out to be.
+
+    JSON rather than a form posted at a Jinja page, which is what the frontend
+    had to do -- it could not read the answer either, since success was a
+    redirect and failure was a re-rendered HTML page, so it logged in and then
+    asked a second endpoint who it was.
+
+    A wrong password is a 401 with nothing in it. Which of the name and the
+    password was wrong is not the asker's business.
+    """
+    body = request.context.json
+    user = authenticate(body.name, body.password)
+    if user is None:
+        raise Unauthorized("That name and password do not go together")
+
+    login_user(user)
+    user.last_seen = int(time())
+    db.session.commit()
+    return session_for()
+
+
+@app.route('/ws/session', methods=['DELETE'])
+@api.validate(resp=Spec(HTTP_200=Session))
+def ws_session_end():
+    """Log out. Answers with the session that is left, which is nobody's."""
+    logout_user()
+    return session_for()
 
 
 @app.route('/ws/restart', methods=['POST'])
-@login_required
+@admin_required
 @api.validate(resp=Spec(HTTP_200=Restarting))
 def ws_restart():
     """Start the server again, a moment from now.

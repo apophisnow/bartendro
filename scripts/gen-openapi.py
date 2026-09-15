@@ -50,6 +50,49 @@ def build():
 THEIR_MODELS = ("ValidationError", "ValidationErrorElement")
 
 
+def _refs(node):
+    """Every "#/components/schemas/X" name mentioned anywhere under `node`."""
+    if isinstance(node, dict):
+        ref = node.get("$ref")
+        if isinstance(ref, str) and ref.startswith("#/components/schemas/"):
+            yield ref.rsplit("/", 1)[1]
+        for value in node.values():
+            yield from _refs(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from _refs(value)
+
+
+def request_models(spec):
+    """The schemas a caller sends, rather than ones it receives.
+
+    Found by following every requestBody through to the models nested inside
+    it, so OptionsPatch is recognised by way of OptionsSave. A model reachable
+    from a request is left out of require_every_field below: a request field
+    with a default is genuinely optional, which is the exact opposite of a
+    response field with a default.
+
+    A model used by both would come out of here as a request, which is the
+    safe way round -- a caller guarding a field it did not need to is a
+    nuisance, whereas trusting a field that is absent is a bug.
+    """
+    schemas = spec.get("components", {}).get("schemas", {})
+    found = set()
+    pending = [
+        name
+        for path in spec.get("paths", {}).values()
+        for operation in path.values()
+        for name in _refs(operation.get("requestBody") or {})
+    ]
+    while pending:
+        name = pending.pop()
+        if name in found:
+            continue
+        found.add(name)
+        pending.extend(_refs(schemas.get(name, {})))
+    return found
+
+
 def require_every_field(spec):
     """Mark every property of our response models required.
 
@@ -64,8 +107,9 @@ def require_every_field(spec):
     Optionality that is real survives this: `Optional[int]` is `int | null`,
     which is a value, not a missing key.
     """
+    skip = set(THEIR_MODELS) | request_models(spec)
     for name, schema in spec.get("components", {}).get("schemas", {}).items():
-        if name in THEIR_MODELS:
+        if name in skip:
             continue
         properties = schema.get("properties")
         if properties:

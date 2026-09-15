@@ -1,0 +1,239 @@
+# -*- coding: utf-8 -*-
+"""The tag reader, which the Pi sees as a keyboard.
+
+These readers type. Hold a glass against one and it sends the tag as
+keystrokes and an Enter, exactly as if somebody had typed it -- which is
+convenient until you remember that whatever has keyboard focus receives it.
+So the device is opened directly and grabbed, and the keystrokes never reach a
+console, a login prompt, or anything else.
+
+Two halves, deliberately separable:
+
+  Decoder   turns key events into a tag. Pure, so the whole of the awkward
+            part -- shifted characters, separators, readers that send Enter
+            twice -- is testable with no hardware and no root.
+  Hub       hands a scan to every screen that is listening.
+
+The reader is on the machine, and the screen that cares is a browser somewhere
+else, which is the whole reason the hub exists. What the browser does with a
+tag is its business: this module knows nothing about glasses or guests.
+"""
+
+import logging
+import os
+import queue
+import threading
+import time
+
+log = logging.getLogger('bartendro')
+
+#: Keys a reader can plausibly send. Everything else is ignored rather than
+#: guessed at -- a stray keypress should not corrupt a tag.
+KEYS = {}
+for digit in range(10):
+    KEYS['KEY_%d' % digit] = str(digit)
+for code in range(ord('A'), ord('Z') + 1):
+    KEYS['KEY_%s' % chr(code)] = chr(code)
+#: Separators, because readers disagree about them. Kept rather than dropped
+#: here so a tag arrives as the reader meant it; normalise() upstream is what
+#: makes 04:A2:24:B1 and 04a224b1 one glass.
+KEYS['KEY_MINUS'] = '-'
+KEYS['KEY_SEMICOLON'] = ':'
+
+TERMINATORS = ('KEY_ENTER', 'KEY_KPENTER', 'KEY_TAB')
+
+#: A tag that has been arriving for longer than this was not one tag. Readers
+#: are fast; a person at a keyboard is not, and a half-finished read that was
+#: interrupted should not merge into the next one.
+PARTIAL_SECONDS = 2.0
+
+#: Nothing sane is this long. A reader stuck sending characters must not grow
+#: a string without limit.
+MAX_LENGTH = 64
+
+
+class Decoder(object):
+    """Key names in, whole tags out.
+
+    `feed` returns a tag when one is complete and None otherwise, so a caller
+    is a loop and nothing else.
+    """
+
+    def __init__(self, now=time.monotonic):
+        self._now = now
+        self._chars = []
+        self._started = 0.0
+
+    def feed(self, key_name, shifted=False):
+        if self._chars and self._now() - self._started > PARTIAL_SECONDS:
+            # Whatever that was, it was not the front of this tag.
+            self._chars = []
+
+        if key_name in TERMINATORS:
+            tag = ''.join(self._chars)
+            self._chars = []
+            # A reader that sends Enter twice, or an Enter from a person
+            # leaning on the keyboard, is not an empty scan.
+            return tag or None
+
+        char = KEYS.get(key_name)
+        if char is None:
+            return None
+        if not self._chars:
+            self._started = self._now()
+        if len(self._chars) < MAX_LENGTH:
+            self._chars.append(char.upper() if shifted else char)
+        return None
+
+
+class Hub(object):
+    """Fans one scan out to every screen that is listening.
+
+    A queue per listener rather than a shared one: a scan goes to all of them,
+    and a browser that has stopped reading must not take the tag away from the
+    kiosk. Bounded, so that same dead browser cannot grow without limit --
+    stale scans are dropped, because the newest is the only one worth having.
+    """
+
+    def __init__(self, depth=8):
+        self._depth = depth
+        self._lock = threading.Lock()
+        self._listeners = set()
+
+    def subscribe(self):
+        listener = queue.Queue(maxsize=self._depth)
+        with self._lock:
+            self._listeners.add(listener)
+        return listener
+
+    def unsubscribe(self, listener):
+        with self._lock:
+            self._listeners.discard(listener)
+
+    def publish(self, tag):
+        with self._lock:
+            listeners = list(self._listeners)
+        for listener in listeners:
+            try:
+                listener.put_nowait(tag)
+            except queue.Full:
+                # Drop the oldest and take the newest: a screen catching up
+                # wants the glass in somebody's hand now, not five minutes ago.
+                try:
+                    listener.get_nowait()
+                    listener.put_nowait(tag)
+                except (queue.Empty, queue.Full):
+                    pass
+
+    @property
+    def listeners(self):
+        with self._lock:
+            return len(self._listeners)
+
+
+hub = Hub()
+
+
+# --- the device -------------------------------------------------------------
+
+#: Substring of the reader's name, for finding it among the input devices. A
+#: full path in BARTENDRO_SCANNER skips the search entirely, which is what a
+#: udev rule and a stable symlink are for.
+DEFAULT_NAME_HINT = 'RFID'
+
+SHIFTS = ('KEY_LEFTSHIFT', 'KEY_RIGHTSHIFT')
+
+
+def find_device(name_hint=None):
+    """The reader, by path or by name. None when there is nothing plugged in.
+
+    Named rather than guessed: any keyboard would match "a device with keys on
+    it", and grabbing the wrong one takes the machine's own keyboard away from
+    whoever is standing at it.
+    """
+    from evdev import InputDevice, list_devices
+
+    path = os.environ.get('BARTENDRO_SCANNER')
+    if path:
+        return InputDevice(path)
+
+    hint = (name_hint or os.environ.get('BARTENDRO_SCANNER_NAME')
+            or DEFAULT_NAME_HINT).lower()
+    for candidate in list_devices():
+        device = InputDevice(candidate)
+        if hint in (device.name or '').lower():
+            return device
+        device.close()
+    return None
+
+
+def read_forever(device, on_scan):
+    """Grab the reader and hand every completed tag to `on_scan`.
+
+    Grabbed exclusively: these readers type, and a tag typed into a console
+    login prompt is at best noise and at worst a password field.
+    """
+    from evdev import categorize, ecodes
+
+    decoder = Decoder()
+    shift = False
+
+    device.grab()
+    try:
+        for event in device.read_loop():
+            if event.type != ecodes.EV_KEY:
+                continue
+            key = categorize(event)
+            name = key.keycode if isinstance(key.keycode, str) else key.keycode[0]
+
+            if name in SHIFTS:
+                shift = key.keystate != key.key_up
+                continue
+            if key.keystate != key.key_down:
+                continue
+
+            tag = decoder.feed(name, shifted=shift)
+            if tag:
+                on_scan(tag)
+    finally:
+        try:
+            device.ungrab()
+        except Exception:
+            pass
+
+
+def start(app):
+    """Watch for a reader, if this machine has one.
+
+    Never fatal. A missing reader, a missing evdev, or a device that cannot be
+    grabbed all leave the machine pouring drinks exactly as before -- guests
+    just have to be told apart some other way, which is what the typed-in tag
+    on the welcome screen is for.
+    """
+
+    try:
+        device = find_device()
+    except ImportError:
+        log.info("No evdev; tag reader disabled. Tags can still be typed in.")
+        return None
+    except Exception as err:
+        log.warning("Could not look for a tag reader: %s", err)
+        return None
+
+    if device is None:
+        log.info("No tag reader found. Tags can still be typed in.")
+        return None
+
+    log.info("Tag reader: %s on %s", device.name, device.path)
+
+    def run():
+        try:
+            read_forever(device, hub.publish)
+        except Exception as err:
+            # Unplugged mid-party, most likely. Worth a line in the log and
+            # nothing more: the bar keeps working.
+            log.warning("Tag reader stopped: %s", err)
+
+    thread = threading.Thread(target=run, name='tag-reader', daemon=True)
+    thread.start()
+    return thread

@@ -119,7 +119,9 @@ export default function ReportPage() {
             title="Top drinks"
             empty="No drinks poured in this period."
             rows={report.top_drinks.map((d) => ({
-              key: d.drink_id,
+              // Keyed by name, not id: the report groups by the name a pour
+              // was made under, and a deleted recipe has no id left to key on.
+              key: d.name,
               name: d.name,
               count: d.count,
               detail: volume(d.volume_ml),
@@ -161,7 +163,7 @@ function Ranked({
   title: string;
   hint?: string;
   empty: string;
-  rows: { key: number; name: string; count: number; detail: string }[];
+  rows: { key: string | number; name: string; count: number; detail: string }[];
 }) {
   const most = Math.max(1, ...rows.map((r) => r.count));
   return (

@@ -25,7 +25,13 @@ ui/version.txt
 # otherwise land in the repo history for good.
 ui/content/static/images/drinks/
 ui/content/static/images/ingredients/
+ui/content/static/images/guests/
 
 # Which pump is on which port. A fact about one particular machine,
 # written by the server and never by hand.
 ui/dispensers.json
+
+# This machine's session signing key, made on first boot. A secret, and a fact
+# about one machine: committing it would put every deployment back on a shared
+# key, which is exactly what it replaced.
+ui/instance/

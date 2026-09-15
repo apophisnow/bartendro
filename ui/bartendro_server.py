@@ -106,6 +106,12 @@ parser.add_argument(
     default=False,
     action='store_true'
 )
+parser.add_argument(
+    "--reload",
+    help="Restart when a source file changes. For development only.",
+    default=False,
+    action='store_true'
+)
 
 args = parser.parse_args()
 
@@ -282,4 +288,14 @@ with app.app_context():
         # and tells them to stop answering; the other asks afterwards and hears
         # nothing, and it is the second one that serves the pages. A machine
         # with fifteen working pumps reports none.
-        app.run(host=args.host, port=args.port, use_reloader=False)
+        # Watches the tag reader, if this machine has one plugged in. Never
+        # fatal: without one the bar still pours, guests just go unattributed
+        # -- and a bench can put tags on the stream with POST /ws/scans.
+        from bartendro import scanner
+        scanner.start(app)
+
+        # The reloader runs the app in a child process and restarts it when a
+        # file changes: what you want while writing code, and never what you
+        # want on the robot, where it would open the serial port twice and grab
+        # the tag reader twice. dev.sh passes it only alongside --software-only.
+        app.run(host=args.host, port=args.port, use_reloader=args.reload)

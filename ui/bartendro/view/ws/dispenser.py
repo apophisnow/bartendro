@@ -8,7 +8,7 @@ from werkzeug.exceptions import (ServiceUnavailable, InternalServerError,
 from bartendro import app, db, mixer, naming
 from bartendro.palette import distinct_colours
 from flask import Flask, request
-from flask_login import login_required, current_user
+from flask_login import current_user
 from bartendro.model.drink import Drink
 from bartendro.model.ingredient import Ingredient
 from bartendro.model.dispenser import Dispenser
@@ -17,8 +17,10 @@ from bartendro.error import BartendroBusyError, BartendroBrokenError, BartendroC
 from bartendro.router.driver import MOTOR_DIRECTION_FORWARD, MOTOR_DIRECTION_BACKWARD
 from spectree import Response as Spec
 from bartendro.spec import api
+from bartendro.auth import admin_required, staff_required
 from bartendro.schema import (Ok, Outcome, DispenserInfo, DispenserTicks,
-                              LedsApplied, ColoursAssigned)
+                              LedsApplied, ColoursAssigned, DispenserSettings,
+                              ColourAssignment)
 
 log = logging.getLogger('bartendro')
 
@@ -35,7 +37,7 @@ def _connected(index):
 
 
 @app.route('/ws/dispensers')
-@login_required
+@staff_required
 @api.validate(resp=Spec(HTTP_200=List[DispenserInfo]))
 def ws_dispensers_list():
     dispensers = db.session.query(Dispenser).order_by(Dispenser.id).all()
@@ -58,19 +60,25 @@ def ws_dispensers_list():
 
 
 @app.route('/ws/dispensers/save', methods=['POST'])
-@login_required
-@api.validate(resp=Spec(HTTP_200=Ok))
+@admin_required
+@api.validate(json=DispenserSettings, resp=Spec(HTTP_200=Ok))
 def ws_dispensers_save():
-    data = request.json
+    """What is in each bottle, and what colour its pump glows.
+
+    A row carries only what it means to change -- `model_fields_set` is the
+    difference between a colour that was cleared and one that was not
+    mentioned, which a model full of defaults would flatten into each other.
+    """
     relit = []
-    for item in data:
-        d = db.session.query(Dispenser).filter_by(id=item['id']).first()
+    for item in request.context.json.root:
+        d = db.session.query(Dispenser).filter_by(id=item.id).first()
         if not d:
             continue
-        if 'ingredient_id' in item:
-            d.ingredient_id = item['ingredient_id']
-        if 'led_color' in item:
-            colour = (item['led_color'] or '').strip()
+        sent = item.model_fields_set
+        if 'ingredient_id' in sent:
+            d.ingredient_id = item.ingredient_id
+        if 'led_color' in sent:
+            colour = item.led_color.strip()
             if colour and parse_colour(colour) is None:
                 raise BadRequest("A colour looks like #rrggbb, not %r" % colour)
             d.led_color = colour
@@ -94,20 +102,24 @@ def ws_dispensers_save():
     return Ok()
 
 
+# Running a pump by hand, stopping it, reading its ticks: bar-side maintenance
+# rather than serving a drink, so these want a staff login. They used to be
+# governed by must_login_to_dispense -- which is about whether a *customer*
+# must say who they are before being served -- and `off`, `test` and `ticks`
+# were not governed by anything at all, so anyone on the machine's own wifi
+# could run a bottle dry.
+
 @app.route('/ws/dispenser/<int:disp>/on')
+@staff_required
 @api.validate(resp=Spec(HTTP_200=Outcome))
 def ws_dispenser_on(disp):
-    if app.options.must_login_to_dispense and not current_user.is_authenticated:
-        raise Unauthorized("Log in to use the pumps")
-
     return run_dispenser(disp, True)
 
+
 @app.route('/ws/dispenser/<int:disp>/on/reverse')
+@staff_required
 @api.validate(resp=Spec(HTTP_200=Outcome))
 def ws_dispenser_reverse(disp):
-    if app.options.must_login_to_dispense and not current_user.is_authenticated:
-        raise Unauthorized("Log in to use the pumps")
-
     return run_dispenser(disp, False)
 
 def run_dispenser(disp, forward):
@@ -124,6 +136,7 @@ def run_dispenser(disp, forward):
     return Outcome(ok=True)
 
 @app.route('/ws/dispenser/<int:disp>/off')
+@staff_required
 @api.validate(resp=Spec(HTTP_200=Outcome))
 def ws_dispenser_off(disp):
     if app.options.must_login_to_dispense and not current_user.is_authenticated:
@@ -145,6 +158,7 @@ def ws_dispenser_off(disp):
     return Outcome(ok=not err, message=err)
 
 @app.route('/ws/dispenser/<int:disp>/ticks')
+@staff_required
 @api.validate(resp=Spec(HTTP_200=DispenserTicks))
 def ws_dispenser_ticks(disp):
     """How many turns this pump has counted. Read only; moves nothing.
@@ -169,6 +183,7 @@ def ws_dispenser_ticks(disp):
 
 
 @app.route('/ws/dispenser/<int:disp>/test')
+@staff_required
 @api.validate(resp=Spec(HTTP_200=Outcome))
 def ws_dispenser_test(disp):
     if app.options.must_login_to_dispense and not current_user.is_authenticated:
@@ -197,6 +212,7 @@ def ws_dispenser_test(disp):
     return Outcome(ok=True)
 
 @app.route('/ws/clean')
+@staff_required
 @api.validate(resp=Spec(HTTP_200=Outcome))
 def ws_dispenser_clean():
     if app.options.must_login_to_dispense and not current_user.is_authenticated:
@@ -217,6 +233,7 @@ def ws_dispenser_clean():
     return Outcome(ok=True)
 
 @app.route('/ws/clean/right')
+@staff_required
 @api.validate(resp=Spec(HTTP_200=Outcome))
 def ws_dispenser_clean_right():
     if app.options.must_login_to_dispense and not current_user.is_authenticated:
@@ -236,6 +253,7 @@ def ws_dispenser_clean_right():
     return Outcome(ok=True)
 
 @app.route('/ws/clean/left')
+@staff_required
 @api.validate(resp=Spec(HTTP_200=Outcome))
 def ws_dispenser_clean_left():
     if app.options.must_login_to_dispense and not current_user.is_authenticated:
@@ -285,7 +303,7 @@ def apply_dispenser_colour(dispenser):
 
 
 @app.route('/ws/dispensers/leds', methods=['POST'])
-@login_required
+@admin_required
 @api.validate(resp=Spec(HTTP_200=LedsApplied))
 def ws_dispensers_leds():
     """Push every stored colour to the pumps.
@@ -302,8 +320,8 @@ def ws_dispensers_leds():
 
 
 @app.route('/ws/dispensers/leds/assign', methods=['POST'])
-@login_required
-@api.validate(resp=Spec(HTTP_200=ColoursAssigned))
+@admin_required
+@api.validate(json=ColourAssignment, resp=Spec(HTTP_200=ColoursAssigned))
 def ws_dispensers_assign_colours():
     """Hand out a colour to every pump that has not been given one.
 
@@ -314,7 +332,7 @@ def ws_dispensers_assign_colours():
     somebody has already learned. Anything chosen by hand is a choice, and
     choices are kept.
     """
-    replace = bool((request.json or {}).get('replace'))
+    replace = request.context.json.replace
     dispensers = db.session.query(Dispenser).order_by(Dispenser.id).all()
     if not dispensers:
         return ColoursAssigned(assigned=0)

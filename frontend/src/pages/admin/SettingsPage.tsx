@@ -6,10 +6,17 @@ import { useLiveOptions } from "@/hooks/useLiveOptions";
 import { useStatus } from "@/context/StatusContext";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Separator } from "@/components/ui/separator";
-import { SwitchRow, NumberRow, Field, SaveStatus } from "@/components/OptionRows";
-import { BarChart3, ChevronRight, Database, Droplet, Stethoscope, Wifi } from "lucide-react";
+import { SwitchRow, NumberRow, SaveStatus } from "@/components/OptionRows";
+import {
+  BarChart3,
+  ChevronRight,
+  Database,
+  Droplet,
+  Stethoscope,
+  Users,
+  Wifi,
+  Wine,
+} from "lucide-react";
 
 /**
  * The machine, as opposed to the drinks.
@@ -18,6 +25,18 @@ import { BarChart3, ChevronRight, Database, Droplet, Stethoscope, Wifi } from "l
  * while the drink tabs are worked in constantly during a party.
  */
 const SECTIONS = [
+  {
+    to: "/admin/people",
+    icon: Users,
+    title: "People",
+    detail: "Who can log in, and what each of them may do.",
+  },
+  {
+    to: "/admin/glasses",
+    icon: Wine,
+    title: "Glasses",
+    detail: "The tagged glasses, and whose hand each one is in.",
+  },
   {
     to: "/admin/network",
     icon: Wifi,
@@ -51,23 +70,9 @@ const SECTIONS = [
 ];
 
 export default function SettingsPage() {
-  const { options, loading, saving, savedAt, commit, update, commitMany } = useLiveOptions();
+  const { options, loading, saving, savedAt, commit, update } = useLiveOptions();
   const { status } = useStatus();
   const [restarting, setRestarting] = useState(false);
-  const [savingLogin, setSavingLogin] = useState(false);
-
-  const saveLogin = async () => {
-    if (!options) return;
-    if (!String(options.login_name).trim()) return toast.error("The username cannot be blank");
-    if (!String(options.login_passwd)) return toast.error("The password cannot be blank");
-    setSavingLogin(true);
-    const ok = await commitMany({
-      login_name: options.login_name,
-      login_passwd: options.login_passwd,
-    });
-    setSavingLogin(false);
-    if (ok) toast.success("Login details saved");
-  };
 
   if (loading) {
     return (
@@ -101,42 +106,20 @@ export default function SettingsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Login</CardTitle>
+          <CardTitle className="text-lg">Who may pour</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <Field label="Username">
-            <Input
-              value={String(options.login_name)}
-              onChange={(e) => update("login_name", e.target.value)}
-            />
-          </Field>
-          <Field label="Password">
-            <Input
-              type="password"
-              value={String(options.login_passwd)}
-              onChange={(e) => update("login_passwd", e.target.value)}
-            />
-          </Field>
-          <div className="flex items-center justify-between gap-4">
-            <p className="text-xs text-muted-foreground">
-              Saved only when you press the button: these are the credentials you log in with, and a
-              half-typed password would lock you out.
-            </p>
-            <Button
-              variant="secondary"
-              onClick={saveLogin}
-              disabled={savingLogin}
-              className="shrink-0"
-            >
-              {savingLogin ? "Saving..." : "Save login"}
-            </Button>
-          </div>
-          <Separator />
           <SwitchRow
             label="Require login to dispense"
-            hint="Guests must sign in before the machine will pour."
+            hint="Guests say who they are before the machine will pour."
             checked={options.must_login_to_dispense}
             onChange={(v) => commit("must_login_to_dispense", v)}
+          />
+          <SwitchRow
+            label="Guests can add their own glass"
+            hint="Tapping a glass the machine has not seen offers the welcome form and enters it. Off, an unknown glass has to be added by staff."
+            checked={options.guests_may_add_glasses}
+            onChange={(v) => commit("guests_may_add_glasses", v)}
           />
         </CardContent>
       </Card>

@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "gen:api": "openapi-typescript ../ui/openapi.json -o src/schema.d.ts",
+    "gen:api": "openapi-typescript ../ui/openapi.json --default-non-nullable false -o src/schema.d.ts",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",

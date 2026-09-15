@@ -40,6 +40,18 @@
         "title": "BulkUpdated",
         "type": "object"
       },
+      "ColourAssignment": {
+        "description": "Hand out a colour to every pump that has not been given one.",
+        "properties": {
+          "replace": {
+            "default": false,
+            "title": "Replace",
+            "type": "boolean"
+          }
+        },
+        "title": "ColourAssignment",
+        "type": "object"
+      },
       "ColoursAssigned": {
         "properties": {
           "assigned": {
@@ -51,6 +63,67 @@
           "assigned"
         ],
         "title": "ColoursAssigned",
+        "type": "object"
+      },
+      "ComponentDraft": {
+        "description": "One thing that goes into a mix, as a share rather than an amount.",
+        "properties": {
+          "component_id": {
+            "title": "Component Id",
+            "type": "integer"
+          },
+          "parts": {
+            "default": 1,
+            "title": "Parts",
+            "type": "number"
+          },
+          "share_group": {
+            "default": 0,
+            "title": "Share Group",
+            "type": "integer"
+          },
+          "share_mode": {
+            "default": "and",
+            "enum": [
+              "and",
+              "or",
+              "and_or"
+            ],
+            "title": "Share Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "component_id"
+        ],
+        "title": "ComponentDraft",
+        "type": "object"
+      },
+      "ComponentDrafts": {
+        "description": "What an ingredient is made of, replaced wholesale. Empty unmakes it.",
+        "items": {
+          "$ref": "#/components/schemas/ComponentDraft"
+        },
+        "title": "ComponentDrafts",
+        "type": "array"
+      },
+      "Credentials": {
+        "description": "Who you say you are, and what proves it.\n\nA guest is normally identified by the glass in their hand rather than by\nthis. A password is how somebody gets their identity back without the\nglass -- a different tumbler, a phone instead of the tablet, a return visit\nnext week -- and how staff and admins log in at all.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "password": {
+            "default": "",
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "Credentials",
         "type": "object"
       },
       "DayTally": {
@@ -306,6 +379,37 @@
         "title": "DispenserInfoList",
         "type": "array"
       },
+      "DispenserSetting": {
+        "description": "What is in one bottle, and what colour its pump glows.\n\nEach row carries only what it means to change; the rest is left alone.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "ingredient_id": {
+            "default": 0,
+            "title": "Ingredient Id",
+            "type": "integer"
+          },
+          "led_color": {
+            "default": "",
+            "title": "Led Color",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "DispenserSetting",
+        "type": "object"
+      },
+      "DispenserSettings": {
+        "items": {
+          "$ref": "#/components/schemas/DispenserSetting"
+        },
+        "title": "DispenserSettings",
+        "type": "array"
+      },
       "DispenserTicks": {
         "description": "Raw hall-sensor counts, for working out why a pump will not stop.",
         "properties": {
@@ -342,6 +446,11 @@
             "default": 150,
             "title": "Drink Size",
             "type": "integer"
+          },
+          "guests_may_add_glasses": {
+            "default": true,
+            "title": "Guests May Add Glasses",
+            "type": "boolean"
           },
           "max_dispense_ml": {
             "title": "Max Dispense Ml",
@@ -415,6 +524,7 @@
         },
         "required": [
           "drink_size",
+          "guests_may_add_glasses",
           "max_dispense_ml",
           "max_ingredient_ml",
           "metric",
@@ -431,6 +541,66 @@
           "use_shotbot_ui"
         ],
         "title": "DisplayOptions",
+        "type": "object"
+      },
+      "DraftIngredient": {
+        "description": "One line of a recipe as the editor holds it.",
+        "properties": {
+          "ingredient_id": {
+            "title": "Ingredient Id",
+            "type": "integer"
+          },
+          "manual": {
+            "default": false,
+            "title": "Manual",
+            "type": "boolean"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Step"
+          },
+          "unit": {
+            "default": "parts",
+            "enum": [
+              "parts",
+              "ml",
+              "oz",
+              "dash",
+              "pcs"
+            ],
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "default": 1,
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "ingredient_id"
+        ],
+        "title": "DraftIngredient",
+        "type": "object"
+      },
+      "DraftStep": {
+        "description": "One instruction being written. Blank lines are dropped on save.",
+        "properties": {
+          "text": {
+            "default": "",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "title": "DraftStep",
         "type": "object"
       },
       "Drink": {
@@ -810,6 +980,125 @@
         "title": "DrinkTally",
         "type": "object"
       },
+      "Glass": {
+        "description": "A physical glass with an NFC tag in its base.\n\nDurable inventory: it goes through the dishwasher and comes back to the\nnext party. Who is holding it is a temporary fact, and `held_by` is it.",
+        "properties": {
+          "capacity_ml": {
+            "default": 0,
+            "title": "Capacity Ml",
+            "type": "integer"
+          },
+          "claimed_at": {
+            "default": 0,
+            "title": "Claimed At",
+            "type": "integer"
+          },
+          "held_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserAccount"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "label": {
+            "default": "",
+            "title": "Label",
+            "type": "string"
+          },
+          "nfc_uid": {
+            "default": "",
+            "title": "Nfc Uid",
+            "type": "string"
+          },
+          "retired": {
+            "default": false,
+            "title": "Retired",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "capacity_ml",
+          "claimed_at",
+          "held_by",
+          "id",
+          "label",
+          "nfc_uid",
+          "retired"
+        ],
+        "title": "Glass",
+        "type": "object"
+      },
+      "GlassClaim": {
+        "description": "Who is picking this glass up.\n\nA name that is already known claims the glass for that person -- a regular\ncoming back, or somebody who put their glass down and picked up another.\nA name nobody has used yet makes a guest.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "nfc_uid": {
+            "title": "Nfc Uid",
+            "type": "string"
+          },
+          "password": {
+            "default": "",
+            "title": "Password",
+            "type": "string"
+          },
+          "photo": {
+            "default": "",
+            "title": "Photo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nfc_uid",
+          "name"
+        ],
+        "title": "GlassClaim",
+        "type": "object"
+      },
+      "GlassDraft": {
+        "description": "A glass being entered or corrected. An absent field is left as it was.",
+        "properties": {
+          "capacity_ml": {
+            "default": 0,
+            "title": "Capacity Ml",
+            "type": "integer"
+          },
+          "label": {
+            "default": "",
+            "title": "Label",
+            "type": "string"
+          },
+          "nfc_uid": {
+            "default": "",
+            "title": "Nfc Uid",
+            "type": "string"
+          },
+          "retired": {
+            "default": false,
+            "title": "Retired",
+            "type": "boolean"
+          }
+        },
+        "title": "GlassDraft",
+        "type": "object"
+      },
+      "GlassList": {
+        "items": {
+          "$ref": "#/components/schemas/Glass"
+        },
+        "title": "GlassList",
+        "type": "array"
+      },
       "ImageSaved": {
         "description": "Where the picture ended up, ready to put in an <img src>.",
         "properties": {
@@ -974,11 +1263,115 @@
         "title": "IngredientComponentList",
         "type": "array"
       },
+      "IngredientDraft": {
+        "description": "One catalogue row. Absent fields are left as they are.\n\nExcept brand, desc, abv and character, which are written whether or not\nthey were sent: a save that names an ingredient without a brand is saying\nit has none.",
+        "properties": {
+          "abv": {
+            "default": 0,
+            "title": "Abv",
+            "type": "integer"
+          },
+          "brand": {
+            "default": "",
+            "title": "Brand",
+            "type": "string"
+          },
+          "can_substitute": {
+            "default": true,
+            "title": "Can Substitute",
+            "type": "boolean"
+          },
+          "character": {
+            "default": 0,
+            "title": "Character",
+            "type": "integer"
+          },
+          "desc": {
+            "default": "",
+            "title": "Desc",
+            "type": "string"
+          },
+          "external": {
+            "default": false,
+            "title": "External",
+            "type": "boolean"
+          },
+          "id": {
+            "default": 0,
+            "title": "Id",
+            "type": "integer"
+          },
+          "image_dark": {
+            "default": "",
+            "title": "Image Dark",
+            "type": "string"
+          },
+          "image_light": {
+            "default": "",
+            "title": "Image Light",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
+          },
+          "parent_id": {
+            "default": 0,
+            "title": "Parent Id",
+            "type": "integer"
+          },
+          "substitute_rank": {
+            "default": 0,
+            "title": "Substitute Rank",
+            "type": "integer"
+          }
+        },
+        "title": "IngredientDraft",
+        "type": "object"
+      },
       "IngredientList": {
         "items": {
           "$ref": "#/components/schemas/Ingredient"
         },
         "title": "IngredientList",
+        "type": "array"
+      },
+      "IngredientPlacement": {
+        "description": "Where one ingredient sits in the tree. Structure only.\n\nNames and pictures go through the ordinary save; a field absent here is\nleft as it was.",
+        "properties": {
+          "can_substitute": {
+            "default": true,
+            "title": "Can Substitute",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "parent_id": {
+            "default": 0,
+            "title": "Parent Id",
+            "type": "integer"
+          },
+          "substitute_rank": {
+            "default": 0,
+            "title": "Substitute Rank",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "IngredientPlacement",
+        "type": "object"
+      },
+      "IngredientPlacements": {
+        "description": "One drag in the tree moves a row and renumbers the siblings it landed among.",
+        "items": {
+          "$ref": "#/components/schemas/IngredientPlacement"
+        },
+        "title": "IngredientPlacements",
         "type": "array"
       },
       "IngredientRef": {
@@ -1194,6 +1587,38 @@
         "title": "MadeFrom",
         "type": "object"
       },
+      "MenuPlacement": {
+        "description": "Where one drink sits: which section, and in what order.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "sort_order": {
+            "default": 0,
+            "title": "Sort Order",
+            "type": "integer"
+          },
+          "style_id": {
+            "default": 0,
+            "title": "Style Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "MenuPlacement",
+        "type": "object"
+      },
+      "MenuPlacements": {
+        "description": "One drag moves a drink and renumbers whichever drinks it landed among.",
+        "items": {
+          "$ref": "#/components/schemas/MenuPlacement"
+        },
+        "title": "MenuPlacements",
+        "type": "array"
+      },
       "NetworkApplyResult": {
         "description": "Outcome of the last mode switch, polled once the box is reachable again.",
         "properties": {
@@ -1274,6 +1699,47 @@
           "target"
         ],
         "title": "NetworkApplying",
+        "type": "object"
+      },
+      "NetworkConfig": {
+        "description": "Run our own access point, or join an existing network.\n\nApplied on a worker thread, because the switch pulls the rug out from under\nwhatever connection this request arrived on.",
+        "properties": {
+          "ap_passwd": {
+            "default": "",
+            "title": "Ap Passwd",
+            "type": "string"
+          },
+          "ap_ssid": {
+            "default": "",
+            "title": "Ap Ssid",
+            "type": "string"
+          },
+          "hidden": {
+            "default": false,
+            "title": "Hidden",
+            "type": "boolean"
+          },
+          "mode": {
+            "default": "ap",
+            "enum": [
+              "ap",
+              "client"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "passwd": {
+            "default": "",
+            "title": "Passwd",
+            "type": "string"
+          },
+          "ssid": {
+            "default": "",
+            "title": "Ssid",
+            "type": "string"
+          }
+        },
+        "title": "NetworkConfig",
         "type": "object"
       },
       "NetworkStatus": {
@@ -1397,6 +1863,139 @@
         "title": "Ok",
         "type": "object"
       },
+      "OptionsPatch": {
+        "additionalProperties": false,
+        "description": "Options to write. Anything not sent is left alone.",
+        "properties": {
+          "ap_passwd": {
+            "default": "",
+            "title": "Ap Passwd",
+            "type": "string"
+          },
+          "ap_ssid": {
+            "default": "bartendro",
+            "title": "Ap Ssid",
+            "type": "string"
+          },
+          "drink_size": {
+            "default": 150,
+            "title": "Drink Size",
+            "type": "integer"
+          },
+          "guests_may_add_glasses": {
+            "default": true,
+            "title": "Guests May Add Glasses",
+            "type": "boolean"
+          },
+          "max_ingredient_ml": {
+            "default": 120,
+            "title": "Max Ingredient Ml",
+            "type": "integer"
+          },
+          "metric": {
+            "default": false,
+            "title": "Metric",
+            "type": "boolean"
+          },
+          "must_login_to_dispense": {
+            "default": false,
+            "title": "Must Login To Dispense",
+            "type": "boolean"
+          },
+          "shot_size": {
+            "default": 30,
+            "title": "Shot Size",
+            "type": "integer"
+          },
+          "show_double": {
+            "default": true,
+            "title": "Show Double",
+            "type": "boolean"
+          },
+          "show_feeling_lucky": {
+            "default": false,
+            "title": "Show Feeling Lucky",
+            "type": "boolean"
+          },
+          "show_size": {
+            "default": true,
+            "title": "Show Size",
+            "type": "boolean"
+          },
+          "show_strength": {
+            "default": true,
+            "title": "Show Strength",
+            "type": "boolean"
+          },
+          "show_taster": {
+            "default": false,
+            "title": "Show Taster",
+            "type": "boolean"
+          },
+          "simulate_hardware": {
+            "default": false,
+            "title": "Simulate Hardware",
+            "type": "boolean"
+          },
+          "standard_pour_ml": {
+            "default": 44,
+            "title": "Standard Pour Ml",
+            "type": "integer"
+          },
+          "strength_steps": {
+            "default": 2,
+            "title": "Strength Steps",
+            "type": "integer"
+          },
+          "taster_size": {
+            "default": 30,
+            "title": "Taster Size",
+            "type": "integer"
+          },
+          "test_dispense_ml": {
+            "default": 10,
+            "title": "Test Dispense Ml",
+            "type": "integer"
+          },
+          "turbo_mode": {
+            "default": false,
+            "title": "Turbo Mode",
+            "type": "boolean"
+          },
+          "use_liquid_level_sensors": {
+            "default": false,
+            "title": "Use Liquid Level Sensors",
+            "type": "boolean"
+          },
+          "use_shotbot_ui": {
+            "default": false,
+            "title": "Use Shotbot Ui",
+            "type": "boolean"
+          },
+          "wifi_hidden": {
+            "default": false,
+            "title": "Wifi Hidden",
+            "type": "boolean"
+          },
+          "wifi_mode": {
+            "default": "ap",
+            "title": "Wifi Mode",
+            "type": "string"
+          },
+          "wifi_passwd": {
+            "default": "",
+            "title": "Wifi Passwd",
+            "type": "string"
+          },
+          "wifi_ssid": {
+            "default": "",
+            "title": "Wifi Ssid",
+            "type": "string"
+          }
+        },
+        "title": "OptionsPatch",
+        "type": "object"
+      },
       "OptionsResponse": {
         "properties": {
           "options": {
@@ -1407,6 +2006,23 @@
           "options"
         ],
         "title": "OptionsResponse",
+        "type": "object"
+      },
+      "OptionsSave": {
+        "properties": {
+          "logout": {
+            "default": false,
+            "title": "Logout",
+            "type": "boolean"
+          },
+          "options": {
+            "$ref": "#/components/schemas/OptionsPatch"
+          }
+        },
+        "required": [
+          "options"
+        ],
+        "title": "OptionsSave",
         "type": "object"
       },
       "OptionsSaved": {
@@ -1494,6 +2110,28 @@
         "title": "PourReport",
         "type": "object"
       },
+      "PourRequest": {
+        "description": "How much of what to put in the glass.",
+        "properties": {
+          "batch": {
+            "default": false,
+            "title": "Batch",
+            "type": "boolean"
+          },
+          "volumes": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Volumes",
+            "type": "object"
+          }
+        },
+        "required": [
+          "volumes"
+        ],
+        "title": "PourRequest",
+        "type": "object"
+      },
       "Poured": {
         "description": "A drink that was actually made.",
         "properties": {
@@ -1514,6 +2152,135 @@
           "ok"
         ],
         "title": "Poured",
+        "type": "object"
+      },
+      "RecipeBulkDelete": {
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 1,
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "RecipeBulkDelete",
+        "type": "object"
+      },
+      "RecipeBulkUpdate": {
+        "properties": {
+          "changes": {
+            "$ref": "#/components/schemas/RecipeChanges"
+          },
+          "ids": {
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 1,
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids",
+          "changes"
+        ],
+        "title": "RecipeBulkUpdate",
+        "type": "object"
+      },
+      "RecipeChanges": {
+        "additionalProperties": false,
+        "description": "What a bulk edit sets. Anything not sent is left alone.",
+        "properties": {
+          "available": {
+            "default": false,
+            "title": "Available",
+            "type": "boolean"
+          },
+          "style": {
+            "default": "",
+            "title": "Style",
+            "type": "string"
+          },
+          "style_id": {
+            "default": 0,
+            "title": "Style Id",
+            "type": "integer"
+          }
+        },
+        "title": "RecipeChanges",
+        "type": "object"
+      },
+      "RecipeDraft": {
+        "description": "A whole recipe, replacing whatever is stored under its id.\n\nLines and steps are replaced rather than merged: they only mean anything\ntogether, and half of an edit is a recipe nobody wrote.",
+        "properties": {
+          "available": {
+            "default": true,
+            "title": "Available",
+            "type": "boolean"
+          },
+          "desc": {
+            "default": "",
+            "title": "Desc",
+            "type": "string"
+          },
+          "id": {
+            "default": 0,
+            "title": "Id",
+            "type": "integer"
+          },
+          "image_dark": {
+            "default": "",
+            "title": "Image Dark",
+            "type": "string"
+          },
+          "image_light": {
+            "default": "",
+            "title": "Image Light",
+            "type": "string"
+          },
+          "ingredients": {
+            "items": {
+              "$ref": "#/components/schemas/DraftIngredient"
+            },
+            "title": "Ingredients",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/DraftStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "style": {
+            "default": "",
+            "title": "Style",
+            "type": "string"
+          },
+          "style_id": {
+            "default": 0,
+            "title": "Style Id",
+            "type": "integer"
+          },
+          "sugg_size": {
+            "default": 0,
+            "title": "Sugg Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "RecipeDraft",
         "type": "object"
       },
       "Restarting": {
@@ -1545,22 +2312,94 @@
         "title": "SavedId",
         "type": "object"
       },
+      "ScanRequest": {
+        "description": "A tag, from wherever. The machine cannot tell a reader from a phone\nfrom curl, which is what makes this testable with no hardware at all.",
+        "properties": {
+          "nfc_uid": {
+            "title": "Nfc Uid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nfc_uid"
+        ],
+        "title": "ScanRequest",
+        "type": "object"
+      },
+      "ScanResult": {
+        "description": "What a swipe of a tag turned out to mean.\n\nThree answers, and the screen does something different for each:\n\n  unknown    no glass carries that tag. Somebody has to enter it, which is\n             what the glasses page is for.\n  unclaimed  a glass nobody is holding. Ask who this is -- the welcome\n             screen -- and claim it for them.\n  claimed    a glass with somebody's name on it. They are now logged in,\n             and whatever they pour is logged to them.",
+        "properties": {
+          "glass": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Glass"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "nfc_uid": {
+            "default": "",
+            "title": "Nfc Uid",
+            "type": "string"
+          },
+          "session": {
+            "$ref": "#/components/schemas/Session"
+          },
+          "status": {
+            "enum": [
+              "unknown",
+              "unclaimed",
+              "claimed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "glass",
+          "nfc_uid",
+          "session",
+          "status"
+        ],
+        "title": "ScanResult",
+        "type": "object"
+      },
       "Session": {
-        "description": "Whether this browser is logged in.",
+        "description": "Who this browser is logged in as.",
         "properties": {
           "authenticated": {
             "title": "Authenticated",
             "type": "boolean"
           },
+          "role": {
+            "default": "guest",
+            "enum": [
+              "admin",
+              "staff",
+              "guest"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
           "user": {
             "default": "",
             "title": "User",
             "type": "string"
+          },
+          "user_id": {
+            "default": 0,
+            "title": "User Id",
+            "type": "integer"
           }
         },
         "required": [
           "authenticated",
-          "user"
+          "role",
+          "user",
+          "user_id"
         ],
         "title": "Session",
         "type": "object"
@@ -1622,6 +2461,38 @@
         "title": "Status",
         "type": "object"
       },
+      "StyleDraft": {
+        "description": "A section of the menu. id 0 creates.",
+        "properties": {
+          "id": {
+            "default": 0,
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "sort_order": {
+            "default": 0,
+            "title": "Sort Order",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "StyleDraft",
+        "type": "object"
+      },
+      "StyleDrafts": {
+        "description": "Every section at once: reordering one renumbers its neighbours.",
+        "items": {
+          "$ref": "#/components/schemas/StyleDraft"
+        },
+        "title": "StyleDrafts",
+        "type": "array"
+      },
       "SystemOptions": {
         "description": "Everything in the options table, typed.\n\nThe rows are stored as text and read back with `int()`, and because\n`isinstance(True, int)` holds, every flag arrived at the browser as 0 or 1\nwhile the TypeScript claimed a boolean. Declaring them `bool` here makes\npydantic do the conversion once, in the one place that should know.",
         "properties": {
@@ -1640,15 +2511,10 @@
             "title": "Drink Size",
             "type": "integer"
           },
-          "login_name": {
-            "default": "bartendro",
-            "title": "Login Name",
-            "type": "string"
-          },
-          "login_passwd": {
-            "default": "",
-            "title": "Login Passwd",
-            "type": "string"
+          "guests_may_add_glasses": {
+            "default": true,
+            "title": "Guests May Add Glasses",
+            "type": "boolean"
           },
           "max_ingredient_ml": {
             "default": 120,
@@ -1760,8 +2626,7 @@
           "ap_passwd",
           "ap_ssid",
           "drink_size",
-          "login_name",
-          "login_passwd",
+          "guests_may_add_glasses",
           "max_ingredient_ml",
           "metric",
           "must_login_to_dispense",
@@ -1884,6 +2749,119 @@
           "file_name"
         ],
         "title": "UploadAccepted",
+        "type": "object"
+      },
+      "UploadConfirm": {
+        "description": "Put a database that already passed /ws/upload in place.",
+        "properties": {
+          "file_name": {
+            "title": "File Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file_name"
+        ],
+        "title": "UploadConfirm",
+        "type": "object"
+      },
+      "UserAccount": {
+        "description": "Someone the machine knows.\n\nNever carries a password, hashed or otherwise. The credentials used to be\ntwo rows of the options table, which meant /ws/options handed the admin\npassword to the browser in plain text on every settings load.",
+        "properties": {
+          "created_at": {
+            "default": 0,
+            "title": "Created At",
+            "type": "integer"
+          },
+          "has_password": {
+            "default": false,
+            "title": "Has Password",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "last_seen": {
+            "default": 0,
+            "title": "Last Seen",
+            "type": "integer"
+          },
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
+          },
+          "photo": {
+            "default": "",
+            "title": "Photo",
+            "type": "string"
+          },
+          "role": {
+            "default": "guest",
+            "enum": [
+              "admin",
+              "staff",
+              "guest"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "created_at",
+          "has_password",
+          "id",
+          "last_seen",
+          "name",
+          "photo",
+          "role"
+        ],
+        "title": "UserAccount",
+        "type": "object"
+      },
+      "UserAccountList": {
+        "items": {
+          "$ref": "#/components/schemas/UserAccount"
+        },
+        "title": "UserAccountList",
+        "type": "array"
+      },
+      "UserDraft": {
+        "description": "A person being added or changed. An absent field is left as it was.\n\nBlank is not how a password is removed: the machine never sends the current\none back, so a screen cannot tell an untouched field from a deliberately\nemptied one. `clear_password` says so out loud instead.",
+        "properties": {
+          "clear_password": {
+            "default": false,
+            "title": "Clear Password",
+            "type": "boolean"
+          },
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
+          },
+          "password": {
+            "default": "",
+            "title": "Password",
+            "type": "string"
+          },
+          "photo": {
+            "default": "",
+            "title": "Photo",
+            "type": "string"
+          },
+          "role": {
+            "default": "guest",
+            "enum": [
+              "admin",
+              "staff",
+              "guest"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "title": "UserDraft",
         "type": "object"
       },
       "ValidationError": {
@@ -2407,6 +3385,16 @@
         "description": "Body: {\"replace\": false} -- true to redo the lot.\n\nFilling the gaps by default, because the usual reason to press this twice is that a pump was added, and the second press should not reshuffle a bar somebody has already learned. Anything chosen by hand is a choice, and choices are kept.",
         "operationId": "post__ws_dispensers_leds_assign",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ColourAssignment"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -2435,9 +3423,19 @@
     },
     "/ws/dispensers/save": {
       "post": {
-        "description": "",
+        "description": "A row carries only what it means to change -- `model_fields_set` is the difference between a colour that was cleared and one that was not mentioned, which a model full of defaults would flatten into each other.",
         "operationId": "post__ws_dispensers_save",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DispenserSettings"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -2460,7 +3458,7 @@
             "description": "Unprocessable Content"
           }
         },
-        "summary": "ws_dispensers_save <POST>",
+        "summary": "What is in each bottle, and what colour its pump glows.",
         "tags": []
       }
     },
@@ -2492,48 +3490,6 @@
           }
         },
         "summary": "Presentation settings for the customer-facing screen.",
-        "tags": []
-      }
-    },
-    "/ws/drink/{drink_id}": {
-      "get": {
-        "description": "",
-        "operationId": "get__ws_drink_{drink_id}",
-        "parameters": [
-          {
-            "description": "",
-            "in": "path",
-            "name": "drink_id",
-            "required": true,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Poured"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationError"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          }
-        },
-        "summary": "Original query-string pour, kept for the legacy Jinja UI.",
         "tags": []
       }
     },
@@ -2621,7 +3577,7 @@
     },
     "/ws/drink/{drink_id}/pour": {
       "post": {
-        "description": "Body: {\"volumes\": {\"<ingredient_id>\": ml, ...}}. Ingredient names are still accepted as keys so older clients keep working, but ids are preferred -- a name stops matching the moment someone renames an ingredient.",
+        "description": "Ingredient names are still accepted as keys of `volumes` so older clients keep working, but ids are preferred -- a name stops matching the moment someone renames an ingredient.",
         "operationId": "post__ws_drink_{drink_id}_pour",
         "parameters": [
           {
@@ -2635,6 +3591,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PourRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -2689,6 +3655,313 @@
           }
         },
         "summary": "Drinks on the menu, with pourability resolved against the hardware.",
+        "tags": []
+      }
+    },
+    "/ws/glasses": {
+      "get": {
+        "description": "",
+        "operationId": "get__ws_glasses",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlassList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "ws_glasses_list <GET>",
+        "tags": []
+      },
+      "post": {
+        "description": "",
+        "operationId": "post__ws_glasses",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GlassDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Glass"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Enter a glass, normally by holding it against a phone.",
+        "tags": []
+      }
+    },
+    "/ws/glasses/claim": {
+      "post": {
+        "description": "Keyed by the tag rather than by a row id, because the tag is what the caller has: it came off the glass a moment ago, and a guest claims the glass in their hand rather than a number they looked up.\n\nA tag the machine has never seen becomes a glass, so somebody can pick one up and start drinking without finding a member of staff first. A bar that wants its glasses accounted for turns `guests_may_add_glasses` off, and an unknown tag is then a message instead.\n\nA name that is already known claims it for that person, which is how a regular gets their evening back rather than a second account. A name nobody has used makes a guest.\n\nClaiming a glass somebody else is holding replaces them: the welcome screen has an \"I'm somebody else\" path, and the glass in your hand is better evidence than a claim from two hours ago.",
+        "operationId": "post__ws_glasses_claim",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GlassClaim"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Put somebody's name on the glass they are holding, and log them in.",
+        "tags": []
+      }
+    },
+    "/ws/glasses/release": {
+      "post": {
+        "description": "",
+        "operationId": "post__ws_glasses_release",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Everything back on the shelf. What closing time looks like.",
+        "tags": []
+      }
+    },
+    "/ws/glasses/{glass_id}": {
+      "delete": {
+        "description": "Retiring is usually what is wanted: a deleted glass leaves its pours pointing at nothing, while a retired one stays out of circulation and keeps them. This is for a tag entered by mistake.",
+        "operationId": "delete__ws_glasses_{glass_id}",
+        "parameters": [
+          {
+            "description": "",
+            "in": "path",
+            "name": "glass_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Forget a glass entirely.",
+        "tags": []
+      },
+      "post": {
+        "description": "",
+        "operationId": "post__ws_glasses_{glass_id}",
+        "parameters": [
+          {
+            "description": "",
+            "in": "path",
+            "name": "glass_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GlassDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Glass"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "ws_glass_save <POST>",
+        "tags": []
+      }
+    },
+    "/ws/glasses/{glass_id}/claim": {
+      "delete": {
+        "description": "",
+        "operationId": "delete__ws_glasses_{glass_id}_claim",
+        "parameters": [
+          {
+            "description": "",
+            "in": "path",
+            "name": "glass_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Put a glass down. Anyone may: the worst it costs is a name re-entered.",
+        "tags": []
+      }
+    },
+    "/ws/guests/me/photo": {
+      "post": {
+        "description": "Only ever your own, and only while you are a guest: an address of the form /ws/guests/<id>/photo would let anybody replace anybody's, and a tablet on a bar is not a device with one owner. Staff and admins are managed from the people page instead, where changing a photo is an administrator's act.\n\nPosted after the claim rather than with it, because the claim is what creates the guest and a picture needs a row to belong to.",
+        "operationId": "post__ws_guests_me_photo",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageSaved"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "A picture of whoever is holding the glass, taken at the tablet.",
         "tags": []
       }
     },
@@ -2810,6 +4083,16 @@
         "description": "Body: [{\"id\": 70, \"parent_id\": 64, \"substitute_rank\": 0}, ...]\n\nOne drag in the tree moves a row and renumbers whichever siblings it landed among, so a single gesture is several rows changing at once. Sent one at a time they would pass through states where two siblings share a rank, and a page that died midway would leave the tree permanently in one of them.\n\nOnly structure is written here -- names and pictures go through the usual save. A field absent from an entry is left as it was.",
         "operationId": "post__ws_ingredients_bulk",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IngredientPlacements"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -2841,6 +4124,16 @@
         "description": "",
         "operationId": "post__ws_ingredients_save",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IngredientDraft"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -2883,6 +4176,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComponentDrafts"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -3162,6 +4465,16 @@
         "description": "",
         "operationId": "post__ws_network",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NetworkConfig"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -3284,6 +4597,16 @@
         "description": "",
         "operationId": "post__ws_options",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OptionsSave"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -3315,6 +4638,16 @@
         "description": "",
         "operationId": "post__ws_recipe_save",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecipeDraft"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -3385,9 +4718,19 @@
     },
     "/ws/recipes/arrange": {
       "post": {
-        "description": "Body: [{\"id\": 12, \"style_id\": 3, \"sort_order\": 0}, ...]\n\nOne drag moves a drink and renumbers whichever drinks it landed among, so a single gesture is several rows changing at once -- the same reason the ingredient tree writes in bulk.",
+        "description": "One drag moves a drink and renumbers whichever drinks it landed among, so a single gesture is several rows changing at once -- the same reason the ingredient tree writes in bulk.",
         "operationId": "post__ws_recipes_arrange",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MenuPlacements"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -3419,6 +4762,16 @@
         "description": "Unknown ids are skipped rather than failing the batch: the admin list can race a delete from another browser, and taking the whole edit down over one stale row would be worse than quietly updating the rest.",
         "operationId": "post__ws_recipes_bulk",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecipeBulkUpdate"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -3450,6 +4803,16 @@
         "description": "",
         "operationId": "post__ws_recipes_bulk_delete",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecipeBulkDelete"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -3569,7 +4932,118 @@
         "tags": []
       }
     },
+    "/ws/scan": {
+      "post": {
+        "description": "Deliberately open: the screen a guest walks up to is not logged into anything, and swiping is how that stops being true.\n\nA retired glass reads as unknown. It is not a glass in service, and saying so in a fourth status would give the welcome screen a case it cannot act on.",
+        "operationId": "post__ws_scan",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "A tag was read. Say what that means, and log in if it means somebody.",
+        "tags": []
+      }
+    },
+    "/ws/scans": {
+      "post": {
+        "description": "For a machine with no reader plugged in, and for testing one that has. It publishes into the same hub the reader publishes into, so everything after this point -- the stream, the browser, the scan, the claim -- is the real path rather than an imitation of it.\n\nStaff only. Reading a tag is something you do by holding a glass against the machine; inventing one is not, and an open endpoint that puts arbitrary tags on every screen in the building is a nuisance waiting to happen.",
+        "operationId": "post__ws_scans",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Put a tag on the stream as though the reader had read it.",
+        "tags": []
+      }
+    },
     "/ws/session": {
+      "delete": {
+        "description": "",
+        "operationId": "delete__ws_session",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Log out. Answers with the session that is left, which is nobody's.",
+        "tags": []
+      },
       "get": {
         "description": "The UI used to answer this by requesting an admin endpoint and sniffing the content type of whatever came back, which silently mistook a JSON body served as text/html for a login page. An explicit endpoint that always answers 200 leaves nothing to infer.",
         "operationId": "get__ws_session",
@@ -3596,7 +5070,46 @@
             "description": "Unprocessable Content"
           }
         },
-        "summary": "Whether this browser is logged in.",
+        "summary": "Who this browser is logged in as.",
+        "tags": []
+      },
+      "post": {
+        "description": "JSON rather than a form posted at a Jinja page, which is what the frontend had to do -- it could not read the answer either, since success was a redirect and failure was a re-rendered HTML page, so it logged in and then asked a second endpoint who it was.\n\nA wrong password is a 401 with nothing in it. Which of the name and the password was wrong is not the asker's business.",
+        "operationId": "post__ws_session",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Credentials"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Log in, and say who that turned out to be.",
         "tags": []
       }
     },
@@ -3706,9 +5219,19 @@
     },
     "/ws/styles/save": {
       "post": {
-        "description": "Body: [{\"id\": 0, \"name\": \"Tiki\", \"sort_order\": 2}, ...] -- id 0 creates.\n\nThe whole list travels because dragging one section past another renumbers both, and sending them separately walks the menu through orders nobody asked for.",
+        "description": "The whole list travels because dragging one section past another renumbers both, and sending them separately walks the menu through orders nobody asked for.",
         "operationId": "post__ws_styles_save",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StyleDrafts"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -3731,7 +5254,7 @@
             "description": "Unprocessable Content"
           }
         },
-        "summary": "Create, rename and reorder sections in one write.",
+        "summary": "Create, rename and reorder sections in one write. id 0 creates.",
         "tags": []
       }
     },
@@ -3875,6 +5398,16 @@
         "description": "",
         "operationId": "post__ws_upload_confirm",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadConfirm"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -3898,6 +5431,168 @@
           }
         },
         "summary": "Put an uploaded database in place, keeping the old one.",
+        "tags": []
+      }
+    },
+    "/ws/users": {
+      "get": {
+        "description": "",
+        "operationId": "get__ws_users",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserAccountList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Everyone, newest guests last.",
+        "tags": []
+      },
+      "post": {
+        "description": "",
+        "operationId": "post__ws_users",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserAccount"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "ws_user_create <POST>",
+        "tags": []
+      }
+    },
+    "/ws/users/{user_id}": {
+      "delete": {
+        "description": "Their pours stay in the history with a user_id pointing nowhere, which is the honest record: the drinks were poured, and who for is no longer known.",
+        "operationId": "delete__ws_users_{user_id}",
+        "parameters": [
+          {
+            "description": "",
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Remove someone.",
+        "tags": []
+      },
+      "post": {
+        "description": "",
+        "operationId": "post__ws_users_{user_id}",
+        "parameters": [
+          {
+            "description": "",
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserAccount"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Change one person. Anything not sent is left alone.",
         "tags": []
       }
     }

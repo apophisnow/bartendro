@@ -6,16 +6,16 @@ from time import sleep
 from werkzeug.exceptions import BadRequest, InternalServerError
 from bartendro import app, db
 from flask import Flask, request, Response
-from flask_login import login_required
 from spectree import Response as Spec
 from bartendro.spec import api
+from bartendro.auth import staff_required
 from bartendro.schema import (Ok, LiquidLevel, LiquidLevelState,
                               LevelSet, LevelsSet)
 
 log = logging.getLogger('bartendro')
 
 @app.route('/ws/liquidlevel')
-@login_required
+@staff_required
 @api.validate(resp=Spec(HTTP_200=LiquidLevelState))
 def ws_liquidlevel():
     """Per-dispenser calibration: the two thresholds and the live reading.
@@ -54,7 +54,7 @@ def ws_liquidlevel():
 
 
 @app.route('/ws/liquidlevel/test/<int:disp>')
-@login_required
+@staff_required
 @api.validate(resp=Spec(HTTP_200=Ok))
 def ws_liquidlevel_test(disp):
     low, out = app.driver.get_liquid_level_thresholds(disp)
@@ -65,7 +65,7 @@ def ws_liquidlevel_test(disp):
     return Ok()
 
 @app.route('/ws/liquidlevel/out/<int:disp>/set')
-@login_required
+@staff_required
 @api.validate(resp=Spec(HTTP_200=LevelSet))
 def ws_liquidlevel_out_set(disp):
     driver = app.driver
@@ -91,7 +91,7 @@ def ws_liquidlevel_out_set(disp):
     return LevelSet(level=out)
 
 @app.route('/ws/liquidlevel/low/<int:disp>/set')
-@login_required
+@staff_required
 @api.validate(resp=Spec(HTTP_200=LevelSet))
 def ws_liquidlevel_low_set(disp):
     driver = app.driver
@@ -117,7 +117,7 @@ def ws_liquidlevel_low_set(disp):
 from random import randint
 
 @app.route('/ws/liquidlevel/out/all/set')
-@login_required
+@staff_required
 @api.validate(resp=Spec(HTTP_200=LevelsSet))
 def ws_liquidlevel_out_all_set():
     driver = app.driver
@@ -146,7 +146,7 @@ def ws_liquidlevel_out_all_set():
 
     return LevelsSet(levels=data)
 @app.route('/ws/liquidlevel/low/all/set')
-@login_required
+@staff_required
 @api.validate(resp=Spec(HTTP_200=LevelsSet))
 def ws_liquidlevel_low_all_set():
     driver = app.driver

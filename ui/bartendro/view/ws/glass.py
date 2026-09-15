@@ -1,0 +1,425 @@
+# -*- coding: utf-8 -*-
+"""Glasses, and whose hand each one is in.
+
+A tag in the base of a glass is how a guest says who they are. There is no
+password in it -- a password prompt at a party is a thing nobody will do -- so
+a swipe both identifies somebody and logs this browser in as them. A guest is
+authenticated without being authorised, so what that buys is a name on their
+pours and nothing else.
+
+Nothing here knows or cares where a tag came from. A reader wired to the
+machine, a phone with WebNFC, and curl all post the same body, which is what
+makes the whole flow testable with no hardware at all.
+"""
+
+import json
+import queue
+import re
+from time import time
+from typing import List
+
+from flask import Response, request, stream_with_context
+from flask_login import current_user, login_user
+from spectree import Response as Spec
+from werkzeug.exceptions import BadRequest, Conflict, Forbidden, NotFound
+
+from bartendro import app, db, images
+from bartendro import scanner
+from bartendro.auth import staff_required
+from bartendro.model.glass import Glass
+from bartendro.model.user import User, ROLE_GUEST
+from bartendro.schema import (Ok, Glass as GlassOut, GlassClaim, GlassDraft,
+                              ImageSaved, ScanRequest, ScanResult, UserAccount)
+from bartendro.spec import api
+from bartendro.view.ws.misc import session_for
+
+#: How long a claim stands without being renewed. A party ends and nobody goes
+#: round releasing glasses, so a claim has to expire on its own -- otherwise
+#: the first person to pick up glass 7 next week is served as last week's Karl.
+#: Generous, because the cost of it being too short is somebody re-entering
+#: their name, and the cost of being too long is a drink logged to a stranger.
+CLAIM_SECONDS = 12 * 3600
+
+#: Readers disagree about case and separators for the same tag. "04:A2:24:B1",
+#: "04a224b1" and "04-A2-24-B1" are one glass.
+_SEPARATORS = re.compile(r'[^0-9A-Za-z]')
+
+
+def normalise(uid):
+    return _SEPARATORS.sub('', uid or '').upper()
+
+
+def _held_by(glass, now=None):
+    """Who is holding this glass, or None if nobody is any more."""
+    if not glass.user_id:
+        return None
+    now = int(time()) if now is None else now
+    if now - (glass.claimed_at or 0) > CLAIM_SECONDS:
+        return None
+    return db.session.get(User, glass.user_id)
+
+
+def _user_out(user):
+    return UserAccount(
+        id=user.id, name=user.name or '', role=user.role or ROLE_GUEST,
+        has_password=user.has_password, photo=user.photo or '',
+        created_at=user.created_at or 0, last_seen=user.last_seen or 0)
+
+
+def _out(glass):
+    holder = _held_by(glass)
+    return GlassOut(
+        id=glass.id,
+        nfc_uid=glass.nfc_uid or '',
+        label=glass.label or '',
+        capacity_ml=glass.capacity_ml or 0,
+        retired=bool(glass.retired),
+        held_by=_user_out(holder) if holder else None,
+        # Zeroed along with the holder, so a screen never shows a time for a
+        # claim that has quietly lapsed.
+        claimed_at=glass.claimed_at or 0 if holder else 0,
+    )
+
+
+def in_hand(user_id):
+    """The glass this person is drinking from, for stamping onto a pour.
+
+    The most recently claimed, if they are somehow holding two. Nothing asks
+    them which: a person with two glasses has one they are drinking out of and
+    one they put down, and the recent one is the better guess.
+    """
+    if not user_id:
+        return None
+    glass = (db.session.query(Glass)
+             .filter(Glass.user_id == user_id)
+             .order_by(Glass.claimed_at.desc()).first())
+    return glass if glass is not None and _held_by(glass) else None
+
+
+# --- swiping ----------------------------------------------------------------
+
+@app.route('/ws/scan', methods=['POST'])
+@api.validate(json=ScanRequest, resp=Spec(HTTP_200=ScanResult))
+def ws_scan():
+    """A tag was read. Say what that means, and log in if it means somebody.
+
+    Deliberately open: the screen a guest walks up to is not logged into
+    anything, and swiping is how that stops being true.
+
+    A retired glass reads as unknown. It is not a glass in service, and saying
+    so in a fourth status would give the welcome screen a case it cannot act
+    on.
+    """
+    uid = normalise(request.context.json.nfc_uid)
+    if not uid:
+        raise BadRequest("That scan carried no tag")
+
+    glass = (db.session.query(Glass)
+             .filter(Glass.nfc_uid == uid, Glass.retired == False)  # noqa: E712
+             .first())
+    if glass is None:
+        return ScanResult(status='unknown', nfc_uid=uid, session=session_for())
+
+    holder = _held_by(glass)
+    if holder is None:
+        return ScanResult(status='unclaimed', nfc_uid=uid, glass=_out(glass),
+                          session=session_for())
+
+    # Swiping again is how a claim stays fresh, so a glass in use all evening
+    # does not lapse in the middle of it.
+    now = int(time())
+    glass.claimed_at = now
+    holder.last_seen = now
+    login_user(holder)
+    db.session.commit()
+
+    return ScanResult(status='claimed', nfc_uid=uid, glass=_out(glass),
+                      session=session_for())
+
+
+@app.route('/ws/glasses/claim', methods=['POST'])
+@api.validate(json=GlassClaim, resp=Spec(HTTP_200=ScanResult))
+def ws_glass_claim():
+    """Put somebody's name on the glass they are holding, and log them in.
+
+    Keyed by the tag rather than by a row id, because the tag is what the
+    caller has: it came off the glass a moment ago, and a guest claims the
+    glass in their hand rather than a number they looked up.
+
+    A tag the machine has never seen becomes a glass, so somebody can pick one
+    up and start drinking without finding a member of staff first. A bar that
+    wants its glasses accounted for turns `guests_may_add_glasses` off, and an
+    unknown tag is then a message instead.
+
+    A name that is already known claims it for that person, which is how a
+    regular gets their evening back rather than a second account. A name nobody
+    has used makes a guest.
+
+    Claiming a glass somebody else is holding replaces them: the welcome screen
+    has an "I'm somebody else" path, and the glass in your hand is better
+    evidence than a claim from two hours ago.
+    """
+    claim = request.context.json
+
+    uid = normalise(claim.nfc_uid)
+    if not uid:
+        raise BadRequest("That scan carried no tag")
+
+    glass = db.session.query(Glass).filter(Glass.nfc_uid == uid).first()
+    if glass is None:
+        # Tolerates options not being loaded, as the pour path does: a
+        # startup failure should show as the startup error it is, not as a
+        # glass that cannot be claimed.
+        settings = getattr(app, 'options', None)
+        if not getattr(settings, 'guests_may_add_glasses', True):
+            raise Forbidden("Somebody behind the bar needs to add that glass")
+        # Unlabelled and of no stated size: a guest knows neither, and a glass
+        # somebody is drinking out of is worth more than a tidy row. The
+        # glasses page is where it gets a label.
+        glass = Glass(uid, '', 0, int(time()))
+        db.session.add(glass)
+        db.session.flush()
+    elif glass.retired:
+        raise BadRequest("That glass is out of circulation")
+
+    name = claim.name.strip()
+    if not name:
+        raise BadRequest("We need a name to put on it")
+
+    now = int(time())
+    user = (db.session.query(User)
+            .filter(db.func.lower(User.name) == name.lower()).first())
+    if user is None:
+        user = User(name, ROLE_GUEST, now)
+        db.session.add(user)
+    elif user.role != ROLE_GUEST:
+        # Staff and admins log in with a password. Letting a glass claim one
+        # would make a tag a way around it.
+        raise Conflict("%s logs in with a password" % user.name)
+
+    if claim.photo:
+        user.photo = claim.photo
+    if claim.password:
+        user.set_password(claim.password)
+    user.last_seen = now
+
+    db.session.flush()
+    glass.user_id = user.id
+    glass.claimed_at = now
+    login_user(user)
+    db.session.commit()
+
+    return ScanResult(status='claimed', nfc_uid=glass.nfc_uid or '',
+                      glass=_out(glass), session=session_for())
+
+
+@app.route('/ws/glasses/<int:glass_id>/claim', methods=['DELETE'])
+@api.validate(resp=Spec(HTTP_200=ScanResult))
+def ws_glass_release(glass_id):
+    """Put a glass down. Anyone may: the worst it costs is a name re-entered."""
+    glass = db.session.get(Glass, glass_id)
+    if glass is None:
+        raise NotFound("No such glass: %d" % glass_id)
+
+    glass.user_id = None
+    glass.claimed_at = 0
+    db.session.commit()
+    return ScanResult(status='unclaimed', nfc_uid=glass.nfc_uid or '',
+                      glass=_out(glass), session=session_for())
+
+
+@app.route('/ws/glasses/release', methods=['POST'])
+@staff_required
+@api.validate(resp=Spec(HTTP_200=Ok))
+def ws_glasses_release_all():
+    """Everything back on the shelf. What closing time looks like."""
+    (db.session.query(Glass).filter(Glass.user_id != None)  # noqa: E711
+     .update({'user_id': None, 'claimed_at': 0}, synchronize_session=False))
+    db.session.commit()
+    return Ok()
+
+
+#: How often to send a comment down an idle stream. Long enough not to be
+#: chatter, short enough to stay under nginx's proxy_read_timeout and to notice
+#: a browser that has gone away.
+HEARTBEAT_SECONDS = 20
+
+
+@app.route('/ws/scans')
+def ws_scan_stream():
+    """Tags, as the reader on the machine reads them.
+
+    The reader is a keyboard plugged into the Pi; the screen that cares is a
+    browser somewhere else. This is the wire between them, and it carries the
+    tag and nothing else -- what a tag means is still POST /ws/scan's job, so
+    a typed-in tag and a read one go down exactly the same path.
+
+    Server-sent events rather than a websocket: the traffic is one-way and
+    occasional, EventSource reconnects on its own, and nothing in the stack
+    has to learn a protocol upgrade.
+
+    Deliberately open, like the scan itself -- the screen a guest walks up to
+    is not logged into anything.
+    """
+
+    listener = scanner.hub.subscribe()
+
+    @stream_with_context
+    def stream():
+        try:
+            # Said up front so a browser knows it is connected before anybody
+            # has waved a glass at anything.
+            yield "event: ready\ndata: {}\n\n"
+            while True:
+                try:
+                    tag = listener.get(timeout=HEARTBEAT_SECONDS)
+                except queue.Empty:
+                    # A comment. Keeps the connection open, and is how a write
+                    # to a browser that has gone away finally fails.
+                    yield ": .\n\n"
+                    continue
+                yield "event: scan\ndata: %s\n\n" % json.dumps(
+                    {"nfc_uid": normalise(tag), "at": int(time())})
+        finally:
+            scanner.hub.unsubscribe(listener)
+
+    return Response(stream(), mimetype='text/event-stream', headers={
+        'Cache-Control': 'no-cache',
+        # nginx buffers a proxied response by default, which would hold each
+        # scan until the buffer filled -- that is, until the party ended.
+        'X-Accel-Buffering': 'no',
+    })
+
+
+@app.route('/ws/scans', methods=['POST'])
+@staff_required
+@api.validate(json=ScanRequest, resp=Spec(HTTP_200=Ok))
+def ws_scan_simulate():
+    """Put a tag on the stream as though the reader had read it.
+
+    For a machine with no reader plugged in, and for testing one that has. It
+    publishes into the same hub the reader publishes into, so everything after
+    this point -- the stream, the browser, the scan, the claim -- is the real
+    path rather than an imitation of it.
+
+    Staff only. Reading a tag is something you do by holding a glass against
+    the machine; inventing one is not, and an open endpoint that puts arbitrary
+    tags on every screen in the building is a nuisance waiting to happen.
+    """
+    uid = normalise(request.context.json.nfc_uid)
+    if not uid:
+        raise BadRequest("That scan carried no tag")
+
+    scanner.hub.publish(uid)
+    return Ok()
+
+
+@app.route('/ws/guests/me/photo', methods=['POST'])
+@api.validate(resp=Spec(HTTP_200=ImageSaved))
+def ws_guest_photo():
+    """A picture of whoever is holding the glass, taken at the tablet.
+
+    Only ever your own, and only while you are a guest: an address of the form
+    /ws/guests/<id>/photo would let anybody replace anybody's, and a tablet on
+    a bar is not a device with one owner. Staff and admins are managed from the
+    people page instead, where changing a photo is an administrator's act.
+
+    Posted after the claim rather than with it, because the claim is what
+    creates the guest and a picture needs a row to belong to.
+    """
+    if not current_user.is_authenticated or current_user.role != ROLE_GUEST:
+        raise BadRequest("Swipe a glass first")
+
+    url = images.save_upload('guests', current_user.id, 'light',
+                             request.files.get('file'))
+    # The old one goes: a guest re-takes their photo because they did not like
+    # the first, and keeping it would leave a face nobody chose on the disk.
+    if current_user.photo and current_user.photo != url:
+        images.remove_upload(current_user.photo)
+    current_user.photo = url
+    db.session.commit()
+    return ImageSaved(url=url)
+
+
+# --- the glasses themselves -------------------------------------------------
+
+@app.route('/ws/glasses')
+@staff_required
+@api.validate(resp=Spec(HTTP_200=List[GlassOut]))
+def ws_glasses_list():
+    glasses = db.session.query(Glass).order_by(Glass.retired, Glass.label,
+                                               Glass.id).all()
+    return [_out(g) for g in glasses]
+
+
+@app.route('/ws/glasses', methods=['POST'])
+@staff_required
+@api.validate(json=GlassDraft, resp=Spec(HTTP_200=GlassOut))
+def ws_glass_create():
+    """Enter a glass, normally by holding it against a phone."""
+    draft = request.context.json
+
+    uid = normalise(draft.nfc_uid)
+    if not uid:
+        raise BadRequest("A glass needs the tag that is in it")
+    if db.session.query(Glass).filter(Glass.nfc_uid == uid).first():
+        raise Conflict("That tag is already on a glass")
+
+    glass = Glass(uid, draft.label.strip(), draft.capacity_ml, int(time()))
+    db.session.add(glass)
+    db.session.commit()
+    return _out(glass)
+
+
+@app.route('/ws/glasses/<int:glass_id>', methods=['POST'])
+@staff_required
+@api.validate(json=GlassDraft, resp=Spec(HTTP_200=GlassOut))
+def ws_glass_save(glass_id):
+    glass = db.session.get(Glass, glass_id)
+    if glass is None:
+        raise NotFound("No such glass: %d" % glass_id)
+
+    draft = request.context.json
+    sent = draft.model_fields_set
+
+    if 'nfc_uid' in sent:
+        uid = normalise(draft.nfc_uid)
+        if not uid:
+            raise BadRequest("A glass needs the tag that is in it")
+        clash = (db.session.query(Glass)
+                 .filter(Glass.nfc_uid == uid, Glass.id != glass.id).first())
+        if clash:
+            raise Conflict("That tag is already on a glass")
+        glass.nfc_uid = uid
+    if 'label' in sent:
+        glass.label = draft.label.strip()
+    if 'capacity_ml' in sent:
+        glass.capacity_ml = draft.capacity_ml
+    if 'retired' in sent:
+        glass.retired = draft.retired
+        if draft.retired:
+            # Nobody is holding a glass that is out of circulation.
+            glass.user_id = None
+            glass.claimed_at = 0
+
+    db.session.commit()
+    return _out(glass)
+
+
+@app.route('/ws/glasses/<int:glass_id>', methods=['DELETE'])
+@staff_required
+@api.validate(resp=Spec(HTTP_200=Ok))
+def ws_glass_delete(glass_id):
+    """Forget a glass entirely.
+
+    Retiring is usually what is wanted: a deleted glass leaves its pours
+    pointing at nothing, while a retired one stays out of circulation and keeps
+    them. This is for a tag entered by mistake.
+    """
+    glass = db.session.get(Glass, glass_id)
+    if glass is None:
+        raise NotFound("No such glass: %d" % glass_id)
+
+    db.session.delete(glass)
+    db.session.commit()
+    return Ok()

@@ -1,0 +1,405 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import {
+  fetchGlasses,
+  createGlass,
+  saveGlass,
+  deleteGlass,
+  releaseGlass,
+  releaseAllGlasses,
+  simulateScan,
+  watchScans,
+} from "@/api";
+import type { Glass } from "@/types";
+import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Archive, Hand, Nfc, Pencil, Trash2, Undo2 } from "lucide-react";
+
+/**
+ * The glasses, and whose hand each one is in.
+ *
+ * A glass is durable inventory -- it goes through the dishwasher and comes back
+ * to the next party -- so it is entered once, here, and then swiped at by
+ * guests all evening. Who is holding it is temporary and lapses on its own:
+ * otherwise the first person to pick up glass 7 next week would be served as
+ * last week's Karl.
+ *
+ * Retiring is almost always what is wanted over removing. A retired glass stays
+ * out of circulation and keeps the pours that went into it; a removed one
+ * leaves them pointing at nothing.
+ */
+
+interface Draft {
+  id: number | null;
+  /** Read from a tag, never typed: it is what a glass is, not a field. */
+  nfc_uid: string;
+  label: string;
+  capacity_ml: string;
+}
+
+function held(glass: Glass): string {
+  if (!glass.held_by) return "on the shelf";
+  const hours = Math.floor((Date.now() / 1000 - glass.claimed_at) / 3600);
+  return hours < 1 ? "just picked up" : `for ${hours}h`;
+}
+
+export default function GlassesPage() {
+  const [glasses, setGlasses] = useState<Glass[] | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [removing, setRemoving] = useState<Glass | null>(null);
+  const [clearing, setClearing] = useState(false);
+  const [recognised, setRecognised] = useState<number | null>(null);
+  const [simulated, setSimulated] = useState("");
+  // Read inside the scan handler, which is set up once: without this it would
+  // close over an empty list and every tap would look like a new glass.
+  const known = useRef<Glass[]>([]);
+
+  const load = useCallback(() => {
+    fetchGlasses()
+      .then((rows) => {
+        known.current = rows;
+        setGlasses(rows);
+      })
+      .catch((err) => toast.error((err as Error).message));
+  }, []);
+
+  useEffect(load, [load]);
+
+  // Tapping a glass here is how one gets entered, and how you find out which
+  // of them you are holding.
+  useEffect(
+    () =>
+      watchScans((uid) => {
+        const match = known.current.find((g) => g.nfc_uid === uid);
+        if (match) {
+          setRecognised(match.id);
+          toast.success(`That is ${match.label ? `glass ${match.label}` : "an entered glass"}`);
+          setTimeout(() => setRecognised(null), 2500);
+        } else {
+          setDraft({ id: null, nfc_uid: uid, label: "", capacity_ml: "350" });
+        }
+      }),
+    []
+  );
+
+  const save = async () => {
+    if (!draft) return;
+    setSaving(true);
+    try {
+      const body = {
+        nfc_uid: draft.nfc_uid.trim(),
+        label: draft.label.trim(),
+        capacity_ml: Number(draft.capacity_ml) || 0,
+      };
+      if (draft.id === null) await createGlass(body);
+      else await saveGlass(draft.id, body);
+      toast.success(draft.id === null ? "Glass added" : "Glass saved");
+      setDraft(null);
+      load();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const act = async (what: () => Promise<unknown>, said: string) => {
+    try {
+      await what();
+      toast.success(said);
+      load();
+    } catch (err) {
+      toast.error((err as Error).message);
+    }
+  };
+
+  if (!glasses) {
+    return (
+      <div className="flex justify-center pt-12">
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+      </div>
+    );
+  }
+
+  const inService = glasses.filter((g) => !g.retired);
+  const retired = glasses.filter((g) => g.retired);
+  const inHand = inService.filter((g) => g.held_by).length;
+
+  return (
+    <div className="max-w-lg mx-auto px-4 py-6 space-y-6">
+      <h2 className="text-2xl font-bold text-center">Glasses</h2>
+
+      <Card>
+        <CardContent className="flex flex-col items-center gap-2 py-6 text-center">
+          <Nfc className="h-8 w-8 text-muted-foreground" aria-hidden />
+          <p className="text-sm font-medium">Tap a glass on the reader</p>
+          <p className="text-xs text-muted-foreground">
+            One it has not seen becomes a new glass to label. One it knows lights up below.
+          </p>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex-row items-center justify-between gap-4 space-y-0">
+          <div>
+            <CardTitle className="text-lg">In service</CardTitle>
+            <p className="text-xs text-muted-foreground">
+              {inService.length} glasses, {inHand} in somebody's hand.
+            </p>
+          </div>
+          {inHand > 0 && (
+            <Button variant="secondary" size="sm" onClick={() => setClearing(true)}>
+              <Undo2 className="mr-2 h-4 w-4" />
+              Closing time
+            </Button>
+          )}
+        </CardHeader>
+        <CardContent className="space-y-2">
+          {inService.length === 0 && (
+            <p className="text-sm text-muted-foreground">
+              None yet. Add one, and a guest can tap it to say who they are.
+            </p>
+          )}
+          {inService.map((glass) => (
+            <div
+              key={glass.id}
+              className={`flex items-center gap-3 rounded-lg border p-3 transition-colors ${
+                recognised === glass.id ? "border-primary bg-primary/10" : ""
+              }`}
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium">
+                  {glass.label || "unlabelled"}
+                  {glass.capacity_ml > 0 && (
+                    <span className="ml-2 text-xs font-normal text-muted-foreground">
+                      {glass.capacity_ml} ml
+                    </span>
+                  )}
+                </span>
+                <span className="block truncate font-mono text-xs text-muted-foreground">
+                  {glass.nfc_uid}
+                </span>
+                <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                  {glass.held_by && <Hand className="h-3 w-3" />}
+                  {glass.held_by ? `${glass.held_by.name} — ${held(glass)}` : held(glass)}
+                </span>
+              </span>
+              {glass.held_by && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Put glass ${glass.label} down`}
+                  onClick={() => act(() => releaseGlass(glass.id), "Put down")}
+                >
+                  <Undo2 className="h-4 w-4" />
+                </Button>
+              )}
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={`Edit glass ${glass.label}`}
+                onClick={() =>
+                  setDraft({
+                    id: glass.id,
+                    nfc_uid: glass.nfc_uid,
+                    label: glass.label,
+                    capacity_ml: String(glass.capacity_ml),
+                  })
+                }
+              >
+                <Pencil className="h-4 w-4" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={`Retire glass ${glass.label}`}
+                onClick={() =>
+                  act(() => saveGlass(glass.id, { retired: true }), "Out of circulation")
+                }
+              >
+                <Archive className="h-4 w-4" />
+              </Button>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
+      {retired.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">Retired</CardTitle>
+            <p className="text-xs text-muted-foreground">
+              Broken or lost. Kept, so the drinks poured into them stay attributed.
+            </p>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {retired.map((glass) => (
+              <div key={glass.id} className="flex items-center gap-3 rounded-lg border p-3">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm">{glass.label || "unlabelled"}</span>
+                  <span className="block truncate font-mono text-xs text-muted-foreground">
+                    {glass.nfc_uid}
+                  </span>
+                </span>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Put glass ${glass.label} back in service`}
+                  onClick={() =>
+                    act(() => saveGlass(glass.id, { retired: false }), "Back in service")
+                  }
+                >
+                  <Undo2 className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Remove glass ${glass.label}`}
+                  onClick={() => setRemoving(glass)}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
+      {draft && (
+        <AlertDialog open onOpenChange={(open) => !open && setDraft(null)}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                {draft.id === null ? "Add a glass" : `Glass ${draft.label || draft.nfc_uid}`}
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                Read from the glass you just tapped. Give it a label so whoever is behind the bar
+                can tell it from the others.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <div className="space-y-4">
+              <div className="space-y-1">
+                <span className="text-sm font-medium">Tag</span>
+                <p className="rounded-md border bg-muted/40 px-3 py-2 font-mono text-sm">
+                  {draft.nfc_uid}
+                </p>
+              </div>
+              <label className="block space-y-1">
+                <span className="text-sm font-medium">Label</span>
+                <Input
+                  value={draft.label}
+                  autoFocus
+                  placeholder="7, or the tall one"
+                  onChange={(e) => setDraft({ ...draft, label: e.target.value })}
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-sm font-medium">Capacity (ml)</span>
+                <Input
+                  type="number"
+                  inputMode="numeric"
+                  value={draft.capacity_ml}
+                  onChange={(e) => setDraft({ ...draft, capacity_ml: e.target.value })}
+                />
+                <span className="block text-xs text-muted-foreground">
+                  Filled to the brim. What a pour can be measured against.
+                </span>
+              </label>
+            </div>
+            <AlertDialogFooter>
+              <AlertDialogCancel onClick={() => setDraft(null)}>Cancel</AlertDialogCancel>
+              <AlertDialogAction onClick={save} disabled={saving}>
+                {saving ? "Saving..." : "Save"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
+
+      {/* A bench tool, and the only place a tag is ever typed. It publishes
+          into the same stream the reader publishes into, so what it exercises
+          is the real path and not a shortcut past it. */}
+      <details className="rounded-lg border px-3 py-2">
+        <summary className="cursor-pointer text-xs text-muted-foreground">
+          No reader plugged in? Simulate a tap
+        </summary>
+        <form
+          className="flex gap-2 pt-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const uid = simulated.trim();
+            if (!uid) return;
+            simulateScan(uid)
+              .then(() => setSimulated(""))
+              .catch((err) => toast.error((err as Error).message));
+          }}
+        >
+          <Input
+            value={simulated}
+            spellCheck={false}
+            placeholder="04:A2:24:B1"
+            onChange={(e) => setSimulated(e.target.value)}
+          />
+          <Button type="submit" variant="secondary" disabled={!simulated.trim()}>
+            Tap
+          </Button>
+        </form>
+      </details>
+
+      <AlertDialog open={clearing} onOpenChange={setClearing}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Put every glass back on the shelf?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Nobody will be holding anything. The next person to tap a glass is asked who they are.
+              What was poured tonight keeps the name it was poured under.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => act(() => releaseAllGlasses(), "Everything back on the shelf")}
+            >
+              Clear them
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={removing !== null} onOpenChange={(open) => !open && setRemoving(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove {removing?.label || "this glass"}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Only for a tag entered by mistake. The drinks poured into it will stop pointing at any
+              glass at all — retiring keeps them.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() =>
+                removing &&
+                act(() => deleteGlass(removing.id), "Glass removed").then(() => setRemoving(null))
+              }
+            >
+              Remove
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}

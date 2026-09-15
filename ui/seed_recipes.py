@@ -5,9 +5,9 @@ The JSON file was a stand-in while the schema could not hold a recipe. Now that
 it can, this brings its contents across and is safe to re-run: drinks are
 matched by name, so importing twice updates rather than duplicates.
 
-It also repairs drink_log rows written while the two stores shared an id space.
-Pours of a JSON recipe were logged against `drink_log.drink_id` using the JSON
-id, which either pointed at nothing or -- worse -- at an unrelated drink.
+It also repairs pour history written while the two stores shared an id space.
+Pours of a JSON recipe were logged against the JSON id, which either pointed at
+nothing or -- worse -- at an unrelated drink.
 
     uv run python seed_recipes.py [--dry-run]
 """
@@ -23,7 +23,7 @@ from bartendro import app, db                                    # noqa: E402
 from bartendro.model.drink import Drink                           # noqa: E402
 from bartendro.model.drink_name import DrinkName                  # noqa: E402
 from bartendro.model.drink_ingredient import DrinkIngredient      # noqa: E402
-from bartendro.model.drink_log import DrinkLog                    # noqa: E402
+from bartendro.model.pour import Pour                              # noqa: E402
 from bartendro.model.ingredient import Ingredient                 # noqa: E402
 from bartendro.model import units                                 # noqa: E402
 
@@ -111,19 +111,22 @@ def main():
         # Repair pour history written against JSON ids.
         real_ids = {d.id for d in db.session.query(Drink.id).all()}
         repaired = orphaned = 0
-        for log in db.session.query(DrinkLog).all():
-            if log.drink_id in real_ids:
+        for pour in db.session.query(Pour).filter(Pour.drink_id != None).all():  # noqa: E711
+            if pour.drink_id in real_ids:
                 continue
-            target = id_map.get(log.drink_id)
+            target = id_map.get(pour.drink_id)
             if target:
-                print("  relink drink_log %s: %s -> %s"
-                      % (log.id, log.drink_id, target))
-                log.drink_id = target
+                print("  relink pour %s: %s -> %s"
+                      % (pour.id, pour.drink_id, target))
+                pour.drink_id = target
+                # The name travels with the id, or the pour would read as one
+                # drink and link to another.
+                pour.drink_name = db.session.get(Drink, target).name.name
                 repaired += 1
             else:
                 orphaned += 1
 
-        print("\n  %d created, %d updated, %d log rows relinked, %d still orphaned"
+        print("\n  %d created, %d updated, %d pours relinked, %d still orphaned"
               % (created, updated, repaired, orphaned))
 
         if args.dry_run:

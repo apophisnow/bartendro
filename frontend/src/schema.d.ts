@@ -248,7 +248,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** ws_dispensers_save <POST> */
+        /**
+         * What is in each bottle, and what colour its pump glows.
+         * @description A row carries only what it means to change -- `model_fields_set` is the difference between a colour that was cleared and one that was not mentioned, which a model full of defaults would flatten into each other.
+         */
         post: operations["post__ws_dispensers_save"];
         delete?: never;
         options?: never;
@@ -268,23 +271,6 @@ export interface paths {
          * @description Deliberately public: the kiosk is not logged in, so it could not read /ws/options, which is why these settings were being ignored entirely.
          */
         get: operations["get__ws_display-options"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/ws/drink/{drink_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Original query-string pour, kept for the legacy Jinja UI. */
-        get: operations["get__ws_drink_{drink_id}"];
         put?: never;
         post?: never;
         delete?: never;
@@ -322,7 +308,7 @@ export interface paths {
         put?: never;
         /**
          * Pour a drink.
-         * @description Body: {"volumes": {"<ingredient_id>": ml, ...}}. Ingredient names are still accepted as keys so older clients keep working, but ids are preferred -- a name stops matching the moment someone renames an ingredient.
+         * @description Ingredient names are still accepted as keys of `volumes` so older clients keep working, but ids are preferred -- a name stops matching the moment someone renames an ingredient.
          */
         post: operations["post__ws_drink_{drink_id}_pour"];
         delete?: never;
@@ -345,6 +331,127 @@ export interface paths {
         get: operations["get__ws_drinks"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ws/glasses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** ws_glasses_list <GET> */
+        get: operations["get__ws_glasses"];
+        put?: never;
+        /** Enter a glass, normally by holding it against a phone. */
+        post: operations["post__ws_glasses"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ws/glasses/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put somebody's name on the glass they are holding, and log them in.
+         * @description Keyed by the tag rather than by a row id, because the tag is what the caller has: it came off the glass a moment ago, and a guest claims the glass in their hand rather than a number they looked up.
+         *
+         *     A tag the machine has never seen becomes a glass, so somebody can pick one up and start drinking without finding a member of staff first. A bar that wants its glasses accounted for turns `guests_may_add_glasses` off, and an unknown tag is then a message instead.
+         *
+         *     A name that is already known claims it for that person, which is how a regular gets their evening back rather than a second account. A name nobody has used makes a guest.
+         *
+         *     Claiming a glass somebody else is holding replaces them: the welcome screen has an "I'm somebody else" path, and the glass in your hand is better evidence than a claim from two hours ago.
+         */
+        post: operations["post__ws_glasses_claim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ws/glasses/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Everything back on the shelf. What closing time looks like. */
+        post: operations["post__ws_glasses_release"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ws/glasses/{glass_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** ws_glass_save <POST> */
+        post: operations["post__ws_glasses_{glass_id}"];
+        /**
+         * Forget a glass entirely.
+         * @description Retiring is usually what is wanted: a deleted glass leaves its pours pointing at nothing, while a retired one stays out of circulation and keeps them. This is for a tag entered by mistake.
+         */
+        delete: operations["delete__ws_glasses_{glass_id}"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ws/glasses/{glass_id}/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Put a glass down. Anyone may: the worst it costs is a name re-entered. */
+        delete: operations["delete__ws_glasses_{glass_id}_claim"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ws/guests/me/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A picture of whoever is holding the glass, taken at the tablet.
+         * @description Only ever your own, and only while you are a guest: an address of the form /ws/guests/<id>/photo would let anybody replace anybody's, and a tablet on a bar is not a device with one owner. Staff and admins are managed from the people page instead, where changing a photo is an administrator's act.
+         *
+         *     Posted after the claim rather than with it, because the claim is what creates the guest and a picture needs a row to belong to.
+         */
+        post: operations["post__ws_guests_me_photo"];
         delete?: never;
         options?: never;
         head?: never;
@@ -673,9 +780,7 @@ export interface paths {
         put?: never;
         /**
          * Where drinks sit on the menu: which section, and in what order.
-         * @description Body: [{"id": 12, "style_id": 3, "sort_order": 0}, ...]
-         *
-         *     One drag moves a drink and renumbers whichever drinks it landed among, so a single gesture is several rows changing at once -- the same reason the ingredient tree writes in bulk.
+         * @description One drag moves a drink and renumbers whichever drinks it landed among, so a single gesture is several rows changing at once -- the same reason the ingredient tree writes in bulk.
          */
         post: operations["post__ws_recipes_arrange"];
         delete?: never;
@@ -782,6 +887,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ws/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A tag was read. Say what that means, and log in if it means somebody.
+         * @description Deliberately open: the screen a guest walks up to is not logged into anything, and swiping is how that stops being true.
+         *
+         *     A retired glass reads as unknown. It is not a glass in service, and saying so in a fourth status would give the welcome screen a case it cannot act on.
+         */
+        post: operations["post__ws_scan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ws/scans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put a tag on the stream as though the reader had read it.
+         * @description For a machine with no reader plugged in, and for testing one that has. It publishes into the same hub the reader publishes into, so everything after this point -- the stream, the browser, the scan, the claim -- is the real path rather than an imitation of it.
+         *
+         *     Staff only. Reading a tag is something you do by holding a glass against the machine; inventing one is not, and an open endpoint that puts arbitrary tags on every screen in the building is a nuisance waiting to happen.
+         */
+        post: operations["post__ws_scans"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ws/session": {
         parameters: {
             query?: never;
@@ -790,13 +939,20 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Whether this browser is logged in.
+         * Who this browser is logged in as.
          * @description The UI used to answer this by requesting an admin endpoint and sniffing the content type of whatever came back, which silently mistook a JSON body served as text/html for a login page. An explicit endpoint that always answers 200 leaves nothing to infer.
          */
         get: operations["get__ws_session"];
         put?: never;
-        post?: never;
-        delete?: never;
+        /**
+         * Log in, and say who that turned out to be.
+         * @description JSON rather than a form posted at a Jinja page, which is what the frontend had to do -- it could not read the answer either, since success was a redirect and failure was a re-rendered HTML page, so it logged in and then asked a second endpoint who it was.
+         *
+         *     A wrong password is a 401 with nothing in it. Which of the name and the password was wrong is not the asker's business.
+         */
+        post: operations["post__ws_session"];
+        /** Log out. Answers with the session that is left, which is nobody's. */
+        delete: operations["delete__ws_session"];
         options?: never;
         head?: never;
         patch?: never;
@@ -866,10 +1022,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Create, rename and reorder sections in one write.
-         * @description Body: [{"id": 0, "name": "Tiki", "sort_order": 2}, ...] -- id 0 creates.
-         *
-         *     The whole list travels because dragging one section past another renumbers both, and sending them separately walks the menu through orders nobody asked for.
+         * Create, rename and reorder sections in one write. id 0 creates.
+         * @description The whole list travels because dragging one section past another renumbers both, and sending them separately walks the menu through orders nobody asked for.
          */
         post: operations["post__ws_styles_save"];
         delete?: never;
@@ -969,6 +1123,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ws/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everyone, newest guests last. */
+        get: operations["get__ws_users"];
+        put?: never;
+        /** ws_user_create <POST> */
+        post: operations["post__ws_users"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ws/users/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change one person. Anything not sent is left alone. */
+        post: operations["post__ws_users_{user_id}"];
+        /**
+         * Remove someone.
+         * @description Their pours stay in the history with a user_id pointing nowhere, which is the honest record: the drinks were poured, and who for is no longer known.
+         */
+        delete: operations["delete__ws_users_{user_id}"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -988,10 +1181,68 @@ export interface components {
             /** Updated */
             updated: number;
         };
+        /**
+         * ColourAssignment
+         * @description Hand out a colour to every pump that has not been given one.
+         */
+        ColourAssignment: {
+            /**
+             * Replace
+             * @default false
+             */
+            replace?: boolean;
+        };
         /** ColoursAssigned */
         ColoursAssigned: {
             /** Assigned */
             assigned: number;
+        };
+        /**
+         * ComponentDraft
+         * @description One thing that goes into a mix, as a share rather than an amount.
+         */
+        ComponentDraft: {
+            /** Component Id */
+            component_id: number;
+            /**
+             * Parts
+             * @default 1
+             */
+            parts?: number;
+            /**
+             * Share Group
+             * @default 0
+             */
+            share_group?: number;
+            /**
+             * Share Mode
+             * @default and
+             * @enum {string}
+             */
+            share_mode?: "and" | "or" | "and_or";
+        };
+        /**
+         * ComponentDrafts
+         * @description What an ingredient is made of, replaced wholesale. Empty unmakes it.
+         */
+        ComponentDrafts: components["schemas"]["ComponentDraft"][];
+        /**
+         * Credentials
+         * @description Who you say you are, and what proves it.
+         *
+         *     A guest is normally identified by the glass in their hand rather than by
+         *     this. A password is how somebody gets their identity back without the
+         *     glass -- a different tumbler, a phone instead of the tablet, a return visit
+         *     next week -- and how staff and admins log in at all.
+         */
+        Credentials: {
+            /** Name */
+            name: string;
+            /**
+             * Password
+             * @default
+             */
+            password?: string;
         };
         /** DayTally */
         DayTally: {
@@ -1150,6 +1401,28 @@ export interface components {
         /** DispenserInfoList */
         DispenserInfoList: components["schemas"]["DispenserInfo"][];
         /**
+         * DispenserSetting
+         * @description What is in one bottle, and what colour its pump glows.
+         *
+         *     Each row carries only what it means to change; the rest is left alone.
+         */
+        DispenserSetting: {
+            /** Id */
+            id: number;
+            /**
+             * Ingredient Id
+             * @default 0
+             */
+            ingredient_id?: number;
+            /**
+             * Led Color
+             * @default
+             */
+            led_color?: string;
+        };
+        /** DispenserSettings */
+        DispenserSettings: components["schemas"]["DispenserSetting"][];
+        /**
          * DispenserTicks
          * @description Raw hall-sensor counts, for working out why a pump will not stop.
          */
@@ -1177,6 +1450,11 @@ export interface components {
              * @default 150
              */
             drink_size: number;
+            /**
+             * Guests May Add Glasses
+             * @default true
+             */
+            guests_may_add_glasses: boolean;
             /** Max Dispense Ml */
             max_dispense_ml: number;
             /**
@@ -1244,6 +1522,46 @@ export interface components {
              * @default false
              */
             use_shotbot_ui: boolean;
+        };
+        /**
+         * DraftIngredient
+         * @description One line of a recipe as the editor holds it.
+         */
+        DraftIngredient: {
+            /** Ingredient Id */
+            ingredient_id: number;
+            /**
+             * Manual
+             * @default false
+             */
+            manual?: boolean;
+            /**
+             * Step
+             * @default null
+             */
+            step?: number | null;
+            /**
+             * Unit
+             * @default parts
+             * @enum {string}
+             */
+            unit?: "parts" | "ml" | "oz" | "dash" | "pcs";
+            /**
+             * Value
+             * @default 1
+             */
+            value?: number;
+        };
+        /**
+         * DraftStep
+         * @description One instruction being written. Blank lines are dropped on save.
+         */
+        DraftStep: {
+            /**
+             * Text
+             * @default
+             */
+            text?: string;
         };
         /** Drink */
         Drink: {
@@ -1472,6 +1790,96 @@ export interface components {
             volume_ml: number;
         };
         /**
+         * Glass
+         * @description A physical glass with an NFC tag in its base.
+         *
+         *     Durable inventory: it goes through the dishwasher and comes back to the
+         *     next party. Who is holding it is a temporary fact, and `held_by` is it.
+         */
+        Glass: {
+            /**
+             * Capacity Ml
+             * @default 0
+             */
+            capacity_ml: number;
+            /**
+             * Claimed At
+             * @default 0
+             */
+            claimed_at: number;
+            /** @default null */
+            held_by: components["schemas"]["UserAccount"] | null;
+            /** Id */
+            id: number;
+            /**
+             * Label
+             * @default
+             */
+            label: string;
+            /**
+             * Nfc Uid
+             * @default
+             */
+            nfc_uid: string;
+            /**
+             * Retired
+             * @default false
+             */
+            retired: boolean;
+        };
+        /**
+         * GlassClaim
+         * @description Who is picking this glass up.
+         *
+         *     A name that is already known claims the glass for that person -- a regular
+         *     coming back, or somebody who put their glass down and picked up another.
+         *     A name nobody has used yet makes a guest.
+         */
+        GlassClaim: {
+            /** Name */
+            name: string;
+            /** Nfc Uid */
+            nfc_uid: string;
+            /**
+             * Password
+             * @default
+             */
+            password?: string;
+            /**
+             * Photo
+             * @default
+             */
+            photo?: string;
+        };
+        /**
+         * GlassDraft
+         * @description A glass being entered or corrected. An absent field is left as it was.
+         */
+        GlassDraft: {
+            /**
+             * Capacity Ml
+             * @default 0
+             */
+            capacity_ml?: number;
+            /**
+             * Label
+             * @default
+             */
+            label?: string;
+            /**
+             * Nfc Uid
+             * @default
+             */
+            nfc_uid?: string;
+            /**
+             * Retired
+             * @default false
+             */
+            retired?: boolean;
+        };
+        /** GlassList */
+        GlassList: components["schemas"]["Glass"][];
+        /**
          * ImageSaved
          * @description Where the picture ended up, ready to put in an <img src>.
          */
@@ -1589,8 +1997,109 @@ export interface components {
         };
         /** IngredientComponentList */
         IngredientComponentList: components["schemas"]["IngredientComponent"][];
+        /**
+         * IngredientDraft
+         * @description One catalogue row. Absent fields are left as they are.
+         *
+         *     Except brand, desc, abv and character, which are written whether or not
+         *     they were sent: a save that names an ingredient without a brand is saying
+         *     it has none.
+         */
+        IngredientDraft: {
+            /**
+             * Abv
+             * @default 0
+             */
+            abv?: number;
+            /**
+             * Brand
+             * @default
+             */
+            brand?: string;
+            /**
+             * Can Substitute
+             * @default true
+             */
+            can_substitute?: boolean;
+            /**
+             * Character
+             * @default 0
+             */
+            character?: number;
+            /**
+             * Desc
+             * @default
+             */
+            desc?: string;
+            /**
+             * External
+             * @default false
+             */
+            external?: boolean;
+            /**
+             * Id
+             * @default 0
+             */
+            id?: number;
+            /**
+             * Image Dark
+             * @default
+             */
+            image_dark?: string;
+            /**
+             * Image Light
+             * @default
+             */
+            image_light?: string;
+            /**
+             * Name
+             * @default
+             */
+            name?: string;
+            /**
+             * Parent Id
+             * @default 0
+             */
+            parent_id?: number;
+            /**
+             * Substitute Rank
+             * @default 0
+             */
+            substitute_rank?: number;
+        };
         /** IngredientList */
         IngredientList: components["schemas"]["Ingredient"][];
+        /**
+         * IngredientPlacement
+         * @description Where one ingredient sits in the tree. Structure only.
+         *
+         *     Names and pictures go through the ordinary save; a field absent here is
+         *     left as it was.
+         */
+        IngredientPlacement: {
+            /**
+             * Can Substitute
+             * @default true
+             */
+            can_substitute?: boolean;
+            /** Id */
+            id: number;
+            /**
+             * Parent Id
+             * @default 0
+             */
+            parent_id?: number;
+            /**
+             * Substitute Rank
+             * @default 0
+             */
+            substitute_rank?: number;
+        };
+        /**
+         * IngredientPlacements
+         * @description One drag in the tree moves a row and renumbers the siblings it landed among.
+         */
+        IngredientPlacements: components["schemas"]["IngredientPlacement"][];
         /**
          * IngredientRef
          * @description An ingredient named in passing: what was poured, or what it was made of.
@@ -1709,6 +2218,29 @@ export interface components {
             short_name: string;
         };
         /**
+         * MenuPlacement
+         * @description Where one drink sits: which section, and in what order.
+         */
+        MenuPlacement: {
+            /** Id */
+            id: number;
+            /**
+             * Sort Order
+             * @default 0
+             */
+            sort_order?: number;
+            /**
+             * Style Id
+             * @default 0
+             */
+            style_id?: number;
+        };
+        /**
+         * MenuPlacements
+         * @description One drag moves a drink and renumbers whichever drinks it landed among.
+         */
+        MenuPlacements: components["schemas"]["MenuPlacement"][];
+        /**
          * NetworkApplyResult
          * @description Outcome of the last mode switch, polled once the box is reachable again.
          */
@@ -1766,6 +2298,46 @@ export interface components {
              * @default
              */
             target: string;
+        };
+        /**
+         * NetworkConfig
+         * @description Run our own access point, or join an existing network.
+         *
+         *     Applied on a worker thread, because the switch pulls the rug out from under
+         *     whatever connection this request arrived on.
+         */
+        NetworkConfig: {
+            /**
+             * Ap Passwd
+             * @default
+             */
+            ap_passwd?: string;
+            /**
+             * Ap Ssid
+             * @default
+             */
+            ap_ssid?: string;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden?: boolean;
+            /**
+             * Mode
+             * @default ap
+             * @enum {string}
+             */
+            mode?: "ap" | "client";
+            /**
+             * Passwd
+             * @default
+             */
+            passwd?: string;
+            /**
+             * Ssid
+             * @default
+             */
+            ssid?: string;
         };
         /** NetworkStatus */
         NetworkStatus: {
@@ -1855,9 +2427,149 @@ export interface components {
              */
             ok: true;
         };
+        /**
+         * OptionsPatch
+         * @description Options to write. Anything not sent is left alone.
+         */
+        OptionsPatch: {
+            /**
+             * Ap Passwd
+             * @default
+             */
+            ap_passwd?: string;
+            /**
+             * Ap Ssid
+             * @default bartendro
+             */
+            ap_ssid?: string;
+            /**
+             * Drink Size
+             * @default 150
+             */
+            drink_size?: number;
+            /**
+             * Guests May Add Glasses
+             * @default true
+             */
+            guests_may_add_glasses?: boolean;
+            /**
+             * Max Ingredient Ml
+             * @default 120
+             */
+            max_ingredient_ml?: number;
+            /**
+             * Metric
+             * @default false
+             */
+            metric?: boolean;
+            /**
+             * Must Login To Dispense
+             * @default false
+             */
+            must_login_to_dispense?: boolean;
+            /**
+             * Shot Size
+             * @default 30
+             */
+            shot_size?: number;
+            /**
+             * Show Double
+             * @default true
+             */
+            show_double?: boolean;
+            /**
+             * Show Feeling Lucky
+             * @default false
+             */
+            show_feeling_lucky?: boolean;
+            /**
+             * Show Size
+             * @default true
+             */
+            show_size?: boolean;
+            /**
+             * Show Strength
+             * @default true
+             */
+            show_strength?: boolean;
+            /**
+             * Show Taster
+             * @default false
+             */
+            show_taster?: boolean;
+            /**
+             * Simulate Hardware
+             * @default false
+             */
+            simulate_hardware?: boolean;
+            /**
+             * Standard Pour Ml
+             * @default 44
+             */
+            standard_pour_ml?: number;
+            /**
+             * Strength Steps
+             * @default 2
+             */
+            strength_steps?: number;
+            /**
+             * Taster Size
+             * @default 30
+             */
+            taster_size?: number;
+            /**
+             * Test Dispense Ml
+             * @default 10
+             */
+            test_dispense_ml?: number;
+            /**
+             * Turbo Mode
+             * @default false
+             */
+            turbo_mode?: boolean;
+            /**
+             * Use Liquid Level Sensors
+             * @default false
+             */
+            use_liquid_level_sensors?: boolean;
+            /**
+             * Use Shotbot Ui
+             * @default false
+             */
+            use_shotbot_ui?: boolean;
+            /**
+             * Wifi Hidden
+             * @default false
+             */
+            wifi_hidden?: boolean;
+            /**
+             * Wifi Mode
+             * @default ap
+             */
+            wifi_mode?: string;
+            /**
+             * Wifi Passwd
+             * @default
+             */
+            wifi_passwd?: string;
+            /**
+             * Wifi Ssid
+             * @default
+             */
+            wifi_ssid?: string;
+        };
         /** OptionsResponse */
         OptionsResponse: {
             options: components["schemas"]["SystemOptions"];
+        };
+        /** OptionsSave */
+        OptionsSave: {
+            /**
+             * Logout
+             * @default false
+             */
+            logout?: boolean;
+            options: components["schemas"]["OptionsPatch"];
         };
         /** OptionsSaved */
         OptionsSaved: {
@@ -1902,6 +2614,21 @@ export interface components {
             top_ingredients: components["schemas"]["IngredientTally"][];
         };
         /**
+         * PourRequest
+         * @description How much of what to put in the glass.
+         */
+        PourRequest: {
+            /**
+             * Batch
+             * @default false
+             */
+            batch?: boolean;
+            /** Volumes */
+            volumes: {
+                [key: string]: number;
+            };
+        };
+        /**
          * Poured
          * @description A drink that was actually made.
          */
@@ -1917,6 +2644,93 @@ export interface components {
              * @constant
              */
             ok: true;
+        };
+        /** RecipeBulkDelete */
+        RecipeBulkDelete: {
+            /** Ids */
+            ids: number[];
+        };
+        /** RecipeBulkUpdate */
+        RecipeBulkUpdate: {
+            changes: components["schemas"]["RecipeChanges"];
+            /** Ids */
+            ids: number[];
+        };
+        /**
+         * RecipeChanges
+         * @description What a bulk edit sets. Anything not sent is left alone.
+         */
+        RecipeChanges: {
+            /**
+             * Available
+             * @default false
+             */
+            available?: boolean;
+            /**
+             * Style
+             * @default
+             */
+            style?: string;
+            /**
+             * Style Id
+             * @default 0
+             */
+            style_id?: number;
+        };
+        /**
+         * RecipeDraft
+         * @description A whole recipe, replacing whatever is stored under its id.
+         *
+         *     Lines and steps are replaced rather than merged: they only mean anything
+         *     together, and half of an edit is a recipe nobody wrote.
+         */
+        RecipeDraft: {
+            /**
+             * Available
+             * @default true
+             */
+            available?: boolean;
+            /**
+             * Desc
+             * @default
+             */
+            desc?: string;
+            /**
+             * Id
+             * @default 0
+             */
+            id?: number;
+            /**
+             * Image Dark
+             * @default
+             */
+            image_dark?: string;
+            /**
+             * Image Light
+             * @default
+             */
+            image_light?: string;
+            /** Ingredients */
+            ingredients?: components["schemas"]["DraftIngredient"][];
+            /** Name */
+            name: string;
+            /** Steps */
+            steps?: components["schemas"]["DraftStep"][];
+            /**
+             * Style
+             * @default
+             */
+            style?: string;
+            /**
+             * Style Id
+             * @default 0
+             */
+            style_id?: number;
+            /**
+             * Sugg Size
+             * @default 0
+             */
+            sugg_size?: number;
         };
         /** Restarting */
         Restarting: {
@@ -1936,17 +2750,65 @@ export interface components {
             id: number;
         };
         /**
+         * ScanRequest
+         * @description A tag, from wherever. The machine cannot tell a reader from a phone
+         *     from curl, which is what makes this testable with no hardware at all.
+         */
+        ScanRequest: {
+            /** Nfc Uid */
+            nfc_uid: string;
+        };
+        /**
+         * ScanResult
+         * @description What a swipe of a tag turned out to mean.
+         *
+         *     Three answers, and the screen does something different for each:
+         *
+         *       unknown    no glass carries that tag. Somebody has to enter it, which is
+         *                  what the glasses page is for.
+         *       unclaimed  a glass nobody is holding. Ask who this is -- the welcome
+         *                  screen -- and claim it for them.
+         *       claimed    a glass with somebody's name on it. They are now logged in,
+         *                  and whatever they pour is logged to them.
+         */
+        ScanResult: {
+            /** @default null */
+            glass: components["schemas"]["Glass"] | null;
+            /**
+             * Nfc Uid
+             * @default
+             */
+            nfc_uid: string;
+            session: components["schemas"]["Session"];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "unknown" | "unclaimed" | "claimed";
+        };
+        /**
          * Session
-         * @description Whether this browser is logged in.
+         * @description Who this browser is logged in as.
          */
         Session: {
             /** Authenticated */
             authenticated: boolean;
             /**
+             * Role
+             * @default guest
+             * @enum {string}
+             */
+            role: "admin" | "staff" | "guest";
+            /**
              * User
              * @default
              */
             user: string;
+            /**
+             * User Id
+             * @default 0
+             */
+            user_id: number;
         };
         /**
          * Status
@@ -1984,6 +2846,29 @@ export interface components {
             state: "starting" | "checking" | "ready" | "low" | "out" | "pouring" | "error";
         };
         /**
+         * StyleDraft
+         * @description A section of the menu. id 0 creates.
+         */
+        StyleDraft: {
+            /**
+             * Id
+             * @default 0
+             */
+            id?: number;
+            /** Name */
+            name: string;
+            /**
+             * Sort Order
+             * @default 0
+             */
+            sort_order?: number;
+        };
+        /**
+         * StyleDrafts
+         * @description Every section at once: reordering one renumbers its neighbours.
+         */
+        StyleDrafts: components["schemas"]["StyleDraft"][];
+        /**
          * SystemOptions
          * @description Everything in the options table, typed.
          *
@@ -2009,15 +2894,10 @@ export interface components {
              */
             drink_size: number;
             /**
-             * Login Name
-             * @default bartendro
+             * Guests May Add Glasses
+             * @default true
              */
-            login_name: string;
-            /**
-             * Login Passwd
-             * @default
-             */
-            login_passwd: string;
+            guests_may_add_glasses: boolean;
             /**
              * Max Ingredient Ml
              * @default 120
@@ -2176,6 +3056,95 @@ export interface components {
         UploadAccepted: {
             /** File Name */
             file_name: string;
+        };
+        /**
+         * UploadConfirm
+         * @description Put a database that already passed /ws/upload in place.
+         */
+        UploadConfirm: {
+            /** File Name */
+            file_name: string;
+        };
+        /**
+         * UserAccount
+         * @description Someone the machine knows.
+         *
+         *     Never carries a password, hashed or otherwise. The credentials used to be
+         *     two rows of the options table, which meant /ws/options handed the admin
+         *     password to the browser in plain text on every settings load.
+         */
+        UserAccount: {
+            /**
+             * Created At
+             * @default 0
+             */
+            created_at: number;
+            /**
+             * Has Password
+             * @default false
+             */
+            has_password: boolean;
+            /** Id */
+            id: number;
+            /**
+             * Last Seen
+             * @default 0
+             */
+            last_seen: number;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Photo
+             * @default
+             */
+            photo: string;
+            /**
+             * Role
+             * @default guest
+             * @enum {string}
+             */
+            role: "admin" | "staff" | "guest";
+        };
+        /** UserAccountList */
+        UserAccountList: components["schemas"]["UserAccount"][];
+        /**
+         * UserDraft
+         * @description A person being added or changed. An absent field is left as it was.
+         *
+         *     Blank is not how a password is removed: the machine never sends the current
+         *     one back, so a screen cannot tell an untouched field from a deliberately
+         *     emptied one. `clear_password` says so out loud instead.
+         */
+        UserDraft: {
+            /**
+             * Clear Password
+             * @default false
+             */
+            clear_password?: boolean;
+            /**
+             * Name
+             * @default
+             */
+            name?: string;
+            /**
+             * Password
+             * @default
+             */
+            password?: string;
+            /**
+             * Photo
+             * @default
+             */
+            photo?: string;
+            /**
+             * Role
+             * @default guest
+             * @enum {string}
+             */
+            role?: "admin" | "staff" | "guest";
         };
         /**
          * ValidationError
@@ -2590,7 +3559,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ColourAssignment"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -2619,7 +3592,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DispenserSettings"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -2657,37 +3634,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DisplayOptions"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ValidationError"];
-                };
-            };
-        };
-    };
-    "get__ws_drink_{drink_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                drink_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Poured"];
                 };
             };
             /** @description Unprocessable Content */
@@ -2772,7 +3718,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PourRequest"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -2810,6 +3760,256 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DrinkList"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    get__ws_glasses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlassList"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    post__ws_glasses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GlassDraft"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Glass"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    post__ws_glasses_claim: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GlassClaim"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanResult"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    post__ws_glasses_release: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    "post__ws_glasses_{glass_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                glass_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GlassDraft"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Glass"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    "delete__ws_glasses_{glass_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                glass_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    "delete__ws_glasses_{glass_id}_claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                glass_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanResult"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    post__ws_guests_me_photo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageSaved"];
                 };
             };
             /** @description Unprocessable Content */
@@ -2921,7 +4121,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IngredientPlacements"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -2950,7 +4154,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IngredientDraft"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -2981,7 +4189,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ComponentDrafts"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -3219,7 +4431,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NetworkConfig"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -3335,7 +4551,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OptionsSave"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -3364,7 +4584,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecipeDraft"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -3424,7 +4648,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MenuPlacements"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -3453,7 +4681,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecipeBulkUpdate"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -3482,7 +4714,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecipeBulkDelete"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -3591,7 +4827,135 @@ export interface operations {
             };
         };
     };
+    post__ws_scan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScanRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanResult"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    post__ws_scans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScanRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
     get__ws_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    post__ws_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Credentials"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    delete__ws_session: {
         parameters: {
             query?: never;
             header?: never;
@@ -3716,7 +5080,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StyleDrafts"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -3863,7 +5231,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadConfirm"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -3872,6 +5244,134 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Outcome"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    get__ws_users: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserAccountList"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    post__ws_users: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserDraft"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserAccount"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    "post__ws_users_{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserDraft"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserAccount"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    "delete__ws_users_{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
                 };
             };
             /** @description Unprocessable Content */

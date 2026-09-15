@@ -2,7 +2,6 @@
 import logging
 from bartendro import app, db
 from bartendro.model.option import Option
-from bartendro.model.shot_log import ShotLog
 
 log = logging.getLogger('bartendro')
 
@@ -13,8 +12,9 @@ bartendro_options = {
     'simulate_hardware': False,
     'use_liquid_level_sensors': False,
     'must_login_to_dispense': False,
-    'login_name': "bartendro",
-    'login_passwd': "ingredientmeup",
+    # Who may log in is the user table's business now. These were two rows
+    # here, in plain text, which meant /ws/options handed the admin password to
+    # the browser on every settings load.
     'metric': False,
     'drink_size': 150,
     'taster_size': 30,
@@ -35,6 +35,13 @@ bartendro_options = {
     'strength_steps': 2,
     'use_shotbot_ui': False,
     'show_feeling_lucky': False,
+    # Whether a guest tapping a glass the machine has never seen is offered the
+    # welcome form, and the glass entered for them. On, because at a party the
+    # alternative is somebody finding a member of staff before they can have a
+    # drink. Off for a bar that wants its glasses accounted for -- an unknown
+    # tag is then a message rather than a new row, and any NFC card in
+    # somebody's wallet stops being able to become a glass.
+    'guests_may_add_glasses': True,
     'turbo_mode': False,
     # Largest amount of any one ingredient an ordinary drink may pour. This is
     # the everyday sanity check -- a recipe asking for half a litre of gin is
@@ -102,12 +109,6 @@ def setup_options_table():
     db.session.commit()
 
     # This should go someplace else, but not right this second
-    if not db.engine.dialect.has_table(db.engine.connect(), "shot_log"):
-        log.info("Creating shot_log table")
-        shot_log = ShotLog()
-        shot_log.__table__.create(db.engine)
-
-
 def load_options():
     '''Load options from the db and make them into a nice an accessible modules'''
 

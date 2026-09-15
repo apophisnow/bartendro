@@ -1,22 +1,16 @@
 # -*- coding: utf-8 -*-
 """Web services for choosing between running our own AP and joining a network."""
 
-import json
-
 from flask import request
-from flask_login import login_required
 from werkzeug.exceptions import BadRequest, InternalServerError, ServiceUnavailable
 
 from bartendro import app, db, network
 from bartendro.model.option import Option
 from spectree import Response as Spec
 from bartendro.spec import api
+from bartendro.auth import admin_required
 from bartendro.schema import (NetworkStatus, NetworkApplyResult, WifiScan,
-                              NetworkApplying)
-
-
-def _json(payload, code=200):
-    return json.dumps(payload), code, {'Content-Type': 'application/json'}
+                              NetworkApplying, NetworkConfig)
 
 
 def _save_options(values):
@@ -38,7 +32,7 @@ def _save_options(values):
 
 
 @app.route('/ws/network')
-@login_required
+@admin_required
 @api.validate(resp=Spec(HTTP_200=NetworkStatus))
 def ws_network_status():
     try:
@@ -63,7 +57,7 @@ def ws_network_status():
 
 
 @app.route('/ws/network/scan')
-@login_required
+@admin_required
 @api.validate(resp=Spec(HTTP_200=WifiScan))
 def ws_network_scan():
     try:
@@ -73,7 +67,7 @@ def ws_network_scan():
 
 
 @app.route('/ws/network/result')
-@login_required
+@admin_required
 @api.validate(resp=Spec(HTTP_200=NetworkApplyResult))
 def ws_network_result():
     """Poll target after a mode switch, once the operator is back on the box."""
@@ -82,28 +76,30 @@ def ws_network_result():
 
 
 @app.route('/ws/network', methods=["POST"])
-@login_required
-@api.validate(resp=Spec(HTTP_200=NetworkApplying))
+@admin_required
+@api.validate(json=NetworkConfig, resp=Spec(HTTP_200=NetworkApplying))
 def ws_network_save():
-    data = request.json or {}
-    mode = data.get("mode", network.MODE_AP)
-    if mode not in (network.MODE_AP, network.MODE_CLIENT):
-        raise BadRequest("mode must be 'ap' or 'client'")
+    # The two modes are a Literal on the model, so a third one is refused
+    # before this runs -- what used to be a hand-written 400 here.
+    config = request.context.json
+    sent = config.model_fields_set
+    mode = config.mode
 
     options = app.options
-    ap_ssid = (data.get("ap_ssid") or getattr(options, "ap_ssid", "") or "bartendro").strip()
+    ap_ssid = (config.ap_ssid or getattr(options, "ap_ssid", "") or "bartendro").strip()
 
-    # A blank password field means "leave it alone", not "remove it" -- the GET
-    # never returns the current one, so the UI cannot round-trip it.
-    ap_psk = data.get("ap_passwd")
-    if ap_psk is None:
-        ap_psk = getattr(options, "ap_passwd", "") or ""
+    # A password left out of the body keeps the stored one; sent blank, it is
+    # erased. The GET never returns the current password, so the UI cannot
+    # round-trip it -- which makes "absent" and "empty" two different asks, and
+    # is why this reads what arrived rather than whether the value is falsy.
+    ap_psk = (config.ap_passwd if 'ap_passwd' in sent
+              else getattr(options, "ap_passwd", "") or "")
 
-    ssid = (data.get("ssid") or "").strip()
-    psk = data.get("passwd")
-    if psk is None:
-        psk = getattr(options, "wifi_passwd", "") or ""
-    hidden = bool(data.get("hidden", getattr(options, "wifi_hidden", False)))
+    ssid = config.ssid.strip()
+    psk = (config.passwd if 'passwd' in sent
+           else getattr(options, "wifi_passwd", "") or "")
+    hidden = (config.hidden if 'hidden' in sent
+              else bool(getattr(options, "wifi_hidden", False)))
 
     if mode == network.MODE_CLIENT and not ssid:
         raise BadRequest("an SSID is required to join a network")

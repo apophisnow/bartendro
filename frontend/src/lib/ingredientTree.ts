@@ -1,5 +1,5 @@
 import { arrayMove } from "@dnd-kit/sortable";
-import type { Ingredient } from "@/types";
+import type { Ingredient, IngredientPlacement } from "@/types";
 
 /**
  * The ingredient tree: what a thing is, and what may be poured instead.
@@ -32,13 +32,14 @@ export interface FlatNode {
   childCount: number;
 }
 
-/** One structural change, as the bulk endpoint wants it. */
-export interface BulkRow {
-  id: number;
-  parent_id?: number;
-  substitute_rank?: number;
-  can_substitute?: boolean;
-}
+/**
+ * One structural change, as the bulk endpoint wants it.
+ *
+ * Generated from the endpoint's own model rather than written out again: a row
+ * this file builds is a row the server will accept, and an absent field means
+ * the same thing at both ends -- leave it as it was.
+ */
+export type BulkRow = IngredientPlacement;
 
 function compare(a: Ingredient, b: Ingredient): number {
   const rank = (a.substitute_rank ?? 0) - (b.substitute_rank ?? 0);

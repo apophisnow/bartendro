@@ -30,7 +30,10 @@ dependencies = [
 # by board revision -- never both, they collide on the same module name.
 # The platform markers keep `uv lock` working on a macOS dev machine, where
 # neither GPIO package can build.
-hardware = ["smbus2>=0.5", "RPi.GPIO>=0.7.1 ; sys_platform == 'linux'"]
+# python-evdev reads the tag reader, which the Pi sees as a keyboard. Linux
+# only, and optional even there: without it tags are typed in instead.
+hardware = ["smbus2>=0.5", "RPi.GPIO>=0.7.1 ; sys_platform == 'linux'",
+            "evdev>=1.7 ; sys_platform == 'linux'"]
 hardware-pi5 = ["smbus2>=0.5", "rpi-lgpio>=0.6 ; sys_platform == 'linux'"]
 
 [dependency-groups]

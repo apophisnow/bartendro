@@ -12,15 +12,14 @@ import platform
 import time
 
 from flask import request
-from flask_login import login_required
 from werkzeug.exceptions import BadRequest
 from sqlalchemy import text
 
 from bartendro import app, db
-from bartendro.model.drink_log import DrinkLog
-from bartendro.model.shot_log import ShotLog
+from bartendro.model.pour import Pour
 from spectree import Response as Spec
 from bartendro.spec import api
+from bartendro.auth import staff_required
 from bartendro.schema import (PourReport, Tally, DrinkTally, IngredientTally,
                               DayTally, Trending, TrendingDrink, DebugInfo,
                               DebugCounts, DebugSystem)
@@ -74,7 +73,7 @@ def _rows(sql, **params):
 
 
 @app.route('/ws/reports/pours')
-@login_required
+@staff_required
 @api.validate(resp=Spec(HTTP_200=PourReport))
 def ws_report_pours():
     """Everything poured in a period, by drink, by ingredient and by day.
@@ -91,53 +90,60 @@ def ws_report_pours():
     except ValueError as err:
         raise BadRequest(str(err))
 
+    # A pour made to a recipe is a drink; one without is a shot or a custom
+    # mix, counted apart so that "how many drinks" is not fifteen test shots
+    # from stocking the machine. Told apart by the name rather than the id:
+    # deleting a recipe clears the id, and a Martini that was served is still a
+    # Martini that was served.
     drinks = _rows(
-        "SELECT COUNT(*) AS n, COALESCE(SUM(size), 0) AS ml FROM drink_log "
-        "WHERE time >= :begin AND time <= :end", begin=begin, end=end)[0]
+        "SELECT COUNT(*) AS n, COALESCE(SUM(size_ml), 0) AS ml FROM pour "
+        "WHERE drink_name != '' AND time >= :begin AND time <= :end",
+        begin=begin, end=end)[0]
     shots = _rows(
-        "SELECT COUNT(*) AS n, COALESCE(SUM(size), 0) AS ml FROM shot_log "
-        "WHERE time >= :begin AND time <= :end", begin=begin, end=end)[0]
+        "SELECT COUNT(*) AS n, COALESCE(SUM(size_ml), 0) AS ml FROM pour "
+        "WHERE drink_name = '' AND time >= :begin AND time <= :end",
+        begin=begin, end=end)[0]
 
+    # Grouped by the name the pour was given at the time, not by joining to the
+    # recipe: a recipe that has since been renamed or deleted still shows what
+    # it did that night. The id comes along where it still resolves, so the UI
+    # can link to a drink that is still on the menu. 0 where it cannot: the
+    # recipe has been deleted, and 0 is how an absent id is written everywhere
+    # else here.
     top_drinks = _rows("""
-        SELECT d.id AS id, n.name AS name,
-               COUNT(l.id) AS n, COALESCE(SUM(l.size), 0) AS ml
-          FROM drink_log l
-          JOIN drink d ON d.id = l.drink_id
-          JOIN drink_name n ON n.id = d.name_id
-         WHERE l.time >= :begin AND l.time <= :end
-      GROUP BY d.id, n.name
-      ORDER BY n DESC, n.name ASC
+        SELECT COALESCE(MAX(p.drink_id), 0) AS id, p.drink_name AS name,
+               COUNT(p.id) AS n, COALESCE(SUM(p.size_ml), 0) AS ml
+          FROM pour p
+         WHERE p.drink_name != ''
+           AND p.time >= :begin AND p.time <= :end
+      GROUP BY p.drink_name
+      ORDER BY n DESC, p.drink_name ASC
     """, begin=begin, end=end)
 
-    # What actually left the bottles: a drink's lines, weighted by how often it
-    # was made, plus any shots of the same thing. Answers the restocking
-    # question that counting drinks does not.
+    # What actually left the bottles -- read from what the pumps were told,
+    # rather than worked out from the recipes as they stand now. It counts the
+    # bottle that poured, so a night of substitutions says Buffalo Trace where
+    # the recipe said Eagle Rare, which is what restocking needs to know.
+    #
+    # This used to join the log to drink_ingredient, so editing a recipe
+    # rewrote the past; and every drink ingredient came back as zero
+    # millilitres, because the old log kept a total and nothing else.
     top_ingredients = _rows("""
-        SELECT i.id AS id, i.name AS name, SUM(x.n) AS n, SUM(x.ml) AS ml
-          FROM (
-                SELECT di.ingredient_id AS ingredient_id,
-                       COUNT(l.id) AS n, 0 AS ml
-                  FROM drink_log l
-                  JOIN drink_ingredient di ON di.drink_id = l.drink_id
-                 WHERE l.time >= :begin AND l.time <= :end
-              GROUP BY di.ingredient_id
-                 UNION ALL
-                SELECT s.ingredient_id AS ingredient_id,
-                       COUNT(s.id) AS n, COALESCE(SUM(s.size), 0) AS ml
-                  FROM shot_log s
-                 WHERE s.time >= :begin AND s.time <= :end
-              GROUP BY s.ingredient_id
-               ) x
-          JOIN ingredient i ON i.id = x.ingredient_id
+        SELECT i.id AS id, i.name AS name,
+               COUNT(DISTINCT pi.pour_id) AS n, COALESCE(SUM(pi.ml), 0) AS ml
+          FROM pour_ingredient pi
+          JOIN pour p ON p.id = pi.pour_id
+          JOIN ingredient i ON i.id = pi.ingredient_id
+         WHERE p.time >= :begin AND p.time <= :end
       GROUP BY i.id, i.name
       ORDER BY n DESC, i.name ASC
     """, begin=begin, end=end)
 
     by_day = _rows("""
         SELECT DATE(time, 'unixepoch', 'localtime') AS day,
-               COUNT(*) AS n, COALESCE(SUM(size), 0) AS ml
-          FROM drink_log
-         WHERE time >= :begin AND time <= :end
+               COUNT(*) AS n, COALESCE(SUM(size_ml), 0) AS ml
+          FROM pour
+         WHERE drink_name != '' AND time >= :begin AND time <= :end
       GROUP BY day
       ORDER BY day ASC
     """, begin=begin, end=end)
@@ -172,13 +178,13 @@ def ws_trending():
         raise BadRequest(str(err))
 
     rows = _rows("""
-        SELECT d.id AS id, n.name AS name, COUNT(l.id) AS n
-          FROM drink_log l
-          JOIN drink d ON d.id = l.drink_id
-          JOIN drink_name n ON n.id = d.name_id
-         WHERE l.time >= :begin AND l.time <= :end
-      GROUP BY d.id, n.name
-      ORDER BY n DESC, n.name ASC
+        SELECT COALESCE(MAX(p.drink_id), 0) AS id, p.drink_name AS name,
+               COUNT(p.id) AS n
+          FROM pour p
+         WHERE p.drink_name != ''
+           AND p.time >= :begin AND p.time <= :end
+      GROUP BY p.drink_name
+      ORDER BY n DESC, p.drink_name ASC
          LIMIT 20
     """, begin=begin, end=end)
 
@@ -190,7 +196,7 @@ def ws_trending():
 
 
 @app.route('/ws/debug')
-@login_required
+@staff_required
 @api.validate(resp=Spec(HTTP_200=DebugInfo))
 def ws_debug():
     """The machine's own account of itself, for when it is misbehaving.
@@ -234,9 +240,11 @@ def _version():
 
 
 def _counts():
+    """Drinks against everything else. A pour with no name is the everything
+    else: a shot, or a custom mix somebody built by hand."""
     return {
-        'drinks_poured': db.session.query(DrinkLog).count(),
-        'shots_poured': db.session.query(ShotLog).count(),
+        'drinks_poured': db.session.query(Pour).filter(Pour.drink_name != '').count(),
+        'shots_poured': db.session.query(Pour).filter(Pour.drink_name == '').count(),
     }
 
 
