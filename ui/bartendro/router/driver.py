@@ -225,7 +225,15 @@ class RouterDriver(object):
             return True
         return self._send_packet8(dispenser, PACKET_SET_MOTOR_DIRECTION, dir)
 
-    def get_dispenser_version(self, dispenser):
+    def ask_dispenser_version(self, dispenser):
+        """Ask one pump what firmware it is running. -1 if it will not say.
+
+        Named apart from get_dispenser_version because it used not to be: two
+        methods of the same name, and the second quietly replaced the first.
+        Every caller got the cached default back, nothing ever asked the
+        hardware, and the machine reported "version 2" on every startup of its
+        life without a single pump having been consulted.
+        """
         if self.software_only:
             return DISPENSER_DEFAULT_VERSION_SOFTWARE_ONLY
         with self.bus:
@@ -239,6 +247,7 @@ class RouterDriver(object):
         return -1
 
     def get_dispenser_version(self):
+        """What the pumps were found to be running, from the last discovery."""
         return self.dispenser_version
 
     def reset(self):
@@ -418,12 +427,20 @@ class RouterDriver(object):
         self.led_segments_used = {}
         self.faulted = set()
 
-        self.dispenser_version = self.get_dispenser_version()
+        # The first pump that actually answered, rather than position one --
+        # which on a chain with a gap at the front is a port with nothing
+        # behind it, and asking it can only ever time out.
+        first = next((i for i in range(self.num_dispensers) if self.has_dispenser(i)), None)
+        self.dispenser_version = DISPENSER_DEFAULT_VERSION if first is None \
+            else self.ask_dispenser_version(first)
         if self.dispenser_version < 0:
+            log.warning("Dispenser %d would not say what firmware it runs; "
+                        "assuming version %d." % (first + 1, DISPENSER_DEFAULT_VERSION))
             self.dispenser_version = DISPENSER_DEFAULT_VERSION
         else:
             self.status.swap_blue_green()
-        log.info("Detected dispensers version %d. (Only checked first dispenser)" % self.dispenser_version)
+            log.info("Dispensers are running firmware version %d. (Asked dispenser %d.)"
+                     % (self.dispenser_version, (first or 0) + 1))
 
         self.led_idle()
 

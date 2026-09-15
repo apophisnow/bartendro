@@ -80,7 +80,7 @@ def drv(monkeypatch, tmp_path):
 
     d = driver_mod.RouterDriver("/dev/null", software_only=False)
     # _finish_discovery pings the chain for a version and lights the LEDs.
-    monkeypatch.setattr(d, "get_dispenser_version", lambda: 3)
+    monkeypatch.setattr(d, "ask_dispenser_version", lambda disp: 3)
     monkeypatch.setattr(d, "led_idle", lambda: True)
     monkeypatch.setattr(d, "_send_packet8", lambda *a, **k: True)
 
@@ -173,7 +173,7 @@ def test_a_new_process_reads_the_map_off_disk(drv, monkeypatch):
     drv.open()
 
     fresh = driver_mod.RouterDriver("/dev/null", software_only=False)
-    monkeypatch.setattr(fresh, "get_dispenser_version", lambda: 3)
+    monkeypatch.setattr(fresh, "ask_dispenser_version", lambda disp: 3)
     monkeypatch.setattr(fresh, "led_idle", lambda: True)
     monkeypatch.setattr(fresh, "_send_packet8", lambda *a, **k: True)
     fresh.ping = lambda port: True
@@ -236,7 +236,7 @@ def test_the_map_grows_to_include_the_pump_that_was_plugged_back_in(drv, monkeyp
     drv.reset()
 
     fresh = driver_mod.RouterDriver("/dev/null", software_only=False)
-    monkeypatch.setattr(fresh, "get_dispenser_version", lambda: 3)
+    monkeypatch.setattr(fresh, "ask_dispenser_version", lambda disp: 3)
     monkeypatch.setattr(fresh, "led_idle", lambda: True)
     monkeypatch.setattr(fresh, "_send_packet8", lambda *a, **k: True)
     fresh.ping = lambda port: True
@@ -301,7 +301,7 @@ def test_a_misread_id_does_not_overwrite_the_one_that_worked(drv, monkeypatch):
     drv.reset()
 
     fresh = driver_mod.RouterDriver("/dev/null", software_only=False)
-    monkeypatch.setattr(fresh, "get_dispenser_version", lambda: 3)
+    monkeypatch.setattr(fresh, "ask_dispenser_version", lambda disp: 3)
     monkeypatch.setattr(fresh, "led_idle", lambda: True)
     monkeypatch.setattr(fresh, "_send_packet8", lambda *a, **k: True)
     fresh.ping = lambda port: True
@@ -310,3 +310,45 @@ def test_a_misread_id_does_not_overwrite_the_one_that_worked(drv, monkeypatch):
 
     # The good id is still on file, not the byte that could not be confirmed.
     assert fresh.dispenser_ids[0] == 0xA0
+
+
+# --- what firmware are the pumps running -----------------------------------
+#
+# There used to be two methods of this name, and the second quietly replaced
+# the first. Every caller got the cached default, nothing ever asked the
+# hardware, and the machine reported "version 2" on every startup of its life
+# with no pump ever consulted.
+
+def test_the_version_is_asked_of_a_pump_rather_than_assumed(drv, monkeypatch):
+    asked = []
+
+    def answer(disp):
+        asked.append(disp)
+        return 4
+
+    monkeypatch.setattr(drv, "ask_dispenser_version", answer)
+    _found(drv, [0, 1, 2])
+    drv.open()
+
+    assert asked, "nobody was asked"
+    assert drv.get_dispenser_version() == 4
+
+
+def test_the_pump_asked_is_one_that_is_actually_there(drv, monkeypatch):
+    """Position one on a chain with a gap at the front is a port with nothing
+    behind it, and asking it can only ever time out."""
+    asked = []
+    monkeypatch.setattr(drv, "ask_dispenser_version",
+                        lambda disp: asked.append(disp) or 4)
+    _found(drv, [2, 3])
+    drv.open()
+
+    assert asked == [2]
+
+
+def test_a_pump_that_will_not_say_falls_back_rather_than_failing(drv, monkeypatch):
+    monkeypatch.setattr(drv, "ask_dispenser_version", lambda disp: -1)
+    _found(drv, [0, 1])
+    drv.open()
+
+    assert drv.get_dispenser_version() == driver_mod.DISPENSER_DEFAULT_VERSION
