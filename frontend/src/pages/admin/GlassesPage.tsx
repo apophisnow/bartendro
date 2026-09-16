@@ -611,7 +611,7 @@ export default function GlassesPage() {
             <p className="text-sm text-muted-foreground">
               {inService.length === 0
                 ? "None yet. Add one, and a guest can tap it to say who they are."
-                : "Every one of them is in somebody's hand."}
+                : "All glasses are in use, can any be washed?"}
             </p>
           )}
           {shelved.map((glass) => (
