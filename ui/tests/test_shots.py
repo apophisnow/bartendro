@@ -124,6 +124,43 @@ def test_one_empty_bottle_does_not_hide_the_full_one(bar):
     assert by_id[EAGLE_RARE]['available'] is True
 
 
+def test_bitters_are_not_a_shot(bar):
+    """A kind of bottle, not a flavour. Nobody drinks a measure of Angostura,
+    while Campari tastes bitter and is a perfectly good shot -- so `character`
+    cannot be what decides this."""
+    angostura = db.session.get(Ingredient, TITOS)
+    angostura.name = 'Angostura Bitters'
+    db.session.commit()
+
+    assert [s['ingredient_id'] for s in listed(bar)['shots']] == [EAGLE_RARE]
+
+
+def test_a_bottle_filed_under_bitters_is_not_a_shot_either(bar):
+    """A bar that keeps a Bitters category and one that spells it out on every
+    bottle should get the same answer."""
+    category = Ingredient('Bitters')
+    db.session.add(category)
+    db.session.flush()
+    bottle = db.session.get(Ingredient, TITOS)
+    bottle.name = 'Peychaud\'s'
+    bottle.parent_id = category.id
+    db.session.commit()
+
+    assert [s['ingredient_id'] for s in listed(bar)['shots']] == [EAGLE_RARE]
+
+
+def test_something_merely_bitter_tasting_is_still_a_shot(bar):
+    """Campari is filed as Tart on the real machine, which is exactly why the
+    flavour field cannot be trusted with this."""
+    campari = db.session.get(Ingredient, TITOS)
+    campari.name = 'Campari'
+    campari.character = 5  # CHARACTER_BITTER
+    db.session.commit()
+
+    ids = [s['ingredient_id'] for s in listed(bar)['shots']]
+    assert TITOS in ids
+
+
 # --- pouring one -------------------------------------------------------------
 
 def test_a_guest_may_pour_one(bar):

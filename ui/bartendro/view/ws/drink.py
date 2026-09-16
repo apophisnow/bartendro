@@ -3,6 +3,7 @@
 
 import json
 import os
+import re
 from time import time
 
 from flask import request
@@ -556,6 +557,32 @@ def ws_drink_pour(drink_id):
     return Poured(ml=total_ml)
 
 
+#: Bitters are a kind of bottle, not a flavour. Campari tastes bitter and is a
+#: perfectly good shot; two dashes of Angostura is a seasoning, and nobody
+#: drinks a measure of it. `character` cannot tell them apart -- it records
+#: what a thing tastes of, and this machine has Campari down as Tart -- so the
+#: bar's own shelf is what decides, by the name on the bottle or on the
+#: category it is filed under.
+_SEASONING = re.compile(r'\bbitters\b', re.IGNORECASE)
+
+
+def _is_seasoning(ingredient):
+    """Whether this is a bottle nobody would drink a measure of on its own.
+
+    Walked up the tree as well as matched on the bottle itself, so a bar that
+    files its bitters under a Bitters category and one that does not both get
+    the same answer, and neither has to label every bottle by hand.
+    """
+    seen = set()
+    node = ingredient
+    while node is not None and node.id not in seen:
+        seen.add(node.id)
+        if _SEASONING.search(node.name or ''):
+            return True
+        node = getattr(node, 'parent', None)
+    return False
+
+
 @app.route('/ws/shots')
 @api.validate(resp=Spec(HTTP_200=ShotList))
 def ws_shots_list():
@@ -587,6 +614,8 @@ def ws_shots_list():
         # than by character, because abv is the fact -- it is what the machine
         # already uses to work out how drunk somebody is.
         if int(ingredient.abv or 0) <= 0:
+            continue
+        if _is_seasoning(ingredient):
             continue
         ready = _pourable(dispenser) and _has_pump(dispenser.id)
         already = seen.get(ingredient.id)

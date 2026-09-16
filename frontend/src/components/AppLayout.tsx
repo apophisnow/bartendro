@@ -16,7 +16,7 @@ import { useGuestIdle } from "@/hooks/useGuestIdle";
  * -- which is below this one in the tree and so cannot hand anything upwards.
  * Rendering it here as well would give those pages two.
  */
-const OWN_TOP_BAR = ["/"];
+const OWN_TOP_BAR = ["/", "/shots"];
 
 export default function AppLayout() {
   const { pathname } = useLocation();
