@@ -55,6 +55,10 @@ DISPLAY_OPTIONS = (
     'show_bac',
     'bac_cutoff',
     'guest_idle_seconds',
+    # The welcome screen has to know what a tap can mean before it can ask.
+    'nfc_enabled',
+    'nfc_glasses',
+    'nfc_wristbands',
     # The kiosk is what makes the noises, so it needs to be told which.
     'sound_glass_claimed',
     'sound_glass_unassigned',

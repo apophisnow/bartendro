@@ -101,6 +101,19 @@ bartendro_options = {
     # not a wallpaper.
     'background_darken': 45,
     'background_blur': 3,
+    # Tags, and what the bar lets them mean.
+    #
+    # Off entirely for a machine with no reader, or one whose bar would rather
+    # people just pressed the buttons. The reader is opened at startup, so
+    # turning this on takes a restart; everything else here is read as it
+    # happens.
+    'nfc_enabled': True,
+    # A tag in the base of a glass, which is what the machine could always do.
+    'nfc_glasses': True,
+    # A tag on a wrist, which says who somebody is and nothing about what they
+    # are drinking out of. Off, because a bar that has not bought wristbands
+    # should not be asked which kind of tag it has just seen.
+    'nfc_wristbands': False,
     # What the machine plays, and when. One option per moment rather than a
     # table: there are a handful of them, they are set once and changed
     # rarely, and a table with five rows in it is a table somebody has to

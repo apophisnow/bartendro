@@ -21,7 +21,9 @@ from typing import List
 from flask import Response, request, stream_with_context
 from flask_login import current_user, login_user
 from spectree import Response as Spec
-from werkzeug.exceptions import BadRequest, Conflict, Forbidden, NotFound
+from werkzeug.exceptions import (BadRequest, Conflict, Forbidden,
+                                 NotFound, TooManyRequests,
+                                 Unauthorized)
 
 from bartendro import app, db
 from bartendro import scanner
@@ -30,9 +32,11 @@ from bartendro.model.glass import (Glass, GONE, IN_SERVICE,
                                    SERVICE_STATES, WASHING)
 from bartendro.model.glass_type import GlassType
 from bartendro.model.tag import Tag
+from bartendro.pinlock import pins
 from bartendro.model.pour import Pour
 from bartendro.model.user import User, ROLE_GUEST
 from bartendro.schema import (Ok, Glass as GlassOut, GlassClaim, GlassDraft,
+                              BandLogin,
                               ScanRequest, ScanResult, UserAccount,
                               GlassType as GlassTypeOut, GlassTypeDraft,
                               GlassTypeList, ServiceScan)
@@ -85,6 +89,35 @@ def held_glass(user, now=None):
                     Glass.claimed_at > now - CLAIM_SECONDS)
             .order_by(Glass.claimed_at.desc())
             .first())
+
+
+def _nfc(setting, default=True):
+    """One of the bar's tag settings, tolerating options not being loaded.
+
+    Same reason the pour path does: a startup failure should show as the
+    startup error it is, not as a reader that has quietly stopped working.
+    """
+    return bool(getattr(getattr(app, 'options', None), setting, default))
+
+
+def _refuse_if_tags_are_off():
+    if not _nfc('nfc_enabled'):
+        raise Forbidden("This machine is not reading tags")
+
+
+def kinds_allowed():
+    """The kinds of tag this bar has switched on, in the order they are asked.
+
+    What an unknown tag is taken to be follows from this and nothing else:
+    with one kind on there is nothing to ask, and with both the guest is the
+    only one who can say which they are holding.
+    """
+    kinds = []
+    if _nfc('nfc_glasses'):
+        kinds.append('glass')
+    if _nfc('nfc_wristbands', default=False):
+        kinds.append('band')
+    return kinds
 
 
 def tag_for(uid):
@@ -202,6 +235,35 @@ def in_hand(user_id):
 
 # --- swiping ----------------------------------------------------------------
 
+def _band_scan(tag, uid):
+    """A wristband was read. Log its wearer in, or ask them to prove it.
+
+    A guest is authenticated without being authorised -- the worst a wrong one
+    costs is a drink attributed to the wrong person -- so a band is enough.
+    Staff are a different proposition: the number on a tag is readable by any
+    phone that gets near it, so it is a username and the PIN is the password.
+
+    Somebody with the role and no PIN set is not reachable this way at all.
+    Owning a band must not make an account easier to get into than it was.
+    """
+    wearer = db.session.get(User, tag.user_id)
+    if wearer is None:
+        return ScanResult(status='unknown', nfc_uid=uid, kinds=kinds_allowed(),
+                          session=session_for())
+
+    if wearer.is_staff:
+        if not wearer.has_pin:
+            raise Forbidden("%s logs in with a password" % wearer.name)
+        return ScanResult(status='needs_pin', nfc_uid=uid,
+                          person=_user_out(wearer), session=session_for())
+
+    wearer.last_seen = int(time())
+    login_user(wearer)
+    db.session.commit()
+    return ScanResult(status='person', nfc_uid=uid,
+                      person=_user_out(wearer), session=session_for())
+
+
 @app.route('/ws/scan', methods=['POST'])
 @api.validate(json=ScanRequest, resp=Spec(HTTP_200=ScanResult))
 def ws_scan():
@@ -215,13 +277,23 @@ def ws_scan():
     so in a fourth status would give the welcome screen a case it cannot act
     on.
     """
+    _refuse_if_tags_are_off()
+
     uid = normalise(request.context.json.nfc_uid)
     if not uid:
         raise BadRequest("That scan carried no tag")
 
+    tag = tag_for(uid)
+
+    # A band says who somebody is and nothing about what they are drinking out
+    # of, so it is a different answer rather than a kind of glass.
+    if tag is not None and tag.is_band:
+        return _band_scan(tag, uid)
+
     glass = glass_with_tag(uid, in_service_only=True)
     if glass is None:
-        return ScanResult(status='unknown', nfc_uid=uid, session=session_for())
+        return ScanResult(status='unknown', nfc_uid=uid, kinds=kinds_allowed(),
+                          session=session_for())
 
     holder = _held_by(glass)
     if holder is None:
@@ -238,6 +310,113 @@ def ws_scan():
 
     return ScanResult(status='claimed', nfc_uid=uid, glass=_out(glass),
                       session=session_for())
+
+
+def _person_named(name):
+    """The guest with that name, made if nobody has used it.
+
+    One name is one person: a regular coming back claims the row they already
+    have rather than collecting a second one, which is what makes their
+    evening add up.
+    """
+    name = (name or '').strip()
+    if not name:
+        raise BadRequest("We need a name to put on it")
+
+    user = (db.session.query(User)
+            .filter(db.func.lower(User.name) == name.lower()).first())
+    if user is None:
+        user = User(name, ROLE_GUEST, int(time()))
+        db.session.add(user)
+    return user
+
+
+def _fill_in(user, claim):
+    """Whatever they actually told the form, and nothing they did not.
+
+    Each written only when something was given. A regular coming back is
+    claiming their existing row, and a field the bar has since stopped asking
+    must not wipe what they told it last time.
+    """
+    if claim.photo:
+        user.photo = claim.photo
+    if claim.email:
+        user.email = claim.email.strip()
+    if claim.phone:
+        user.phone = claim.phone.strip()
+    if claim.weight_lb and claim.weight_lb > 0:
+        user.weight_lb = float(claim.weight_lb)
+    if claim.sex in ('male', 'female'):
+        user.sex = claim.sex
+    if claim.password:
+        user.set_password(claim.password)
+    user.last_seen = int(time())
+
+
+def _claim_band(uid, claim):
+    """A wristband, claimed by whoever is wearing it.
+
+    The same act as claiming a glass -- "this tag is mine, and here is my
+    name" -- with nothing to put the name on but the band itself. Staff and
+    admins are refused for the reason they always were: a tag must not be a
+    way around a password, and the PIN path is how one becomes a way in.
+    """
+    user = _person_named(claim.name)
+    if user.is_staff:
+        raise Conflict("%s logs in with a password" % user.name)
+
+    _fill_in(user, claim)
+    db.session.flush()
+    db.session.add(Tag(uid, user_id=user.id, created_at=int(time())))
+    login_user(user)
+    db.session.commit()
+    return ScanResult(status='person', nfc_uid=uid,
+                      person=_user_out(user), session=session_for())
+
+
+@app.route('/ws/session/band', methods=['POST'])
+@api.validate(json=BandLogin, resp=Spec(HTTP_200=ScanResult))
+def ws_band_login():
+    """Finish what tapping a staff wristband started.
+
+    Deliberately open, like the password login beside it: the screen somebody
+    walks up to is not logged into anything, which is the point.
+
+    Slowed rather than counted, and per person rather than per browser -- see
+    pinlock.py. Four digits is ten thousand guesses and a band left on the bar
+    is unlimited attempts at it.
+    """
+    _refuse_if_tags_are_off()
+
+    body = request.context.json
+    uid = normalise(body.nfc_uid)
+    tag = tag_for(uid) if uid else None
+    if tag is None or not tag.is_band:
+        raise BadRequest("That is not a wristband this bar knows")
+
+    wearer = db.session.get(User, tag.user_id)
+    if wearer is None:
+        raise BadRequest("That band belongs to nobody")
+
+    now = int(time())
+    waiting = pins.blocked_for(wearer.id, now)
+    if waiting:
+        raise TooManyRequests(
+            "Too many wrong PINs. Try again in %d seconds." % waiting)
+
+    if not wearer.check_pin(body.pin):
+        wait = pins.failed(wearer.id, now)
+        if wait:
+            raise TooManyRequests(
+                "Too many wrong PINs. Try again in %d seconds." % wait)
+        raise Unauthorized("That is not the PIN")
+
+    pins.passed(wearer.id)
+    wearer.last_seen = now
+    login_user(wearer)
+    db.session.commit()
+    return ScanResult(status='person', nfc_uid=uid,
+                      person=_user_out(wearer), session=session_for())
 
 
 @app.route('/ws/glasses/claim', methods=['POST'])
@@ -268,6 +447,24 @@ def ws_glass_claim():
     if not uid:
         raise BadRequest("That scan carried no tag")
 
+    # What the tag is. Asked of the guest only when the bar has both kinds on
+    # and the machine has never seen this one; with one kind there is nothing
+    # to ask, and the screen sends what the bar allows.
+    allowed = kinds_allowed()
+    if claim.kind in allowed:
+        kind = claim.kind
+    else:
+        kind = allowed[0] if allowed else ''
+    if not kind:
+        raise Forbidden("This machine is not taking new tags")
+
+    existing = tag_for(uid)
+    if existing is not None and existing.is_band:
+        raise Conflict("That tag is somebody's wristband")
+
+    if kind == 'band':
+        return _claim_band(uid, claim)
+
     glass = glass_with_tag(uid)
     if glass is None:
         # Tolerates options not being loaded, as the pour path does: a
@@ -285,37 +482,13 @@ def ws_glass_claim():
     elif glass.service != IN_SERVICE:
         raise BadRequest("That glass is out of circulation")
 
-    name = claim.name.strip()
-    if not name:
-        raise BadRequest("We need a name to put on it")
-
-    now = int(time())
-    user = (db.session.query(User)
-            .filter(db.func.lower(User.name) == name.lower()).first())
-    if user is None:
-        user = User(name, ROLE_GUEST, now)
-        db.session.add(user)
-    elif user.role != ROLE_GUEST:
-        # Staff and admins log in with a password. Letting a glass claim one
-        # would make a tag a way around it.
+    user = _person_named(claim.name)
+    if user.is_staff:
+        # Staff and admins log in with a password. Letting a tag claim one
+        # would make it a way around that.
         raise Conflict("%s logs in with a password" % user.name)
-
-    if claim.photo:
-        user.photo = claim.photo
-    # Each written only when something was actually given. A regular coming
-    # back is claiming their existing row, and a form the bar has since
-    # stopped asking must not wipe what they told it last time.
-    if claim.email:
-        user.email = claim.email.strip()
-    if claim.phone:
-        user.phone = claim.phone.strip()
-    if claim.weight_lb and claim.weight_lb > 0:
-        user.weight_lb = float(claim.weight_lb)
-    if claim.sex in ('male', 'female'):
-        user.sex = claim.sex
-    if claim.password:
-        user.set_password(claim.password)
-    user.last_seen = now
+    _fill_in(user, claim)
+    now = int(time())
 
     db.session.flush()
     glass.user_id = user.id

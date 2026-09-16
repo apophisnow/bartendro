@@ -283,6 +283,9 @@ class SystemOptions(BaseModel):
     #: What the machine plays, and when. Each holds the URL of a clip -- one
     #: shipped under /sounds/, or one the bar uploaded under /static/sounds/.
     #: Blank is silence, which is a setting and not a failure.
+    nfc_enabled: bool = True
+    nfc_glasses: bool = True
+    nfc_wristbands: bool = False
     sound_glass_claimed: str = "/sounds/chime.mp3"
     sound_glass_unassigned: str = ""
     sound_glass_scanned: str = ""
@@ -364,6 +367,9 @@ class DisplayOptions(BaseModel):
     #: What the machine plays, and when. Each holds the URL of a clip -- one
     #: shipped under /sounds/, or one the bar uploaded under /static/sounds/.
     #: Blank is silence, which is a setting and not a failure.
+    nfc_enabled: bool = True
+    nfc_glasses: bool = True
+    nfc_wristbands: bool = False
     sound_glass_claimed: str = "/sounds/chime.mp3"
     sound_glass_unassigned: str = ""
     sound_glass_scanned: str = ""
@@ -558,27 +564,38 @@ class Glass(BaseModel):
     claimed_at: int = 0
 
 
-ScanStatus = Literal["unknown", "unclaimed", "claimed"]
+ScanStatus = Literal["unknown", "unclaimed", "claimed", "person", "needs_pin"]
 
 
 class ScanResult(BaseModel):
     """What a swipe of a tag turned out to mean.
 
-    Three answers, and the screen does something different for each:
+    The screen does something different for each:
 
-      unknown    no glass carries that tag. Somebody has to enter it, which is
-                 what the glasses page is for.
+      unknown    nothing carries that tag. Somebody has to say what it is,
+                 which `kinds` below says whether it can even be asked.
       unclaimed  a glass nobody is holding. Ask who this is -- the welcome
                  screen -- and claim it for them.
       claimed    a glass with somebody's name on it. They are now logged in,
                  and whatever they pour is logged to them.
+      person     a wristband, and its wearer is now logged in. A band says who
+                 and nothing about what they are drinking out of.
+      needs_pin  a wristband belonging to somebody who logs in with one. The
+                 band is the username; the PIN is the part that proves it.
     """
 
     status: ScanStatus
-    #: The tag that was read, whether or not a glass carries it.
+    #: The tag that was read, whether or not anything carries it.
     nfc_uid: str = ""
     glass: Optional[Glass] = None
-    #: Who this browser now is. Nobody, unless the glass was claimed.
+    #: Whose band it is, for the two band answers. Carried on `needs_pin` as
+    #: well, so the screen can say whose PIN it is asking for.
+    person: Optional[UserAccount] = None
+    #: What this bar would let an unknown tag become: "glass", "band", both,
+    #: or neither. With one, the screen assumes it; with both it has to ask,
+    #: because only the person holding it knows which they are holding.
+    kinds: List[str] = Field(default_factory=list)
+    #: Who this browser now is. Nobody, unless a glass or a band said so.
     session: Session = Field(default_factory=lambda: Session(authenticated=False))
 
 
@@ -1114,6 +1131,13 @@ class GlassDraft(BaseModel):
     service: str = "in"
 
 
+class BandLogin(BaseModel):
+    """A wristband and the PIN that proves it is the wearer holding it."""
+
+    nfc_uid: str
+    pin: str
+
+
 class GlassClaim(BaseModel):
     """Who is picking this glass up.
 
@@ -1125,6 +1149,10 @@ class GlassClaim(BaseModel):
     #: The glass they are holding, as it was read. A tag the machine has never
     #: seen becomes a glass, if the bar allows that.
     nfc_uid: str
+    #: What the tag is stuck to: "glass" or "band". Asked of the guest only
+    #: when the bar has both kinds switched on and the machine has never seen
+    #: this tag -- with one kind on there is nothing to ask.
+    kind: str = "glass"
     name: str
     #: Taken at the tablet. A URL under the uploads directory, as drink and
     #: ingredient pictures are.
