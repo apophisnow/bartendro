@@ -134,7 +134,7 @@ def _pour_counts():
     return {drink_id: count for drink_id, count in rows}
 
 
-def _record_pour(drink, recipe, size_ml, when=None):
+def _record_pour(drink, recipe, size_ml, served_by=None, when=None):
     """Write down what just happened, ingredient by ingredient.
 
     `recipe` is the plan the pumps were actually given: keyed by the ingredient
@@ -143,6 +143,13 @@ def _record_pour(drink, recipe, size_ml, when=None):
     to reconstruct it afterwards by joining the log to the recipe as it stands
     now, so editing a recipe rewrote last month's history -- and it recorded no
     volumes at all, because the old log kept only a total.
+
+    `served_by` is what the mixer came back with: which pump each of those
+    ingredients actually left. Also the only moment it is known, and for a
+    sharper reason -- a bar may have two bottles of the same gin plumbed in,
+    exactly one of them pours, and the choice was made inside the pour lock
+    from levels read a moment earlier. An ingredient nobody pumped is simply
+    not in it.
 
     The drink's name is copied rather than referenced, so a rename or a delete
     does not take the history with it.
@@ -176,6 +183,7 @@ def _record_pour(drink, recipe, size_ml, when=None):
     # Saturday cost" nor "how strong was Saturday" is a question about now.
     # Re-branding a pump or buying the next bottle cheaper would otherwise
     # silently rewrite the history of both.
+    served_by = served_by or {}
     for ingredient_id, ml in recipe.items():
         ingredient = db.session.get(Ingredient, ingredient_id)
         per_ml = ingredient.cost_per_ml if ingredient else None
@@ -188,6 +196,7 @@ def _record_pour(drink, recipe, size_ml, when=None):
             # facts, and a total that treats the first as the second is a
             # total nobody should trust.
             cost=(per_ml * ml) if per_ml is not None else None,
+            dispenser_id=served_by.get(ingredient_id),
         ))
     db.session.commit()
     return pour
@@ -548,7 +557,9 @@ def ws_drink_pour(drink_id):
     poured = db.session.get(Drink, drink_id) if drink_id > 0 else None
 
     try:
-        app.mixer.make_drink(poured, recipe)
+        # What comes back is which pump served each ingredient, which only the
+        # mixer knows -- see _record_pour.
+        served_by = app.mixer.make_drink(poured, recipe)
     except mixer.BartendroCantPourError as err:
         raise BadRequest(err)
     except mixer.BartendroBrokenError as err:
@@ -563,7 +574,7 @@ def ws_drink_pour(drink_id):
     # `total_ml` is what was asked for, which is not the sum of the lines: a
     # mix is split between its parts, and the drink is still one drink of that
     # size. Both numbers are kept, because they answer different questions.
-    _record_pour(poured, recipe, total_ml)
+    _record_pour(poured, recipe, total_ml, served_by)
 
     return Poured(ml=total_ml)
 
@@ -669,7 +680,7 @@ def ws_shots(ingredient_id):
     _refuse_if_it_will_not_fit(ml, batch=False)
 
     try:
-        app.mixer.dispense_shot(dispenser, ml)
+        served_by = app.mixer.dispense_shot(dispenser, ml)
     except mixer.BartendroCantPourError as err:
         raise BadRequest(err)
     except mixer.BartendroBrokenError as err:
@@ -682,7 +693,7 @@ def ws_shots(ingredient_id):
     # Written here rather than in the mixer for the same reason a drink is:
     # the record is the caller's business, and there was once more than one
     # place writing it.
-    _record_pour(None, {ingredient_id: ml}, ml)
+    _record_pour(None, {ingredient_id: ml}, ml, served_by)
 
     return Outcome(ok=True)
 

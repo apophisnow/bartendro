@@ -96,15 +96,25 @@ class PourIngredient(db.Model):
     #: What this much of it cost, at the price of the bottle that was loaded.
     cost = Column(Float, nullable=True)
 
+    #: Which pump it came out of. Only the mixer knows: a bar can have two
+    #: bottles of the same gin plumbed in and exactly one of them pours, chosen
+    #: inside the pour lock from levels read a moment earlier. Nothing can work
+    #: it out afterwards, which is why it is written down here.
+    #:
+    #: Null for an ingredient nobody pumped -- a garnish, an egg white -- and
+    #: for every row written before this was recorded.
+    dispenser_id = Column(Integer, ForeignKey('dispenser.id'), nullable=True)
+
     query = db.session.query_property()
 
     def __init__(self, pour_id=None, ingredient_id=None, ml=0, abv=None,
-                 cost=None):
+                 cost=None, dispenser_id=None):
         self.pour_id = pour_id
         self.ingredient_id = ingredient_id
         self.ml = ml
         self.abv = abv
         self.cost = cost
+        self.dispenser_id = dispenser_id
 
     def __repr__(self):
         return "<PourIngredient(%s,%s,%sml)>" % (

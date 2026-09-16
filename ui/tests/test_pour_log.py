@@ -55,13 +55,20 @@ def bar(tree, options, globals_stub, client, monkeypatch):
     db.session.commit()
 
     handed = []
+    # What the real mixer reports back: which pump served each ingredient. The
+    # stub answers for the loadout above -- Eagle Rare on 1, Tito's on 2 -- so
+    # a test can tell "the log wrote down what it was told" apart from "the log
+    # guessed and happened to be right".
+    served = {EAGLE_RARE: 1, TITOS: 2}
 
     def make_drink(drink_arg, recipe):
         handed.append(drink_arg)
+        return {i: served[i] for i in recipe if i in served}
 
     monkeypatch.setattr(app, 'mixer',
                         SimpleNamespace(make_drink=make_drink), raising=False)
-    return SimpleNamespace(client=client, drink_id=drink.id, handed=handed)
+    return SimpleNamespace(client=client, drink_id=drink.id, handed=handed,
+                           served=served)
 
 
 def logs():
@@ -206,3 +213,55 @@ def test_nobody_is_attributed_until_a_glass_is_swiped(bar):
 
     pour, = logs()
     assert pour.glass_id is None and pour.user_id is None
+
+
+# --- which pump it came out of ------------------------------------------------
+#
+# Written down rather than worked out later, for the reason the price and the
+# strength beside it are: a bar may have two bottles of the same thing plumbed
+# in, exactly one of them pours, and the choice was made inside the pour lock
+# from levels read a moment earlier. See test_pour_selection.py for the
+# choosing itself.
+
+def pumps(pour):
+    """Which dispenser each line came out of, as {ingredient_id: id or None}."""
+    rows = db.session.query(PourIngredient).filter_by(pour_id=pour.id).all()
+    return {r.ingredient_id: r.dispenser_id for r in rows}
+
+
+def test_each_line_records_the_pump_that_served_it(bar):
+    bar.client.post('/ws/drink/%d/pour' % bar.drink_id,
+                    json={'volumes': {str(EAGLE_RARE): 44, str(TITOS): 20}})
+
+    assert pumps(logs()[0]) == {EAGLE_RARE: 1, TITOS: 2}
+
+
+def test_it_is_what_the_mixer_said_and_not_a_guess(bar):
+    """The mixer's answer wins even when it is not the obvious one."""
+    bar.served[EAGLE_RARE] = 2
+
+    bar.client.post('/ws/drink/%d/pour' % bar.drink_id,
+                    json={'volumes': {str(EAGLE_RARE): 44}})
+
+    assert pumps(logs()[0]) == {EAGLE_RARE: 2}
+
+
+def test_an_ingredient_no_pump_served_records_none(bar):
+    """A garnish, or anything else the mixer skipped. Null, not a nearby pump."""
+    bar.served.clear()
+
+    bar.client.post('/ws/drink/%d/pour' % bar.drink_id,
+                    json={'volumes': {str(EAGLE_RARE): 44}})
+
+    assert pumps(logs()[0]) == {EAGLE_RARE: None}
+
+
+def test_a_shot_records_its_pump_too(bar):
+    def shot(dispenser, ml):
+        return {TITOS: dispenser.id}
+
+    app.mixer.dispense_shot = shot
+    res = bar.client.get('/ws/shots/%d' % TITOS)
+    assert res.status_code == 200, res.get_data(as_text=True)
+
+    assert pumps(logs()[0]) == {TITOS: 2}

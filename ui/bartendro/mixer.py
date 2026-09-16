@@ -94,6 +94,18 @@ class Recipe(object):
         # button on the dispenser screen does. Everything else names an
         # ingredient and lets the mixer pick which bottle of it to use.
         self.dispenser = None
+        # Which pump each ingredient actually came out of, by dispenser id,
+        # filled in as the pour is planned.
+        #
+        # The mixer is the only thing that knows. A bar can have two bottles of
+        # the same gin plumbed in and exactly one of them pours -- the emptiest
+        # first, so one runs dry and can be swapped -- and that choice is made
+        # here, inside the lock, from levels read a moment earlier. Anything
+        # asking afterwards which pump served a drink would be guessing.
+        #
+        # Only what actually moved: an ingredient nobody pumps, and a line that
+        # came to zero, are not in here.
+        self.served_by = {}
 
 
 class Mixer(object):
@@ -120,6 +132,7 @@ class Mixer(object):
 
         with BartendroLock(app.globals):
             self.do_event(fsm.EVENT_MAKE_SHOT)
+        return r.served_by
 
     def dispense_ml(self, dispenser, ml):
         r = Recipe()
@@ -130,6 +143,7 @@ class Mixer(object):
 
         with BartendroLock(app.globals):
             self.do_event(fsm.EVENT_TEST_DISPENSE)
+        return r.served_by
 
     def make_drink(self, drink, recipe):
         r = Recipe()
@@ -143,8 +157,14 @@ class Mixer(object):
         # and two writers meant the endpoints had to pass None here to avoid
         # being counted twice. Which they did, so every pour was logged as a
         # custom drink with no name against it.
+        #
+        # What comes back is the other half of that arrangement: which pump
+        # served each ingredient, which only the mixer can say, and which the
+        # caller cannot work out afterwards because the choice depended on
+        # levels read inside the lock.
         with BartendroLock(app.globals):
             self.do_event(fsm.EVENT_MAKE_DRINK)
+        return r.served_by
 
     def do_event(self, event):
         cur_state = app.globals.get_state()
@@ -338,6 +358,10 @@ class Mixer(object):
                 raise BartendroCantPourError("Cannot make drink. Invalid dispense quantity: %d ml. (Max %d ml)" % (ml, MAX_DISPENSE))
 
             recipe[i] = ml
+            # The row id rather than the chain position: it is what a refill
+            # and a container point at, and it is what the pour log has to
+            # carry to be worth anything later.
+            self.recipe.served_by[ingredient_id] = disp.id
             size += ml
             log_lines[i] = "  %-2d %-32s %d ml" % (i, "%s (%d)" % (disp.ingredient.name, disp.ingredient.id), ml)
             self.driver.set_motor_direction(i, MOTOR_DIRECTION_FORWARD)
@@ -373,6 +397,7 @@ class Mixer(object):
         if index is None or not self.driver.has_dispenser(index):
             raise BartendroCantPourError("Cannot test dispenser. Incorrect dispenser.")
 
+        self.recipe.served_by[ingredient_id] = dispensers[index].id
         self._dispense_recipe({index: ml})
 
         return fsm.EVENT_POUR_DONE

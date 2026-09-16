@@ -19,13 +19,16 @@ from bartendro.model.ingredient import Ingredient
 def pour(tree, options):
     """Stock some dispensers, then report what one pour would send to which."""
 
-    def go(loadout, want, sensors=True, missing=()):
+    def go(loadout, want, sensors=True, missing=(), ids=None):
         """loadout: [(ingredient_id, level_state)]; want: {ingredient_id: ml}.
 
-        `missing` names zero-based positions whose pump is unplugged.
+        `missing` names zero-based positions whose pump is unplugged. `ids`
+        gives the rows numbers of their own, for the one thing that cares
+        whether a dispenser is named by its row or by its place in the chain.
         """
         options.use_liquid_level_sensors = sensors
-        for number, (ingredient_id, level) in enumerate(loadout, start=1):
+        numbers = ids or range(1, len(loadout) + 1)
+        for number, (ingredient_id, level) in zip(numbers, loadout):
             dispenser = Dispenser(db.session.get(Ingredient, ingredient_id))
             dispenser.id = number
             dispenser.level_state = level
@@ -41,10 +44,16 @@ def pour(tree, options):
         sent = {}
         bot._dispense_recipe = lambda recipe, *a: sent.update(recipe)
         bot._state_pouring()
+        # What the mixer will hand back to the pour log. Left on the fixture
+        # rather than returned, so the assertions above keep reading as one
+        # thing -- which pump ran -- and the ones below read as another: what
+        # was written down about it.
+        go.served_by = dict(bot.recipe.served_by)
         # Keyed by dispenser index; report it one-based, as the machine is
         # labelled and as the error messages count.
         return {index + 1: ml for index, ml in sent.items()}
 
+    go.served_by = {}
     return go
 
 
@@ -129,3 +138,49 @@ def test_a_bottle_on_an_unplugged_pump_cannot_be_poured(pour):
 
 def test_a_spare_is_used_when_the_first_bottle_s_pump_is_unplugged(pour):
     assert pour([(3, LEVEL_OK), (3, LEVEL_OK)], {3: 44}, missing=[0]) == {2: 44}
+
+
+# --- and what the mixer says about it afterwards ------------------------------
+#
+# The pour log has to record which pump served each ingredient, and this is the
+# only moment anybody knows: the choice below was made from levels read a
+# moment earlier, inside the lock, and is gone by the time the log is written.
+# Anything reconstructing it later would answer "the first bottle of that
+# thing", which is exactly the answer these tests show to be wrong.
+
+def test_the_pump_that_poured_is_the_one_reported(pour):
+    pour([(11, LEVEL_OK), (11, LEVEL_OK)], {11: 44})
+    assert pour.served_by == {11: 1}
+
+
+def test_a_spare_taking_over_is_reported_as_the_spare(pour):
+    """The case a later reconstruction gets wrong: it would say dispenser 1."""
+    pour([(11, LEVEL_OUT), (11, LEVEL_OK)], {11: 44})
+    assert pour.served_by == {11: 2}
+
+
+def test_the_low_bottle_being_drained_first_is_reported_too(pour):
+    pour([(11, LEVEL_OK), (11, LEVEL_LOW)], {11: 44})
+    assert pour.served_by == {11: 2}
+
+
+def test_every_ingredient_of_a_mixed_drink_gets_one(pour):
+    pour([(3, LEVEL_OK), (11, LEVEL_OK)], {3: 44, 11: 20})
+    assert pour.served_by == {3: 1, 11: 2}
+
+
+def test_a_line_that_came_to_nothing_reports_no_pump(pour):
+    """Nothing left the bottle, so nothing is claimed to have."""
+    assert pour([(3, LEVEL_OK), (11, LEVEL_OK)], {3: 44, 11: 0}) == {1: 44}
+    assert pour.served_by == {3: 1}
+
+
+def test_the_pump_is_named_by_its_row_and_not_its_place_in_the_chain(pour):
+    """The two agree on every ordinary machine, and the row is what is meant.
+
+    A refill and a container both point at the row, so a log that recorded the
+    position would silently describe a different pump the moment the numbers
+    stopped lining up.
+    """
+    pour([(3, LEVEL_OK), (11, LEVEL_OK)], {11: 44}, ids=[5, 9])
+    assert pour.served_by == {11: 9}
