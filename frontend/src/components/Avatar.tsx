@@ -15,25 +15,15 @@ export default function Avatar({
   name,
   photo,
   size = 32,
-  fill = false,
   className = "",
 }: {
   name: string;
   photo?: string;
   size?: number;
-  /**
-   * Let the surrounding layout decide how big it is.
-   *
-   * A row three lines tall wants a face three lines tall, and that height is
-   * not a number this component can be told -- it is whatever the text beside
-   * it came out as. Sized in pixels otherwise, which is every other caller.
-   */
-  fill?: boolean;
   className?: string;
 }) {
   const label = name?.trim() || "?";
-  const style = fill ? undefined : { width: size, height: size };
-  const shape = fill ? "h-full w-auto aspect-square" : "";
+  const style = { width: size, height: size };
 
   if (photo) {
     return (
@@ -41,7 +31,7 @@ export default function Avatar({
         src={photo}
         alt={label}
         style={style}
-        className={`shrink-0 rounded-full object-cover ${shape} ${className}`}
+        className={`shrink-0 rounded-full object-cover ${className}`}
       />
     );
   }
@@ -51,14 +41,9 @@ export default function Avatar({
       aria-label={label}
       title={label}
       style={{ ...style, backgroundColor: `hsl(${hueFor(label)} 55% 45%)` }}
-      className={`flex shrink-0 items-center justify-center rounded-full font-medium text-white select-none ${shape} ${className}`}
+      className={`flex shrink-0 items-center justify-center rounded-full font-medium text-white select-none ${className}`}
     >
-      <span
-        className={fill ? "text-base" : undefined}
-        style={fill ? undefined : { fontSize: size * 0.45 }}
-      >
-        {initialFor(label)}
-      </span>
+      <span style={{ fontSize: size * 0.45 }}>{initialFor(label)}</span>
     </span>
   );
 }

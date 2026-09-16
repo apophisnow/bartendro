@@ -77,6 +77,13 @@ const SERVICE_MODES = [
  */
 const FOUND = "border-emerald-500 bg-emerald-500/10 animate-pulse";
 
+//: About as tall as the two or three lines beside it, and capped rather than
+//: told to match them: a picture has a size of its own, and a flex row takes
+//: its height from the tallest thing in it, so "as tall as the text" and "the
+//: text is as tall as the picture" chase each other and a 2000px photograph
+//: wins the argument.
+const AVATAR = 40;
+
 /** So a scan can scroll to the glass wherever in the page it has ended up. */
 const rowId = (id: number) => `glass-${id}`;
 
@@ -123,16 +130,9 @@ function GlassRow({
       }`}
     >
       {/* Their face, or their initial on a colour of their own -- the fallback
-          is the common case, since most guests decline the camera. A column of
-          its own rather than a bullet on a line of text, as tall as whatever
-          is written beside it. */}
+          is the common case, since most guests decline the camera. */}
       {glass.held_by && (
-        <Avatar
-          fill
-          name={glass.held_by.name}
-          photo={glass.held_by.photo}
-          className="self-stretch"
-        />
+        <Avatar name={glass.held_by.name} photo={glass.held_by.photo} size={AVATAR} />
       )}
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline justify-between gap-3">
