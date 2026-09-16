@@ -510,24 +510,47 @@ def ws_glass_service():
 
 def _type_out(kind, counts):
     tally = counts.get(kind.id, {})
+    on_shelf = tally.get('shelf', 0)
+    in_hand = tally.get('hand', 0)
+    washing = tally.get(WASHING, 0)
     return GlassTypeOut(
         id=kind.id,
         name=kind.name or '',
         capacity_ml=kind.capacity_ml or 0,
-        in_service=tally.get(IN_SERVICE, 0),
-        washing=tally.get(WASHING, 0),
+        on_shelf=on_shelf,
+        in_hand=in_hand,
+        washing=washing,
         gone=tally.get(GONE, 0),
+        # The broken ones are not stock. They are still rows, because the
+        # drinks poured into them happened, but a bar counting whether it has
+        # enough glasses is not counting those.
+        total=on_shelf + in_hand + washing,
     )
 
 
 def _counts_by_type():
-    """How many of each shape are where, in one query rather than per row."""
-    rows = (db.session.query(Glass.type_id, Glass.service,
+    """How many of each shape are where, in one query rather than per row.
+
+    In circulation splits into on the shelf and in somebody's hand, under the
+    same staleness rule everything else uses: a claim nobody released is not
+    a glass anybody is holding, and counting it as one would have the bar
+    looking for glasses that are sitting in front of it.
+    """
+    now = int(time())
+    held = db.and_(Glass.user_id.isnot(None),
+                   Glass.claimed_at > now - CLAIM_SECONDS)
+    rows = (db.session.query(Glass.type_id, Glass.service, held,
                              db.func.count(Glass.id))
-            .group_by(Glass.type_id, Glass.service).all())
+            .group_by(Glass.type_id, Glass.service, held).all())
+
     out = {}
-    for type_id, state, n in rows:
-        out.setdefault(type_id, {})[state] = n
+    for type_id, state, in_hand, n in rows:
+        if state == IN_SERVICE:
+            where = 'hand' if in_hand else 'shelf'
+        else:
+            where = state
+        by_place = out.setdefault(type_id, {})
+        by_place[where] = by_place.get(where, 0) + n
     return out
 
 

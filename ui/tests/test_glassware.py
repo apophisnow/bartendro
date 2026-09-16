@@ -12,6 +12,8 @@ And why a glass is not available. One bit covered two facts -- in the
 dishwasher, and broken -- and a bar counting stock needs them apart, because
 one comes back tonight and the other never does.
 """
+import time
+
 import pytest
 
 from bartendro import app, db
@@ -34,6 +36,12 @@ def bar(client):
 
     yield client
     app.config['LOGIN_DISABLED'] = was_disabled
+
+
+def as_staff(bar):
+    """Claiming a glass logs the browser in as that guest, which is the whole
+    point of it -- so staff have to come back afterwards."""
+    bar.post('/ws/session', json={'name': 'jo', 'password': 'pouring'})
 
 
 def add_type(bar, name, ml):
@@ -216,9 +224,52 @@ def test_the_shelf_is_counted_by_shape(bar):
 
     listed = bar.get('/ws/glass-types').get_json()['types']
     by_name = {t['name']: t for t in listed}
-    assert (by_name['Rocks']['in_service'], by_name['Rocks']['washing'],
-            by_name['Rocks']['gone']) == (1, 1, 1)
-    assert by_name['Coupe']['in_service'] == 1
+    rocks = by_name['Rocks']
+    assert (rocks['on_shelf'], rocks['washing'], rocks['gone']) == (1, 1, 1)
+    assert by_name['Coupe']['on_shelf'] == 1
+
+
+def test_the_total_leaves_out_the_broken_ones(bar):
+    """A bar counting whether it has enough is not counting those. They stay
+    rows because the drinks poured into them happened."""
+    rocks = add_type(bar, 'Rocks', 300)
+    for uid in ('04A224B1', '04A224B2', '04A224B3'):
+        tap(bar, uid, rocks)
+    scan_service(bar, '04A224B2', 'washing')
+    scan_service(bar, '04A224B3', 'gone')
+
+    listed = bar.get('/ws/glass-types').get_json()['types'][0]
+    assert listed['total'] == 2, "one on the shelf and one in the sink"
+    assert listed['gone'] == 1
+
+
+def test_a_glass_in_a_hand_is_counted_apart_from_the_shelf(bar):
+    """In circulation but not available, which is the distinction a bar
+    wondering whether it has enough actually cares about."""
+    rocks = add_type(bar, 'Rocks', 300)
+    tap(bar, '04A224B1', rocks)
+    tap(bar, '04A224B2', rocks)
+    bar.post('/ws/glasses/claim', json={'nfc_uid': '04A224B1', 'name': 'Sam'})
+    as_staff(bar)
+
+    listed = bar.get('/ws/glass-types').get_json()['types'][0]
+    assert (listed['on_shelf'], listed['in_hand']) == (1, 1)
+    assert listed['total'] == 2
+
+
+def test_a_claim_nobody_released_is_not_a_hand(bar):
+    """Otherwise the bar goes looking for glasses sitting in front of it."""
+    rocks = add_type(bar, 'Rocks', 300)
+    gid = tap(bar, '04A224B1', rocks).get_json()['id']
+    bar.post('/ws/glasses/claim', json={'nfc_uid': '04A224B1', 'name': 'Sam'})
+
+    as_staff(bar)
+    stale = db.session.get(Glass, gid)
+    stale.claimed_at = int(time.time()) - (13 * 3600)
+    db.session.commit()
+
+    listed = bar.get('/ws/glass-types').get_json()['types'][0]
+    assert (listed['on_shelf'], listed['in_hand']) == (1, 0)
 
 
 def test_forgetting_a_shape_keeps_the_glasses(bar):

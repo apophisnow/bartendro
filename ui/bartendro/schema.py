@@ -1066,10 +1066,15 @@ class GlassType(BaseModel):
     name: str = ""
     #: Stamped onto a glass when one is entered, and not read again after.
     capacity_ml: int = 0
-    #: How many of this shape are on the shelf, in the sink, and gone.
-    in_service: int = 0
+    #: How many of this shape are where. A glass in somebody's hand is in
+    #: circulation but not available, which is the distinction a bar wondering
+    #: whether it has enough actually cares about.
+    on_shelf: int = 0
+    in_hand: int = 0
     washing: int = 0
     gone: int = 0
+    #: Every one the bar still has: the three above, less the broken ones.
+    total: int = 0
 
 
 class GlassTypeDraft(BaseModel):

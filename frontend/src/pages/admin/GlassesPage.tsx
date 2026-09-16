@@ -83,11 +83,14 @@ const rowId = (id: number) => `glass-${id}`;
 /**
  * One glass, wherever it happens to be.
  *
- * Where it is is not printed on it: the card it is sitting in says that, the
- * same way the sink always has. What is on the row is what tells two glasses
- * apart -- the shape, whatever is written on it, whose hand it is in and what
- * was last poured into it -- with the tag out to the right, which is dead
- * horizontal space on every row otherwise and is the last thing anybody reads.
+ * Reads as a sentence about a person when there is one: Sam, a Collins glass,
+ * a Tequila Sunrise in it. Whoever is holding it goes first because that is
+ * what somebody scanning the list is looking for; on the shelf there is no
+ * such line and the glass itself leads.
+ *
+ * Where it is is not printed on it -- the card it sits in says that, the way
+ * the sink always has -- and the tag goes out to the right, which is dead
+ * horizontal space otherwise and is the last thing anybody reads.
  */
 function GlassRow({
   glass,
@@ -100,6 +103,18 @@ function GlassRow({
   volume: (ml: number) => string;
   children?: ReactNode;
 }) {
+  const what = (
+    <>
+      {glass.type_name || "No shape"}
+      {glass.label && <span className="text-muted-foreground"> — {glass.label}</span>}
+      {glass.capacity_ml > 0 && (
+        <span className="ml-2 text-xs font-normal text-muted-foreground">
+          {volume(glass.capacity_ml)}
+        </span>
+      )}
+    </>
+  );
+
   return (
     <div
       id={rowId(glass.id)}
@@ -107,31 +122,26 @@ function GlassRow({
         lit ? FOUND : ""
       }`}
     >
+      {/* Their face, or their initial on a colour of their own -- the fallback
+          is the common case, since most guests decline the camera. A column of
+          its own rather than a bullet on a line of text, as tall as whatever
+          is written beside it. */}
+      {glass.held_by && (
+        <Avatar
+          fill
+          name={glass.held_by.name}
+          photo={glass.held_by.photo}
+          className="self-stretch"
+        />
+      )}
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline justify-between gap-3">
           <span className="min-w-0 truncate text-sm font-medium">
-            {glass.type_name || "No shape"}
-            {glass.label && (
-              <span className="font-normal text-muted-foreground"> — {glass.label}</span>
-            )}
-            {glass.capacity_ml > 0 && (
-              <span className="ml-2 text-xs font-normal text-muted-foreground">
-                {volume(glass.capacity_ml)}
-              </span>
-            )}
+            {glass.held_by ? glass.held_by.name : what}
           </span>
           <span className="shrink-0 font-mono text-xs text-muted-foreground">{glass.nfc_uid}</span>
         </span>
-        {/* Their face, or their initial on a colour of their own. The
-            fallback is the common case rather than an afterthought -- most
-            guests decline the camera -- and either way it is the same mark
-            they are shown by everywhere else. */}
-        {glass.held_by && (
-          <span className="flex items-center gap-1.5 truncate pt-0.5 text-xs text-muted-foreground">
-            <Avatar name={glass.held_by.name} photo={glass.held_by.photo} size={20} />
-            {glass.held_by.name}
-          </span>
-        )}
+        {glass.held_by && <span className="block truncate text-xs">{what}</span>}
         {glass.last_drink && (
           <span className="block truncate text-xs text-muted-foreground">{glass.last_drink}</span>
         )}
@@ -519,12 +529,23 @@ export default function GlassesPage() {
                   {units.volume(t.capacity_ml)}
                 </span>
               </span>
+              {/* The total first, because "have we got enough Collins" is the
+                  question this card exists to answer. Where they have got to
+                  is the follow-up, for when the answer is no. */}
               <span className="shrink-0 text-right text-xs text-muted-foreground">
                 <span className="block text-sm tabular-nums text-foreground">
-                  {t.in_service} on the shelf
+                  {t.total} {t.total === 1 ? "glass" : "glasses"}
                 </span>
-                {t.washing > 0 && <span className="block">{t.washing} in the sink</span>}
-                {t.gone > 0 && <span className="block">{t.gone} out of circulation</span>}
+                <span className="block">
+                  {[
+                    `${t.on_shelf} on the shelf`,
+                    t.in_hand > 0 && `${t.in_hand} in use`,
+                    t.washing > 0 && `${t.washing} in the sink`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+                {t.gone > 0 && <span className="block">{t.gone} broken</span>}
               </span>
               <Button
                 variant="ghost"

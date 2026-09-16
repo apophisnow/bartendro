@@ -2431,15 +2431,25 @@ export interface components {
             /** Id */
             id: number;
             /**
-             * In Service
+             * In Hand
              * @default 0
              */
-            in_service: number;
+            in_hand: number;
             /**
              * Name
              * @default
              */
             name: string;
+            /**
+             * On Shelf
+             * @default 0
+             */
+            on_shelf: number;
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
             /**
              * Washing
              * @default 0

@@ -1405,15 +1405,25 @@
             "title": "Id",
             "type": "integer"
           },
-          "in_service": {
+          "in_hand": {
             "default": 0,
-            "title": "In Service",
+            "title": "In Hand",
             "type": "integer"
           },
           "name": {
             "default": "",
             "title": "Name",
             "type": "string"
+          },
+          "on_shelf": {
+            "default": 0,
+            "title": "On Shelf",
+            "type": "integer"
+          },
+          "total": {
+            "default": 0,
+            "title": "Total",
+            "type": "integer"
           },
           "washing": {
             "default": 0,
@@ -1425,8 +1435,10 @@
           "capacity_ml",
           "gone",
           "id",
-          "in_service",
+          "in_hand",
           "name",
+          "on_shelf",
+          "total",
           "washing"
         ],
         "title": "GlassType",
