@@ -55,6 +55,11 @@ _UNSAFE = re.compile(r'[^A-Za-z0-9._-]+')
 SHIPPED = (
     '/sounds/chime.mp3',
     '/sounds/cutoff.mp3',
+    '/sounds/ding.mp3',
+    '/sounds/hellothere.mp3',
+    '/sounds/jumpscare.mp3',
+    '/sounds/surprise-snake.mp3',
+    '/sounds/wow.mp3',
 )
 
 
