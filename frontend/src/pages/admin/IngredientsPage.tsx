@@ -78,6 +78,7 @@ const EMPTY_INGREDIENT: Partial<Ingredient> = {
   parent_id: 0,
   can_substitute: true,
   substitute_rank: 0,
+  exclude_from_shots: false,
 };
 
 const INPUT_CLASS =
@@ -743,6 +744,13 @@ function Editor({
           onChange={(v) => setEditing({ ...editing, can_substitute: v })}
         />
       )}
+
+      <SwitchRow
+        label="Keep off the shots list"
+        hint="The list already drops anything with no alcohol in it and anything the shelf files under bitters. This is for the rest -- the syrup that happens to be 20%, the liqueur that belongs in a drink and nowhere near a glass on its own. It changes nothing about the recipes that call for it."
+        checked={editing.exclude_from_shots === true}
+        onChange={(v) => setEditing({ ...editing, exclude_from_shots: v })}
+      />
 
       <Separator />
 

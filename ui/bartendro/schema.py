@@ -790,6 +790,10 @@ class Ingredient(BaseModel):
     substitute_rank: int = 0
     #: Cleared for a bottle that should never stand in for its category.
     can_substitute: bool = True
+    #: Kept off the shots list by hand, for the bottles no rule catches: the
+    #: syrup that happens to be 20%, the liqueur that belongs in a drink and
+    #: nowhere near a glass on its own.
+    exclude_from_shots: bool = False
     #: What it is made from, when it is made rather than poured.
     components: List[IngredientComponent] = Field(default_factory=list)
 
@@ -835,6 +839,10 @@ class ShotOption(BaseModel):
     #: anyway, greyed out: "we have that but it has run out" is an answer, and
     #: a bottle vanishing off the list looks like the machine forgetting it.
     available: bool = True
+    #: The bottle, as the catalogue has it. Either variant may be blank and
+    #: the other stands in; both blank falls back to a drawn glass.
+    image_light: str = ""
+    image_dark: str = ""
 
 
 class ShotList(BaseModel):
@@ -1279,6 +1287,9 @@ class IngredientDraft(BaseModel):
     substitute_rank: int = 0
     #: Cleared for a bottle that should never stand in for its category.
     can_substitute: bool = True
+    #: Kept off the shots list by hand. Written only when sent, like the
+    #: prices below -- a screen that does not edit it must not clear it.
+    exclude_from_shots: bool = False
     #: The bottle it is bought in. Written only when sent, unlike brand and
     #: abv above -- a screen that does not edit prices must not clear them.
     bottle_ml: float = 0

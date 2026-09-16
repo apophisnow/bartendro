@@ -7,6 +7,8 @@ import { useAuth } from "@/context/AuthContext";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import { useSound } from "@/hooks/useSound";
 import { useUnits } from "@/hooks/useUnits";
+import { useTheme } from "@/context/ThemeContext";
+import { themedImage } from "@/formula";
 import { overflows } from "@/lib/fill";
 import { pickLucky } from "@/lib/lucky";
 import type { ShotOption } from "@/types";
@@ -41,6 +43,7 @@ export default function ShotsPage() {
   const { session } = useAuth();
   const navigate = useNavigate();
   const { options: display } = useDisplayOptions();
+  const { resolved: theme } = useTheme();
   const units = useUnits();
   const shotSound = useSound(String(display.sound_shot ?? ""));
 
@@ -150,7 +153,18 @@ export default function ShotsPage() {
                   disabled={!shot.available || tooBig || pouring !== 0}
                   onClick={() => void pour(shot)}
                 >
-                  <FlaskConical className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
+                  {/* The bottle, when the catalogue has a picture of it. A
+                      shelf is recognised by its labels long before its words,
+                      and the drawn glass stands in where there is none. */}
+                  {themedImage(shot.image_light, shot.image_dark, theme) ? (
+                    <img
+                      src={themedImage(shot.image_light, shot.image_dark, theme)}
+                      alt=""
+                      className="h-10 w-10 shrink-0 rounded object-cover"
+                    />
+                  ) : (
+                    <FlaskConical className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
+                  )}
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-base font-medium">{shot.name}</span>
                     <span className="block text-xs text-muted-foreground">
@@ -158,7 +172,7 @@ export default function ShotsPage() {
                         ? "Pouring — hold still"
                         : shot.available
                           ? "Tap to pour"
-                          : "Run out"}
+                          : "Empty"}
                     </span>
                   </span>
                 </Button>

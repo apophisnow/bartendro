@@ -2388,6 +2388,11 @@ export interface components {
              */
             desc: string;
             /**
+             * Exclude From Shots
+             * @default false
+             */
+            exclude_from_shots: boolean;
+            /**
              * External
              * @default false
              */
@@ -2514,6 +2519,11 @@ export interface components {
              * @default
              */
             desc?: string;
+            /**
+             * Exclude From Shots
+             * @default false
+             */
+            exclude_from_shots?: boolean;
             /**
              * External
              * @default false
@@ -3665,6 +3675,9 @@ export interface components {
         /**
          * ShotOption
          * @description One bottle a guest could have a shot of, straight.
+         *
+         *     Spirits only: the mixers are plumbed into the same machine and nobody
+         *     walks up to it for a shot of cranberry juice.
          */
         ShotOption: {
             /**
@@ -3672,6 +3685,16 @@ export interface components {
              * @default true
              */
             available: boolean;
+            /**
+             * Image Dark
+             * @default
+             */
+            image_dark: string;
+            /**
+             * Image Light
+             * @default
+             */
+            image_light: string;
             /** Ingredient Id */
             ingredient_id: number;
             /** Name */

@@ -41,6 +41,7 @@ def ws_ingredient_list():
             parent_id=b.parent_id or 0,
             substitute_rank=b.substitute_rank or 0,
             can_substitute=bool(b.can_substitute),
+            exclude_from_shots=bool(b.exclude_from_shots),
             # An ingredient with a recipe is a mix: made from what is loaded
             # rather than poured from a bottle of its own.
             components=[ComponentOut(**c.json()) for c in b.components],
@@ -102,6 +103,8 @@ def ws_ingredient_save_json():
         ingredient.substitute_rank = draft.substitute_rank
     if 'can_substitute' in sent:
         ingredient.can_substitute = draft.can_substitute
+    if 'exclude_from_shots' in sent:
+        ingredient.exclude_from_shots = draft.exclude_from_shots
 
     if 'parent_id' in sent:
         parent_id = draft.parent_id

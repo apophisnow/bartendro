@@ -62,6 +62,15 @@ class Ingredient(db.Model):
     # Cleared for a bottle that should never stand in for its category.
     can_substitute = Column(Boolean, default=True)
 
+    # Kept off the shots list by hand. The list already drops what has no
+    # alcohol in it and what the shelf files as bitters, which covers most of
+    # the machine -- this is for the rest: the syrup that happens to be 20%,
+    # the liqueur that belongs in a drink and nowhere near a glass on its own.
+    # Somebody standing behind the bar knows which those are and there is no
+    # rule that will work it out for them, so this is a switch rather than an
+    # inference.
+    exclude_from_shots = Column(Boolean, nullable=False, default=False)
+
     # --- what the bottle costs ----------------------------------------------
     #
     # Deliberately not an inventory system. Two numbers describe the bottle

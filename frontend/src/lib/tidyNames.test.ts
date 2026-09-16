@@ -22,6 +22,7 @@ const ing = (id: number, name: string, rest: Partial<Ingredient> = {}): Ingredie
   parent_id: 0,
   substitute_rank: 0,
   can_substitute: true,
+  exclude_from_shots: false,
   components: [],
   ...rest,
 });

@@ -161,6 +161,72 @@ def test_something_merely_bitter_tasting_is_still_a_shot(bar):
     assert TITOS in ids
 
 
+def test_a_bottle_can_be_kept_off_by_hand(bar):
+    """The escape hatch. Between them the rules catch the mixers and the
+    seasonings, and there is still the syrup that happens to be 20% -- which
+    nothing about the bottle says, and somebody behind the bar knows."""
+    odd = db.session.get(Ingredient, TITOS)
+    odd.exclude_from_shots = True
+    db.session.commit()
+
+    assert [s['ingredient_id'] for s in listed(bar)['shots']] == [EAGLE_RARE]
+
+
+def test_it_is_off_by_default(bar):
+    """A new column must not silently change what a bar is offering."""
+    assert all(not db.session.get(Ingredient, i).exclude_from_shots
+               for i in (EAGLE_RARE, TITOS))
+    assert len(listed(bar)['shots']) == 2
+
+
+def test_excluding_it_does_not_stop_it_going_in_a_drink(bar):
+    """It is a statement about shots and nothing else. A syrup kept off the
+    list is still a syrup, and the recipes that call for it are unaffected."""
+    odd = db.session.get(Ingredient, TITOS)
+    odd.exclude_from_shots = True
+    db.session.commit()
+
+    res = bar.client.get('/ws/shots/%d' % TITOS)
+
+    assert res.status_code == 200, "the endpoint pours what it is asked for"
+    assert bar.poured == [(2, 44)]
+
+
+def save(bar, **fields):
+    """Save an ingredient the way the editor does: the whole row.
+
+    Worth spelling out, because `abv`, `brand`, `desc` and `character` are
+    written whether or not they were sent -- a save that names a bottle with
+    no brand is saying it has none. A payload carrying only the one field
+    being changed therefore clears the other four, and an ingredient whose abv
+    it silently zeroed leaves the shots list for the wrong reason entirely.
+    """
+    body = {'id': TITOS, 'name': "Tito's", 'abv': 40, 'character': 1}
+    body.update(fields)
+    return bar.client.post('/ws/ingredients/save', json=body)
+
+
+def test_the_switch_survives_a_save(bar):
+    """Through the endpoint the editor uses, because a flag that cannot be set
+    from the screen that owns it is not a feature."""
+    assert save(bar, exclude_from_shots=True).status_code == 200
+
+    db.session.expire_all()
+    assert db.session.get(Ingredient, TITOS).exclude_from_shots is True
+    assert [s['ingredient_id'] for s in listed(bar)['shots']] == [EAGLE_RARE]
+
+
+def test_turning_it_off_again_brings_the_bottle_back(bar):
+    """And brings it back for the right reason: still 40% and still on the
+    machine, which is what the payload above keeps true."""
+    save(bar, exclude_from_shots=True)
+    save(bar, exclude_from_shots=False)
+    db.session.expire_all()
+
+    assert db.session.get(Ingredient, TITOS).abv == 40
+    assert TITOS in [s['ingredient_id'] for s in listed(bar)['shots']]
+
+
 # --- pouring one -------------------------------------------------------------
 
 def test_a_guest_may_pour_one(bar):

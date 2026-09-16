@@ -617,6 +617,11 @@ def ws_shots_list():
             continue
         if _is_seasoning(ingredient):
             continue
+        # The escape hatch, for what no rule catches. Last, so that reading
+        # this reads in the order somebody would explain it: no alcohol, not
+        # bitters, and then whatever the bar has said about the rest.
+        if ingredient.exclude_from_shots:
+            continue
         ready = _pourable(dispenser) and _has_pump(dispenser.id)
         already = seen.get(ingredient.id)
         if already is not None:
@@ -625,7 +630,9 @@ def ws_shots_list():
 
         option = ShotOption(ingredient_id=ingredient.id,
                             name=naming.full(ingredient.name),
-                            available=ready)
+                            available=ready,
+                            image_light=ingredient.image_light or '',
+                            image_dark=ingredient.image_dark or '')
         seen[ingredient.id] = option
         rows.append(option)
 
