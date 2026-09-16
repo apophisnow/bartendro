@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { toast } from "sonner";
 import {
   fetchGlasses,
@@ -78,13 +79,61 @@ const FOUND = "border-emerald-500 bg-emerald-500/10 animate-pulse";
 /** So a scan can scroll to the glass wherever in the page it has ended up. */
 const rowId = (id: number) => `glass-${id}`;
 
-/** Where a glass is, in the words somebody behind the bar would use. */
-function whereabouts(glass: Glass): string {
-  if (glass.service === "washing") return "in the sink";
-  if (glass.service === "gone") return "out of circulation";
-  if (!glass.held_by) return "on the shelf";
-  const hours = Math.floor((Date.now() / 1000 - glass.claimed_at) / 3600);
-  return hours < 1 ? `with ${glass.held_by.name}` : `with ${glass.held_by.name}, ${hours}h`;
+/**
+ * One glass, wherever it happens to be.
+ *
+ * Where it is is not printed on it: the card it is sitting in says that, the
+ * same way the sink always has. What is on the row is what tells two glasses
+ * apart -- the shape, whatever is written on it, whose hand it is in and what
+ * was last poured into it -- with the tag out to the right, which is dead
+ * horizontal space on every row otherwise and is the last thing anybody reads.
+ */
+function GlassRow({
+  glass,
+  lit,
+  volume,
+  children,
+}: {
+  glass: Glass;
+  lit: boolean;
+  volume: (ml: number) => string;
+  children?: ReactNode;
+}) {
+  return (
+    <div
+      id={rowId(glass.id)}
+      className={`bg-card flex items-center gap-3 rounded-lg border p-3 transition-colors ${
+        lit ? FOUND : ""
+      }`}
+    >
+      <span className="min-w-0 flex-1">
+        <span className="flex items-baseline justify-between gap-3">
+          <span className="min-w-0 truncate text-sm font-medium">
+            {glass.type_name || "No shape"}
+            {glass.label && (
+              <span className="font-normal text-muted-foreground"> — {glass.label}</span>
+            )}
+            {glass.capacity_ml > 0 && (
+              <span className="ml-2 text-xs font-normal text-muted-foreground">
+                {volume(glass.capacity_ml)}
+              </span>
+            )}
+          </span>
+          <span className="shrink-0 font-mono text-xs text-muted-foreground">{glass.nfc_uid}</span>
+        </span>
+        {glass.held_by && (
+          <span className="flex items-center gap-1 truncate text-xs text-muted-foreground">
+            <Hand className="h-3 w-3 shrink-0" />
+            {glass.held_by.name}
+          </span>
+        )}
+        {glass.last_drink && (
+          <span className="block truncate text-xs text-muted-foreground">{glass.last_drink}</span>
+        )}
+      </span>
+      {children}
+    </div>
+  );
 }
 
 interface Draft {
@@ -313,10 +362,40 @@ export default function GlassesPage() {
   const addingShape =
     mode?.kind === "add" ? (types.find((t) => t.id === mode.typeId) ?? null) : null;
 
+  /** Edit and write-off, which every glass still in circulation can have. */
+  const rowTools = (glass: Glass) => (
+    <>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={`Edit glass ${glass.label}`}
+        onClick={() =>
+          setDraft({
+            id: glass.id,
+            nfc_uid: glass.nfc_uid,
+            label: glass.label,
+            capacity_ml: String(glass.capacity_ml),
+          })
+        }
+      >
+        <Pencil className="h-4 w-4" />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={`Write glass ${glass.label} off`}
+        onClick={() => act(() => saveGlass(glass.id, { service: "gone" }), "Out of circulation")}
+      >
+        <Archive className="h-4 w-4" />
+      </Button>
+    </>
+  );
+
   const inService = glasses.filter((g) => g.service === "in");
+  const held = inService.filter((g) => g.held_by);
+  const shelved = inService.filter((g) => !g.held_by);
   const washing = glasses.filter((g) => g.service === "washing");
   const retired = glasses.filter((g) => g.service === "gone");
-  const inHand = inService.filter((g) => g.held_by).length;
 
   return (
     <div className="max-w-lg mx-auto px-4 py-6 space-y-6">
@@ -489,6 +568,65 @@ export default function GlassesPage() {
         </CardContent>
       </Card>
 
+      {/* Where a glass is, said once by the card it is in rather than on
+          every row inside it. */}
+      {held.length > 0 && (
+        <Card>
+          <CardHeader className="flex-row items-center justify-between gap-4 space-y-0">
+            <CardTitle className="text-lg">In somebody's hand</CardTitle>
+            <Button variant="secondary" size="sm" onClick={() => setClearing(true)}>
+              <Undo2 className="mr-2 h-4 w-4" />
+              Closing time
+            </Button>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {held.map((glass) => (
+              <GlassRow
+                key={glass.id}
+                glass={glass}
+                lit={recognised === glass.id}
+                volume={units.volume}
+              >
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Put glass ${glass.label} down`}
+                  onClick={() => act(() => releaseGlass(glass.id), "Put down")}
+                >
+                  <Undo2 className="h-4 w-4" />
+                </Button>
+                {rowTools(glass)}
+              </GlassRow>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">On the shelf</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          {shelved.length === 0 && (
+            <p className="text-sm text-muted-foreground">
+              {inService.length === 0
+                ? "None yet. Add one, and a guest can tap it to say who they are."
+                : "Every one of them is in somebody's hand."}
+            </p>
+          )}
+          {shelved.map((glass) => (
+            <GlassRow
+              key={glass.id}
+              glass={glass}
+              lit={recognised === glass.id}
+              volume={units.volume}
+            >
+              {rowTools(glass)}
+            </GlassRow>
+          ))}
+        </CardContent>
+      </Card>
+
       {washing.length > 0 && (
         <Card>
           <CardHeader className="pb-3">
@@ -496,19 +634,12 @@ export default function GlassesPage() {
           </CardHeader>
           <CardContent className="space-y-2">
             {washing.map((glass) => (
-              <div
+              <GlassRow
                 key={glass.id}
-                id={rowId(glass.id)}
-                className={`bg-card flex items-center gap-3 rounded-lg border p-3 transition-colors ${
-                  recognised === glass.id ? FOUND : ""
-                }`}
+                glass={glass}
+                lit={recognised === glass.id}
+                volume={units.volume}
               >
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm">{glass.label || "unlabelled"}</span>
-                  <span className="block truncate text-xs text-muted-foreground">
-                    {glass.type_name || glass.nfc_uid}
-                  </span>
-                </span>
                 <Button
                   variant="ghost"
                   size="icon"
@@ -519,110 +650,11 @@ export default function GlassesPage() {
                 >
                   <Undo2 className="h-4 w-4" />
                 </Button>
-              </div>
+              </GlassRow>
             ))}
           </CardContent>
         </Card>
       )}
-
-      <Card>
-        <CardHeader className="flex-row items-center justify-between gap-4 space-y-0">
-          <div>
-            <CardTitle className="text-lg">In service</CardTitle>
-            <p className="text-xs text-muted-foreground">
-              {inService.length} glasses, {inHand} in somebody's hand.
-            </p>
-          </div>
-          {inHand > 0 && (
-            <Button variant="secondary" size="sm" onClick={() => setClearing(true)}>
-              <Undo2 className="mr-2 h-4 w-4" />
-              Closing time
-            </Button>
-          )}
-        </CardHeader>
-        <CardContent className="space-y-2">
-          {inService.length === 0 && (
-            <p className="text-sm text-muted-foreground">
-              None yet. Add one, and a guest can tap it to say who they are.
-            </p>
-          )}
-          {inService.map((glass) => (
-            <div
-              key={glass.id}
-              id={rowId(glass.id)}
-              className={`bg-card flex items-center gap-3 rounded-lg border p-3 transition-colors ${
-                recognised === glass.id ? FOUND : ""
-              }`}
-            >
-              {/* What the glass is, first: a shelf is read by shape, and a
-                  label is what one happens to have written on it. Then who
-                  has it and what is in it, which is how somebody clearing a
-                  table actually recognises one. The tag last, for the times
-                  none of the above tells them apart. */}
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium">
-                  {glass.type_name || "No shape"}
-                  {glass.label && (
-                    <span className="font-normal text-muted-foreground"> — {glass.label}</span>
-                  )}
-                  {glass.capacity_ml > 0 && (
-                    <span className="ml-2 text-xs font-normal text-muted-foreground">
-                      {units.volume(glass.capacity_ml)}
-                    </span>
-                  )}
-                </span>
-                <span className="flex items-center gap-1 truncate text-xs text-muted-foreground">
-                  {glass.held_by && <Hand className="h-3 w-3 shrink-0" />}
-                  {whereabouts(glass)}
-                </span>
-                {glass.last_drink && (
-                  <span className="block truncate text-xs text-muted-foreground">
-                    {glass.last_drink}
-                  </span>
-                )}
-                <span className="block truncate font-mono text-xs text-muted-foreground">
-                  {glass.nfc_uid}
-                </span>
-              </span>
-              {glass.held_by && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={`Put glass ${glass.label} down`}
-                  onClick={() => act(() => releaseGlass(glass.id), "Put down")}
-                >
-                  <Undo2 className="h-4 w-4" />
-                </Button>
-              )}
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={`Edit glass ${glass.label}`}
-                onClick={() =>
-                  setDraft({
-                    id: glass.id,
-                    nfc_uid: glass.nfc_uid,
-                    label: glass.label,
-                    capacity_ml: String(glass.capacity_ml),
-                  })
-                }
-              >
-                <Pencil className="h-4 w-4" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={`Retire glass ${glass.label}`}
-                onClick={() =>
-                  act(() => saveGlass(glass.id, { service: "gone" }), "Out of circulation")
-                }
-              >
-                <Archive className="h-4 w-4" />
-              </Button>
-            </div>
-          ))}
-        </CardContent>
-      </Card>
 
       {retired.length > 0 && (
         <Card>
@@ -634,19 +666,12 @@ export default function GlassesPage() {
           </CardHeader>
           <CardContent className="space-y-2">
             {retired.map((glass) => (
-              <div
+              <GlassRow
                 key={glass.id}
-                id={rowId(glass.id)}
-                className={`bg-card flex items-center gap-3 rounded-lg border p-3 transition-colors ${
-                  recognised === glass.id ? FOUND : ""
-                }`}
+                glass={glass}
+                lit={recognised === glass.id}
+                volume={units.volume}
               >
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm">{glass.label || "unlabelled"}</span>
-                  <span className="block truncate font-mono text-xs text-muted-foreground">
-                    {glass.nfc_uid}
-                  </span>
-                </span>
                 <Button
                   variant="ghost"
                   size="icon"
@@ -665,7 +690,7 @@ export default function GlassesPage() {
                 >
                   <Trash2 className="h-4 w-4" />
                 </Button>
-              </div>
+              </GlassRow>
             ))}
           </CardContent>
         </Card>
