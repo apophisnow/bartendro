@@ -253,9 +253,7 @@ export default function ProfilePage() {
                 onChange={(e) => setPhone(e.target.value)}
               />
             )}
-            <p className="text-xs text-muted-foreground">
-              Optional. Nothing is sent to either — the bar asked, and that is all they are for.
-            </p>
+            <p className="text-xs text-muted-foreground">Optional. Nothing is sent to either.</p>
             <Button
               size="sm"
               disabled={busy || (email === me.email && phone === me.phone)}

@@ -8,6 +8,7 @@ import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { SwitchRow, NumberRow, VolumeRow, SaveStatus } from "@/components/OptionRows";
+import HintButton from "@/components/HintButton";
 import {
   BarChart3,
   ChevronRight,
@@ -158,10 +159,13 @@ export default function SettingsPage() {
         <CardContent className="space-y-4">
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
-              <span className="text-sm">Show volumes in</span>
-              <p className="pt-0.5 text-xs text-muted-foreground">
-                Weights follow it too: pounds with ounces, kilos with millilitres.
-              </p>
+              <span className="inline-flex items-center gap-1 text-sm">
+                Show volumes in
+                <HintButton
+                  label="Show volumes in"
+                  hint="Weights follow it too: pounds with ounces, kilos with millilitres."
+                />
+              </span>
             </div>
             <div className="flex shrink-0 gap-2">
               {[
@@ -186,11 +190,10 @@ export default function SettingsPage() {
           </div>
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
-              <span className="text-sm">Currency</span>
-              <p className="pt-0.5 text-xs text-muted-foreground">
-                The symbol put in front of what a drink cost. One bar buying in one place, so a
-                symbol is all there is to it.
-              </p>
+              <span className="inline-flex items-center gap-1 text-sm">
+                Currency
+                <HintButton label="Currency" hint="The symbol put in front of what a drink cost." />
+              </span>
             </div>
             <input
               type="text"
@@ -239,8 +242,8 @@ export default function SettingsPage() {
         <CardHeader>
           <CardTitle className="text-lg">Background</CardTitle>
           <p className="text-xs text-muted-foreground">
-            A picture behind the drinks menu. A photograph at full contrast behind a list of drinks
-            is unreadable, so it is darkened and blurred — the two settings below are how much.
+            A picture behind the drinks menu. Darkened and blurred so the drinks stay readable — the
+            two settings below are how much.
           </p>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -373,9 +376,8 @@ export default function SettingsPage() {
         <CardHeader>
           <CardTitle className="text-lg">Data collection</CardTitle>
           <p className="text-xs text-muted-foreground">
-            What the welcome screen asks somebody for when they tap a glass. A name is always asked:
-            without one there is nobody to attribute a drink to. Everything here is asked, never
-            required — a guest who skips a field still gets their drink.
+            What the welcome screen asks for when somebody taps a glass. A name is always asked;
+            everything here is optional, and a guest who skips a field still gets their drink.
           </p>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -410,9 +412,9 @@ export default function SettingsPage() {
         <CardHeader>
           <CardTitle className="text-lg">Blood alcohol</CardTitle>
           <p className="text-xs text-muted-foreground">
-            A rough guess at how drunk somebody is, from what this machine has poured them. It is
-            arithmetic on the log, not a measurement, and every screen that shows it says so. Admins
-            see the whole bar on the People page; everybody else sees only their own.
+            A rough guess at how drunk somebody is, from what this machine has poured them —
+            arithmetic on the log, not a measurement. Admins see the whole bar on the People page;
+            everybody else sees only their own.
           </p>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -433,7 +435,7 @@ export default function SettingsPage() {
           />
           <SwitchRow
             label="Ask for a sex"
-            hint="Alcohol spreads through body water and the average fraction differs, which is the whole of what the field is used for. Skipped, it assumes male."
+            hint="Alcohol spreads through body water, and the average fraction differs by sex. Skipped, it assumes male."
             checked={options.ask_for_sex}
             onChange={(v) => commit("ask_for_sex", v)}
           />

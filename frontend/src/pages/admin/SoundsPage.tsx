@@ -31,7 +31,7 @@ const MOMENTS = [
   {
     key: "sound_glass_claimed",
     title: "Somebody logs in with their glass",
-    detail: "A tapped glass the machine already has a name for. Welcome back.",
+    detail: "A tapped glass the machine already has a name for.",
   },
   {
     key: "sound_glass_unassigned",
@@ -42,7 +42,7 @@ const MOMENTS = [
   {
     key: "sound_bac_cutoff",
     title: "The bar stops serving somebody",
-    detail: "Being turned down in front of a room. The tone is the point.",
+    detail: "A pour refused because the drinker is over the bar's limit.",
   },
   {
     key: "sound_lucky_drink",

@@ -144,9 +144,8 @@ export default function TidyNamesPanel({
       <div>
         <div className="font-medium">Tidy names</div>
         <p className="pt-0.5 text-sm text-muted-foreground">
-          These names were written to sort next to each other in a flat list. The tree groups them
-          now, so they can read the way you would say them. Edit anything that comes out wrong, and
-          uncheck anything that was never a category.
+          These names were written to sort next to each other in a flat list. Edit anything that
+          comes out wrong, and uncheck anything that was never a category.
         </p>
       </div>
 
