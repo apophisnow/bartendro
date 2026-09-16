@@ -140,7 +140,7 @@ export default function TidyNamesPanel({
   };
 
   return (
-    <div className="space-y-4 rounded-md border bg-muted/30 px-3 py-4">
+    <div className="space-y-4 rounded-md border bg-muted px-3 py-4">
       <div>
         <div className="font-medium">Tidy names</div>
         <p className="pt-0.5 text-sm text-muted-foreground">

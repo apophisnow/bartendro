@@ -435,7 +435,7 @@ export default function IngredientsPage() {
       )}
 
       {selecting && selected.size > 0 && (
-        <div className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/50 px-3 py-2">
+        <div className="flex flex-wrap items-center gap-2 rounded-md border bg-muted px-3 py-2">
           <span className="text-sm font-medium">{selected.size} selected</span>
           <select
             className={`${INPUT_CLASS} ml-auto w-auto`}
@@ -528,7 +528,7 @@ export default function IngredientsPage() {
 
                   {open && editing && (
                     <div
-                      className="mt-1 space-y-4 rounded-md border bg-muted/30 px-3 py-4"
+                      className="mt-1 space-y-4 rounded-md border bg-muted px-3 py-4"
                       style={{ marginLeft: depth * INDENT }}
                     >
                       <Editor
@@ -595,7 +595,7 @@ function NewIngredient({
   inside?: string;
 }) {
   return (
-    <div className="space-y-4 rounded-md border bg-muted/30 px-3 py-4">
+    <div className="space-y-4 rounded-md border bg-muted px-3 py-4">
       <div className="font-medium">{inside ? `New ingredient in ${inside}` : "New ingredient"}</div>
       <p className="text-sm text-muted-foreground">
         Save it first, then you can add pictures and substitution rules.

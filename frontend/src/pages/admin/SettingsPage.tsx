@@ -20,7 +20,6 @@ import {
   Users,
   Volume2,
   Wifi,
-  Wine,
 } from "lucide-react";
 
 /**
@@ -35,12 +34,6 @@ const SECTIONS = [
     icon: Users,
     title: "People",
     detail: "Who can log in, and what each of them may do.",
-  },
-  {
-    to: "/admin/glasses",
-    icon: Wine,
-    title: "Glasses",
-    detail: "The tagged glasses, and whose hand each one is in.",
   },
   {
     to: "/admin/sounds",

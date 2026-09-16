@@ -4,6 +4,7 @@ import VolumeInput from "@/components/VolumeInput";
 import { useUnits } from "@/hooks/useUnits";
 import { alsoIn, formatVolume } from "@/lib/units";
 import { Check } from "lucide-react";
+import HintButton from "@/components/HintButton";
 
 export function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -28,8 +29,10 @@ export function SwitchRow({
   return (
     <div className="flex items-start justify-between gap-4">
       <div className="min-w-0">
-        <span className="text-sm">{label}</span>
-        {hint && <p className="pt-0.5 text-xs text-muted-foreground">{hint}</p>}
+        <span className="inline-flex items-center gap-1 text-sm">
+          {label}
+          {hint && <HintButton label={label} hint={hint} />}
+        </span>
       </div>
       <Switch checked={checked} onCheckedChange={onChange} className="shrink-0" />
     </div>
@@ -57,8 +60,10 @@ export function NumberRow({
   return (
     <div className="flex items-start justify-between gap-4">
       <div className="min-w-0">
-        <span className="text-sm">{label}</span>
-        {hint && <p className="pt-0.5 text-xs text-muted-foreground">{hint}</p>}
+        <span className="inline-flex items-center gap-1 text-sm">
+          {label}
+          {hint && <HintButton label={label} hint={hint} />}
+        </span>
       </div>
       {/* Saving per keystroke would store every prefix on the way -- a drink
           size of 1 and then 15 while someone types 150 -- and rewrite the card
@@ -125,10 +130,10 @@ export function VolumeRow({
   return (
     <div className="flex items-start justify-between gap-4">
       <div className="min-w-0">
-        <span className="text-sm">
+        <span className="inline-flex items-center gap-1 text-sm">
           {label} <span className="text-muted-foreground">({units.unit})</span>
+          {hint && <HintButton label={label} hint={hint} />}
         </span>
-        {hint && <p className="pt-0.5 text-xs text-muted-foreground">{hint}</p>}
       </div>
       <div className="shrink-0 text-right">
         <VolumeInput value={value} onCommit={onCommit} className="w-24 text-right" />
@@ -174,8 +179,10 @@ export function PresetMlRow({
     <div className="space-y-2">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <span className="text-sm">{label}</span>
-          {hint && <p className="pt-0.5 text-xs text-muted-foreground">{hint}</p>}
+          <span className="inline-flex items-center gap-1 text-sm">
+            {label}
+            {hint && <HintButton label={label} hint={hint} />}
+          </span>
         </div>
         <span className="shrink-0 text-sm tabular-nums text-muted-foreground">
           {formatVolume(value, units.metric)}

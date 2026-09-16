@@ -16,7 +16,8 @@ import pytest
 from bartendro import app, db
 from bartendro.model.glass import Glass
 from bartendro.model.pour import Pour
-from bartendro.model.user import User, ROLE_ADMIN, ROLE_GUEST
+from bartendro.model.user import (User, ROLE_ADMIN, ROLE_GUEST,
+                                  ROLE_STAFF)
 from bartendro.view.ws.glass import CLAIM_SECONDS, normalise
 
 
@@ -251,6 +252,32 @@ def test_glasses_are_staffs_business(bar):
     assert bar.get('/ws/glasses').status_code == 401
     claim(bar, '04A224B1', 'Sam')
     assert bar.get('/ws/glasses').status_code == 403, "a guest is not staff"
+
+
+def test_glassware_is_staffs_business_and_not_only_admins(bar):
+    """Glasses are worked during a party, not set up before one: a glass comes
+    back from the dishwasher, a tag stops reading, somebody puts one down and
+    walks off. The endpoints have always said staff; the screen for them sat
+    under Admin, so the people handling the glasses could not reach it."""
+    hand = User('jo', ROLE_STAFF, 0)
+    hand.set_password('pouring')
+    db.session.add(hand)
+    db.session.commit()
+    bar.post('/ws/session', json={'name': 'jo', 'password': 'pouring'})
+
+    assert bar.get('/ws/glasses').status_code == 200, "read the shelf"
+
+    made = bar.post('/ws/glasses', json={'nfc_uid': '0b:12:cc:09',
+                                         'label': '9', 'capacity_ml': 300})
+    assert made.status_code == 200, "enter a new one"
+    new_id = made.get_json()['id']
+
+    assert bar.post('/ws/glasses/%d' % new_id,
+                    json={'label': 'tall'}).status_code == 200, "relabel it"
+    assert bar.post('/ws/glasses/release',
+                    json={}).status_code == 200, "clear the shelf down"
+    gone = bar.delete('/ws/glasses/%d' % new_id)
+    assert gone.status_code == 200, "retire it"
 
 
 def test_a_glass_can_be_entered_by_holding_it_against_a_phone(bar):
