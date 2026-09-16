@@ -102,7 +102,7 @@ def test_a_claimed_band_carries_no_glass(bar):
 
 def test_tapping_it_again_logs_them_back_in(bar):
     claim(bar, 'DEADBEEF', 'Sam', kind='band')
-    bar.post('/ws/session/logout')
+    bar.delete('/ws/session')
 
     _, body = scan(bar, 'DEADBEEF')
     assert body['status'] == 'person'
@@ -127,7 +127,7 @@ def test_a_band_cannot_claim_a_staff_account(bar):
 
 def test_a_tag_already_a_band_is_not_also_a_glass(bar):
     claim(bar, 'DEADBEEF', 'Sam', kind='band')
-    bar.post('/ws/session/logout')
+    bar.delete('/ws/session')
 
     assert claim(bar, 'DEADBEEF', 'Jo', kind='glass')[0] == 409
 

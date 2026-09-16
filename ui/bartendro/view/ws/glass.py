@@ -337,7 +337,23 @@ def _fill_in(user, claim):
     Each written only when something was given. A regular coming back is
     claiming their existing row, and a field the bar has since stopped asking
     must not wipe what they told it last time.
+
+    Somebody who has set a password is the exception, and gets nothing written
+    at all. This path is unauthenticated -- a name is the whole of what it asks
+    for -- so anybody who knows that name could otherwise edit the account the
+    password exists to protect, and `set_password` below would hand it over
+    outright. The password is how they get their identity back without the
+    glass (see `ws_me_save`, which asks for the old one before changing it);
+    a tap must not be a way around that.
+
+    Tapping and pouring as them is still open, deliberately: a glass is a
+    bearer token and the worst it costs is a drink attributed wrongly. Changing
+    who they are is a different thing.
     """
+    if user.has_password:
+        user.last_seen = int(time())
+        return
+
     if claim.photo:
         user.photo = claim.photo
     if claim.email:

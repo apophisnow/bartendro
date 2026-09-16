@@ -142,6 +142,46 @@ def test_a_guest_may_set_a_password_but_need_not(bar):
                     json={'name': 'Jo', 'password': 'hello'}).status_code == 200
 
 
+def test_a_claim_cannot_change_a_password_it_did_not_ask_for(bar):
+    """The hole this rule exists to close.
+
+    Claiming is unauthenticated and keyed by a name, so without this anybody
+    who knows a guest's name could take the account that guest set a password
+    to keep.
+    """
+    claim(bar, '04A224B1', 'Jo', password='hello')
+    bar.delete('/ws/session')
+
+    claim(bar, '04A224B2', 'jo', password='mine-now')
+    bar.delete('/ws/session')
+
+    assert bar.post('/ws/session',
+                    json={'name': 'Jo', 'password': 'mine-now'}).status_code == 401
+    assert bar.post('/ws/session',
+                    json={'name': 'Jo', 'password': 'hello'}).status_code == 200
+
+
+def test_a_claim_cannot_edit_somebody_who_set_a_password(bar):
+    """Nor the rest of their details, by the same argument."""
+    claim(bar, '04A224B1', 'Jo', password='hello', email='jo@example.com')
+    bar.delete('/ws/session')
+
+    claim(bar, '04A224B2', 'jo', email='not-jo@example.com', weight_lb=200)
+
+    jo = db.session.query(User).filter_by(name='Jo').one()
+    assert jo.email == 'jo@example.com'
+    assert jo.weight_lb == 0
+
+
+def test_a_guest_with_no_password_is_still_the_regular_coming_back(bar):
+    """The rule is about credentials, not about locking returning guests out."""
+    claim(bar, '04A224B1', 'Sam')
+    bar.delete('/ws/session')
+
+    claim(bar, '04A224B2', 'sam', email='sam@example.com')
+    assert db.session.query(User).filter_by(name='Sam').one().email == 'sam@example.com'
+
+
 def test_a_tag_is_not_a_way_around_a_staff_password(bar):
     assert claim(bar, '04A224B1', 'karl')[0] == 409
 
