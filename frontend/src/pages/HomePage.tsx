@@ -15,6 +15,7 @@ import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import WelcomeOverlay from "@/components/WelcomeOverlay";
 import MainNav from "@/components/MainNav";
 import CutOffModal from "@/components/CutOffModal";
+import { useSound } from "@/hooks/useSound";
 import { useAuth } from "@/context/AuthContext";
 
 const POPULAR_COUNT = 5;
@@ -51,6 +52,9 @@ function searchText(drink: Drink): string {
 /** How far back "popular" looks when there is enough history to say. */
 const TRENDING_HOURS = 24 * 7;
 
+/** Served straight out of `public/`, so it needs no import and gets no hash. */
+const CUTOFF = "/cutoff.mp3";
+
 export default function HomePage() {
   const { options: display } = useDisplayOptions();
   const { session } = useAuth();
@@ -64,6 +68,9 @@ export default function HomePage() {
   // the pour from here: putting a card on the menu and leaving it there made a
   // surprise into an errand.
   const [cutOff, setCutOff] = useState<BacEstimate | null>(null);
+  //: Being turned down in front of a room is the moment the tone matters
+  //: most, and the modal's tone only reaches whoever is looking at it.
+  const cutOffSound = useSound(CUTOFF);
   const [lucky, setLucky] = useState<LuckyChoice<Drink> | null>(null);
 
   useEffect(() => {
@@ -110,6 +117,7 @@ export default function HomePage() {
       const estimate = await fetchMyBac();
       if (estimate.bac < cutoff) return false;
       setCutOff(estimate);
+      cutOffSound();
       return true;
     } catch {
       return false;

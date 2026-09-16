@@ -1,26 +1,24 @@
 import { useCallback, useEffect, useRef } from "react";
 
 /**
- * The noise the reader used to make.
+ * A short sound the machine can make.
  *
- * The reader has a speaker of its own, and on this machine it is disconnected
- * -- so the chime a guest hears is this one, coming out of the tablet they are
- * standing in front of. It is an acknowledgement and nothing more: it says the
- * glass was read, not that the read meant anything good. A tag the machine has
- * never seen still chimes, because "did it read?" is the question somebody
- * holding a glass against a reader is asking.
+ * One clip per caller, loaded once and played on demand: the chime that says a
+ * glass was read, the noise that goes with being cut off. The machine is a
+ * tablet on a bar in a room full of people, so sound is often the only part of
+ * an answer that reaches somebody who is not looking at it.
  *
  * The awkward part is that browsers will not make a sound until somebody has
- * touched the page, and a kiosk sitting on the welcome screen has been touched
- * by nobody. Left alone that makes the first tap of the evening silent, which
+ * touched the page, and a kiosk left on the welcome screen has been touched by
+ * nobody. Left alone that makes the first sound of the evening silent, which
  * looks exactly like a broken file. So the first gesture of any kind is spent
- * priming the clip muted, and every play after that is allowed.
+ * priming the clip inaudibly, and every play after that is allowed.
  */
 
 /** What counts as permission to make a noise. Any one of them will do. */
 const UNLOCK_EVENTS = ["pointerdown", "keydown", "touchstart"] as const;
 
-export function useChime(src: string): () => void {
+export function useSound(src: string): () => void {
   const audio = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
@@ -83,7 +81,7 @@ export function useChime(src: string): () => void {
     // because "no chime" is otherwise indistinguishable from a missing file
     // and there is nowhere else to look.
     void sound.play().catch((err) => {
-      console.warn("chime refused:", err);
+      console.warn("sound refused:", src, err);
     });
-  }, []);
+  }, [src]);
 }

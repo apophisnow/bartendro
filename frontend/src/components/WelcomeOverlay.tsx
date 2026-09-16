@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { scanTag, claimGlass, uploadMyPhoto, watchScans } from "@/api";
 import { useAuth } from "@/context/AuthContext";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
-import { useChime } from "@/hooks/useChime";
+import { useSound } from "@/hooks/useSound";
 import { useIdle } from "@/hooks/useIdle";
 import { useScrollLock } from "@/hooks/useScrollLock";
 import type { Glass, Sex } from "@/types";
@@ -91,7 +91,7 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
   const mode = asking(mustLogin, session.authenticated);
   const required = mode === "now";
   const inviting = mode === "when-idle";
-  const chime = useChime(CHIME);
+  const chime = useSound(CHIME);
   const { options: display } = useDisplayOptions();
   const units = useUnits();
   //: One clock for every "is this still the same person?" question the
