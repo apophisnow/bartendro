@@ -1081,7 +1081,6 @@
               "sweet",
               "tart",
               "bitter",
-              "garnish",
               "unknown"
             ],
             "title": "Character",
@@ -1186,6 +1185,18 @@
             "default": null,
             "title": "Step Id"
           },
+          "type": {
+            "default": "unknown",
+            "enum": [
+              "alcohol",
+              "mixer",
+              "bitters",
+              "garnish",
+              "unknown"
+            ],
+            "title": "Type",
+            "type": "string"
+          },
           "unit": {
             "default": "parts",
             "enum": [
@@ -1221,6 +1232,7 @@
           "role",
           "short_name",
           "step_id",
+          "type",
           "unit",
           "value"
         ],
@@ -1731,6 +1743,11 @@
             "default": 0,
             "title": "Substitute Rank",
             "type": "integer"
+          },
+          "type": {
+            "default": 0,
+            "title": "Type",
+            "type": "integer"
           }
         },
         "required": [
@@ -1754,7 +1771,8 @@
           "parent_id",
           "priced",
           "short_name",
-          "substitute_rank"
+          "substitute_rank",
+          "type"
         ],
         "title": "Ingredient",
         "type": "object"
@@ -1885,6 +1903,11 @@
           "substitute_rank": {
             "default": 0,
             "title": "Substitute Rank",
+            "type": "integer"
+          },
+          "type": {
+            "default": 0,
+            "title": "Type",
             "type": "integer"
           }
         },

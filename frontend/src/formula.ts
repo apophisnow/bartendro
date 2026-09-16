@@ -425,14 +425,15 @@ export function recipeUnitKind(ingredients: { value: number; unit: UnitName }[])
  * so "measured in pieces" was never the same question as "is a garnish".
  */
 export function garnishes<T extends GarnishLine>(ingredients: T[]): T[] {
-  return ingredients.filter((i) => i.character === "garnish");
+  return ingredients.filter((i) => i.type === "garnish");
 }
 
-/** All this needs of a recipe line: what it is, how much, and what it is for. */
+/** All this needs of a recipe line: what it is, how much, and what kind of
+ * bottle it came from. */
 export interface GarnishLine {
   name: string;
   value: number;
-  character: string;
+  type: string;
 }
 
 /**

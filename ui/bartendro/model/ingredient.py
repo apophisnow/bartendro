@@ -3,9 +3,13 @@ from bartendro import db
 from sqlalchemy import (Column, Float, Integer, UnicodeText, UniqueConstraint,
                         Index, Boolean, ForeignKey)
 
-# What an ingredient contributes to a drink -- what it tastes of and whether it
-# carries alcohol. Whether anyone pumps it is a separate question; see
-# `external` on the model below.
+# What an ingredient tastes of, and whether it carries alcohol. Read by the
+# arithmetic that sizes a pour: `sweet` and `tart` are what the sweetness and
+# tartness adjustments move, so this is a flavour axis and nothing else.
+#
+# What kind of bottle it is -- the thing a bar decides by looking at its own
+# shelf -- is TYPE_ below. The two were one field for a long time and could not
+# both be answered by it; see `view/ws/drink.py` on Campari.
 CHARACTER_UNKNOWN = 0
 CHARACTER_ALCOHOL = 1
 CHARACTER_TART = 2
@@ -14,9 +18,9 @@ CHARACTER_SWEET = 3
 # reused: a database stepped back to 0006 would otherwise read every bitter as
 # something nobody pumps.
 CHARACTER_BITTER = 5
-# Contributes nothing to the drink but the look and smell of it. Kept here
-# rather than inferred from the unit, because a sugar cube is also counted in
-# pieces and is muddled in rather than perched on the rim.
+# 6 was Garnish before that became a kind of bottle rather than a flavour --
+# see TYPE_GARNISH. Retired for the same reason 4 is: a database stepped back
+# past 0023 must not read a mixer as something nobody pumps.
 CHARACTER_GARNISH = 6
 ingredient_characters = [
                (0, "Unknown"),
@@ -24,7 +28,31 @@ ingredient_characters = [
                (2, "Tart"),
                (3, "Sweet"),
                (5, "Bitter"),
-               (6, "Garnish"),
+              ]
+
+# What kind of bottle this is: the question a bar answers by looking at its own
+# shelf, rather than by tasting anything.
+#
+# `character` could never answer it. Campari tastes bitter and is a perfectly
+# good shot; two dashes of Angostura is a seasoning nobody drinks a measure of.
+# Both are bitter and they are not the same kind of thing, so the shots list
+# used to tell them apart by matching the word "bitters" in a name.
+TYPE_UNKNOWN = 0
+TYPE_ALCOHOL = 1
+# Everything poured alongside the alcohol: juice, soda, syrup, cream, water.
+TYPE_MIXER = 2
+# A bottle that seasons a drink rather than filling it. Kept off the shots list
+# for that reason and no other.
+TYPE_BITTERS = 3
+# Contributes nothing to the drink but the look and smell of it, and is never
+# pumped -- which is why this one writes `external` on the row.
+TYPE_GARNISH = 4
+ingredient_types = [
+               (0, "Unknown"),
+               (1, "Alcohol"),
+               (2, "Mixer"),
+               (3, "Bitters"),
+               (4, "Garnish"),
               ]
 
 
@@ -39,7 +67,12 @@ class Ingredient(db.Model):
     brand = Column(UnicodeText, nullable=True)
     desc = Column(UnicodeText, nullable=False)
     abv = Column(Integer, default=0)
+    #: What it tastes of. Read by the pour arithmetic and nothing else.
     character = Column(Integer, default=0)
+    #: What kind of bottle it is. Read by the shots list, by whether a thing is
+    #: pumped at all, and by anything else that wants the shelf's answer rather
+    #: than the palate's.
+    type = Column(Integer, nullable=False, default=0)
     # A picture that reads on a light card and one that reads on a dark
     # one; either may be blank and the other stands in.
     image_light = Column(UnicodeText, default='')
@@ -99,7 +132,8 @@ class Ingredient(db.Model):
 
     query = db.session.query_property()
 
-    def __init__(self, name='', brand='', desc='', abv=0, character=0, data=None):
+    def __init__(self, name='', brand='', desc='', abv=0, character=0,
+                 type=TYPE_UNKNOWN, data=None):
         if data:
             self.update(data)
             return
@@ -108,6 +142,7 @@ class Ingredient(db.Model):
         self.desc = desc
         self.abv = abv
         self.character = character
+        self.type = type
         self.bottle_ml = 0
         self.bottle_cost = 0
         self.bottle_priced_at = 0
@@ -130,9 +165,14 @@ class Ingredient(db.Model):
         self.brand = data['brand']
         self.abv = int(data['abv'])
         self.character = int(data['character'])
+        if 'type' in data:
+            self.type = int(data['type'])
         if 'external' in data:
             self.external = bool(data['external'])
-        if self.character == CHARACTER_GARNISH:
+        # Nothing perches a lime wheel on a glass through a length of tubing.
+        # Held on the row rather than checked wherever it matters, so what is
+        # stored is true on its own.
+        if self.type == TYPE_GARNISH:
             self.external = True
         if 'parent_id' in data:
             parent = int(data['parent_id'] or 0)

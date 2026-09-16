@@ -16,6 +16,7 @@ const ing = (id: number, name: string, rest: Partial<Ingredient> = {}): Ingredie
   priced: false,
   abv: 0,
   character: 0,
+  type: 0,
   external: false,
   image_light: "",
   image_dark: "",

@@ -3,7 +3,6 @@
 
 import json
 import os
-import re
 from time import time
 
 from flask import request
@@ -33,7 +32,8 @@ from bartendro.model.drink_step import DrinkStep
 from bartendro.model.drink_style import DrinkStyle
 from bartendro.model.ingredient import (
     Ingredient, CHARACTER_ALCOHOL, CHARACTER_TART, CHARACTER_SWEET,
-    CHARACTER_BITTER, CHARACTER_GARNISH)
+    CHARACTER_BITTER, TYPE_ALCOHOL, TYPE_BITTERS, TYPE_GARNISH, TYPE_MIXER,
+    TYPE_UNKNOWN)
 from bartendro.mixer import LEVEL_OUT
 from bartendro import substitution, composition
 
@@ -47,7 +47,16 @@ CHARACTER_NAMES = {
     CHARACTER_TART: 'tart',
     CHARACTER_SWEET: 'sweet',
     CHARACTER_BITTER: 'bitter',
-    CHARACTER_GARNISH: 'garnish',
+}
+
+#: What the menu calls each kind of bottle. A garnish is the one the drink card
+#: acts on -- it is listed apart from what the machine pours, because nothing
+#: perches a lime wheel through a length of tubing.
+TYPE_NAMES = {
+    TYPE_ALCOHOL: 'alcohol',
+    TYPE_MIXER: 'mixer',
+    TYPE_BITTERS: 'bitters',
+    TYPE_GARNISH: 'garnish',
 }
 
 
@@ -243,6 +252,7 @@ def _line_json(line, total_ml, total_parts, dispensers):
         # What it tastes of, and whether anyone pumps it: two questions, and
         # an egg white that is also a spirit has to be able to answer both.
         'character': CHARACTER_NAMES.get(line.ingredient.character, 'unknown'),
+        'type': TYPE_NAMES.get(line.ingredient.type or TYPE_UNKNOWN, 'unknown'),
         'external': external,
         'value': line.value,
         'unit': units.UNIT_NAMES.get(line.unit, 'parts'),
@@ -558,27 +568,25 @@ def ws_drink_pour(drink_id):
     return Poured(ml=total_ml)
 
 
-#: Bitters are a kind of bottle, not a flavour. Campari tastes bitter and is a
-#: perfectly good shot; two dashes of Angostura is a seasoning, and nobody
-#: drinks a measure of it. `character` cannot tell them apart -- it records
-#: what a thing tastes of, and this machine has Campari down as Tart -- so the
-#: bar's own shelf is what decides, by the name on the bottle or on the
-#: category it is filed under.
-_SEASONING = re.compile(r'\bbitters\b', re.IGNORECASE)
-
-
 def _is_seasoning(ingredient):
     """Whether this is a bottle nobody would drink a measure of on its own.
 
-    Walked up the tree as well as matched on the bottle itself, so a bar that
-    files its bitters under a Bitters category and one that does not both get
-    the same answer, and neither has to label every bottle by hand.
+    Bitters are a kind of bottle, not a flavour. Campari tastes bitter and is a
+    perfectly good shot; two dashes of Angostura is a seasoning. `character`
+    cannot tell them apart, because it records what a thing tastes of -- so
+    `type` does, and this asks the shelf rather than the palate.
+
+    It used to ask the *name*, matching the word "bitters" and walking up the
+    tree, which worked until somebody typed something else. The tree walk
+    survives that change and is the reason it does: a bar that files its
+    bitters under a Bitters category marks the category and is done, rather
+    than labelling forty bottles by hand.
     """
     seen = set()
     node = ingredient
     while node is not None and node.id not in seen:
         seen.add(node.id)
-        if _SEASONING.search(node.name or ''):
+        if (node.type or TYPE_UNKNOWN) == TYPE_BITTERS:
             return True
         node = getattr(node, 'parent', None)
     return False

@@ -5,7 +5,7 @@ from bartendro import app, db, images, naming
 from flask import Flask, request
 from werkzeug.exceptions import BadRequest, NotFound
 from bartendro.model.drink import Drink
-from bartendro.model.ingredient import Ingredient, CHARACTER_GARNISH
+from bartendro.model.ingredient import Ingredient, TYPE_GARNISH
 from bartendro.model.ingredient_component import IngredientComponent
 from typing import List
 from spectree import Response as Spec
@@ -35,6 +35,7 @@ def ws_ingredient_list():
             desc=b.desc or '',
             abv=b.abv or 0,
             character=b.character or 0,
+            type=b.type or 0,
             external=bool(b.external),
             image_light=b.image_light or '',
             image_dark=b.image_dark or '',
@@ -80,12 +81,13 @@ def ws_ingredient_save_json():
     ingredient.desc = draft.desc
     ingredient.abv = draft.abv
     ingredient.character = draft.character
+    ingredient.type = draft.type
     if 'external' in sent:
         ingredient.external = draft.external
     # Nothing perches a lime wheel on a glass through a length of tubing. Held
     # here rather than checked wherever it matters, so the stored row is true
     # on its own and no read path needs to know about the exception.
-    if ingredient.character == CHARACTER_GARNISH:
+    if ingredient.type == TYPE_GARNISH:
         ingredient.external = True
     if 'image_light' in sent:
         ingredient.image_light = draft.image_light

@@ -9,7 +9,7 @@ import type {
   DraftIngredientState,
   UnitName,
 } from "@/types";
-import { UNIT_NAMES, NON_DISPENSABLE_UNITS, INGREDIENT_CHARACTERS } from "@/types";
+import { UNIT_NAMES, NON_DISPENSABLE_UNITS, INGREDIENT_TYPES } from "@/types";
 import {
   fetchDrinks,
   fetchIngredients,
@@ -159,14 +159,11 @@ export default function DrinksPage() {
   const abvById = useMemo(() => new Map(catalogue.map((i) => [i.id, i.abv])), [catalogue]);
   const nameById = useMemo(() => new Map(catalogue.map((i) => [i.id, i.name])), [catalogue]);
   const ingredientNames = useMemo(() => catalogue.map((i) => i.name), [catalogue]);
-  const characterById = useMemo(
+  // What kind of bottle each is, which is what says whether a line is a
+  // garnish. Lowercased to match the names the menu uses on the wire.
+  const typeById = useMemo(
     () =>
-      new Map(
-        catalogue.map((i) => [
-          i.id,
-          (INGREDIENT_CHARACTERS[i.character] ?? "Unknown").toLowerCase(),
-        ])
-      ),
+      new Map(catalogue.map((i) => [i.id, (INGREDIENT_TYPES[i.type] ?? "Unknown").toLowerCase()])),
     [catalogue]
   );
 
@@ -209,11 +206,11 @@ export default function DrinksPage() {
       draft.ingredients.map((line) => ({
         name: nameById.get(line.ingredient_id) ?? "",
         value: line.value,
-        character: characterById.get(line.ingredient_id) ?? "unknown",
+        type: typeById.get(line.ingredient_id) ?? "unknown",
       })),
       draft.steps
     );
-  }, [draft, nameById, characterById]);
+  }, [draft, nameById, typeById]);
 
   // Whether this recipe states its own size, or needs one given.
   const serving = useMemo(() => servingSizeOf(draft?.ingredients ?? []), [draft?.ingredients]);

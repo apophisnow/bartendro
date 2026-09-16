@@ -30,6 +30,7 @@ const ing = (id: number, name: string, parent = 0, rest: Partial<Ingredient> = {
   priced: false,
   abv: 40,
   character: 1,
+  type: 1,
   external: false,
   image_light: "",
   image_dark: "",

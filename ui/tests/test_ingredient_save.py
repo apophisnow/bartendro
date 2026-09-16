@@ -80,10 +80,11 @@ def test_a_garnish_is_always_added_by_hand(tree):
     exception -- the mixer asks whether something is external and gets the
     right answer without knowing what a garnish is.
     """
-    from bartendro.model.ingredient import CHARACTER_GARNISH
+    from bartendro.model.ingredient import TYPE_GARNISH
 
     code, _ = save(tree, {"id": 11, "name": "Lime Wheel", "brand": "", "desc": "",
-                          "abv": 0, "character": CHARACTER_GARNISH, "external": False})
+                          "abv": 0, "character": 0, "type": TYPE_GARNISH,
+                          "external": False})
     assert code == 200
     assert get(11).external is True
 

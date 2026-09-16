@@ -2420,7 +2420,7 @@ export interface components {
              * @default unknown
              * @enum {string}
              */
-            character: "alcohol" | "sweet" | "tart" | "bitter" | "garnish" | "unknown";
+            character: "alcohol" | "sweet" | "tart" | "bitter" | "unknown";
             /**
              * Dispensed
              * @default false
@@ -2481,6 +2481,12 @@ export interface components {
              * @default null
              */
             step_id: number | null;
+            /**
+             * Type
+             * @default unknown
+             * @enum {string}
+             */
+            type: "alcohol" | "mixer" | "bitters" | "garnish" | "unknown";
             /**
              * Unit
              * @default parts
@@ -2880,6 +2886,11 @@ export interface components {
              * @default 0
              */
             substitute_rank: number;
+            /**
+             * Type
+             * @default 0
+             */
+            type: number;
         };
         /**
          * IngredientComponent
@@ -3000,6 +3011,11 @@ export interface components {
              * @default 0
              */
             substitute_rank?: number;
+            /**
+             * Type
+             * @default 0
+             */
+            type?: number;
         };
         /** IngredientList */
         IngredientList: components["schemas"]["Ingredient"][];

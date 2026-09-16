@@ -434,7 +434,7 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
                 ) : (
                   <ul className="ml-4 list-disc space-y-1 text-sm text-muted-foreground">
                     {plan.byHand
-                      .filter((i) => i.character !== "garnish")
+                      .filter((i) => i.type !== "garnish")
                       .map((i) => (
                         <li key={i.ingredient_id}>
                           Add {measurableAmount(i, i.scaledMl, units.metric)} {i.name}

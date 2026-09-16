@@ -16,6 +16,10 @@ const line = (
   led_color: "",
   abv: character === "alcohol" ? 40 : 0,
   character,
+  // What kind of bottle it is, which is a different question -- and the one a
+  // garnish is decided by. Every line here that is not overridden is simply a
+  // thing the machine pours.
+  type: character === "alcohol" ? "alcohol" : "mixer",
   external: false,
   value: ml,
   unit: "ml",
@@ -132,9 +136,24 @@ describe("bitters", () => {
 });
 
 describe("the closing garnish instruction", () => {
-  const wheel = line("Lime Wheel", 0, "garnish", { unit: "pcs", value: 1, ml: null });
-  const mint = line("Mint Sprig", 0, "garnish", { unit: "pcs", value: 1, ml: null });
-  const cherries = line("Cherry", 0, "garnish", { unit: "pcs", value: 2, ml: null });
+  const wheel = line("Lime Wheel", 0, "unknown", {
+    type: "garnish",
+    unit: "pcs",
+    value: 1,
+    ml: null,
+  });
+  const mint = line("Mint Sprig", 0, "unknown", {
+    type: "garnish",
+    unit: "pcs",
+    value: 1,
+    ml: null,
+  });
+  const cherries = line("Cherry", 0, "unknown", {
+    type: "garnish",
+    unit: "pcs",
+    value: 2,
+    ml: null,
+  });
   const gin = line("Gin", 45, "alcohol");
 
   it("says nothing when there is nothing to garnish with", () => {

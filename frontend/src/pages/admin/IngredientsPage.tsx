@@ -47,7 +47,7 @@ import {
 } from "@/lib/ingredientTree";
 import IngredientRow from "@/components/IngredientRow";
 import TidyNamesPanel from "@/components/TidyNamesPanel";
-import { CHARACTER_GARNISH, INGREDIENT_CHARACTERS } from "@/types";
+import { TYPE_GARNISH, INGREDIENT_CHARACTERS, INGREDIENT_TYPES } from "@/types";
 import NumberInput from "@/components/NumberInput";
 import { proposeTidy } from "@/lib/tidyNames";
 import ImagePicker from "@/components/ImagePicker";
@@ -1116,18 +1116,35 @@ function IngredientFields({
             className={INPUT_CLASS.replace("w-full", "w-24")}
           />
         </Field>
-        <Field label="Character">
+        {/* What kind of bottle it is, which is the shelf's answer, and what
+            it tastes of, which is the palate's. Two questions because they
+            have always been two: Campari tastes bitter and is a perfectly
+            good shot, while two dashes of Angostura is a seasoning. */}
+        <Field label="Kind">
+          <select
+            value={editing.type ?? 0}
+            onChange={(e) => {
+              const type = Number(e.target.value);
+              const was = editing.type === TYPE_GARNISH;
+              const is = type === TYPE_GARNISH;
+              // A garnish is never pumped, so the flag follows the kind into
+              // and back out of that choice rather than being left set on
+              // something that has gone back to being pourable.
+              set(was === is ? { type } : { type, external: is });
+            }}
+            className={INPUT_CLASS.replace("w-full", "")}
+          >
+            {Object.entries(INGREDIENT_TYPES).map(([val, label]) => (
+              <option key={val} value={val}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Tastes of">
           <select
             value={editing.character ?? 0}
-            onChange={(e) => {
-              const character = Number(e.target.value);
-              const was = editing.character === CHARACTER_GARNISH;
-              const is = character === CHARACTER_GARNISH;
-              // A garnish is never pumped, so the flag follows the character
-              // into and back out of that choice rather than being left set
-              // on something that has gone back to being pourable.
-              set(was === is ? { character } : { character, external: is });
-            }}
+            onChange={(e) => set({ character: Number(e.target.value) })}
             className={INPUT_CLASS.replace("w-full", "")}
           >
             {Object.entries(INGREDIENT_CHARACTERS).map(([val, label]) => (
@@ -1139,13 +1156,13 @@ function IngredientFields({
         </Field>
       </div>
 
-      {/* Separate from character on purpose: a bottle standing on the bar
+      {/* Separate from the two above on purpose: a bottle standing on the bar
           rather than plumbed in is still whatever it tastes of, and the
           amounts a recipe asks a person for depend on that. A garnish is the
           one case where the answer is not open -- nothing perches a lime
           wheel on a glass through a length of tubing -- so it is stated
           rather than asked. */}
-      {editing.character === CHARACTER_GARNISH ? (
+      {editing.type === TYPE_GARNISH ? (
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
             <span className="text-sm">Added by hand</span>

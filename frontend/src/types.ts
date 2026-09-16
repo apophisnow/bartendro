@@ -139,21 +139,41 @@ export const UNIT_NAMES: UnitName[] = ["parts", "oz", "ml", "dash", "pcs"];
 export const NON_DISPENSABLE_UNITS: UnitName[] = ["dash", "pcs"];
 
 /**
- * What an ingredient contributes to a drink, as the database numbers it.
+ * What an ingredient tastes of, as the database numbers it.
  *
- * 4 is missing on purpose: it meant External until that became a column of its
- * own, and reusing it would make a database stepped back a version read every
- * bitter as something nobody pumps.
+ * Read by the arithmetic that sizes a pour -- sweet and tart are the two the
+ * sweetness and tartness adjustments move -- and by nothing else.
+ *
+ * Two numbers are missing on purpose. 4 meant External until that became a
+ * column of its own; 6 meant Garnish until that became a kind of bottle rather
+ * than a flavour. Reusing either would make a database stepped back a version
+ * read something as what it is not.
  */
-export const CHARACTER_GARNISH = 6;
-
 export const INGREDIENT_CHARACTERS: Record<number, string> = {
   0: "Unknown",
   1: "Alcohol",
   2: "Tart",
   3: "Sweet",
   5: "Bitter",
-  6: "Garnish",
+};
+
+/**
+ * What kind of bottle an ingredient is: the shelf's answer rather than the
+ * palate's.
+ *
+ * A separate question from the one above, because it always was. Campari
+ * tastes bitter and is a perfectly good shot; two dashes of Angostura is a
+ * seasoning. The shots list used to tell them apart by matching the word
+ * "bitters" in a name, which is what this replaces.
+ */
+export const TYPE_GARNISH = 4;
+
+export const INGREDIENT_TYPES: Record<number, string> = {
+  0: "Unknown",
+  1: "Alcohol",
+  2: "Mixer",
+  3: "Bitters",
+  4: "Garnish",
 };
 
 // --- Requests, generated --------------------------------------------------

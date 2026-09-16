@@ -19,7 +19,8 @@ import pytest
 from bartendro import app, db
 from bartendro.model.dispenser import Dispenser
 from bartendro.model.glass import Glass
-from bartendro.model.ingredient import Ingredient
+from bartendro.model.ingredient import (Ingredient, TYPE_ALCOHOL,
+                                         TYPE_BITTERS)
 
 EAGLE_RARE = 3
 TITOS = 11
@@ -127,18 +128,32 @@ def test_one_empty_bottle_does_not_hide_the_full_one(bar):
 def test_bitters_are_not_a_shot(bar):
     """A kind of bottle, not a flavour. Nobody drinks a measure of Angostura,
     while Campari tastes bitter and is a perfectly good shot -- so `character`
-    cannot be what decides this."""
+    cannot be what decides this, and `type` is what does."""
     angostura = db.session.get(Ingredient, TITOS)
     angostura.name = 'Angostura Bitters'
+    angostura.type = TYPE_BITTERS
     db.session.commit()
 
     assert [s['ingredient_id'] for s in listed(bar)['shots']] == [EAGLE_RARE]
+
+
+def test_the_name_is_no_longer_what_decides(bar):
+    """It used to be, by matching the word. A bottle called bitters that the
+    shelf has not filed as bitters is a bottle somebody may want a measure
+    of -- and one filed as bitters is not, whatever it is called."""
+    named = db.session.get(Ingredient, TITOS)
+    named.name = 'Angostura Bitters'
+    named.type = TYPE_ALCOHOL
+    db.session.commit()
+
+    assert TITOS in [s['ingredient_id'] for s in listed(bar)['shots']]
 
 
 def test_a_bottle_filed_under_bitters_is_not_a_shot_either(bar):
     """A bar that keeps a Bitters category and one that spells it out on every
     bottle should get the same answer."""
     category = Ingredient('Bitters')
+    category.type = TYPE_BITTERS
     db.session.add(category)
     db.session.flush()
     bottle = db.session.get(Ingredient, TITOS)

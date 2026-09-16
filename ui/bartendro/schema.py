@@ -77,6 +77,10 @@ Role = Literal["admin", "staff", "guest"]
 #: built to take -- see bartendro/bac.py.
 Sex = Literal["", "male", "female"]
 
+#: What kind of bottle an ingredient is, as the menu names it. The shelf's
+#: answer rather than the palate's -- see `character` for that one.
+IngredientType = Literal["alcohol", "mixer", "bitters", "garnish", "unknown"]
+
 #: A paired screen. "control" is the tablet people walk up to; "display" shows
 #: the room how the night is going and cannot pour. "" is a browser the bar has
 #: not paired.
@@ -907,8 +911,13 @@ class Ingredient(BaseModel):
     brand: str = ""
     desc: str = ""
     abv: int = 0
-    #: What it contributes to a drink. See model/ingredient.py.
+    #: What it tastes of, which is what the pour arithmetic reads. See
+    #: model/ingredient.py.
     character: int = 0
+    #: What kind of bottle it is, which is what the shelf says: alcohol, mixer,
+    #: bitters or garnish. A different question from the one above -- Campari
+    #: tastes bitter and is not a bottle of bitters.
+    type: int = 0
     #: Nobody pumps this one -- an egg white, or a bottle on the bar that is
     #: not plumbed in. Its character still counts towards the drink's balance.
     external: bool = False
@@ -1041,8 +1050,12 @@ class DrinkIngredient(BaseModel):
     #: The colour of the pump that will turn for this, or blank.
     led_color: str = ""
     abv: float = 0
-    #: What it contributes to the drink; not whether anyone pumps it.
-    character: Literal["alcohol", "sweet", "tart", "bitter", "garnish", "unknown"] = "unknown"
+    #: What it tastes of; not whether anyone pumps it. Read by the arithmetic
+    #: that sizes a pour.
+    character: Literal["alcohol", "sweet", "tart", "bitter", "unknown"] = "unknown"
+    #: What kind of bottle it is. "garnish" is the one the card acts on: it is
+    #: listed apart from what the machine pours.
+    type: IngredientType = "unknown"
     #: Nobody pumps this one, whatever the recipe says.
     external: bool = False
     value: float = 0
@@ -1520,9 +1533,11 @@ class IngredientDraft(BaseModel):
     brand: str = ""
     desc: str = ""
     abv: int = 0
-    #: What it contributes to a drink. See model/ingredient.py. A garnish is
-    #: forced external on save -- nothing perches a lime wheel through tubing.
+    #: What it tastes of. See model/ingredient.py.
     character: int = 0
+    #: What kind of bottle it is. A garnish is forced external on save --
+    #: nothing perches a lime wheel through a length of tubing.
+    type: int = 0
     external: bool = False
     image_light: str = ""
     image_dark: str = ""
