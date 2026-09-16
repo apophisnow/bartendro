@@ -61,6 +61,7 @@ if [ "$DO_API" = 1 ]; then
         --exclude 'ui/bartendro.db.backup-*' \
         --exclude 'ui/.db-backups/' \
         --exclude 'ui/content/static/images/' \
+        --exclude 'ui/content/static/sounds/' \
         --exclude 'ui/instance/' \
         --exclude 'ui/logs/' \
         --exclude 'www/' \

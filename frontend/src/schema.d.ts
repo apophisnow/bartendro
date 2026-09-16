@@ -1102,6 +1102,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ws/sounds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every clip this machine could be told to play.
+         * @description Shipped and uploaded in one list, because somebody assigning a sound to a moment has no reason to care which half of the machine the file came from.
+         */
+        get: operations["get__ws_sounds"];
+        put?: never;
+        /**
+         * Add a clip of the bar's own.
+         * @description Kept under its uploaded name rather than renamed to the moment it is for: one clip may end up on two moments, and a file called `doorbell.mp3` is what somebody recognises in a list weeks later.
+         *
+         *     Nothing is assigned by uploading. Putting a new file straight onto the moment somebody happened to be looking at would be a surprising thing for "upload" to do.
+         */
+        post: operations["post__ws_sounds"];
+        /**
+         * Throw away an uploaded clip, and forget every moment it was on.
+         * @description The options go first. A setting pointing at a file that is not there any more is a moment that has silently stopped making a noise, and silence that nobody chose is the one failure this whole screen exists to prevent.
+         */
+        delete: operations["delete__ws_sounds"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ws/status": {
         parameters: {
             query?: never;
@@ -1847,6 +1877,31 @@ export interface components {
              * @default false
              */
             show_taster: boolean;
+            /**
+             * Sound Bac Cutoff
+             * @default /sounds/cutoff.mp3
+             */
+            sound_bac_cutoff: string;
+            /**
+             * Sound Glass Claimed
+             * @default /sounds/chime.mp3
+             */
+            sound_glass_claimed: string;
+            /**
+             * Sound Glass Unassigned
+             * @default
+             */
+            sound_glass_unassigned: string;
+            /**
+             * Sound Lucky Drink
+             * @default
+             */
+            sound_lucky_drink: string;
+            /**
+             * Sound Shot
+             * @default
+             */
+            sound_shot: string;
             /**
              * Standard Pour Ml
              * @default 44
@@ -2999,6 +3054,31 @@ export interface components {
              */
             simulate_hardware?: boolean;
             /**
+             * Sound Bac Cutoff
+             * @default /sounds/cutoff.mp3
+             */
+            sound_bac_cutoff?: string;
+            /**
+             * Sound Glass Claimed
+             * @default /sounds/chime.mp3
+             */
+            sound_glass_claimed?: string;
+            /**
+             * Sound Glass Unassigned
+             * @default
+             */
+            sound_glass_unassigned?: string;
+            /**
+             * Sound Lucky Drink
+             * @default
+             */
+            sound_lucky_drink?: string;
+            /**
+             * Sound Shot
+             * @default
+             */
+            sound_shot?: string;
+            /**
              * Standard Pour Ml
              * @default 44
              */
@@ -3548,6 +3628,26 @@ export interface components {
             user_id: number;
         };
         /**
+         * Sound
+         * @description One clip the machine could be told to play.
+         */
+        Sound: {
+            /** Name */
+            name: string;
+            /** Uploaded */
+            uploaded: boolean;
+            /** Url */
+            url: string;
+        };
+        /**
+         * SoundList
+         * @description Everything this machine could play, shipped and uploaded together.
+         */
+        SoundList: {
+            /** Sounds */
+            sounds: components["schemas"]["Sound"][];
+        };
+        /**
          * Status
          * @description Whether the machine can pour right now, and why not if it cannot.
          */
@@ -3765,6 +3865,31 @@ export interface components {
              * @default false
              */
             simulate_hardware: boolean;
+            /**
+             * Sound Bac Cutoff
+             * @default /sounds/cutoff.mp3
+             */
+            sound_bac_cutoff: string;
+            /**
+             * Sound Glass Claimed
+             * @default /sounds/chime.mp3
+             */
+            sound_glass_claimed: string;
+            /**
+             * Sound Glass Unassigned
+             * @default
+             */
+            sound_glass_unassigned: string;
+            /**
+             * Sound Lucky Drink
+             * @default
+             */
+            sound_lucky_drink: string;
+            /**
+             * Sound Shot
+             * @default
+             */
+            sound_shot: string;
             /**
              * Standard Pour Ml
              * @default 44
@@ -6183,6 +6308,93 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Outcome"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    get__ws_sounds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoundList"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    post__ws_sounds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageSaved"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    delete__ws_sounds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
                 };
             };
             /** @description Unprocessable Content */

@@ -685,6 +685,31 @@
             "title": "Show Taster",
             "type": "boolean"
           },
+          "sound_bac_cutoff": {
+            "default": "/sounds/cutoff.mp3",
+            "title": "Sound Bac Cutoff",
+            "type": "string"
+          },
+          "sound_glass_claimed": {
+            "default": "/sounds/chime.mp3",
+            "title": "Sound Glass Claimed",
+            "type": "string"
+          },
+          "sound_glass_unassigned": {
+            "default": "",
+            "title": "Sound Glass Unassigned",
+            "type": "string"
+          },
+          "sound_lucky_drink": {
+            "default": "",
+            "title": "Sound Lucky Drink",
+            "type": "string"
+          },
+          "sound_shot": {
+            "default": "",
+            "title": "Sound Shot",
+            "type": "string"
+          },
           "standard_pour_ml": {
             "default": 44,
             "title": "Standard Pour Ml",
@@ -739,6 +764,11 @@
           "show_size",
           "show_strength",
           "show_taster",
+          "sound_bac_cutoff",
+          "sound_glass_claimed",
+          "sound_glass_unassigned",
+          "sound_lucky_drink",
+          "sound_shot",
           "standard_pour_ml",
           "strength_steps",
           "taster_size",
@@ -2299,6 +2329,31 @@
             "title": "Simulate Hardware",
             "type": "boolean"
           },
+          "sound_bac_cutoff": {
+            "default": "/sounds/cutoff.mp3",
+            "title": "Sound Bac Cutoff",
+            "type": "string"
+          },
+          "sound_glass_claimed": {
+            "default": "/sounds/chime.mp3",
+            "title": "Sound Glass Claimed",
+            "type": "string"
+          },
+          "sound_glass_unassigned": {
+            "default": "",
+            "title": "Sound Glass Unassigned",
+            "type": "string"
+          },
+          "sound_lucky_drink": {
+            "default": "",
+            "title": "Sound Lucky Drink",
+            "type": "string"
+          },
+          "sound_shot": {
+            "default": "",
+            "title": "Sound Shot",
+            "type": "string"
+          },
           "standard_pour_ml": {
             "default": 44,
             "title": "Standard Pour Ml",
@@ -3087,6 +3142,47 @@
         "title": "Session",
         "type": "object"
       },
+      "Sound": {
+        "description": "One clip the machine could be told to play.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "uploaded": {
+            "title": "Uploaded",
+            "type": "boolean"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "uploaded",
+          "url"
+        ],
+        "title": "Sound",
+        "type": "object"
+      },
+      "SoundList": {
+        "description": "Everything this machine could play, shipped and uploaded together.",
+        "properties": {
+          "sounds": {
+            "items": {
+              "$ref": "#/components/schemas/Sound"
+            },
+            "title": "Sounds",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sounds"
+        ],
+        "title": "SoundList",
+        "type": "object"
+      },
       "Status": {
         "description": "Whether the machine can pour right now, and why not if it cannot.",
         "properties": {
@@ -3329,6 +3425,31 @@
             "title": "Simulate Hardware",
             "type": "boolean"
           },
+          "sound_bac_cutoff": {
+            "default": "/sounds/cutoff.mp3",
+            "title": "Sound Bac Cutoff",
+            "type": "string"
+          },
+          "sound_glass_claimed": {
+            "default": "/sounds/chime.mp3",
+            "title": "Sound Glass Claimed",
+            "type": "string"
+          },
+          "sound_glass_unassigned": {
+            "default": "",
+            "title": "Sound Glass Unassigned",
+            "type": "string"
+          },
+          "sound_lucky_drink": {
+            "default": "",
+            "title": "Sound Lucky Drink",
+            "type": "string"
+          },
+          "sound_shot": {
+            "default": "",
+            "title": "Sound Shot",
+            "type": "string"
+          },
           "standard_pour_ml": {
             "default": 44,
             "title": "Standard Pour Ml",
@@ -3416,6 +3537,11 @@
           "show_strength",
           "show_taster",
           "simulate_hardware",
+          "sound_bac_cutoff",
+          "sound_glass_claimed",
+          "sound_glass_unassigned",
+          "sound_lucky_drink",
+          "sound_shot",
           "standard_pour_ml",
           "strength_steps",
           "taster_size",
@@ -6363,6 +6489,95 @@
           }
         },
         "summary": "ws_shots <GET>",
+        "tags": []
+      }
+    },
+    "/ws/sounds": {
+      "delete": {
+        "description": "The options go first. A setting pointing at a file that is not there any more is a moment that has silently stopped making a noise, and silence that nobody chose is the one failure this whole screen exists to prevent.",
+        "operationId": "delete__ws_sounds",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Throw away an uploaded clip, and forget every moment it was on.",
+        "tags": []
+      },
+      "get": {
+        "description": "Shipped and uploaded in one list, because somebody assigning a sound to a moment has no reason to care which half of the machine the file came from.",
+        "operationId": "get__ws_sounds",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoundList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Every clip this machine could be told to play.",
+        "tags": []
+      },
+      "post": {
+        "description": "Kept under its uploaded name rather than renamed to the moment it is for: one clip may end up on two moments, and a file called `doorbell.mp3` is what somebody recognises in a list weeks later.\n\nNothing is assigned by uploading. Putting a new file straight onto the moment somebody happened to be looking at would be a surprising thing for \"upload\" to do.",
+        "operationId": "post__ws_sounds",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageSaved"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Add a clip of the bar's own.",
         "tags": []
       }
     },

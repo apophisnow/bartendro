@@ -8,6 +8,12 @@ import { useCallback, useEffect, useRef } from "react";
  * tablet on a bar in a room full of people, so sound is often the only part of
  * an answer that reaches somebody who is not looking at it.
  *
+ * Which clip is a setting, so `src` is whatever the bar has assigned to the
+ * moment -- and blank is one of the answers. A bar that wants the machine to
+ * shut up about something should be able to say so one moment at a time, so
+ * nothing is loaded and playing is a no-op rather than a broken request for a
+ * file called "".
+ *
  * The awkward part is that browsers will not make a sound until somebody has
  * touched the page, and a kiosk left on the welcome screen has been touched by
  * nobody. Left alone that makes the first sound of the evening silent, which
@@ -22,6 +28,8 @@ export function useSound(src: string): () => void {
   const audio = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
+    if (!src) return;
+
     const sound = new Audio(src);
     sound.preload = "auto";
     audio.current = sound;

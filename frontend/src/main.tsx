@@ -27,6 +27,7 @@ const BackupPage = lazy(() => import("@/pages/admin/BackupPage"));
 const PeoplePage = lazy(() => import("@/pages/admin/PeoplePage"));
 const GlassesPage = lazy(() => import("@/pages/admin/GlassesPage"));
 const ScanPage = lazy(() => import("@/pages/admin/ScanPage"));
+const SoundsPage = lazy(() => import("./pages/admin/SoundsPage"));
 const OrdersPage = lazy(() => import("@/pages/admin/OrdersPage"));
 const ProfilePage = lazy(() => import("@/pages/ProfilePage"));
 // Both boards are chunks of their own: the wall display is loaded by one
@@ -138,6 +139,14 @@ const router = createBrowserRouter([
             element: (
               <Suspense fallback={<PageFallback />}>
                 <GlassesPage />
+              </Suspense>
+            ),
+          },
+          {
+            path: "/admin/sounds",
+            element: (
+              <Suspense fallback={<PageFallback />}>
+                <SoundsPage />
               </Suspense>
             ),
           },

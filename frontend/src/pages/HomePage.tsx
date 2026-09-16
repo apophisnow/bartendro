@@ -54,9 +54,6 @@ function searchText(drink: Drink): string {
 /** How far back "popular" looks when there is enough history to say. */
 const TRENDING_HOURS = 24 * 7;
 
-/** Served straight out of `public/`, so it needs no import and gets no hash. */
-const CUTOFF = "/cutoff.mp3";
-
 export default function HomePage() {
   const { options: display } = useDisplayOptions();
   const { session } = useAuth();
@@ -72,7 +69,7 @@ export default function HomePage() {
   const [cutOff, setCutOff] = useState<BacEstimate | null>(null);
   //: Being turned down in front of a room is the moment the tone matters
   //: most, and the modal's tone only reaches whoever is looking at it.
-  const cutOffSound = useSound(CUTOFF);
+  const cutOffSound = useSound(String(display.sound_bac_cutoff ?? ""));
   const [lucky, setLucky] = useState<LuckyChoice<Drink> | null>(null);
   // A drink that is bigger than the glass in somebody's hand, held back until
   // they have said what to do about it.

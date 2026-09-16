@@ -43,6 +43,14 @@ const DEFAULTS: DisplayOptions = {
   // Matching the machine. A screen that cannot reach it assumes the bar does
   // cut people off, which fails towards refusing rather than towards serving.
   bac_cutoff: 0.2,
+  // Silence until the machine says otherwise. These fall back to the shipped
+  // clips on any real machine; a browser that cannot reach the options at all
+  // should be quiet rather than guessing.
+  sound_glass_claimed: "",
+  sound_glass_unassigned: "",
+  sound_bac_cutoff: "",
+  sound_lucky_drink: "",
+  sound_shot: "",
   // Matching the machine's own default. If it cannot be reached, a guest is
   // still forgotten after half a minute rather than left logged in forever on
   // a tablet nobody is standing at.

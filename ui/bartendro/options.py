@@ -101,6 +101,29 @@ bartendro_options = {
     # not a wallpaper.
     'background_darken': 45,
     'background_blur': 3,
+    # What the machine plays, and when. One option per moment rather than a
+    # table: there are a handful of them, they are set once and changed
+    # rarely, and a table with five rows in it is a table somebody has to
+    # remember exists.
+    #
+    # Each holds the URL of a clip -- one of the few shipped under /sounds/,
+    # or one the bar uploaded under /static/sounds/. Blank is silence, which
+    # is a setting rather than a failure: a bar that wants the machine to shut
+    # up should be able to say so one moment at a time.
+    #
+    # The two that start with something are the two the machine used to make
+    # unconditionally, so an existing bar hears no change.
+    'sound_glass_claimed': "/sounds/chime.mp3",
+    # A glass with nobody's name on it: the welcome screen is about to ask who
+    # is holding it. Both the glass the machine knows and nobody has claimed,
+    # and -- where guests may add their own -- the tag it has never seen.
+    #
+    # Staff enrolling a crate of tumblers never hear this, because they do it
+    # on the scan glassware page and the welcome overlay lives on the menu.
+    'sound_glass_unassigned': "",
+    'sound_bac_cutoff': "/sounds/cutoff.mp3",
+    'sound_lucky_drink': "",
+    'sound_shot': "",
     # A shot of tequila you did not ask for, occasionally, when feeling lucky.
     # Off, because a bar that has not asked for this will not enjoy it.
     'bill_murray': False,

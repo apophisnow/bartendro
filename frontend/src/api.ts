@@ -26,6 +26,7 @@ import type {
   UserAccount,
   Glass,
   ScanResult,
+  Sound,
 } from "./types";
 // Everything a request body is made of, generated from the same models the
 // server validates against -- so a body this file builds cannot be a shape the
@@ -221,6 +222,29 @@ export async function uploadMyPhoto(file: File): Promise<{ url: string }> {
   });
   if (!res.ok) throw new Error(await explain(res, `Could not save the photo: ${res.status}`));
   return res.json();
+}
+
+// --- the noises the machine makes ---
+
+/** Every clip this machine could be told to play, shipped and uploaded. */
+export async function fetchSounds(): Promise<Sound[]> {
+  const res = await fetch(`${API_BASE}/ws/sounds`);
+  if (!res.ok) throw new Error(await explain(res, `Could not read the sounds: ${res.status}`));
+  return ((await res.json()) as { sounds: Sound[] }).sounds;
+}
+
+/** Add a clip of the bar's own. Assigns it to nothing; that is a separate act. */
+export async function uploadSound(file: File): Promise<{ url: string }> {
+  const formData = new FormData();
+  formData.append("file", file);
+  const res = await fetch(`${API_BASE}/ws/sounds`, { method: "POST", body: formData });
+  if (!res.ok) throw new Error(await explain(res, `Could not save the sound: ${res.status}`));
+  return res.json();
+}
+
+/** Throw one away. The server frees every moment it was assigned to. */
+export async function deleteSound(url: string): Promise<void> {
+  await act(`/ws/sounds?url=${encodeURIComponent(url)}`, { method: "DELETE" });
 }
 
 // --- what has been poured ---

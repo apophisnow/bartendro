@@ -280,6 +280,14 @@ class SystemOptions(BaseModel):
     #: exempt -- they typed a password to get in.
     guest_idle_seconds: int = 30
     #: A picture behind the drinks menu. Blank is the plain background.
+    #: What the machine plays, and when. Each holds the URL of a clip -- one
+    #: shipped under /sounds/, or one the bar uploaded under /static/sounds/.
+    #: Blank is silence, which is a setting and not a failure.
+    sound_glass_claimed: str = "/sounds/chime.mp3"
+    sound_glass_unassigned: str = ""
+    sound_bac_cutoff: str = "/sounds/cutoff.mp3"
+    sound_lucky_drink: str = ""
+    sound_shot: str = ""
     background_image: str = ""
     #: Percent of black over it, and pixels of blur under it -- a photograph at
     #: full contrast behind a menu is unreadable.
@@ -352,6 +360,14 @@ class DisplayOptions(BaseModel):
     #: them. 0 never does.
     guest_idle_seconds: int = 30
     #: The picture behind the menu, and what makes it readable behind text.
+    #: What the machine plays, and when. Each holds the URL of a clip -- one
+    #: shipped under /sounds/, or one the bar uploaded under /static/sounds/.
+    #: Blank is silence, which is a setting and not a failure.
+    sound_glass_claimed: str = "/sounds/chime.mp3"
+    sound_glass_unassigned: str = ""
+    sound_bac_cutoff: str = "/sounds/cutoff.mp3"
+    sound_lucky_drink: str = ""
+    sound_shot: str = ""
     background_image: str = ""
     background_darken: int = 45
     background_blur: int = 3
@@ -803,6 +819,24 @@ class ImageSaved(BaseModel):
     """Where the picture ended up, ready to put in an <img src>."""
 
     url: str
+
+
+class Sound(BaseModel):
+    """One clip the machine could be told to play."""
+
+    #: Where it is served from, and what an option holds to choose it.
+    url: str
+    #: The filename, which is what somebody recognises it by weeks later.
+    name: str
+    #: False for the clips that ship with the build. Those come back with the
+    #: next deploy, so offering to delete one would be a lie.
+    uploaded: bool
+
+
+class SoundList(BaseModel):
+    """Everything this machine could play, shipped and uploaded together."""
+
+    sounds: List[Sound]
 
 
 # --- Drinks -----------------------------------------------------------------

@@ -60,9 +60,6 @@ type Stage =
   | { at: "welcome"; uid: string; glass: Glass | null }
   | { at: "hello"; name: string };
 
-/** Served straight out of `public/`, so it needs no import and gets no hash. */
-const CHIME = "/chime.mp3";
-
 const SEXES: { value: Sex; label: string }[] = [
   { value: "male", label: "Male" },
   { value: "female", label: "Female" },
@@ -91,8 +88,13 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
   const mode = asking(mustLogin, session.authenticated);
   const required = mode === "now";
   const inviting = mode === "when-idle";
-  const chime = useSound(CHIME);
   const { options: display } = useDisplayOptions();
+  // Two moments, two clips, and the bar decides both. Which one plays is not
+  // known until the server has said what the tag meant, so these fire on the
+  // answer rather than on the tap -- a glass that logs somebody in and a glass
+  // that needs a name are different things to say.
+  const welcomeBack = useSound(String(display.sound_glass_claimed ?? ""));
+  const needsAName = useSound(String(display.sound_glass_unassigned ?? ""));
   const units = useUnits();
   //: One clock for every "is this still the same person?" question the
   //: machine asks, the guest logout included. The bar sets it once.
@@ -137,15 +139,11 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
 
   const handleTap = useCallback(
     async (uid: string) => {
-      // Before asking the server what the tag meant, not after. It answers
-      // "did it read?", which is what somebody holding a glass against the
-      // reader wants to know, and waiting on a round-trip would make a read
-      // that worked feel like one that had not.
-      chime();
       setBusy(true);
       try {
         const result = await scanTag(uid);
         if (result.status === "claimed") {
+          welcomeBack();
           openFor({ at: "hello", name: result.session.user });
           // Refreshed after the greeting has been up for a moment: re-reading
           // the session is what lets the overlay go, and doing it first would
@@ -155,12 +153,17 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
             close();
           }, 1600);
         } else if (result.status === "unclaimed" && result.glass) {
+          needsAName();
           openFor({ at: "welcome", uid: result.nfc_uid, glass: result.glass });
         } else if (guestsMayAdd) {
           // A glass nobody has entered is not a dead end: say who you are and
           // it becomes yours. Beats finding a member of staff mid-party.
+          needsAName();
           openFor({ at: "welcome", uid: result.nfc_uid, glass: null });
         } else {
+          // Nothing to say. An unknown tag on a machine that will not take new
+          // glasses is staff scanning inventory, or somebody's bus pass.
+
           openFor({ at: "unknown", uid: result.nfc_uid });
         }
       } catch (err) {
@@ -169,7 +172,7 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
         setBusy(false);
       }
     },
-    [chime, close, guestsMayAdd, openFor, refresh]
+    [close, guestsMayAdd, needsAName, openFor, refresh, welcomeBack]
   );
 
   useEffect(() => watchScans(handleTap), [handleTap]);

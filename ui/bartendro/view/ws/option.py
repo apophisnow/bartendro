@@ -6,7 +6,7 @@ import shutil
 from time import time
 from tempfile import mktemp
 from sqlalchemy import asc, func
-from bartendro import app, db, images, mixer
+from bartendro import app, db, images, mixer, sounds
 from flask import Flask, request
 from flask_login import logout_user
 from werkzeug.exceptions import InternalServerError, BadRequest
@@ -21,7 +21,8 @@ from bartendro.spec import api
 from bartendro.auth import admin_required
 from bartendro.schema import (ImageSaved, Ok, Outcome, SystemOptions,
                               OptionsResponse, OptionsSaved, DisplayOptions,
-                              UploadAccepted, OptionsSave, UploadConfirm)
+                              UploadAccepted, OptionsSave, UploadConfirm,
+                              Sound, SoundList)
 
 DB_BACKUP_DIR = '.db-backups'
 
@@ -54,6 +55,12 @@ DISPLAY_OPTIONS = (
     'show_bac',
     'bac_cutoff',
     'guest_idle_seconds',
+    # The kiosk is what makes the noises, so it needs to be told which.
+    'sound_glass_claimed',
+    'sound_glass_unassigned',
+    'sound_bac_cutoff',
+    'sound_lucky_drink',
+    'sound_shot',
     'background_image',
     'background_darken',
     'background_blur',
@@ -279,6 +286,60 @@ def _set_option(key, value):
     if in_memory is not None:
         setattr(in_memory, key, value)
     db.session.commit()
+
+
+@app.route('/ws/sounds')
+@admin_required
+@api.validate(resp=Spec(HTTP_200=SoundList))
+def ws_sounds_list():
+    """Every clip this machine could be told to play.
+
+    Shipped and uploaded in one list, because somebody assigning a sound to a
+    moment has no reason to care which half of the machine the file came from.
+    """
+    return SoundList(sounds=[
+        Sound(url=url, name=name, uploaded=is_upload)
+        for url, name, is_upload in sounds.catalogue()
+    ])
+
+
+@app.route('/ws/sounds', methods=['POST'])
+@admin_required
+@api.validate(resp=Spec(HTTP_200=ImageSaved))
+def ws_sound_upload():
+    """Add a clip of the bar's own.
+
+    Kept under its uploaded name rather than renamed to the moment it is for:
+    one clip may end up on two moments, and a file called `doorbell.mp3` is
+    what somebody recognises in a list weeks later.
+
+    Nothing is assigned by uploading. Putting a new file straight onto the
+    moment somebody happened to be looking at would be a surprising thing for
+    "upload" to do.
+    """
+    return ImageSaved(url=sounds.save_upload(request.files.get('file')))
+
+
+@app.route('/ws/sounds', methods=['DELETE'])
+@admin_required
+@api.validate(resp=Spec(HTTP_200=Ok))
+def ws_sound_delete():
+    """Throw away an uploaded clip, and forget every moment it was on.
+
+    The options go first. A setting pointing at a file that is not there any
+    more is a moment that has silently stopped making a noise, and silence
+    that nobody chose is the one failure this whole screen exists to prevent.
+    """
+    url = (request.args.get('url') or '').strip()
+    if not url.startswith(sounds.URL_PREFIX):
+        raise BadRequest("That is not a sound this bar uploaded")
+
+    for key in bartendro_options:
+        if key.startswith('sound_') and getattr(app.options, key, '') == url:
+            _set_option(key, '')
+
+    sounds.remove_upload(url)
+    return Ok()
 
 
 @app.route('/ws/background', methods=['POST'])

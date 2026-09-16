@@ -10,14 +10,15 @@ import { Button } from "@/components/ui/button";
 import { SwitchRow, NumberRow, VolumeRow, SaveStatus } from "@/components/OptionRows";
 import {
   BarChart3,
-  Image as ImageIcon,
   ChevronRight,
   Database,
   Droplet,
+  Image as ImageIcon,
   Ruler,
   Smartphone,
   Stethoscope,
   Users,
+  Volume2,
   Wifi,
   Wine,
 } from "lucide-react";
@@ -40,6 +41,12 @@ const SECTIONS = [
     icon: Wine,
     title: "Glasses",
     detail: "The tagged glasses, and whose hand each one is in.",
+  },
+  {
+    to: "/admin/sounds",
+    icon: Volume2,
+    title: "Sounds",
+    detail: "What the machine says, and when. Upload your own, or turn a moment off.",
   },
   {
     to: "/admin/network",

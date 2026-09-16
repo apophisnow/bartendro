@@ -8,6 +8,7 @@ import { useScrollLock } from "@/hooks/useScrollLock";
 import { useAuth } from "@/context/AuthContext";
 import { useUnits } from "@/hooks/useUnits";
 import { overflows, scaledToFit, totalMl, type Pour } from "@/lib/fill";
+import { useSound } from "@/hooks/useSound";
 import type { Drink } from "@/types";
 import type { LuckyChoice } from "@/lib/lucky";
 import { Button } from "@/components/ui/button";
@@ -83,6 +84,12 @@ export default function LuckyModal({
   // proposition is not choosing -- so a drink too big for the glass is sized
   // down here rather than turned into a question. The press that follows is
   // still the confirmation, and the screen says what it is confirming.
+  // Two outcomes, two clips. A shot of tequila you did not ask for is not the
+  // same event as the drink the machine picked for you, and a bar that wants
+  // a drum roll on one and nothing on the other should be able to say so.
+  const luckySound = useSound(String(display.sound_lucky_drink ?? ""));
+  const shotSound = useSound(String(display.sound_shot ?? ""));
+
   const capacity = session.glass_capacity_ml;
   const tooBig = overflows(totalMl(wanted), capacity);
   const pours = tooBig ? scaledToFit(wanted, capacity) : wanted;
@@ -98,6 +105,10 @@ export default function LuckyModal({
       } else if (drink) {
         await pourDrink(drink.id, pours);
       }
+      // After it poured, not before: this one is a flourish over a drink that
+      // arrived, and playing it over a pour that failed would be the machine
+      // celebrating nothing.
+      (isMurray ? shotSound : luckySound)();
       setPhase("done");
     } catch (err) {
       toast.error((err as Error).message);

@@ -58,6 +58,9 @@ export type PublicDashboard = S["PublicDashboard"];
 export type Trending = S["Trending"];
 export type DebugInfo = S["DebugInfo"];
 
+/** One clip the machine could be told to play. */
+export type Sound = S["Sound"];
+
 /** Who this browser is logged in as. */
 export type Session = S["Session"];
 
