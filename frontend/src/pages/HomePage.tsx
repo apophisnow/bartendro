@@ -15,7 +15,9 @@ import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import WelcomeOverlay from "@/components/WelcomeOverlay";
 import MainNav from "@/components/MainNav";
 import CutOffModal from "@/components/CutOffModal";
+import OverfillModal from "@/components/OverfillModal";
 import { useSound } from "@/hooks/useSound";
+import { overflows, scaledToFit, totalMl, type Pour } from "@/lib/fill";
 import { useAuth } from "@/context/AuthContext";
 
 const POPULAR_COUNT = 5;
@@ -72,6 +74,9 @@ export default function HomePage() {
   //: most, and the modal's tone only reaches whoever is looking at it.
   const cutOffSound = useSound(CUTOFF);
   const [lucky, setLucky] = useState<LuckyChoice<Drink> | null>(null);
+  // A drink that is bigger than the glass in somebody's hand, held back until
+  // they have said what to do about it.
+  const [tooBig, setTooBig] = useState<{ drink: Drink; pours: Pour[] } | null>(null);
 
   useEffect(() => {
     fetchDrinks()
@@ -95,7 +100,20 @@ export default function HomePage() {
       .catch(() => undefined);
   }, []);
 
-  const handlePour = async (drink: Drink, pours: { ingredient_id: number; ml: number }[]) => {
+  const handlePour = async (drink: Drink, pours: Pour[]) => {
+    // Asked before pouring rather than after being refused: the machine has
+    // known how big the glass is since it learned whose it is, and a guest
+    // should meet this as a question about their drink rather than as a pour
+    // that failed. The server refuses it too, for the browser that did not
+    // ask.
+    if (overflows(totalMl(pours), session.glass_capacity_ml)) {
+      setTooBig({ drink, pours });
+      return;
+    }
+    await sendPour(drink, pours);
+  };
+
+  const sendPour = async (drink: Drink, pours: Pour[]) => {
     try {
       await pourDrink(drink.id, pours);
       toast.success(`${drink.name} poured!`);
@@ -191,6 +209,22 @@ export default function HomePage() {
       {/* A drink nobody chose, poured on purpose. Owns the warning and the
           pour, so the surprise does not turn into an errand. */}
       {lucky && <LuckyModal choice={lucky} onClose={() => setLucky(null)} />}
+
+      {/* Bigger than the glass they are holding. Offers the same drink at a
+          size that fits, which is the only answer that is still their drink. */}
+      {tooBig && (
+        <OverfillModal
+          drinkName={tooBig.drink.name}
+          wanted={totalMl(tooBig.pours)}
+          capacity={session.glass_capacity_ml}
+          fits={scaledToFit(tooBig.pours, session.glass_capacity_ml)}
+          onPour={(pours) => {
+            setTooBig(null);
+            void sendPour(tooBig.drink, pours);
+          }}
+          onClose={() => setTooBig(null)}
+        />
+      )}
 
       {/* The bar's own limit, declining kindly. The server has already
           refused; this is what stops that reading as a fault. */}

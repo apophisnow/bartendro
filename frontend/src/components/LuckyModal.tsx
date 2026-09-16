@@ -5,6 +5,9 @@ import { planPour, sizeLadder, themedImage } from "@/formula";
 import { useTheme } from "@/context/ThemeContext";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import { useScrollLock } from "@/hooks/useScrollLock";
+import { useAuth } from "@/context/AuthContext";
+import { useUnits } from "@/hooks/useUnits";
+import { overflows, scaledToFit, totalMl, type Pour } from "@/lib/fill";
 import type { Drink } from "@/types";
 import type { LuckyChoice } from "@/lib/lucky";
 import { Button } from "@/components/ui/button";
@@ -40,6 +43,8 @@ export default function LuckyModal({
   const [phase, setPhase] = useState<Phase>("asking");
   const { resolved: theme } = useTheme();
   const { options: display } = useDisplayOptions();
+  const { session } = useAuth();
+  const units = useUnits();
   const isMurray = choice.kind === "tequila";
   // This one is only ever rendered while it is showing, so it always locks.
   useScrollLock(true);
@@ -64,15 +69,34 @@ export default function LuckyModal({
     ? themedImage(drink.image_light, drink.image_dark, theme, "/images/drinks/default.svg")
     : MURRAY_PHOTO;
 
+  // What was going to be poured, before the glass gets a say. A shot has no
+  // recipe behind it, so it is one line rather than a plan.
+  const wanted: Pour[] = useMemo(
+    () =>
+      isMurray
+        ? [{ ingredient_id: choice.ingredientId, ml: display.shot_size }]
+        : (plan?.pours ?? []),
+    [isMurray, choice, display.shot_size, plan]
+  );
+
+  // Feeling lucky is the one screen with no size ladder on it -- the whole
+  // proposition is not choosing -- so a drink too big for the glass is sized
+  // down here rather than turned into a question. The press that follows is
+  // still the confirmation, and the screen says what it is confirming.
+  const capacity = session.glass_capacity_ml;
+  const tooBig = overflows(totalMl(wanted), capacity);
+  const pours = tooBig ? scaledToFit(wanted, capacity) : wanted;
+
   const pour = async () => {
+    if (!pours) return;
     setPhase("pouring");
     try {
       if (isMurray) {
         // drink id 0 is a pour with no recipe behind it -- a shot. The machine
         // logs it as one, which is what it is.
-        await pourDrink(0, [{ ingredient_id: choice.ingredientId, ml: display.shot_size }]);
-      } else if (drink && plan) {
-        await pourDrink(drink.id, plan.pours);
+        await pourDrink(0, pours);
+      } else if (drink) {
+        await pourDrink(drink.id, pours);
       }
       setPhase("done");
     } catch (err) {
@@ -99,11 +123,23 @@ export default function LuckyModal({
               Press pour and it starts straight away — there is no countdown, and the machine will
               not wait for you.
             </p>
+            {tooBig && pours && (
+              <p className="mt-2 text-sm text-muted-foreground">
+                Sized to the {units.volume(capacity)} glass you are holding:{" "}
+                {units.volume(totalMl(pours))}, mixed the same way.
+              </p>
+            )}
+            {tooBig && !pours && (
+              <p className="mt-2 text-sm text-muted-foreground">
+                It will not fit the {units.volume(capacity)} glass you are holding, and it cannot be
+                made smaller without leaving something out. Find a bigger glass.
+              </p>
+            )}
             <div className="mt-5 flex gap-2">
               <Button variant="secondary" className="flex-1" onClick={onClose}>
                 Not yet
               </Button>
-              <Button className="flex-1" onClick={pour}>
+              <Button className="flex-1" onClick={pour} disabled={!pours}>
                 <Sparkles className="mr-1.5 h-4 w-4" />
                 Pour
               </Button>

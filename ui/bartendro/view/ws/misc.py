@@ -181,6 +181,13 @@ def session_for():
     """
     if not current_user.is_authenticated:
         return Session(authenticated=False, role=ROLE_GUEST)
+
+    # Imported here rather than at the top, as the blood-alcohol views are:
+    # that module imports this one for exactly this function, and the two
+    # would otherwise have to be ordered by hand in bartendro/__init__.
+    from bartendro.view.ws.glass import held_glass
+
+    glass = held_glass(current_user)
     return Session(
         authenticated=True,
         user=current_user.name or '',
@@ -189,6 +196,10 @@ def session_for():
         # Sent with the session so the bar screen can show whose evening this
         # is without fetching the account behind it on every page load.
         photo=current_user.photo or '',
+        # Nobody's glass, or nobody's measurement, both read as 0: no ceiling,
+        # which is what every machine did before glasses could say how big
+        # they were.
+        glass_capacity_ml=int(glass.capacity_ml or 0) if glass else 0,
     )
 
 

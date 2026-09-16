@@ -97,7 +97,10 @@ def test_nobody_logged_in_reads_as_a_guest(bar):
     do exactly what a guest may do."""
     body = session(bar)
     assert body == {'authenticated': False, 'user': '', 'user_id': 0,
-                    'role': 'guest', 'photo': ''}
+                    'role': 'guest', 'photo': '',
+                    # Nobody is holding a glass, so there is no ceiling on a
+                    # pour -- the same 0 an unmeasured glass reports.
+                    'glass_capacity_ml': 0}
 
 
 def test_a_password_is_not_stored_in_the_clear(bar):

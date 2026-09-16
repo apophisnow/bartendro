@@ -3521,6 +3521,11 @@ export interface components {
             /** Authenticated */
             authenticated: boolean;
             /**
+             * Glass Capacity Ml
+             * @default 0
+             */
+            glass_capacity_ml: number;
+            /**
              * Photo
              * @default
              */

@@ -3045,6 +3045,11 @@
             "title": "Authenticated",
             "type": "boolean"
           },
+          "glass_capacity_ml": {
+            "default": 0,
+            "title": "Glass Capacity Ml",
+            "type": "integer"
+          },
           "photo": {
             "default": "",
             "title": "Photo",
@@ -3073,6 +3078,7 @@
         },
         "required": [
           "authenticated",
+          "glass_capacity_ml",
           "photo",
           "role",
           "user",

@@ -92,6 +92,9 @@ const NOBODY: Session = {
   user_id: 0,
   role: "guest",
   photo: "",
+  // Nobody is holding a glass, so there is no ceiling on a pour. Same figure
+  // an unmeasured glass reports, and it means the same thing.
+  glass_capacity_ml: 0,
 };
 
 export async function login(name: string, password: string): Promise<Session> {

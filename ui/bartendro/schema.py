@@ -94,6 +94,12 @@ class Session(BaseModel):
     #: fetching the account behind it on every page. Blank if they have none,
     #: which is most people: the nav falls back to their initial.
     photo: str = ""
+    #: How much the glass in their hand holds, in ml, or 0 when nobody knows --
+    #: they are holding none, or holding one the bar has never measured. Sent
+    #: with the session so the menu can say a drink will not fit before it goes
+    #: anywhere near the pumps. The server refuses an overfilling pour whatever
+    #: the browser believed; this is so it rarely has to.
+    glass_capacity_ml: int = 0
 
 
 class Restarting(BaseModel):

@@ -426,6 +426,42 @@ def _refuse_if_cut_off():
         "%.3f. Have some water; it comes down on its own." % over['bac'])
 
 
+def _refuse_if_it_will_not_fit(total_ml, batch):
+    """Stop a drink that is bigger than the glass it is going into.
+
+    A glass with a tag in its base can say how big it is, and a machine that
+    knows both numbers has no business putting 340 ml into a 250 ml tumbler:
+    the difference ends up on the bar, and what did make it into the glass is
+    not the drink anybody chose.
+
+    The browser has the same figure and says so before it gets here, which is
+    the version a guest should ever see -- offered the size that does fit,
+    mixed in the proportions they asked for. This is the backstop, because the
+    browser's copy of a rule is a courtesy and the pumps are not.
+
+    Silent on a glass nobody has measured, and on nobody holding a glass at
+    all: capacity is optional, and a bar that has not filled it in gets the
+    ceiling it has always had, which is none.
+
+    A batch is exempt, like the per-ingredient ceiling above it. Somebody
+    filling a jug has deliberately asked for more than a drink, and the glass
+    in their hand is not where it is going.
+    """
+    if batch or total_ml <= 0:
+        return
+
+    from bartendro.view.ws.glass import held_glass
+
+    glass = held_glass(current_user)
+    capacity = int(glass.capacity_ml or 0) if glass else 0
+    if capacity <= 0 or total_ml <= capacity:
+        return
+
+    raise BadRequest(
+        "That is %d ml and the glass you are holding takes %d ml. Pour a "
+        "smaller one, or put it in something bigger." % (total_ml, capacity))
+
+
 @app.route('/ws/drink/<int:drink_id>/pour', methods=["POST"])
 @api.validate(json=PourRequest, resp=Spec(HTTP_200=Poured))
 def ws_drink_pour(drink_id):
@@ -491,6 +527,8 @@ def ws_drink_pour(drink_id):
                         "That is %d ml of one ingredient; a single drink is "
                         "limited to %d ml. Use a batch pour for more."
                         % (ml, limit))
+
+    _refuse_if_it_will_not_fit(total_ml, order.batch)
 
     # Handed over so the machine's own log names what it poured. The record
     # is written here, once, and only after the pour actually happened.

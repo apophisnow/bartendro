@@ -59,6 +59,28 @@ def _held_by(glass, now=None):
     return db.session.get(User, glass.user_id)
 
 
+def held_glass(user, now=None):
+    """The glass this person is holding, or None if they are holding none.
+
+    The other direction from `_held_by`, under the same staleness rule: a
+    claim older than CLAIM_SECONDS belongs to nobody, because a party ends and
+    nobody goes round releasing glasses.
+
+    Newest claim first. Somebody who picked up a second glass is drinking out
+    of that one, and the machine should be measuring against what is in their
+    hand rather than against whatever they put down an hour ago.
+    """
+    if user is None or not getattr(user, 'id', None):
+        return None
+    now = int(time()) if now is None else now
+    return (db.session.query(Glass)
+            .filter(Glass.user_id == user.id,
+                    Glass.retired == False,  # noqa: E712
+                    Glass.claimed_at > now - CLAIM_SECONDS)
+            .order_by(Glass.claimed_at.desc())
+            .first())
+
+
 def _user_out(user):
     return UserAccount(
         id=user.id, name=user.name or '', role=user.role or ROLE_GUEST,
