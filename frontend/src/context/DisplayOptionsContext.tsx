@@ -48,6 +48,7 @@ const DEFAULTS: DisplayOptions = {
   // should be quiet rather than guessing.
   sound_glass_claimed: "",
   sound_glass_unassigned: "",
+  sound_glass_scanned: "",
   sound_bac_cutoff: "",
   sound_lucky_drink: "",
   sound_shot: "",

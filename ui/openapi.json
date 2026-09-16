@@ -695,6 +695,11 @@
             "title": "Sound Glass Claimed",
             "type": "string"
           },
+          "sound_glass_scanned": {
+            "default": "",
+            "title": "Sound Glass Scanned",
+            "type": "string"
+          },
           "sound_glass_unassigned": {
             "default": "",
             "title": "Sound Glass Unassigned",
@@ -766,6 +771,7 @@
           "show_taster",
           "sound_bac_cutoff",
           "sound_glass_claimed",
+          "sound_glass_scanned",
           "sound_glass_unassigned",
           "sound_lucky_drink",
           "sound_shot",
@@ -1248,6 +1254,11 @@
             "title": "Label",
             "type": "string"
           },
+          "last_drink": {
+            "default": "",
+            "title": "Last Drink",
+            "type": "string"
+          },
           "nfc_uid": {
             "default": "",
             "title": "Nfc Uid",
@@ -1275,6 +1286,7 @@
           "held_by",
           "id",
           "label",
+          "last_drink",
           "nfc_uid",
           "service",
           "type_id",
@@ -2442,6 +2454,11 @@
           "sound_glass_claimed": {
             "default": "/sounds/chime.mp3",
             "title": "Sound Glass Claimed",
+            "type": "string"
+          },
+          "sound_glass_scanned": {
+            "default": "",
+            "title": "Sound Glass Scanned",
             "type": "string"
           },
           "sound_glass_unassigned": {
@@ -3619,6 +3636,11 @@
             "title": "Sound Glass Claimed",
             "type": "string"
           },
+          "sound_glass_scanned": {
+            "default": "",
+            "title": "Sound Glass Scanned",
+            "type": "string"
+          },
           "sound_glass_unassigned": {
             "default": "",
             "title": "Sound Glass Unassigned",
@@ -3723,6 +3745,7 @@
           "simulate_hardware",
           "sound_bac_cutoff",
           "sound_glass_claimed",
+          "sound_glass_scanned",
           "sound_glass_unassigned",
           "sound_lucky_drink",
           "sound_shot",

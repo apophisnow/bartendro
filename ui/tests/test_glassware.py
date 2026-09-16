@@ -16,6 +16,7 @@ import pytest
 
 from bartendro import app, db
 from bartendro.model.glass import Glass
+from bartendro.model.pour import Pour
 from bartendro.model.user import User, ROLE_STAFF
 
 
@@ -179,6 +180,26 @@ def test_somewhere_a_glass_cannot_be(bar):
 
 def test_a_scan_with_no_tag_in_it(bar):
     assert scan_service(bar, '  ', 'washing').status_code == 400
+
+
+def test_a_glass_remembers_what_was_last_poured_into_it(bar):
+    """So a tray of glasses can be told apart by what is in them, which is how
+    somebody clearing a table actually recognises one."""
+    gid = tap(bar, '04A224B1').get_json()['id']
+    for when, name in ((100, 'Old Fashioned'), (200, 'Tequila Sunrise')):
+        db.session.add(Pour(time=when, drink_id=None, drink_name=name,
+                            size_ml=90, glass_id=gid))
+    db.session.commit()
+
+    listed = {g['id']: g for g in bar.get('/ws/glasses').get_json()}
+    assert listed[gid]['last_drink'] == 'Tequila Sunrise'
+
+
+def test_a_glass_nothing_was_poured_into_says_nothing(bar):
+    gid = tap(bar, '04A224B1').get_json()['id']
+    listed = {g['id']: g for g in bar.get('/ws/glasses').get_json()}
+
+    assert listed[gid]['last_drink'] == ''
 
 
 # --- counting the shelf ------------------------------------------------------

@@ -40,6 +40,12 @@ const MOMENTS = [
       "A glass with nobody's name on it, so the welcome screen is about to ask. Staff scanning new glassware in do it on the Tag reader page and never hear this.",
   },
   {
+    key: "sound_glass_scanned",
+    title: "Staff scan a glass",
+    detail:
+      "Any tap on the glassware page, whichever mode is running. Confirmation that it landed, for somebody whose eyes are on the crate rather than the tablet.",
+  },
+  {
     key: "sound_bac_cutoff",
     title: "The bar stops serving somebody",
     detail: "A pour refused because the drinker is over the bar's limit.",

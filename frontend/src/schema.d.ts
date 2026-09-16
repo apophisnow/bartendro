@@ -1971,6 +1971,11 @@ export interface components {
              */
             sound_glass_claimed: string;
             /**
+             * Sound Glass Scanned
+             * @default
+             */
+            sound_glass_scanned: string;
+            /**
              * Sound Glass Unassigned
              * @default
              */
@@ -2304,6 +2309,11 @@ export interface components {
              * @default
              */
             label: string;
+            /**
+             * Last Drink
+             * @default
+             */
+            last_drink: string;
             /**
              * Nfc Uid
              * @default
@@ -3226,6 +3236,11 @@ export interface components {
              */
             sound_glass_claimed?: string;
             /**
+             * Sound Glass Scanned
+             * @default
+             */
+            sound_glass_scanned?: string;
+            /**
              * Sound Glass Unassigned
              * @default
              */
@@ -4091,6 +4106,11 @@ export interface components {
              * @default /sounds/chime.mp3
              */
             sound_glass_claimed: string;
+            /**
+             * Sound Glass Scanned
+             * @default
+             */
+            sound_glass_scanned: string;
             /**
              * Sound Glass Unassigned
              * @default

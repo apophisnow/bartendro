@@ -58,6 +58,7 @@ DISPLAY_OPTIONS = (
     # The kiosk is what makes the noises, so it needs to be told which.
     'sound_glass_claimed',
     'sound_glass_unassigned',
+    'sound_glass_scanned',
     'sound_bac_cutoff',
     'sound_lucky_drink',
     'sound_shot',

@@ -121,6 +121,10 @@ bartendro_options = {
     # Staff enrolling a crate of tumblers never hear this, because they do it
     # on the scan glassware page and the welcome overlay lives on the menu.
     'sound_glass_unassigned': "",
+    # Staff at the glassware page, tapping a tray of them. Confirmation that
+    # a tap landed, for somebody whose eyes are on the crate and not the
+    # tablet.
+    'sound_glass_scanned': "",
     'sound_bac_cutoff': "/sounds/cutoff.mp3",
     'sound_lucky_drink': "",
     'sound_shot': "",

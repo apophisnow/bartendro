@@ -285,6 +285,7 @@ class SystemOptions(BaseModel):
     #: Blank is silence, which is a setting and not a failure.
     sound_glass_claimed: str = "/sounds/chime.mp3"
     sound_glass_unassigned: str = ""
+    sound_glass_scanned: str = ""
     sound_bac_cutoff: str = "/sounds/cutoff.mp3"
     sound_lucky_drink: str = ""
     sound_shot: str = ""
@@ -365,6 +366,7 @@ class DisplayOptions(BaseModel):
     #: Blank is silence, which is a setting and not a failure.
     sound_glass_claimed: str = "/sounds/chime.mp3"
     sound_glass_unassigned: str = ""
+    sound_glass_scanned: str = ""
     sound_bac_cutoff: str = "/sounds/cutoff.mp3"
     sound_lucky_drink: str = ""
     sound_shot: str = ""
@@ -547,6 +549,9 @@ class Glass(BaseModel):
     type_id: int = 0
     #: That shape's name, ready to show. Blank when it has none.
     type_name: str = ""
+    #: The last drink poured into it, for recognising a glass by what is in
+    #: it. Blank for one nothing has been poured into.
+    last_drink: str = ""
     #: Whoever is drinking out of it, or null. A claim nobody released goes
     #: stale on its own rather than following the glass into the dishwasher.
     held_by: Optional[UserAccount] = None

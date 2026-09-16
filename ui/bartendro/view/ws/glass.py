@@ -29,6 +29,7 @@ from bartendro.auth import staff_required
 from bartendro.model.glass import (Glass, GONE, IN_SERVICE,
                                    SERVICE_STATES, WASHING)
 from bartendro.model.glass_type import GlassType
+from bartendro.model.pour import Pour
 from bartendro.model.user import User, ROLE_GUEST
 from bartendro.schema import (Ok, Glass as GlassOut, GlassClaim, GlassDraft,
                               ScanRequest, ScanResult, UserAccount,
@@ -110,7 +111,30 @@ def _user_out(user):
         created_at=user.created_at or 0, last_seen=user.last_seen or 0)
 
 
-def _out(glass):
+def _last_drinks(glass_ids=None):
+    """The last drink poured into each glass, by glass id.
+
+    One query for the whole shelf rather than one per row: the glasses page
+    draws every glass the bar owns, and a lookup each would be a query per
+    line of the list.
+    """
+    newest = (db.session.query(Pour.glass_id,
+                               db.func.max(Pour.time).label('at'))
+              .filter(Pour.glass_id.isnot(None)))
+    if glass_ids is not None:
+        newest = newest.filter(Pour.glass_id.in_(glass_ids))
+    newest = newest.group_by(Pour.glass_id).subquery()
+
+    rows = (db.session.query(Pour.glass_id, Pour.drink_name)
+            .join(newest, db.and_(Pour.glass_id == newest.c.glass_id,
+                                  Pour.time == newest.c.at))
+            .all())
+    return {glass_id: name or '' for glass_id, name in rows}
+
+
+def _out(glass, last_drinks=None):
+    if last_drinks is None:
+        last_drinks = _last_drinks([glass.id]) if glass.id else {}
     holder = _held_by(glass)
     return GlassOut(
         id=glass.id,
@@ -120,6 +144,7 @@ def _out(glass):
         service=glass.service or IN_SERVICE,
         type_id=glass.type_id or 0,
         type_name=(glass.type.name if glass.type else ''),
+        last_drink=last_drinks.get(glass.id, ''),
         held_by=_user_out(holder) if holder else None,
         # Zeroed along with the holder, so a screen never shows a time for a
         # claim that has quietly lapsed.
@@ -385,7 +410,8 @@ def ws_scan_simulate():
 def ws_glasses_list():
     glasses = db.session.query(Glass).order_by(Glass.service, Glass.label,
                                                Glass.id).all()
-    return [_out(g) for g in glasses]
+    poured = _last_drinks([g.id for g in glasses])
+    return [_out(g, poured) for g in glasses]
 
 
 @app.route('/ws/glasses', methods=['POST'])

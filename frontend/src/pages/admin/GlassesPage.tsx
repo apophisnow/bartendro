@@ -20,6 +20,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import VolumeInput from "@/components/VolumeInput";
 import { useUnits } from "@/hooks/useUnits";
+import { useSound } from "@/hooks/useSound";
+import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -64,6 +66,18 @@ const SERVICE_MODES = [
   { state: "gone", label: "Broken", said: "written off" },
 ] as const;
 
+/**
+ * The row a scan has just picked out.
+ *
+ * Green because it means "this one", which is what the loaded dot on the
+ * ingredients page already uses it for. Hardcoded for now; it wants to be a
+ * theme token alongside the chart colours, which are all blue today.
+ */
+const FOUND = "border-emerald-500 bg-emerald-500/10 animate-pulse";
+
+/** So a scan can scroll to the glass wherever in the page it has ended up. */
+const rowId = (id: number) => `glass-${id}`;
+
 /** Where a glass is, in the words somebody behind the bar would use. */
 function whereabouts(glass: Glass): string {
   if (glass.service === "washing") return "in the sink";
@@ -83,6 +97,10 @@ interface Draft {
 
 export default function GlassesPage() {
   const units = useUnits();
+  const { options: display } = useDisplayOptions();
+  // Eyes on the crate rather than the tablet, so a tap that landed
+  // should be audible.
+  const heard = useSound(String(display.sound_glass_scanned ?? ""));
   const [glasses, setGlasses] = useState<Glass[] | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
@@ -163,6 +181,7 @@ export default function GlassesPage() {
   useEffect(
     () =>
       watchScans(async (uid) => {
+        heard();
         const now = running.current;
         const match = known.current.find((g) => g.nfc_uid === uid);
 
@@ -201,7 +220,7 @@ export default function GlassesPage() {
           toast.error((err as Error).message);
         }
       }),
-    [load, reshape]
+    [heard, load, reshape]
   );
 
   const save = async () => {
@@ -268,6 +287,15 @@ export default function GlassesPage() {
     stopReading.current = null;
     setReading(false);
   };
+
+  // A glass the machine knows is somewhere in a list that may be long and may
+  // be scrolled past. Saying "that is glass 7" off screen is saying nothing.
+  useEffect(() => {
+    if (recognised === null) return;
+    document
+      .getElementById(rowId(recognised))
+      ?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [recognised]);
 
   // Leaving the page puts the radio down, or tags go on arriving at the bar
   // from a phone in somebody's pocket.
@@ -468,7 +496,13 @@ export default function GlassesPage() {
           </CardHeader>
           <CardContent className="space-y-2">
             {washing.map((glass) => (
-              <div key={glass.id} className="bg-card flex items-center gap-3 rounded-lg border p-3">
+              <div
+                key={glass.id}
+                id={rowId(glass.id)}
+                className={`bg-card flex items-center gap-3 rounded-lg border p-3 transition-colors ${
+                  recognised === glass.id ? FOUND : ""
+                }`}
+              >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm">{glass.label || "unlabelled"}</span>
                   <span className="block truncate text-xs text-muted-foreground">
@@ -515,26 +549,39 @@ export default function GlassesPage() {
           {inService.map((glass) => (
             <div
               key={glass.id}
-              className={`flex items-center gap-3 rounded-lg border p-3 transition-colors ${
-                recognised === glass.id ? "border-primary bg-primary/10" : ""
+              id={rowId(glass.id)}
+              className={`bg-card flex items-center gap-3 rounded-lg border p-3 transition-colors ${
+                recognised === glass.id ? FOUND : ""
               }`}
             >
+              {/* What the glass is, first: a shelf is read by shape, and a
+                  label is what one happens to have written on it. Then who
+                  has it and what is in it, which is how somebody clearing a
+                  table actually recognises one. The tag last, for the times
+                  none of the above tells them apart. */}
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium">
-                  {glass.label || "unlabelled"}
+                  {glass.type_name || "No shape"}
+                  {glass.label && (
+                    <span className="font-normal text-muted-foreground"> — {glass.label}</span>
+                  )}
                   {glass.capacity_ml > 0 && (
                     <span className="ml-2 text-xs font-normal text-muted-foreground">
                       {units.volume(glass.capacity_ml)}
                     </span>
                   )}
                 </span>
+                <span className="flex items-center gap-1 truncate text-xs text-muted-foreground">
+                  {glass.held_by && <Hand className="h-3 w-3 shrink-0" />}
+                  {whereabouts(glass)}
+                </span>
+                {glass.last_drink && (
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {glass.last_drink}
+                  </span>
+                )}
                 <span className="block truncate font-mono text-xs text-muted-foreground">
                   {glass.nfc_uid}
-                </span>
-                <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                  {glass.held_by && <Hand className="h-3 w-3" />}
-                  {whereabouts(glass)}
-                  {glass.type_name && ` · ${glass.type_name}`}
                 </span>
               </span>
               {glass.held_by && (
@@ -587,7 +634,13 @@ export default function GlassesPage() {
           </CardHeader>
           <CardContent className="space-y-2">
             {retired.map((glass) => (
-              <div key={glass.id} className="bg-card flex items-center gap-3 rounded-lg border p-3">
+              <div
+                key={glass.id}
+                id={rowId(glass.id)}
+                className={`bg-card flex items-center gap-3 rounded-lg border p-3 transition-colors ${
+                  recognised === glass.id ? FOUND : ""
+                }`}
+              >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm">{glass.label || "unlabelled"}</span>
                   <span className="block truncate font-mono text-xs text-muted-foreground">
