@@ -101,7 +101,7 @@ export default function DashboardPage() {
       </section>
 
       <section className="rounded-xl border bg-card p-4 sm:p-6">
-        <h2 className="pb-3 text-xl font-semibold sm:text-2xl">Going well</h2>
+        <h2 className="pb-3 text-xl font-semibold sm:text-2xl">Top drinks</h2>
         {board.top_drinks.length === 0 ? (
           <p className="py-4 text-center text-muted-foreground sm:text-xl">
             Nothing yet. Be the first.
