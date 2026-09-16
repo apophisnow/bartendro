@@ -8,6 +8,7 @@ import { useIdle } from "@/hooks/useIdle";
 import { useScrollLock } from "@/hooks/useScrollLock";
 import type { Glass, Sex } from "@/types";
 import { useUnits } from "@/hooks/useUnits";
+import { shouldAskAgain, shouldShow } from "@/lib/welcome";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -192,6 +193,22 @@ export default function WelcomeOverlay({ required }: { required: boolean }) {
     }
   };
 
+  // Waving the overlay away is a decision by the person who did it, and it
+  // stops meaning anything the moment the machine changes hands. Being asked
+  // again is what `required` turning back on *is*: either somebody logged out
+  // -- by hand, or by the idle clock, which is the common one -- or the bar
+  // turned "log in to pour" on while nobody was. Either way the next person at
+  // the machine should be asked who they are rather than inheriting a screen
+  // that was cleared for somebody else.
+  const asked = useRef(required);
+  useEffect(() => {
+    if (shouldAskAgain(asked.current, required)) {
+      setWaved(false);
+      reset();
+    }
+    asked.current = required;
+  }, [required, reset]);
+
   // Back it comes, once whoever waved it away stops using the machine. Same
   // clock as the guest logout: both are asking whether this is still the same
   // person standing here.
@@ -200,7 +217,7 @@ export default function WelcomeOverlay({ required }: { required: boolean }) {
     reset();
   });
 
-  const showing = open || (required && !waved);
+  const showing = shouldShow(open, required, waved);
   // Before the early return, because hooks cannot be called conditionally.
   useScrollLock(showing);
   if (!showing) return null;
