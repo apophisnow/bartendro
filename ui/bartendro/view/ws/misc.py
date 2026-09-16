@@ -183,13 +183,22 @@ def session_for():
     # below: that module imports this one, and the two would otherwise have to
     # be ordered by hand in bartendro/__init__.
     from bartendro.view.ws.setup import setup_pending, claimed_by_somebody_else
+    from bartendro import pairing
 
     pending = setup_pending()
     taken = pending and claimed_by_somebody_else()
 
+    # Which screen this is, as opposed to who is standing at it. Sent whether
+    # or not the bar is enforcing pairing, so the settings page can show what
+    # would happen before the switch is turned on.
+    here = pairing.this_device()
+    device = here.role if here else ''
+    required = pairing.enforced()
+
     if not current_user.is_authenticated:
         return Session(authenticated=False, role=ROLE_GUEST,
-                       setup_pending=pending, setup_taken=taken)
+                       setup_pending=pending, setup_taken=taken,
+                       device=device, devices_required=required)
 
     # Imported here rather than at the top, as the blood-alcohol views are:
     # that module imports this one for exactly this function, and the two
@@ -211,6 +220,8 @@ def session_for():
         glass_capacity_ml=int(glass.capacity_ml or 0) if glass else 0,
         setup_pending=pending,
         setup_taken=taken,
+        device=device,
+        devices_required=required,
     )
 
 

@@ -21,7 +21,7 @@ from bartendro.view.ws.glass import in_hand
 from typing import List
 from spectree import Response as Spec
 from bartendro.spec import api
-from bartendro.auth import admin_required, staff_required
+from bartendro.auth import admin_required, device_required, staff_required
 from bartendro.schema import (Ok, Outcome, Poured, Deleted, BulkUpdated,
                               Unfiled, Arranged, ImageSaved,
                               Drink as DrinkOut, DrinkStyle as StyleOut,
@@ -465,6 +465,7 @@ def _refuse_if_it_will_not_fit(total_ml, batch):
 
 
 @app.route('/ws/drink/<int:drink_id>/pour', methods=["POST"])
+@device_required(control=True)
 @api.validate(json=PourRequest, resp=Spec(HTTP_200=Poured))
 def ws_drink_pour(drink_id):
     """Pour a drink.
@@ -641,6 +642,7 @@ def ws_shots_list():
 
 
 @app.route('/ws/shots/<int:ingredient_id>')
+@device_required(control=True)
 @api.validate(resp=Spec(HTTP_200=Outcome))
 def ws_shots(ingredient_id):
     if app.options.must_login_to_dispense and not current_user.is_authenticated:

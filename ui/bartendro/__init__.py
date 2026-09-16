@@ -60,6 +60,10 @@ from bartendro.model.tag import Tag
 from bartendro.model.user import User
 from bartendro.model.pour import Pour, PourIngredient
 
+# Which screens the bar has been introduced to. Nothing to do with who is
+# standing at them; see bartendro/pairing.py.
+from bartendro.model.device import Device, PairingCode
+
 Drink.name = relationship(DrinkName, backref=backref("drink"))
 Drink.style = relationship(DrinkStyle, backref=backref("drinks"))
 
@@ -132,7 +136,7 @@ from bartendro.view.ws import ingredient as ws_ingredient, dispenser as ws_dispe
                               network as ws_network, report as ws_report, \
                               user as ws_user, glass as ws_glass, \
                               pours as ws_pours, bac as ws_bac, \
-                              setup as ws_setup
+                              setup as ws_setup, device as ws_device
 
 
 @app.before_request

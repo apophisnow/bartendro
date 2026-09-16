@@ -27,7 +27,7 @@ from werkzeug.exceptions import (BadRequest, Conflict, Forbidden,
 
 from bartendro import app, db
 from bartendro import scanner
-from bartendro.auth import staff_required
+from bartendro.auth import device_required, staff_required
 from bartendro.model.glass import (Glass, GONE, IN_SERVICE,
                                    SERVICE_STATES, WASHING)
 from bartendro.model.glass_type import GlassType
@@ -265,6 +265,7 @@ def _band_scan(tag, uid):
 
 
 @app.route('/ws/scan', methods=['POST'])
+@device_required(control=True)
 @api.validate(json=ScanRequest, resp=Spec(HTTP_200=ScanResult))
 def ws_scan():
     """A tag was read. Say what that means, and log in if it means somebody.
@@ -549,6 +550,7 @@ HEARTBEAT_SECONDS = 20
 
 
 @app.route('/ws/scans')
+@device_required(control=True)
 def ws_scan_stream():
     """Tags, as the reader on the machine reads them.
 

@@ -45,6 +45,10 @@ const NOBODY: Session = {
   // a setup screen flashing up on a machine that has been running for a year.
   setup_pending: false,
   setup_taken: false,
+  // Which screen this is, as opposed to who is standing at it. Unpaired until
+  // the machine says otherwise, and meaningless while devices_required is off.
+  device: "",
+  devices_required: false,
 };
 
 const AuthContext = createContext<AuthContextType | null>(null);

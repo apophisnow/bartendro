@@ -20,7 +20,7 @@ from bartendro import app, db, naming
 from bartendro.model.pour import Pour
 from spectree import Response as Spec
 from bartendro.spec import api
-from bartendro.auth import staff_required
+from bartendro.auth import device_required, staff_required
 from bartendro.schema import (PourReport, PublicDashboard, Tally, DrinkTally,
                               IngredientTally, Bucket, UserTally, Trending,
                               TrendingDrink, DebugInfo, DebugCounts,
@@ -324,6 +324,7 @@ def ws_report_pours():
 
 
 @app.route('/ws/trending')
+@device_required()
 @api.validate(resp=Spec(HTTP_200=Trending))
 def ws_trending():
     """What has been poured lately, for a screen nobody is logged into.
@@ -357,6 +358,7 @@ def ws_trending():
 
 
 @app.route('/ws/dashboard')
+@device_required()
 @api.validate(resp=Spec(HTTP_200=PublicDashboard))
 def ws_public_dashboard():
     """What may go on a screen the whole room can see.

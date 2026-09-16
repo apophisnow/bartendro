@@ -29,6 +29,8 @@ const GlassesPage = lazy(() => import("@/pages/admin/GlassesPage"));
 const ScanPage = lazy(() => import("@/pages/admin/ScanPage"));
 const SoundsPage = lazy(() => import("./pages/admin/SoundsPage"));
 const NfcPage = lazy(() => import("./pages/admin/NfcPage"));
+const DevicesPage = lazy(() => import("@/pages/admin/DevicesPage"));
+const PairPage = lazy(() => import("@/pages/PairPage"));
 const ShotsPage = lazy(() => import("./pages/ShotsPage"));
 const OrdersPage = lazy(() => import("@/pages/admin/OrdersPage"));
 const ProfilePage = lazy(() => import("@/pages/ProfilePage"));
@@ -53,6 +55,16 @@ const router = createBrowserRouter([
     children: [
       { path: "/", element: <HomePage /> },
       { path: "/login", element: <LoginPage /> },
+      {
+        // Open, like the login beside it: a screen being paired is not yet
+        // anything, which is the state pairing gets it out of.
+        path: "/pair",
+        element: (
+          <Suspense fallback={<PageFallback />}>
+            <PairPage />
+          </Suspense>
+        ),
+      },
       {
         // Public like the menu: the screen somebody walks up to is not logged
         // into anything, and pouring still obeys the bar's own login rule.
@@ -151,6 +163,14 @@ const router = createBrowserRouter([
             element: (
               <Suspense fallback={<PageFallback />}>
                 <GlassesPage />
+              </Suspense>
+            ),
+          },
+          {
+            path: "/admin/devices",
+            element: (
+              <Suspense fallback={<PageFallback />}>
+                <DevicesPage />
               </Suspense>
             ),
           },

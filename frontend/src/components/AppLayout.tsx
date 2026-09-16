@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { Outlet, useLocation } from "react-router-dom";
+import { Navigate, Outlet, useLocation } from "react-router-dom";
 import MainNav from "./MainNav";
 import Background from "./Background";
 import AdminTabs from "./AdminTabs";
@@ -56,6 +56,14 @@ export default function AppLayout() {
         </Suspense>
       </div>
     );
+  }
+
+  // A screen the bar paired as a display is a dashboard on a wall: it cannot
+  // pour and is sent no tags, so the menu is a page of buttons that would all
+  // refuse. Send it to the thing it is for. Only from the menu, so somebody who
+  // has deliberately navigated elsewhere is not dragged back.
+  if (session.device === "display" && pathname === "/") {
+    return <Navigate to="/dashboard" replace />;
   }
 
   return (

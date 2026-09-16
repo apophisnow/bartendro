@@ -72,6 +72,9 @@ export type Sound = S["Sound"];
 
 /** Who this browser is logged in as. */
 export type Session = S["Session"];
+export type Device = S["Device"];
+export type DeviceRole = Session["device"];
+export type PairingOffer = S["PairingOffer"];
 
 /** Someone the machine knows. Never carries a password. */
 export type UserAccount = S["UserAccount"];
@@ -172,6 +175,7 @@ export type GlassClaim = S["GlassClaim"];
 /** Who you say you are, and what proves it. */
 export type Credentials = S["Credentials"];
 export type FirstAdmin = S["FirstAdmin"];
+export type PairingWanted = S["PairingWanted"];
 
 /** A person being added or changed. An absent field is left as it was. */
 export type UserDraft = S["UserDraft"];

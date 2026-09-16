@@ -96,3 +96,45 @@ admin_required = _requires(lambda user: user.is_admin, "an administrator")
 
 #: Works the bar. An admin can do anything staff can.
 staff_required = _requires(lambda user: user.is_staff, "a staff login")
+
+
+def device_required(control=False):
+    """This has to come from one of the bar's own screens, or from staff.
+
+    A second axis from the three roles above, and a narrower one. Those ask who
+    is making the request; this asks which screen it came from, because the
+    tablet on the counter runs logged out all night and "logged out" is
+    therefore not something the machine has ever been able to refuse.
+
+    `control=True` means the tablet rather than the television: pouring, and
+    the stream of every tag the reader sees. A display device is a dashboard on
+    a wall and has no business with either.
+
+    Staff and admins pass regardless, and so does everybody when the bar has
+    not turned pairing on. See pairing.py for both arguments.
+    """
+    def decorator(view):
+        @wraps(view)
+        def wrapper(*args, **kwargs):
+            # Imported here rather than at the top: pairing.py reads the
+            # options off `app`, and importing it at module scope would put it
+            # in the import cycle this module sits at the bottom of.
+            from bartendro import pairing
+
+            if current_app.config.get('LOGIN_DISABLED'):
+                return view(*args, **kwargs)
+            if not pairing.enforced():
+                return view(*args, **kwargs)
+            # A password outranks a cookie. Somebody who typed one is not
+            # anonymous, which is the only thing pairing is about.
+            if current_user.is_authenticated and current_user.is_staff:
+                return view(*args, **kwargs)
+
+            device = pairing.this_device()
+            if device is None:
+                raise Forbidden("This screen has not been paired with the bar")
+            if control and not device.is_control:
+                raise Forbidden("This screen is a display, not a control")
+            return view(*args, **kwargs)
+        return wrapper
+    return decorator

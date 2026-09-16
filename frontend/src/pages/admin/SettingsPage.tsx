@@ -19,6 +19,7 @@ import {
   Ruler,
   Smartphone,
   Stethoscope,
+  Tablet,
   Users,
   Volume2,
   Wifi,
@@ -42,6 +43,12 @@ const SECTIONS = [
     icon: Nfc,
     title: "Tags",
     detail: "Whether the machine reads NFC, and whether a tag is a glass or a wristband.",
+  },
+  {
+    to: "/admin/devices",
+    icon: Tablet,
+    title: "Screens",
+    detail: "Which browsers are part of the bar, and whether that is asked for.",
   },
   {
     to: "/admin/sounds",

@@ -103,7 +103,10 @@ def test_nobody_logged_in_reads_as_a_guest(bar):
                     'glass_capacity_ml': 0,
                     # This bar has an administrator with a password, so there
                     # is nothing to set up.
-                    'setup_pending': False, 'setup_taken': False}
+                    'setup_pending': False, 'setup_taken': False,
+                    # No screen has been paired and the bar is not asking
+                    # for one, so this browser stands where it always did.
+                    'device': '', 'devices_required': False}
 
 
 def test_a_password_is_not_stored_in_the_clear(bar):

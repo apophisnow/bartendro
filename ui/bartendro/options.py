@@ -114,6 +114,14 @@ bartendro_options = {
     # are drinking out of. Off, because a bar that has not bought wristbands
     # should not be asked which kind of tag it has just seen.
     'nfc_wristbands': False,
+    # Whether a screen has to be paired before it may pour, read tags, or see
+    # how the night is going. Off, because every machine that upgrades into
+    # this already has screens it has never been introduced to, and turning it
+    # on for them would be a bar that stops serving.
+    #
+    # It only ever gates anonymous requests: staff and admins are asked for a
+    # password instead, which is the stronger thing. See bartendro/pairing.py.
+    'devices_must_be_paired': False,
     # What the machine plays, and when. One option per moment rather than a
     # table: there are a handful of them, they are set once and changed
     # rarely, and a table with five rows in it is a table somebody has to

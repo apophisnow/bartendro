@@ -19,6 +19,9 @@ import type {
   DisplayOptions,
   Outcome,
   Session,
+  Device,
+  DeviceRole,
+  PairingOffer,
   PourHistory,
   BacEstimate,
   UserBac,
@@ -103,6 +106,9 @@ const NOBODY: Session = {
   // is not a machine to offer an administrator password to.
   setup_pending: false,
   setup_taken: false,
+  // An unreachable machine is not one to claim a standing with.
+  device: "",
+  devices_required: false,
 };
 
 /**
@@ -125,6 +131,55 @@ export async function finishSetup(name: string, password: string): Promise<Sessi
   });
   if (!res.ok) throw new Error(await explain(res, `Could not set it up: ${res.status}`));
   return res.json();
+}
+
+// --- Paired screens ---
+//
+// Which screen this is, as opposed to who is standing at it. The tablet on the
+// counter runs logged out all night, so "logged out" was never something the
+// machine could refuse -- pairing is how a screen stops being anonymous
+// without being somebody. Off until a bar turns it on.
+
+/** Every screen the bar has paired. Admin only. */
+export async function listDevices(): Promise<Device[]> {
+  const res = await fetch(`${API_BASE}/ws/devices`);
+  if (!res.ok) throw new Error(await explain(res, `Could not read the screens: ${res.status}`));
+  return ((await res.json()) as { devices: Device[] }).devices;
+}
+
+/**
+ * A code to type into a screen standing in front of you.
+ *
+ * The name and the role are settled here rather than by the screen redeeming
+ * it: a screen that could name its own role would name the one that pours.
+ * Shown once -- the machine keeps only a hash.
+ */
+export async function makePairingCode(name: string, role: DeviceRole): Promise<PairingOffer> {
+  const res = await fetch(`${API_BASE}/ws/devices/code`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name, role }),
+  });
+  if (!res.ok) throw new Error(await explain(res, `Could not make a code: ${res.status}`));
+  return res.json();
+}
+
+/** Redeem a code on this screen. Open, because a screen being paired is not
+ * yet anything -- which is the state this gets it out of. */
+export async function pairThisDevice(code: string): Promise<Session> {
+  const res = await fetch(`${API_BASE}/ws/devices/pair`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code }),
+  });
+  if (!res.ok) throw new Error(await explain(res, `Could not pair this screen: ${res.status}`));
+  return res.json();
+}
+
+/** Send a screen back to being anonymous. The row is what its cookie names. */
+export async function revokeDevice(id: number): Promise<void> {
+  const res = await fetch(`${API_BASE}/ws/devices/${id}`, { method: "DELETE" });
+  if (!res.ok) throw new Error(await explain(res, `Could not revoke it: ${res.status}`));
 }
 
 export async function login(name: string, password: string): Promise<Session> {

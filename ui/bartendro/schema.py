@@ -77,6 +77,11 @@ Role = Literal["admin", "staff", "guest"]
 #: built to take -- see bartendro/bac.py.
 Sex = Literal["", "male", "female"]
 
+#: A paired screen. "control" is the tablet people walk up to; "display" shows
+#: the room how the night is going and cannot pour. "" is a browser the bar has
+#: not paired.
+DeviceRole = Literal["", "control", "display"]
+
 
 class Session(BaseModel):
     """Who this browser is logged in as."""
@@ -107,6 +112,65 @@ class Session(BaseModel):
     #: Whether somebody else is already part-way through setting it up. Only
     #: meaningful while `setup_pending`.
     setup_taken: bool = False
+    #: What kind of screen this browser is, if the bar has paired it. "" is an
+    #: unpaired one, which may read the menu and log in and nothing else while
+    #: `devices_required`. Nothing to do with the role above: that is who is
+    #: standing here, this is which screen they are standing at.
+    device: DeviceRole = ""
+    #: Whether the bar is asking screens to be paired at all. Off, `device`
+    #: means nothing and every screen may do what it always could.
+    devices_required: bool = False
+
+
+class Device(BaseModel):
+    """One of the bar's screens, as the list of them shows it."""
+
+    id: int
+    name: str = ""
+    role: DeviceRole = "control"
+    #: Who let it in. Blank if that account has since been deleted.
+    paired_by: str = ""
+    created_at: int = 0
+    last_seen: int = 0
+    #: Whether this is the screen asking. A list that did not say would let
+    #: somebody revoke the tablet they are standing at without realising.
+    is_this_one: bool = False
+
+
+class DeviceList(BaseModel):
+    devices: List[Device] = Field(default_factory=list)
+
+
+class PairingWanted(BaseModel):
+    """What the screen being paired will be called, and what it may do.
+
+    Settled by the admin making the code rather than by the device redeeming
+    it: a screen allowed to name its own role would name the one that pours.
+    """
+
+    name: str
+    role: DeviceRole = "control"
+
+
+class PairingRequest(BaseModel):
+    """A code somebody has typed into a new screen."""
+
+    code: str
+
+
+class PairingOffer(BaseModel):
+    """A code to type into a new screen, shown once and never again.
+
+    Once rather than stored, because it is kept hashed: the point is that a
+    database taken off the machine carries no live codes.
+    """
+
+    code: str
+    #: Unix seconds. The screen showing it can count down rather than letting
+    #: somebody discover it went stale by typing it.
+    expires_at: int
+    name: str = ""
+    role: DeviceRole = "control"
 
 
 class SetupClaimed(BaseModel):
@@ -310,6 +374,12 @@ class SystemOptions(BaseModel):
     nfc_enabled: bool = True
     nfc_glasses: bool = True
     nfc_wristbands: bool = False
+    #: Whether a screen must be paired before it may pour, read tags, or
+    #: see how the night is going. Only ever gates anonymous requests --
+    #: staff and admins are asked for a password instead. Not a display
+    #: option: the drinks screen learns its own standing from the session,
+    #: which it already fetches, rather than from the bar's settings.
+    devices_must_be_paired: bool = False
     sound_glass_claimed: str = "/sounds/chime.mp3"
     sound_glass_unassigned: str = ""
     sound_glass_scanned: str = ""

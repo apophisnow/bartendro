@@ -179,6 +179,85 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ws/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every screen the bar has paired, newest first. */
+        get: operations["get__ws_devices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ws/devices/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A code for the screen standing in front of you.
+         * @description The name and the role are settled here rather than by the device redeeming the code. The admin knows which screen this is; a screen allowed to name its own role would name the one that can pour.
+         */
+        post: operations["post__ws_devices_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ws/devices/pair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Redeem a code, and become one of the bar's screens.
+         * @description Deliberately open, like the login beside it: a screen being paired has no cookie and nobody logged into it, which is the state this gets it out of.
+         *
+         *     Slowed rather than counted, and for the whole machine rather than per caller -- there is no account to count against yet, and Caddy makes every request arrive from the same address. See pairing.Throttle.
+         */
+        post: operations["post__ws_devices_pair"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ws/devices/{device_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Send a screen back to being anonymous.
+         * @description The row is what the cookie names, so deleting it is the whole of revoking: the browser keeps a token that now means nothing, and is told to drop it the next time it asks who it is.
+         */
+        delete: operations["delete__ws_devices_{device_id}"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ws/dispenser/{disp}/off": {
         parameters: {
             query?: never;
@@ -1815,6 +1894,50 @@ export interface components {
             /** Deleted */
             deleted: number;
         };
+        /**
+         * Device
+         * @description One of the bar's screens, as the list of them shows it.
+         */
+        Device: {
+            /**
+             * Created At
+             * @default 0
+             */
+            created_at: number;
+            /** Id */
+            id: number;
+            /**
+             * Is This One
+             * @default false
+             */
+            is_this_one: boolean;
+            /**
+             * Last Seen
+             * @default 0
+             */
+            last_seen: number;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Paired By
+             * @default
+             */
+            paired_by: string;
+            /**
+             * Role
+             * @default control
+             * @enum {string}
+             */
+            role: "" | "control" | "display";
+        };
+        /** DeviceList */
+        DeviceList: {
+            /** Devices */
+            devices: components["schemas"]["Device"][];
+        };
         /** DispenserInfo */
         DispenserInfo: {
             /**
@@ -3263,6 +3386,11 @@ export interface components {
              */
             currency_symbol?: string;
             /**
+             * Devices Must Be Paired
+             * @default false
+             */
+            devices_must_be_paired?: boolean;
+            /**
              * Drink Size
              * @default 150
              */
@@ -3474,6 +3602,55 @@ export interface components {
             message: string;
             /** Ok */
             ok: boolean;
+        };
+        /**
+         * PairingOffer
+         * @description A code to type into a new screen, shown once and never again.
+         *
+         *     Once rather than stored, because it is kept hashed: the point is that a
+         *     database taken off the machine carries no live codes.
+         */
+        PairingOffer: {
+            /** Code */
+            code: string;
+            /** Expires At */
+            expires_at: number;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Role
+             * @default control
+             * @enum {string}
+             */
+            role: "" | "control" | "display";
+        };
+        /**
+         * PairingRequest
+         * @description A code somebody has typed into a new screen.
+         */
+        PairingRequest: {
+            /** Code */
+            code: string;
+        };
+        /**
+         * PairingWanted
+         * @description What the screen being paired will be called, and what it may do.
+         *
+         *     Settled by the admin making the code rather than by the device redeeming
+         *     it: a screen allowed to name its own role would name the one that pours.
+         */
+        PairingWanted: {
+            /** Name */
+            name: string;
+            /**
+             * Role
+             * @default control
+             * @enum {string}
+             */
+            role?: "" | "control" | "display";
         };
         /**
          * PourEntry
@@ -3926,6 +4103,17 @@ export interface components {
             /** Authenticated */
             authenticated: boolean;
             /**
+             * Device
+             * @default
+             * @enum {string}
+             */
+            device: "" | "control" | "display";
+            /**
+             * Devices Required
+             * @default false
+             */
+            devices_required: boolean;
+            /**
              * Glass Capacity Ml
              * @default 0
              */
@@ -4177,6 +4365,11 @@ export interface components {
              * @default $
              */
             currency_symbol: string;
+            /**
+             * Devices Must Be Paired
+             * @default false
+             */
+            devices_must_be_paired: boolean;
             /**
              * Drink Size
              * @default 150
@@ -4975,6 +5168,132 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DebugInfo"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    get__ws_devices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceList"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    post__ws_devices_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PairingWanted"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PairingOffer"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    post__ws_devices_pair: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PairingRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    "delete__ws_devices_{device_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                device_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
                 };
             };
             /** @description Unprocessable Content */

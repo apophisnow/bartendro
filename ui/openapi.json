@@ -451,6 +451,77 @@
         "title": "Deleted",
         "type": "object"
       },
+      "Device": {
+        "description": "One of the bar's screens, as the list of them shows it.",
+        "properties": {
+          "created_at": {
+            "default": 0,
+            "title": "Created At",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_this_one": {
+            "default": false,
+            "title": "Is This One",
+            "type": "boolean"
+          },
+          "last_seen": {
+            "default": 0,
+            "title": "Last Seen",
+            "type": "integer"
+          },
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
+          },
+          "paired_by": {
+            "default": "",
+            "title": "Paired By",
+            "type": "string"
+          },
+          "role": {
+            "default": "control",
+            "enum": [
+              "",
+              "control",
+              "display"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "created_at",
+          "id",
+          "is_this_one",
+          "last_seen",
+          "name",
+          "paired_by",
+          "role"
+        ],
+        "title": "Device",
+        "type": "object"
+      },
+      "DeviceList": {
+        "properties": {
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/Device"
+            },
+            "title": "Devices",
+            "type": "array"
+          }
+        },
+        "required": [
+          "devices"
+        ],
+        "title": "DeviceList",
+        "type": "object"
+      },
       "DispenserInfo": {
         "properties": {
           "connected": {
@@ -2444,6 +2515,11 @@
             "title": "Currency Symbol",
             "type": "string"
           },
+          "devices_must_be_paired": {
+            "default": false,
+            "title": "Devices Must Be Paired",
+            "type": "boolean"
+          },
           "drink_size": {
             "default": 150,
             "title": "Drink Size",
@@ -2684,6 +2760,80 @@
           "ok"
         ],
         "title": "Outcome",
+        "type": "object"
+      },
+      "PairingOffer": {
+        "description": "A code to type into a new screen, shown once and never again.\n\nOnce rather than stored, because it is kept hashed: the point is that a\ndatabase taken off the machine carries no live codes.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "expires_at": {
+            "title": "Expires At",
+            "type": "integer"
+          },
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
+          },
+          "role": {
+            "default": "control",
+            "enum": [
+              "",
+              "control",
+              "display"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "expires_at",
+          "name",
+          "role"
+        ],
+        "title": "PairingOffer",
+        "type": "object"
+      },
+      "PairingRequest": {
+        "description": "A code somebody has typed into a new screen.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "PairingRequest",
+        "type": "object"
+      },
+      "PairingWanted": {
+        "description": "What the screen being paired will be called, and what it may do.\n\nSettled by the admin making the code rather than by the device redeeming\nit: a screen allowed to name its own role would name the one that pours.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "role": {
+            "default": "control",
+            "enum": [
+              "",
+              "control",
+              "display"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "PairingWanted",
         "type": "object"
       },
       "PourEntry": {
@@ -3351,6 +3501,21 @@
             "title": "Authenticated",
             "type": "boolean"
           },
+          "device": {
+            "default": "",
+            "enum": [
+              "",
+              "control",
+              "display"
+            ],
+            "title": "Device",
+            "type": "string"
+          },
+          "devices_required": {
+            "default": false,
+            "title": "Devices Required",
+            "type": "boolean"
+          },
           "glass_capacity_ml": {
             "default": 0,
             "title": "Glass Capacity Ml",
@@ -3394,6 +3559,8 @@
         },
         "required": [
           "authenticated",
+          "device",
+          "devices_required",
           "glass_capacity_ml",
           "photo",
           "role",
@@ -3688,6 +3855,11 @@
             "title": "Currency Symbol",
             "type": "string"
           },
+          "devices_must_be_paired": {
+            "default": false,
+            "title": "Devices Must Be Paired",
+            "type": "boolean"
+          },
           "drink_size": {
             "default": 150,
             "title": "Drink Size",
@@ -3880,6 +4052,7 @@
           "bill_murray",
           "bill_murray_chance",
           "currency_symbol",
+          "devices_must_be_paired",
           "drink_size",
           "guest_idle_seconds",
           "guests_may_add_glasses",
@@ -4721,6 +4894,161 @@
           }
         },
         "summary": "The machine's own account of itself, for when it is misbehaving.",
+        "tags": []
+      }
+    },
+    "/ws/devices": {
+      "get": {
+        "description": "",
+        "operationId": "get__ws_devices",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Every screen the bar has paired, newest first.",
+        "tags": []
+      }
+    },
+    "/ws/devices/code": {
+      "post": {
+        "description": "The name and the role are settled here rather than by the device redeeming the code. The admin knows which screen this is; a screen allowed to name its own role would name the one that can pour.",
+        "operationId": "post__ws_devices_code",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairingWanted"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairingOffer"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "A code for the screen standing in front of you.",
+        "tags": []
+      }
+    },
+    "/ws/devices/pair": {
+      "post": {
+        "description": "Deliberately open, like the login beside it: a screen being paired has no cookie and nobody logged into it, which is the state this gets it out of.\n\nSlowed rather than counted, and for the whole machine rather than per caller -- there is no account to count against yet, and Caddy makes every request arrive from the same address. See pairing.Throttle.",
+        "operationId": "post__ws_devices_pair",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Redeem a code, and become one of the bar's screens.",
+        "tags": []
+      }
+    },
+    "/ws/devices/{device_id}": {
+      "delete": {
+        "description": "The row is what the cookie names, so deleting it is the whole of revoking: the browser keeps a token that now means nothing, and is told to drop it the next time it asks who it is.",
+        "operationId": "delete__ws_devices_{device_id}",
+        "parameters": [
+          {
+            "description": "",
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Send a screen back to being anonymous.",
         "tags": []
       }
     },
