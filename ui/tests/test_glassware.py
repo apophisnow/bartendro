@@ -117,6 +117,34 @@ def test_a_shape_that_does_not_exist_is_refused(bar):
     assert tap(bar, '04A224B1', 999).status_code == 400
 
 
+def test_an_old_glass_can_be_given_a_shape_without_losing_itself(bar):
+    """The reason this is an update and not a fresh row. Glasses entered
+    before shapes existed have a history of pours behind them, and
+    re-entering one would leave that pointing at a glass nobody has."""
+    gid = tap(bar, '04A224B1').get_json()['id']
+    rocks = add_type(bar, 'Rocks', 300)
+
+    res = bar.post('/ws/glasses/%d' % gid,
+                   json={'type_id': rocks, 'capacity_ml': 300})
+    assert res.status_code == 200
+
+    db.session.expire_all()
+    glass = db.session.query(Glass).one()
+    assert glass.id == gid, "the same row, so its pours still find it"
+    assert glass.type_id == rocks
+    assert glass.capacity_ml == 300
+
+
+def test_a_shape_can_be_taken_off_a_glass_again(bar):
+    rocks = add_type(bar, 'Rocks', 300)
+    gid = tap(bar, '04A224B1', rocks).get_json()['id']
+
+    bar.post('/ws/glasses/%d' % gid, json={'type_id': 0})
+
+    db.session.expire_all()
+    assert db.session.get(Glass, gid).type_id is None
+
+
 # --- in and out of service ---------------------------------------------------
 
 def test_a_glass_scans_into_the_sink_and_back(bar):

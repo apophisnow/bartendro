@@ -61,13 +61,13 @@ type Mode =
 const SERVICE_MODES = [
   { state: "washing", label: "To the sink", said: "in the sink" },
   { state: "in", label: "Back in service", said: "back in service" },
-  { state: "gone", label: "Broken or lost", said: "written off" },
+  { state: "gone", label: "Broken", said: "written off" },
 ] as const;
 
 /** Where a glass is, in the words somebody behind the bar would use. */
 function whereabouts(glass: Glass): string {
   if (glass.service === "washing") return "in the sink";
-  if (glass.service === "gone") return "broken or lost";
+  if (glass.service === "gone") return "out of circulation";
   if (!glass.held_by) return "on the shelf";
   const hours = Math.floor((Date.now() / 1000 - glass.claimed_at) / 3600);
   return hours < 1 ? `with ${glass.held_by.name}` : `with ${glass.held_by.name}, ${hours}h`;
@@ -95,6 +95,9 @@ export default function GlassesPage() {
   //: crate can see it is working without counting the list.
   const [tally, setTally] = useState(0);
   const [shape, setShape] = useState({ name: "", capacity_ml: 300 });
+  //: A glass tapped in add mode that the machine already knows. Held here
+  //: until somebody says whether it should take the shape being added.
+  const [reshaping, setReshaping] = useState<Glass | null>(null);
   const [simulated, setSimulated] = useState("");
   // Whether the device looking at this page can read a tag itself. Settled
   // once: it cannot change without a reload, and it decides whether this page
@@ -109,6 +112,9 @@ export default function GlassesPage() {
   // Same reason: the scan handler is set up once and would otherwise close
   // over whichever mode was showing when the page loaded.
   const running = useRef<Mode>(null);
+  // Said once and then meant for the rest of the run: a crate of old glasses
+  // is not forty dialogs.
+  const reshapeAll = useRef(false);
 
   const load = useCallback(() => {
     fetchGlasses()
@@ -127,9 +133,30 @@ export default function GlassesPage() {
   /** The one place the mode moves, so the ref and the tally move with it. */
   const pick = (next: Mode) => {
     running.current = next;
+    reshapeAll.current = false;
     setMode(next);
     setTally(0);
   };
+
+  /**
+   * Give a glass already on the shelf the shape being added.
+   *
+   * An update rather than a fresh row, which is the whole point: the glasses
+   * entered before shapes existed have a history of pours behind them, and
+   * re-entering one would leave that pointing at a glass nobody has.
+   */
+  const reshape = useCallback(
+    async (glass: Glass, typeId: number) => {
+      const kind = types.find((t) => t.id === typeId);
+      await saveGlass(glass.id, {
+        type_id: typeId,
+        capacity_ml: kind?.capacity_ml ?? glass.capacity_ml,
+      });
+      setTally((n) => n + 1);
+      load();
+    },
+    [load, types]
+  );
 
   // Tapping a glass here is how one gets entered, and how you find out which
   // of them you are holding.
@@ -156,8 +183,12 @@ export default function GlassesPage() {
           if (now.kind === "add") {
             // A tag already entered is not an error worth stopping a crate
             // for -- it is a glass somebody tapped twice.
+            // One the machine already knows. Almost always a glass entered
+            // before shapes existed, being given one -- so it is offered
+            // rather than refused, and its pours stay where they are.
             if (match) {
-              toast.info(`Already entered: ${match.label || match.nfc_uid}`);
+              if (reshapeAll.current) await reshape(match, now.typeId);
+              else setReshaping(match);
               return;
             }
             await createGlass({ nfc_uid: uid, label: "", type_id: now.typeId });
@@ -170,7 +201,7 @@ export default function GlassesPage() {
           toast.error((err as Error).message);
         }
       }),
-    [load]
+    [load, reshape]
   );
 
   const save = async () => {
@@ -249,6 +280,10 @@ export default function GlassesPage() {
       </div>
     );
   }
+
+  /** The shape the dialog is offering, when one is being added. */
+  const addingShape =
+    mode?.kind === "add" ? (types.find((t) => t.id === mode.typeId) ?? null) : null;
 
   const inService = glasses.filter((g) => g.service === "in");
   const washing = glasses.filter((g) => g.service === "washing");
@@ -377,7 +412,7 @@ export default function GlassesPage() {
                   {t.in_service} on the shelf
                 </span>
                 {t.washing > 0 && <span className="block">{t.washing} in the sink</span>}
-                {t.gone > 0 && <span className="block">{t.gone} broken or lost</span>}
+                {t.gone > 0 && <span className="block">{t.gone} out of circulation</span>}
               </span>
               <Button
                 variant="ghost"
@@ -545,9 +580,9 @@ export default function GlassesPage() {
       {retired.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">Retired</CardTitle>
+            <CardTitle className="text-lg">Out of circulation</CardTitle>
             <p className="text-xs text-muted-foreground">
-              Broken or lost. Kept, so the drinks poured into them stay attributed.
+              Kept, so the drinks poured into them stay attributed.
             </p>
           </CardHeader>
           <CardContent className="space-y-2">
@@ -678,6 +713,48 @@ export default function GlassesPage() {
               onClick={() => act(() => releaseAllGlasses(), "Everything back on the shelf")}
             >
               Clear them
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* A glass the machine already knows, tapped while a shape is being
+          added. Offered rather than refused: these are the glasses entered
+          before shapes existed, and they have pours behind them. */}
+      <AlertDialog open={reshaping !== null} onOpenChange={(open) => !open && setReshaping(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {reshaping?.label ? `Glass ${reshaping.label}` : "That glass"} is already entered
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              Make it {addingShape?.name}, {units.volume(addingShape?.capacity_ml ?? 0)}? It keeps
+              its tag and every drink poured into it.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Leave it</AlertDialogCancel>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                reshapeAll.current = true;
+                const glass = reshaping;
+                setReshaping(null);
+                if (glass && addingShape) {
+                  act(() => reshape(glass, addingShape.id), "Updated. The rest will follow.");
+                }
+              }}
+            >
+              Update every one I tap
+            </Button>
+            <AlertDialogAction
+              onClick={() => {
+                const glass = reshaping;
+                setReshaping(null);
+                if (glass && addingShape) act(() => reshape(glass, addingShape.id), "Updated");
+              }}
+            >
+              Update it
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

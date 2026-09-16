@@ -9,8 +9,10 @@ IN_SERVICE = 'in'
 #: In the dishwasher or the sink. Out of circulation for the evening and back
 #: by the next one.
 WASHING = 'washing'
-#: Broken, or it never came back. Out of circulation and not counted as stock,
-#: but still a row, because the drinks poured into it happened.
+#: Out of circulation for good. Reached by tapping a glass, which means it
+#: broke -- a lost one cannot be tapped, and is marked from the list when
+#: somebody notices it has not come back. Still a row either way, because the
+#: drinks poured into it happened.
 GONE = 'gone'
 
 SERVICE_STATES = (IN_SERVICE, WASHING, GONE)
