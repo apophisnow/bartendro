@@ -15,6 +15,7 @@ import pytest
 
 from bartendro import app, db
 from bartendro.model.glass import Glass
+from bartendro.model.tag import Tag
 from bartendro.model.pour import Pour
 from bartendro.model.user import (User, ROLE_ADMIN, ROLE_GUEST,
                                   ROLE_STAFF)
@@ -56,7 +57,9 @@ def uid_of(glass_id):
 
 
 def glass_id(uid):
-    return db.session.query(Glass).filter_by(nfc_uid=uid).one().id
+    # Through the tag, which is where a uid lives now: one number has to be
+    # unique across glasses and wristbands together.
+    return db.session.query(Tag).filter_by(uid=uid).one().glass_id
 
 
 def as_admin(client):
@@ -377,7 +380,7 @@ def test_a_bar_can_keep_its_glasses_to_itself(bar, options):
 
     code, _ = claim(bar, '0f:ee:00:02', 'Robin')
     assert code == 403, "somebody behind the bar has to add it"
-    assert db.session.query(Glass).filter_by(nfc_uid='0FEE0002').first() is None
+    assert db.session.query(Tag).filter_by(uid='0FEE0002').first() is None
 
     # A glass that was entered is still claimable, which is the whole point of
     # the setting rather than it being a way to switch guests off.

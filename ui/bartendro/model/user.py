@@ -43,6 +43,16 @@ class User(UserMixin, db.Model):
     #: Null means there is no password, not that the password is blank. Only a
     #: guest may be in that state.
     password_hash = Column(UnicodeText)
+    #: A short secret for logging in by wristband. The band is the username,
+    #: not the password -- a tag's number is readable by any phone that gets
+    #: near it, so on its own it identifies and proves nothing. Staff supply
+    #: this as well; a guest, who is authenticated without being authorised,
+    #: does not need one.
+    #:
+    #: Hashed like the password and kept apart from it: a full password typed
+    #: on a tablet behind a bar is the thing the band exists to avoid, and
+    #: reusing the password would make the two as strong as the weaker.
+    pin_hash = Column(UnicodeText)
     #: Optional, and nothing reads it yet: nobody logs in with it and nothing
     #: is sent to it. Not unique, because a claim at the welcome screen must
     #: not fail for a reason somebody standing at a drinks machine cannot act
@@ -119,6 +129,25 @@ class User(UserMixin, db.Model):
     @property
     def has_password(self):
         return bool(self.password_hash)
+
+    def set_pin(self, raw):
+        """Give this user a PIN, or blank to take it away."""
+        self.pin_hash = generate_password_hash(raw) if raw else None
+
+    def check_pin(self, raw):
+        """Whether `raw` is this user's PIN.
+
+        False when there is none, for the same reason check_password is: a
+        staff member who has not set one logs in the way they always did, and
+        must not be reachable by tapping a band and guessing nothing.
+        """
+        if not self.pin_hash:
+            return False
+        return check_password_hash(self.pin_hash, raw)
+
+    @property
+    def has_pin(self):
+        return bool(self.pin_hash)
 
     # --- roles ---------------------------------------------------------------
 

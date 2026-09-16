@@ -26,6 +26,7 @@ from bartendro.model.drink import Drink
 from bartendro.model.drink_ingredient import DrinkIngredient
 from bartendro.model.drink_name import DrinkName
 from bartendro.model.glass import Glass
+from bartendro.model.tag import Tag
 from bartendro.model.ingredient import Ingredient
 
 EAGLE_RARE = 3
@@ -137,7 +138,8 @@ def test_somebody_holding_no_glass_has_no_ceiling(bar):
     res = bar.client.post('/ws/glasses/claim',
                           json={'nfc_uid': UNMEASURED, 'name': 'Sam'})
     assert res.status_code == 200
-    db.session.query(Glass).filter_by(nfc_uid=UNMEASURED).one().user_id = None
+    held = db.session.query(Tag).filter_by(uid=UNMEASURED).one().glass_id
+    db.session.get(Glass, held).user_id = None
     db.session.commit()
 
     assert pour(bar, eagle=400, titos=400).status_code == 200

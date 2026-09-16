@@ -56,6 +56,7 @@ from bartendro.model.option import Option
 # Who drank what, and out of which glass.
 from bartendro.model.glass import Glass
 from bartendro.model.glass_type import GlassType
+from bartendro.model.tag import Tag
 from bartendro.model.user import User
 from bartendro.model.pour import Pour, PourIngredient
 
@@ -91,6 +92,18 @@ Ingredient.children = relationship(
     backref=backref("parent", remote_side=[Ingredient.id]),
     foreign_keys=[Ingredient.parent_id],
 )
+# The tag in a glass's base, and the bands somebody has been given. One tag
+# table so a uid means one thing; see model/tag.py.
+#
+# Deleted with what they belong to, rather than left behind: a tag pointing at
+# neither a glass nor a person is exactly what the check constraint forbids,
+# and a uid still claimed by nothing would block the next glass that wanted it.
+Glass.tag = relationship(Tag, backref=backref("glass"), uselist=False,
+                         cascade="all, delete-orphan")
+User.bands = relationship(Tag, backref=backref("wearer"),
+                          primaryjoin="User.id == Tag.user_id",
+                          cascade="all, delete-orphan")
+
 # The shape a glass is. Only a default for its capacity and a way to count
 # the shelf by shape -- nothing at pour time reads it.
 Glass.type = relationship(GlassType, backref=backref("glasses"))

@@ -33,9 +33,10 @@ class Glass(db.Model):
 
     __tablename__ = 'glass'
     id = Column(Integer, primary_key=True)
-    #: As the reader reports it, uppercase hex without separators. Unique: one
-    #: tag is one glass, and scanning the same tag twice must find the same row.
-    nfc_uid = Column(UnicodeText, nullable=False, unique=True)
+    # The tag in its base is a row in `tag`, not a column here: a uid has to
+    # be unique across glasses and wristbands together, and a number kept in
+    # two tables is unique in each and ambiguous between them. `nfc_uid`
+    # below still reads as it always did.
     #: What is printed on it, if anything -- "7", "the tall one". For staff.
     label = Column(UnicodeText, nullable=False, default='')
     #: Filled to the brim, in ml. What a pour can be measured against, so the
@@ -62,7 +63,12 @@ class Glass(db.Model):
 
     def __init__(self, nfc_uid='', label='', capacity_ml=0, created_at=0,
                  type_id=None):
-        self.nfc_uid = nfc_uid
+        # Imported here rather than at the top: tag.py is about glasses and
+        # users both, and importing it from either at module level orders the
+        # two by hand.
+        from bartendro.model.tag import Tag
+
+        self.tag = Tag(nfc_uid, created_at=created_at)
         self.label = label
         self.capacity_ml = capacity_ml
         self.type_id = type_id
@@ -70,6 +76,11 @@ class Glass(db.Model):
         self.created_at = created_at
         self.user_id = None
         self.claimed_at = 0
+
+    @property
+    def nfc_uid(self):
+        """The tag in its base, as the reader reports it."""
+        return self.tag.uid if self.tag else ''
 
     def __repr__(self):
         return "<Glass(%s,'%s')>" % (self.id or -1, self.label or self.nfc_uid)

@@ -29,6 +29,7 @@ from bartendro.auth import staff_required
 from bartendro.model.glass import (Glass, GONE, IN_SERVICE,
                                    SERVICE_STATES, WASHING)
 from bartendro.model.glass_type import GlassType
+from bartendro.model.tag import Tag
 from bartendro.model.pour import Pour
 from bartendro.model.user import User, ROLE_GUEST
 from bartendro.schema import (Ok, Glass as GlassOut, GlassClaim, GlassDraft,
@@ -84,6 +85,38 @@ def held_glass(user, now=None):
                     Glass.claimed_at > now - CLAIM_SECONDS)
             .order_by(Glass.claimed_at.desc())
             .first())
+
+
+def tag_for(uid):
+    """Whatever that number means to this bar: a glass, a band, or nothing.
+
+    Retired tags do not answer. A band cut off at the end of a night is not a
+    way back in, and a sticker peeled off a broken glass is not a glass.
+    """
+    return (db.session.query(Tag)
+            .filter(Tag.uid == uid, Tag.retired == False)  # noqa: E712
+            .first())
+
+
+def glass_with_tag(uid, in_service_only=False):
+    """The glass that tag is stuck to, or None. A band is not a glass."""
+    tag = tag_for(uid)
+    if tag is None or tag.glass_id is None:
+        return None
+    glass = db.session.get(Glass, tag.glass_id)
+    if in_service_only and glass is not None and glass.service != IN_SERVICE:
+        return None
+    return glass
+
+
+def _refuse_a_taken_tag(uid, glass=None):
+    """A uid means one thing. Say which, so the message is worth reading."""
+    taken = tag_for(uid)
+    if taken is None or (glass is not None and taken.glass_id == glass.id):
+        return
+    if taken.is_band:
+        raise Conflict("That tag is somebody's wristband")
+    raise Conflict("That tag is already on a glass")
 
 
 def _set_service(glass, state):
@@ -186,9 +219,7 @@ def ws_scan():
     if not uid:
         raise BadRequest("That scan carried no tag")
 
-    glass = (db.session.query(Glass)
-             .filter(Glass.nfc_uid == uid, Glass.service == IN_SERVICE)
-             .first())
+    glass = glass_with_tag(uid, in_service_only=True)
     if glass is None:
         return ScanResult(status='unknown', nfc_uid=uid, session=session_for())
 
@@ -237,7 +268,7 @@ def ws_glass_claim():
     if not uid:
         raise BadRequest("That scan carried no tag")
 
-    glass = db.session.query(Glass).filter(Glass.nfc_uid == uid).first()
+    glass = glass_with_tag(uid)
     if glass is None:
         # Tolerates options not being loaded, as the pour path does: a
         # startup failure should show as the startup error it is, not as a
@@ -424,8 +455,7 @@ def ws_glass_create():
     uid = normalise(draft.nfc_uid)
     if not uid:
         raise BadRequest("A glass needs the tag that is in it")
-    if db.session.query(Glass).filter(Glass.nfc_uid == uid).first():
-        raise Conflict("That tag is already on a glass")
+    _refuse_a_taken_tag(uid)
 
     # A shape says how big one is, so a crate of tumblers is "rocks" once and
     # then forty taps. Stamped on rather than looked up later: see the model.
@@ -456,11 +486,8 @@ def ws_glass_save(glass_id):
         uid = normalise(draft.nfc_uid)
         if not uid:
             raise BadRequest("A glass needs the tag that is in it")
-        clash = (db.session.query(Glass)
-                 .filter(Glass.nfc_uid == uid, Glass.id != glass.id).first())
-        if clash:
-            raise Conflict("That tag is already on a glass")
-        glass.nfc_uid = uid
+        _refuse_a_taken_tag(uid, glass)
+        glass.tag.uid = uid
     if 'label' in sent:
         glass.label = draft.label.strip()
     if 'capacity_ml' in sent:
@@ -495,8 +522,9 @@ def ws_glass_service():
     if not uid:
         raise BadRequest("That scan carried no tag")
 
-    glass = db.session.query(Glass).filter(Glass.nfc_uid == uid).first()
+    glass = glass_with_tag(uid)
     if glass is None:
+        _refuse_a_taken_tag(uid)
         glass = Glass(uid, '', 0, int(time()))
         db.session.add(glass)
         db.session.flush()
