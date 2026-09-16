@@ -178,9 +178,7 @@ export default function HomePage() {
           find. The overlay owns every tap; with "log in to dispense" on it is
           up from the start, because a menu you can browse but not pour from is
           a worse answer than being asked for a name. */}
-      <WelcomeOverlay
-        required={Boolean(display.must_login_to_dispense) && !session.authenticated}
-      />
+      <WelcomeOverlay mustLogin={Boolean(display.must_login_to_dispense)} />
 
       {/* A drink nobody chose, poured on purpose. Owns the warning and the
           pour, so the surprise does not turn into an errand. */}

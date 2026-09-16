@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { shouldShow, shouldAskAgain } from "./welcome";
+import { asking, shouldShow, shouldAskAgain } from "./welcome";
 
 describe("whether to ask who is pouring", () => {
   it("asks when the bar needs a name and nobody has given one", () => {
@@ -36,27 +36,58 @@ describe("whether waving it away still counts", () => {
   });
 });
 
-describe("an evening at a machine that needs a name", () => {
-  /** The overlay's own state, driven the way the component drives it. */
-  function machine() {
-    let waved = false;
-    let required = true;
-    return {
-      showing: () => shouldShow(false, required, waved),
-      wave: () => {
-        waved = true;
-      },
-      /** Logging in and out is the only thing that moves `required`. */
-      setLoggedIn(inside: boolean) {
-        const was = required;
-        required = !inside;
-        if (shouldAskAgain(was, required)) waved = false;
-      },
-    };
-  }
+describe("how a machine asks", () => {
+  it("asks at once when nothing pours without a name", () => {
+    expect(asking(true, false)).toBe("now");
+  });
 
-  it("asks the next person after the last one is logged out", () => {
-    const bar = machine();
+  it("waits for a quiet spell when anybody may pour", () => {
+    // In front of a menu the machine will happily pour from, the question is
+    // an invitation. Putting it up unprompted is just taking the menu away.
+    expect(asking(false, false)).toBe("when-idle");
+  });
+
+  it("has nothing to ask somebody already logged in", () => {
+    expect(asking(true, true)).toBe("never");
+    expect(asking(false, true)).toBe("never");
+  });
+});
+
+/** The overlay's own state, driven the way the component drives it. */
+function machine(mustLogin: boolean) {
+  let waved = false;
+  let open = false;
+  let inside = false;
+
+  const required = () => asking(mustLogin, inside) === "now";
+  const inviting = () => asking(mustLogin, inside) === "when-idle";
+  let asked = required();
+
+  return {
+    showing: () => shouldShow(open, required(), waved),
+    wave() {
+      waved = true;
+      open = false;
+    },
+    setLoggedIn(next: boolean) {
+      inside = next;
+      if (shouldAskAgain(asked, required())) {
+        waved = false;
+        open = false;
+      }
+      asked = required();
+    },
+    /** Left untouched for the bar's idle period. */
+    goQuiet() {
+      if (required() && waved) waved = false;
+      if (inviting() && !open) open = true;
+    },
+  };
+}
+
+describe("an evening at a machine that needs a name", () => {
+  it("asks the next person the moment the last one is logged out", () => {
+    const bar = machine(true);
     expect(bar.showing()).toBe(true);
 
     // Somebody waves it away to read the menu, then taps a glass after all.
@@ -65,10 +96,45 @@ describe("an evening at a machine that needs a name", () => {
     bar.setLoggedIn(true);
     expect(bar.showing()).toBe(false);
 
-    // They wander off and the idle clock logs them out. The machine has
-    // changed hands, so the wave-away they made stops counting -- without
-    // this the next person inherits a cleared screen and pours on their tab.
+    // The idle clock logs them out. Nothing pours without a name, so the
+    // question is up again straight away -- not after another wait, which
+    // would leave a machine that cannot pour also refusing to say why.
     bar.setLoggedIn(false);
+    expect(bar.showing()).toBe(true);
+  });
+});
+
+describe("an evening at a machine that pours for anybody", () => {
+  it("stays out of the way until the machine is left alone", () => {
+    const bar = machine(false);
+    expect(bar.showing()).toBe(false);
+
+    bar.goQuiet();
+    expect(bar.showing()).toBe(true);
+  });
+
+  it("takes no for an answer, and asks the next person anyway", () => {
+    const bar = machine(false);
+    bar.goQuiet();
+    bar.wave();
+    expect(bar.showing()).toBe(false);
+
+    // Whoever declined it has walked off. The next one at the bar is worth
+    // asking, or their drinks go down as nobody's.
+    bar.goQuiet();
+    expect(bar.showing()).toBe(true);
+  });
+
+  it("does not pounce the moment a guest is logged out", () => {
+    // The difference from the other bar, and the whole point of the two
+    // modes: here a logout is not an emergency, because the next person can
+    // pour regardless. The invitation waits its turn.
+    const bar = machine(false);
+    bar.setLoggedIn(true);
+    bar.setLoggedIn(false);
+    expect(bar.showing()).toBe(false);
+
+    bar.goQuiet();
     expect(bar.showing()).toBe(true);
   });
 });

@@ -1,10 +1,32 @@
 /**
  * When the machine asks who is pouring.
  *
- * Two decisions, kept out of the overlay so they can be read and tested
- * without a DOM: whether the question belongs on screen, and when waving it
- * away stops counting.
+ * Kept out of the overlay so the rules can be read and tested without a DOM.
  */
+
+/** How a machine asks who is pouring. */
+export type Asking =
+  /** Nothing pours without a name and there is not one. Up, and it stays up. */
+  | "now"
+  /** Anybody may pour, so the question is an invitation and not a gate. */
+  | "when-idle"
+  /** Somebody is logged in. Nothing to ask. */
+  | "never";
+
+/**
+ * How this machine should be asking, if at all.
+ *
+ * The two bars want opposite things from the same modal. One will not pour
+ * for a stranger, so the question is the first thing on the screen and being
+ * without an answer is the problem. The other pours for anybody, so the same
+ * modal in front of the menu is just something in the way -- there it waits
+ * for the machine to be left alone, which is its only clue that the person it
+ * was talking to has gone and somebody new is standing there.
+ */
+export function asking(mustLogin: boolean, authenticated: boolean): Asking {
+  if (authenticated) return "never";
+  return mustLogin ? "now" : "when-idle";
+}
 
 /**
  * Whether the overlay belongs on screen.

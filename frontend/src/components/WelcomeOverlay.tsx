@@ -8,7 +8,7 @@ import { useIdle } from "@/hooks/useIdle";
 import { useScrollLock } from "@/hooks/useScrollLock";
 import type { Glass, Sex } from "@/types";
 import { useUnits } from "@/hooks/useUnits";
-import { shouldAskAgain, shouldShow } from "@/lib/welcome";
+import { asking, shouldAskAgain, shouldShow } from "@/lib/welcome";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,12 +30,23 @@ import { Camera, Nfc } from "lucide-react";
  *   unknown    nothing carries that tag, and nobody at a drinks menu can do
  *              anything about it. A message, not a screen.
  *
- * `required` is the machine's "log in before pouring" setting. With it on the
- * overlay is up from the start -- but it can be waved away, because somebody
- * who only wants to read the menu should be able to, and because a screen with
- * no way past it also has no way to the button staff log in with.
+ * `mustLogin` is the machine's "log in before pouring" setting, and the two
+ * settings want opposite things from this modal:
  *
- * Waving it away is not permanent. It comes back once whoever did it stops
+ *   on   nothing pours without a name, so the question is up from the moment
+ *        there is nobody to answer it -- including the moment somebody logs
+ *        out, by hand or by the idle clock.
+ *   off  anybody may pour, so the same modal in front of the menu is only in
+ *        the way. It waits for the machine to be left alone and then invites
+ *        the next person to tap, which is worth having because a drink poured
+ *        by a glass nobody tapped is a drink attributed to nobody.
+ *
+ * Either way it can be waved away, because somebody who only wants to read the
+ * menu should be able to, and because a screen with no way past it also has no
+ * way to the button staff log in with.
+ *
+ * Waving it away is not permanent. With the setting off it comes back on the
+ * next quiet spell. With it on it comes back once whoever did it stops
  * touching the machine, on the same clock that logs an idle guest out: the
  * person who dismissed it has walked off, and the next one at the bar should
  * be asked who they are rather than inheriting a screen somebody else cleared.
@@ -58,7 +69,7 @@ const SEXES: { value: Sex; label: string }[] = [
   { value: "", label: "Rather not" },
 ];
 
-export default function WelcomeOverlay({ required }: { required: boolean }) {
+export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
   const [stage, setStage] = useState<Stage>({ at: "waiting" });
   const [open, setOpen] = useState(false);
   //: Waved away by somebody who only wants to read the menu. Cleared again the
@@ -73,10 +84,19 @@ export default function WelcomeOverlay({ required }: { required: boolean }) {
   const [photo, setPhoto] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const camera = useRef<HTMLInputElement>(null);
-  const { refresh } = useAuth();
+  const { refresh, session } = useAuth();
+  // Which of the two the machine is doing right now. Nobody logged in is the
+  // premise of both; the setting decides whether that is a problem or an
+  // opportunity.
+  const mode = asking(mustLogin, session.authenticated);
+  const required = mode === "now";
+  const inviting = mode === "when-idle";
   const chime = useChime(CHIME);
   const { options: display } = useDisplayOptions();
   const units = useUnits();
+  //: One clock for every "is this still the same person?" question the
+  //: machine asks, the guest logout included. The bar sets it once.
+  const idleSeconds = Number(display.guest_idle_seconds ?? 0);
   const guestsMayAdd = Boolean(display.guests_may_add_glasses);
   // Which fields the bar has asked for. A name is never among them: without
   // one there is nobody to attribute a drink to.
@@ -212,9 +232,17 @@ export default function WelcomeOverlay({ required }: { required: boolean }) {
   // Back it comes, once whoever waved it away stops using the machine. Same
   // clock as the guest logout: both are asking whether this is still the same
   // person standing here.
-  useIdle(required && waved, Number(display.guest_idle_seconds ?? 0), () => {
+  useIdle(required && waved, idleSeconds, () => {
     setWaved(false);
     reset();
+  });
+
+  // And on a machine that pours for anybody, the same quiet spell is the cue
+  // to offer the question rather than to restore it. Held back while the
+  // overlay is already up: it is an invitation, and repeating one at somebody
+  // who is looking straight at it would only take the menu away again.
+  useIdle(inviting && !open, idleSeconds, () => {
+    openFor({ at: "waiting" });
   });
 
   const showing = shouldShow(open, required, waved);
@@ -240,11 +268,13 @@ export default function WelcomeOverlay({ required }: { required: boolean }) {
             <p className="text-sm text-muted-foreground">
               Hold it against the reader and the machine will know whose drinks are whose.
             </p>
-            {required && (
-              <Button variant="ghost" size="sm" className="mt-1" onClick={close}>
-                Just looking
-              </Button>
-            )}
+            {/* Always, now that the machine can put this up by itself: an
+                invitation nobody can decline is an obstruction, and this is
+                also the only way back to the menu and to the button staff log
+                in with. */}
+            <Button variant="ghost" size="sm" className="mt-1" onClick={close}>
+              Just looking
+            </Button>
           </div>
         )}
 
