@@ -6,6 +6,7 @@ import { useLiveOptions } from "@/hooks/useLiveOptions";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import type { Sound } from "@/types";
 import { Button } from "@/components/ui/button";
+import HintButton from "@/components/HintButton";
 
 /**
  * What the machine says, and when.
@@ -95,7 +96,7 @@ export default function SoundsPage() {
     try {
       await uploadSound(file);
       await load();
-      toast.success(`${file.name} added. Put it on a moment to hear it.`);
+      toast.success(`${file.name} added`);
     } catch (err) {
       toast.error((err as Error).message);
     } finally {
@@ -129,12 +130,21 @@ export default function SoundsPage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6 p-4">
-      <section className="space-y-1">
+      {/* The one thing on this page that is not a choice between clips, so it
+          sits at the top rather than under the list it feeds. */}
+      <section className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-bold">Sounds</h1>
-        <p className="text-sm text-muted-foreground">
-          What the machine says, and when. Every moment can be silent, which is a setting and not a
-          fault.
-        </p>
+        <input
+          ref={picker}
+          type="file"
+          accept="audio/*"
+          className="hidden"
+          onChange={(e) => void add(e.target.files?.[0])}
+        />
+        <Button variant="secondary" disabled={busy} onClick={() => picker.current?.click()}>
+          <Upload className="mr-1.5 h-4 w-4" />
+          Add custom sound
+        </Button>
       </section>
 
       <section className="space-y-3">
@@ -142,8 +152,10 @@ export default function SoundsPage() {
           const chosen = String(options[moment.key] ?? "");
           return (
             <div key={moment.key} className="rounded-lg border bg-card p-3">
-              <div className="text-sm font-medium">{moment.title}</div>
-              <p className="mt-0.5 text-xs text-muted-foreground">{moment.detail}</p>
+              <div className="inline-flex items-center gap-1 text-sm font-medium">
+                {moment.title}
+                <HintButton label={moment.title} hint={moment.detail} />
+              </div>
               <div className="mt-2 flex items-center gap-2">
                 <select
                   className="h-11 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm"
@@ -175,13 +187,11 @@ export default function SoundsPage() {
         })}
       </section>
 
-      <section className="space-y-3">
-        <h2 className="text-lg font-semibold">Your own sounds</h2>
-        {mine.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            Nothing uploaded yet. Anything you add shows up in every list above.
-          </p>
-        ) : (
+      {/* Only once there is something to show. A clip that has been uploaded
+          is already in every list above; this is where it is heard on its own
+          and thrown away, which needs no explaining. */}
+      {mine.length > 0 && (
+        <section>
           <ul className="space-y-2">
             {mine.map((sound) => (
               <li key={sound.url} className="flex items-center gap-2 rounded-lg border bg-card p-2">
@@ -209,26 +219,8 @@ export default function SoundsPage() {
               </li>
             ))}
           </ul>
-        )}
-
-        <input
-          ref={picker}
-          type="file"
-          accept="audio/*"
-          className="hidden"
-          onChange={(e) => void add(e.target.files?.[0])}
-        />
-        <Button variant="secondary" disabled={busy} onClick={() => picker.current?.click()}>
-          <Upload className="mr-1.5 h-4 w-4" />
-          Add a sound
-        </Button>
-        <p className="text-xs text-muted-foreground">
-          {/* Deleting frees every moment it was on, rather than leaving one
-              pointing at a file that is not there. */}
-          mp3 is the one every browser agrees on. Deleting a clip turns off any moment still using
-          it.
-        </p>
-      </section>
+        </section>
+      )}
     </div>
   );
 }
