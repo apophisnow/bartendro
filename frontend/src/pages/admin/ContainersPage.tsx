@@ -40,6 +40,10 @@ import {
  *
  * Correcting a size is not a refill. How big the jug is and how much is in it
  * are different facts, and only tapping it in says the second.
+ *
+ * Low and empty are set here too, because both are facts about a physical
+ * vessel: what a tube leaves behind depends on the shape of the bottom, and how
+ * much warning is useful depends on how fast the bar gets through it.
  */
 export default function ContainersPage() {
   const units = useUnits();
@@ -224,7 +228,43 @@ export default function ContainersPage() {
                       }}
                     />
                   </label>
+                  {/* Where this vessel is low and where it is empty. Facts
+                      about the object rather than about millilitres: what a
+                      tube leaves behind depends on the shape of the bottom,
+                      and how much warning is useful depends on how fast the
+                      bar gets through it. */}
+                  <label className="space-y-1">
+                    <span className="text-muted-foreground text-xs">Low at</span>
+                    <VolumeInput
+                      value={vessel.low_ml}
+                      min={0}
+                      aria-label={`Where bottle ${vessel.id} reads low`}
+                      onCommit={(ml) =>
+                        void act(() => saveContainer(vessel.id, { low_ml: ml }), "Saved")
+                      }
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-muted-foreground text-xs">Empty at</span>
+                    <VolumeInput
+                      value={vessel.out_ml}
+                      min={0}
+                      aria-label={`Where bottle ${vessel.id} reads empty`}
+                      onCommit={(ml) =>
+                        void act(() => saveContainer(vessel.id, { out_ml: ml }), "Saved")
+                      }
+                    />
+                  </label>
                 </div>
+
+                {(vessel.low_ml === 0 || vessel.out_ml === 0) && (
+                  <p className="text-muted-foreground text-xs">
+                    Zero uses the house rule — a fraction of what it holds for low, and a small
+                    fixed amount for the dregs a pump cannot reach. Worth setting on a small bottle,
+                    where those two collapse into each other and it goes from full to empty with no
+                    warning in between.
+                  </p>
+                )}
               </div>
             ))
           )}

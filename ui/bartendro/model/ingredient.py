@@ -106,17 +106,27 @@ class Ingredient(db.Model):
 
     # --- what the bottle costs ----------------------------------------------
     #
-    # Deliberately not an inventory system. Two numbers describe the bottle
-    # standing on the machine right now; dividing one by the other gives a
-    # price per millilitre, and every pour writes down what it cost at the
-    # moment it happened. That is the whole model.
+    # Two numbers describing the bottle standing on the machine right now.
+    # Dividing one by the other gives a price per millilitre, and every pour
+    # writes down what it cost at the moment it happened.
     #
     # It answers the question that made this worth having -- the same bottle
     # bought again at a different price. Loading the new one means putting the
     # new price here, which changes what future pours are charged and leaves
-    # what has already been poured recorded at what it actually cost. No
-    # purchase ledger, no stock level, no depletion: those are a different
-    # program, and this one only has to be able to add up a party.
+    # what has already been poured recorded at what it actually cost.
+    #
+    # This said "deliberately not an inventory system: no stock level, no
+    # depletion, those are a different program". True of two floats on an
+    # ingredient, and no longer true of the machine: a container is the vessel
+    # on a pump, it knows what it holds, a refill says it is full, and every
+    # pour records which pump served it -- so what is left is arithmetic. See
+    # bartendro/levels.py.
+    #
+    # These two stay what they are, though, and are not that. The figures here
+    # describe the *kind of thing*, which is what a fresh vessel is stamped
+    # from when somebody taps it onto a pump; how much is in a particular jug
+    # is the jug's business. There is still no purchase ledger, and nothing
+    # here counts down.
 
     #: What a full bottle of it holds. 0 means nobody has said.
     bottle_ml = Column(Float, nullable=False, default=0)

@@ -5,7 +5,7 @@ from typing import List
 from time import sleep
 from werkzeug.exceptions import (ServiceUnavailable, InternalServerError,
                                  BadRequest, Unauthorized)
-from bartendro import app, db, mixer, naming
+from bartendro import app, db, levels, mixer, naming
 from bartendro.palette import distinct_colours
 from flask import Flask, request
 from flask_login import current_user
@@ -56,7 +56,11 @@ def ws_dispensers_list():
             # None on every machine that does not, which is most of them.
             container=vessels.get(d.id),
             level_reading=d.level_reading or 0,
-            level_state=d.level_state or 0,
+            # What the machine believes, rather than what the column last had
+            # written to it. On a machine with no sensors and no tagged bottles
+            # those differ: the column holds whatever the sensors left behind
+            # when they were last switched on, and this reads OK.
+            level_state=levels.state_of(d),
             led_color=d.led_color or '',
             # Whether a pump actually answers at this place in the chain. A
             # bottle assigned to a position with no pump behind it cannot be
@@ -206,7 +210,9 @@ def ws_dispenser_test(disp):
         return Outcome(ok=False, message="There is no dispenser %d." % disp)
 
     try:
-        app.mixer.dispense_ml(dispenser, app.options.test_dispense_ml)
+        # A test moves real liquid out of a real bottle, and unlike a pump run
+        # by hand it knows exactly how much. So it counts.
+        served_by = app.mixer.dispense_ml(dispenser, app.options.test_dispense_ml)
     except BartendroCantPourError as err:
         # A refusal is not a crash. This one carries the instruction that
         # gets the pump working again, so it has to reach the screen.
@@ -218,6 +224,8 @@ def ws_dispenser_test(disp):
         log.error("Test of dispenser %d failed: %s", disp, err)
         raise InternalServerError(str(err))
 
+    levels.drew({pump: app.options.test_dispense_ml
+                 for pump in (served_by or {}).values()})
     return Outcome(ok=True)
 
 @app.route('/ws/clean')
@@ -315,12 +323,11 @@ def wanted_light(dispenser, index):
     """
     if _faulted(index):
         return driver.ERROR
-    # Only when the sensors are actually in use: level_state is whatever the
-    # last check left behind, and on a machine with the sensors switched off
-    # that is a reading from whenever they were last switched on.
-    options = getattr(app, 'options', None)
-    if (getattr(options, 'use_liquid_level_sensors', False)
-            and dispenser.level_state == mixer.LEVEL_OUT):
+    # Only when something actually knows. level_state is whatever last wrote
+    # it, and on a machine with the sensors off and no tagged bottles that is a
+    # reading from whenever they were last on. `levels.state_of` is the one
+    # place that tells a real answer from a leftover one.
+    if levels.state_of(dispenser) == mixer.LEVEL_OUT:
         return driver.ERROR
     colour = parse_colour(dispenser.led_color)
     if colour is None:

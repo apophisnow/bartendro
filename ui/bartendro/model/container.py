@@ -35,9 +35,26 @@ class Container(db.Model):
     #: below has nothing to work from.
     capacity_ml = Column(Float, nullable=False, default=0)
     #: What is believed to be left, counted down from a refill rather than
-    #: measured. Nothing decrements it yet -- see the pour path -- but a refill
-    #: sets it, so the number is true at the one moment anybody knows it.
+    #: measured. A refill sets it to the capacity above; every pour takes off
+    #: what it served. See bartendro/levels.py.
     remaining_ml = Column(Float, nullable=False, default=0)
+
+    # Where this vessel reads as low and where it reads as empty, in ml. Both
+    # 0 for the house rule, which is what everything is until somebody says
+    # otherwise -- see LOW_FRACTION and OUT_ML in levels.py.
+    #
+    # Here rather than only in that file because a vessel is a physical object
+    # and these are facts about the object. The dregs a pump cannot reach
+    # depend on the shape of the bottom and where the tube sits; how much
+    # warning "low" should give depends on how quickly the bar gets through it
+    # and how far away the spare is. A house rule cannot know either, and on a
+    # small vessel it does not even leave room for the two to differ: a fifth
+    # of a 200 ml bottle is under the dregs of most of them, so it would go
+    # straight from full to empty with no warning in between.
+    #: Under this much left, the vessel reads as low. 0 uses the house rule.
+    low_ml = Column(Float, nullable=False, default=0)
+    #: At or under this much left, it reads as empty. 0 uses the house rule.
+    out_ml = Column(Float, nullable=False, default=0)
     #: What this vessel's contents cost, in whatever currency the bar counts
     #: in. Separate from `ingredient.bottle_cost` because two pumps of the same
     #: gin can have been bought at different prices, and the bottle is what was
@@ -50,7 +67,7 @@ class Container(db.Model):
     query = db.session.query_property()
 
     def __init__(self, nfc_uid='', label='', ingredient_id=None,
-                 capacity_ml=0, cost=0, created_at=0):
+                 capacity_ml=0, cost=0, created_at=0, low_ml=0, out_ml=0):
         # Imported here rather than at the top, as glass.py does and for the
         # same reason: tag.py is about three things at once, and importing it
         # from any of them at module level orders them by hand.
@@ -61,6 +78,8 @@ class Container(db.Model):
         self.ingredient_id = ingredient_id
         self.capacity_ml = capacity_ml
         self.remaining_ml = 0
+        self.low_ml = low_ml
+        self.out_ml = out_ml
         self.cost = cost
         self.created_at = created_at
         self.retired = False

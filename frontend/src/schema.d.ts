@@ -1981,10 +1981,20 @@ export interface components {
              */
             label: string;
             /**
+             * Low Ml
+             * @default 0
+             */
+            low_ml: number;
+            /**
              * Nfc Uid
              * @default
              */
             nfc_uid: string;
+            /**
+             * Out Ml
+             * @default 0
+             */
+            out_ml: number;
             /**
              * Remaining Ml
              * @default 0
@@ -2022,10 +2032,20 @@ export interface components {
              */
             label?: string;
             /**
+             * Low Ml
+             * @default 0
+             */
+            low_ml?: number;
+            /**
              * Nfc Uid
              * @default
              */
             nfc_uid?: string;
+            /**
+             * Out Ml
+             * @default 0
+             */
+            out_ml?: number;
         };
         /** ContainerList */
         ContainerList: {

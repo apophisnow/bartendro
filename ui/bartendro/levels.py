@@ -1,0 +1,197 @@
+# -*- coding: utf-8 -*-
+"""Whether there is anything left in a bottle, and how the machine knows.
+
+There are two ways to know, and until now only one of them existed. A liquid
+level sensor reads the bottle and says; `use_liquid_level_sensors` is off by
+default, so on a stock machine nothing ever said, and `level_state` held
+whatever the last sweep left behind whenever the sensors were last switched on.
+
+The second way is arithmetic. A container knows how much it holds, a refill
+says it is full, and every pour now records which pump served it -- so what is
+left is what went in minus what has come out. No hardware, no calibration, and
+it works on the configuration almost every machine is actually in.
+
+Which gives `level_state` three writers, so the precedence is settled here, in
+one place, rather than discovered at each reader:
+
+  - a **sensor sweep** wins wherever the sensors are on. It is ground truth:
+    it reads the bottle rather than reasoning about it.
+  - the **count** drives it where they are off and the pump carries a vessel
+    whose size somebody has said. That is the whole of what this module adds.
+  - a **refill** resets the count either way, because somebody has just looked
+    at the bottle and put a full one on.
+
+A pump carrying no vessel, or one nobody has measured, is exactly as it was:
+nothing claims to know, and `state_of` answers OK so that every reader goes on
+pouring from it. That is the fallback the entire feature rests on -- a bar that
+never tags a bottle must not notice any of this.
+"""
+
+from bartendro import app, db
+from bartendro.model.container import Container
+from bartendro.model.dispenser import Dispenser
+
+#: The tri-state `dispenser.level_state` holds. Defined here rather than in the
+#: mixer, which imports them from this module: the mixer asks this file what a
+#: level means, and a constant cannot live on both sides of that.
+LEVEL_OUT = 0
+LEVEL_OK = 1
+LEVEL_LOW = 2
+
+# The house rules, for a vessel nobody has had an opinion about. Both are
+# overridden per container -- `low_ml` and `out_ml` there -- because both are
+# facts about a physical object rather than about millilitres in general. See
+# model/container.py.
+
+#: Under this much of what it holds, a vessel reads as low.
+#:
+#: A fraction, because "low" means "fetch a replacement" and how much warning
+#: that needs scales with the bottle: a fifth of a 1.75 litre jug is several
+#: drinks, and a fifth of a miniature is not worth walking for.
+LOW_FRACTION = 0.15
+
+#: At or under this many millilitres, a vessel reads as out.
+#:
+#: Near zero rather than zero, because a pump draws air before a vessel is
+#: truly empty -- the dregs a tube cannot reach are a property of the vessel
+#: and the tubing, not of how big the bottle is, so this one is absolute. It is
+#: also comfortably under a standard pour, so a bottle is called out at about
+#: the point it can no longer serve one.
+#:
+#: The two defaults collapse into each other on a small vessel: a fifth of a
+#: 200 ml bottle is under this, so one goes straight from full to empty with no
+#: warning in between. That is the case the per-container figures exist for.
+OUT_ML = 30
+
+
+def _sensors_on():
+    """Tolerating options not being loaded, as the pour path does."""
+    return bool(getattr(getattr(app, 'options', None),
+                        'use_liquid_level_sensors', False))
+
+
+def counting(dispenser):
+    """The vessel whose count decides this pump's level, or None.
+
+    Needs a vessel with a size on it, and the sensors off. A container nobody
+    has measured is a label and a tag; there is nothing to count down from, and
+    guessing at one would be worse than not knowing.
+    """
+    if _sensors_on() or dispenser is None or not dispenser.container_id:
+        return None
+    vessel = db.session.get(Container, dispenser.container_id)
+    if vessel is None or (vessel.capacity_ml or 0) <= 0:
+        return None
+    return vessel
+
+
+def trusted(dispenser):
+    """Whether anything at all knows this pump's level.
+
+    False is the ordinary answer on a machine with no sensors and no tagged
+    bottles, and it is what keeps every reader below behaving as it always did.
+    """
+    return _sensors_on() or counting(dispenser) is not None
+
+
+def state_of(dispenser):
+    """What this pump's level means to a caller, or OK when nothing knows.
+
+    The one question every reader should be asking. `level_state` on its own is
+    a number that may be a real reading, a reading from whenever the sensors
+    were last on, or a count -- and the readers used to tell those apart by
+    checking `use_liquid_level_sensors` themselves, which no longer covers it.
+
+    Worked out from the count rather than read back off the column, where the
+    count is what decides. The column is a copy kept fresh by `drew` for the
+    screens that show it, and a copy has a moment where it is wrong: a vessel
+    whose size was corrected on the Bottles page, or one restored from a
+    backup, would otherwise go on claiming to be full until the next pour
+    happened to refresh it. There is nothing to be gained by asking the older
+    of two numbers.
+    """
+    vessel = counting(dispenser)
+    if vessel is not None:
+        return level_for(vessel)
+    if not _sensors_on():
+        return LEVEL_OK
+    return dispenser.level_state if dispenser.level_state is not None else LEVEL_OK
+
+
+def thresholds(vessel):
+    """Where this vessel reads low and where it reads empty, in ml.
+
+    What the bar has said about this bottle, falling back to the house rules
+    above. 0 means nobody has said, which is the ordinary case and is why the
+    defaults exist at all.
+    """
+    capacity = float(vessel.capacity_ml or 0)
+    low = float(vessel.low_ml or 0) or capacity * LOW_FRACTION
+    out = float(vessel.out_ml or 0) or OUT_ML
+    return low, out
+
+
+def level_for(vessel):
+    """What is left in this vessel, as the tri-state.
+
+    OK for one nobody has measured: see the module docstring.
+
+    Empty is checked first, so a bottle whose two figures have been set the
+    wrong way round reads as empty rather than as low -- which is the safe
+    direction to be wrong in, since the cost is a bottle fetched early and the
+    other way round is a pump sucking air.
+    """
+    capacity = float(vessel.capacity_ml or 0)
+    if capacity <= 0:
+        return LEVEL_OK
+    left = float(vessel.remaining_ml or 0)
+    low, out = thresholds(vessel)
+    if left <= out:
+        return LEVEL_OUT
+    if left <= low:
+        return LEVEL_LOW
+    return LEVEL_OK
+
+
+def drew(amounts):
+    """Liquid left these pumps. Take it off the count, and say what that means.
+
+    `amounts` is {dispenser_id: ml}, which is what a pour knows once the mixer
+    has said which pump served each ingredient.
+
+    Only what was measured. A drink, a shot and a test dispense all know their
+    millilitres exactly; a pump run by hand from the dispensers page does not,
+    and a cleaning cycle pushes water through a line whose bottle may not even
+    be attached. Both are left alone deliberately -- a count that is quietly
+    slightly high is a great deal better than one carrying an invented number,
+    and both of those acts happen while somebody is stocking the machine, which
+    ends in a refill that resets it anyway.
+
+    `level_state` moves only where the count is what decides it. With the
+    sensors on the next sweep is the authority and writing here would be a
+    guess arguing with a reading.
+    """
+    if not amounts:
+        return
+
+    changed = False
+    for dispenser_id, ml in amounts.items():
+        if not dispenser_id or not ml or ml <= 0:
+            continue
+        dispenser = db.session.get(Dispenser, dispenser_id)
+        if dispenser is None or not dispenser.container_id:
+            continue
+        vessel = db.session.get(Container, dispenser.container_id)
+        if vessel is None or (vessel.capacity_ml or 0) <= 0:
+            continue
+
+        # Floored rather than allowed to go negative. A vessel that has poured
+        # more than it held is one somebody topped up without saying so, and
+        # the honest reading of that is "empty", not "minus 200 ml".
+        vessel.remaining_ml = max(0.0, float(vessel.remaining_ml or 0) - float(ml))
+        if not _sensors_on():
+            dispenser.level_state = level_for(vessel)
+        changed = True
+
+    if changed:
+        db.session.commit()

@@ -704,6 +704,14 @@ class Container(BaseModel):
     #: What is believed to be left, counted down from a refill rather than
     #: measured.
     remaining_ml: float = 0
+    #: Under this much left it reads as low; at or under the second it reads as
+    #: empty. Both in ml, both 0 for the house rule -- which is a fraction of
+    #: the capacity and a small figure for the dregs a pump cannot reach. Here
+    #: because both are facts about a physical vessel: what a tube leaves
+    #: behind depends on the shape of the bottom, and how much warning is
+    #: useful depends on how fast the bar gets through it.
+    low_ml: float = 0
+    out_ml: float = 0
     #: What its contents cost. Separate from the ingredient's price because two
     #: pumps of the same gin can have been bought at different prices.
     cost: float = 0
@@ -730,6 +738,9 @@ class ContainerDraft(BaseModel):
     ingredient_id: int = 0
     capacity_ml: float = 0
     cost: float = 0
+    #: Where it reads low and where it reads empty, in ml. 0 for the house rule.
+    low_ml: float = 0
+    out_ml: float = 0
 
 
 class ContainerScan(BaseModel):

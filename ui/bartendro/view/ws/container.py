@@ -95,6 +95,8 @@ def _out(container, pumps=None, filled=None):
         ingredient_name=naming.full(ingredient.name) if ingredient else '',
         capacity_ml=container.capacity_ml or 0,
         remaining_ml=container.remaining_ml or 0,
+        low_ml=container.low_ml or 0,
+        out_ml=container.out_ml or 0,
         cost=container.cost or 0,
         dispenser_id=pumps.get(container.id, 0),
         filled_at=filled.get(container.id, 0),
@@ -331,6 +333,8 @@ def ws_container_create():
                           ingredient_id=draft.ingredient_id or None,
                           capacity_ml=draft.capacity_ml or 0,
                           cost=draft.cost or 0,
+                          low_ml=max(0, draft.low_ml or 0),
+                          out_ml=max(0, draft.out_ml or 0),
                           created_at=int(time()))
     db.session.add(container)
     db.session.commit()
@@ -380,6 +384,12 @@ def ws_container_save(container_id):
         container.capacity_ml = draft.capacity_ml or 0
     if 'cost' in sent:
         container.cost = draft.cost or 0
+    # 0 puts either back to the house rule, which is the only way to say "no
+    # opinion" once one has been given.
+    if 'low_ml' in sent:
+        container.low_ml = max(0, draft.low_ml or 0)
+    if 'out_ml' in sent:
+        container.out_ml = max(0, draft.out_ml or 0)
 
     db.session.commit()
     return _out(container)

@@ -5,6 +5,12 @@ from time import sleep, time
 from sqlalchemy import text
 from bartendro import db, app
 from bartendro import fsm
+from bartendro import levels
+# What a pump's level_state means, and who is entitled to say. Defined in
+# levels.py because it is that module's question now: a sensor sweep is no
+# longer the only thing that can answer it. Re-exported here, so the many
+# `from bartendro.mixer import LEVEL_OUT` around the tree go on working.
+from bartendro.levels import LEVEL_OUT, LEVEL_OK, LEVEL_LOW  # noqa: F401
 from bartendro.clean import CleanCycle
 from bartendro.pourcomplete import PourCompleteDelay
 from bartendro.router.driver import MOTOR_DIRECTION_FORWARD
@@ -73,9 +79,8 @@ MAX_POUR_SECONDS = 360.0
 LIQUID_OUT_THRESHOLD = 75
 LIQUID_LOW_THRESHOLD = 120
 
-LEVEL_OUT = 0
-LEVEL_OK = 1
-LEVEL_LOW = 2
+# LEVEL_OUT, LEVEL_OK and LEVEL_LOW were here. They live in levels.py now and
+# are imported at the top of this file; see the note there.
 
 log = logging.getLogger('bartendro')
 
@@ -483,7 +488,11 @@ class Mixer(object):
         for i, row in enumerate(rows[:self.disp_count]):
             if not self.driver.has_dispenser(i):
                 continue
-            if app.options.use_liquid_level_sensors and row.level_state not in (LEVEL_OK, LEVEL_LOW):
+            # Asked of levels rather than of the sensor setting: a pump
+            # carrying a measured vessel can be out on a machine with no
+            # sensors at all, and a menu that went on offering it would be
+            # offering a drink the pour then refuses.
+            if levels.state_of(row) not in (LEVEL_OK, LEVEL_LOW):
                 continue
             ingredients.append((row.ingredient_id,))
 
@@ -549,8 +558,17 @@ class Mixer(object):
 
         Which one is picked is a restocking decision. The emptiest bottle goes
         first, so one runs dry and can be swapped, instead of both ending the
-        night half full with neither worth changing. A bottle the sensors call
-        empty is passed over rather than taking the drink down with it.
+        night half full with neither worth changing. A bottle believed empty is
+        passed over rather than taking the drink down with it.
+
+        Believed by whom is `levels.state_of`, which used to be asked of the
+        sensors and the sensors alone -- so a machine with them switched off,
+        which is the default, chose the first bottle of the thing and went on
+        choosing it after it had run dry. A pump carrying a measured vessel now
+        answers as well. One carrying neither answers OK, which is what leaves
+        every machine that tags nothing behaving exactly as it did: the ordering
+        below then comes out as the lowest numbered dispenser, which is what
+        this returned before there was anything else to ask.
         """
         held = [i for i in range(min(self.disp_count, len(dispensers)))
                 if dispensers[i].ingredient_id == ingredient_id
@@ -559,10 +577,7 @@ class Mixer(object):
             raise BartendroCantPourError(
                 "Cannot make drink. I don't have the required ingredient: %d" % ingredient_id)
 
-        if not app.options.use_liquid_level_sensors:
-            return held[0]
-
-        usable = [i for i in held if dispensers[i].level_state != LEVEL_OUT]
+        usable = [i for i in held if levels.state_of(dispensers[i]) != LEVEL_OUT]
         if not usable:
             raise BartendroCantPourError(
                 "Cannot make drink: Dispenser %s is out of ingredient."
@@ -572,7 +587,8 @@ class Mixer(object):
         # dispenser, so the same bottle keeps being chosen until it is dry
         # rather than the pour wandering between them.
         drain_first = {LEVEL_LOW: 0, LEVEL_OK: 1}
-        return min(usable, key=lambda i: (drain_first.get(dispensers[i].level_state, 2), i))
+        return min(usable,
+                   key=lambda i: (drain_first.get(levels.state_of(dispensers[i]), 2), i))
 
     def _check_liquid_levels(self):
         """ Ask the dispense to update their own liquid levels and then fetch the levels

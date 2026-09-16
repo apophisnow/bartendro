@@ -307,10 +307,20 @@
             "title": "Label",
             "type": "string"
           },
+          "low_ml": {
+            "default": 0,
+            "title": "Low Ml",
+            "type": "number"
+          },
           "nfc_uid": {
             "default": "",
             "title": "Nfc Uid",
             "type": "string"
+          },
+          "out_ml": {
+            "default": 0,
+            "title": "Out Ml",
+            "type": "number"
           },
           "remaining_ml": {
             "default": 0,
@@ -333,7 +343,9 @@
           "ingredient_id",
           "ingredient_name",
           "label",
+          "low_ml",
           "nfc_uid",
+          "out_ml",
           "remaining_ml",
           "retired"
         ],
@@ -363,10 +375,20 @@
             "title": "Label",
             "type": "string"
           },
+          "low_ml": {
+            "default": 0,
+            "title": "Low Ml",
+            "type": "number"
+          },
           "nfc_uid": {
             "default": "",
             "title": "Nfc Uid",
             "type": "string"
+          },
+          "out_ml": {
+            "default": 0,
+            "title": "Out Ml",
+            "type": "number"
           }
         },
         "title": "ContainerDraft",

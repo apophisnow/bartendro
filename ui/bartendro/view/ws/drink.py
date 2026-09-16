@@ -34,6 +34,7 @@ from bartendro.model.ingredient import (
     Ingredient, CHARACTER_ALCOHOL, CHARACTER_TART, CHARACTER_SWEET,
     CHARACTER_BITTER, TYPE_ALCOHOL, TYPE_BITTERS, TYPE_GARNISH, TYPE_MIXER,
     TYPE_UNKNOWN)
+from bartendro import levels
 from bartendro.mixer import LEVEL_OUT
 from bartendro import substitution, composition
 
@@ -77,12 +78,14 @@ def _is_loaded_but_empty(ingredient):
 
 
 def _pourable(dispenser):
-    """Whether this dispenser has anything left to give."""
-    # Tolerates options not being loaded: a startup failure should show as the
-    # startup error it is, not as an AttributeError from the menu.
-    if not getattr(getattr(app, 'options', None), 'use_liquid_level_sensors', False):
-        return True
-    return dispenser.level_state != LEVEL_OUT
+    """Whether this dispenser has anything left to give.
+
+    Asked of levels rather than of the sensor setting. A sensor sweep is no
+    longer the only thing that can call a bottle empty -- a pump carrying a
+    measured vessel counts down as it pours -- and a pump carrying neither
+    still answers OK, which is what leaves an untagged machine as it was.
+    """
+    return levels.state_of(dispenser) != LEVEL_OUT
 
 
 def _has_pump(index):
@@ -199,6 +202,14 @@ def _record_pour(drink, recipe, size_ml, served_by=None, when=None):
             dispenser_id=served_by.get(ingredient_id),
         ))
     db.session.commit()
+
+    # And take it off what the vessels on those pumps are believed to hold.
+    # After the commit rather than inside it: the log is the record and has to
+    # be durable on its own, where the count is a running estimate that a
+    # refill resets. If the process died between the two, a bottle would read
+    # very slightly full -- which is the same thing that happens every time
+    # somebody purges a line, and is what the Bottles page is for.
+    levels.drew({served_by[i]: ml for i, ml in recipe.items() if i in served_by})
     return pour
 
 
