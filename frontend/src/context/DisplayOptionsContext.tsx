@@ -46,6 +46,9 @@ const DEFAULTS: DisplayOptions = {
   // Silence until the machine says otherwise. These fall back to the shipped
   // clips on any real machine; a browser that cannot reach the options at all
   // should be quiet rather than guessing.
+  nfc_enabled: true,
+  nfc_glasses: true,
+  nfc_wristbands: false,
   sound_glass_claimed: "",
   sound_glass_unassigned: "",
   sound_glass_scanned: "",

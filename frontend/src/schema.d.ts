@@ -1146,6 +1146,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ws/session/band": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish what tapping a staff wristband started.
+         * @description Deliberately open, like the password login beside it: the screen somebody walks up to is not logged into anything, which is the point.
+         *
+         *     Slowed rather than counted, and per person rather than per browser -- see pinlock.py. Four digits is ten thousand guesses and a band left on the bar is unlimited attempts at it.
+         */
+        post: operations["post__ws_session_band"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ws/shots": {
         parameters: {
             query?: never;
@@ -1517,6 +1539,16 @@ export interface components {
              * @default 0
              */
             weight_lb: number;
+        };
+        /**
+         * BandLogin
+         * @description A wristband and the PIN that proves it is the wearer holding it.
+         */
+        BandLogin: {
+            /** Nfc Uid */
+            nfc_uid: string;
+            /** Pin */
+            pin: string;
         };
         /**
          * BarBac
@@ -1925,6 +1957,21 @@ export interface components {
              * @default false
              */
             must_login_to_dispense: boolean;
+            /**
+             * Nfc Enabled
+             * @default true
+             */
+            nfc_enabled: boolean;
+            /**
+             * Nfc Glasses
+             * @default true
+             */
+            nfc_glasses: boolean;
+            /**
+             * Nfc Wristbands
+             * @default false
+             */
+            nfc_wristbands: boolean;
             /**
              * Shot Size
              * @default 30
@@ -2349,6 +2396,11 @@ export interface components {
              * @default
              */
             email?: string;
+            /**
+             * Kind
+             * @default glass
+             */
+            kind?: string;
             /** Name */
             name: string;
             /** Nfc Uid */
@@ -3191,6 +3243,21 @@ export interface components {
              */
             must_login_to_dispense?: boolean;
             /**
+             * Nfc Enabled
+             * @default true
+             */
+            nfc_enabled?: boolean;
+            /**
+             * Nfc Glasses
+             * @default true
+             */
+            nfc_glasses?: boolean;
+            /**
+             * Nfc Wristbands
+             * @default false
+             */
+            nfc_wristbands?: boolean;
+            /**
              * Shot Size
              * @default 30
              */
@@ -3756,29 +3823,37 @@ export interface components {
          * ScanResult
          * @description What a swipe of a tag turned out to mean.
          *
-         *     Three answers, and the screen does something different for each:
+         *     The screen does something different for each:
          *
-         *       unknown    no glass carries that tag. Somebody has to enter it, which is
-         *                  what the glasses page is for.
+         *       unknown    nothing carries that tag. Somebody has to say what it is,
+         *                  which `kinds` below says whether it can even be asked.
          *       unclaimed  a glass nobody is holding. Ask who this is -- the welcome
          *                  screen -- and claim it for them.
          *       claimed    a glass with somebody's name on it. They are now logged in,
          *                  and whatever they pour is logged to them.
+         *       person     a wristband, and its wearer is now logged in. A band says who
+         *                  and nothing about what they are drinking out of.
+         *       needs_pin  a wristband belonging to somebody who logs in with one. The
+         *                  band is the username; the PIN is the part that proves it.
          */
         ScanResult: {
             /** @default null */
             glass: components["schemas"]["Glass"] | null;
+            /** Kinds */
+            kinds: string[];
             /**
              * Nfc Uid
              * @default
              */
             nfc_uid: string;
+            /** @default null */
+            person: components["schemas"]["UserAccount"] | null;
             session: components["schemas"]["Session"];
             /**
              * Status
              * @enum {string}
              */
-            status: "unknown" | "unclaimed" | "claimed";
+            status: "unknown" | "unclaimed" | "claimed" | "person" | "needs_pin";
         };
         /**
          * ServiceScan
@@ -4061,6 +4136,21 @@ export interface components {
              * @default false
              */
             must_login_to_dispense: boolean;
+            /**
+             * Nfc Enabled
+             * @default true
+             */
+            nfc_enabled: boolean;
+            /**
+             * Nfc Glasses
+             * @default true
+             */
+            nfc_glasses: boolean;
+            /**
+             * Nfc Wristbands
+             * @default false
+             */
+            nfc_wristbands: boolean;
             /**
              * Shot Size
              * @default 30
@@ -6684,6 +6774,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Session"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    post__ws_session_band: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BandLogin"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanResult"];
                 };
             };
             /** @description Unprocessable Content */

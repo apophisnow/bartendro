@@ -88,6 +88,25 @@
         "title": "BacEstimate",
         "type": "object"
       },
+      "BandLogin": {
+        "description": "A wristband and the PIN that proves it is the wearer holding it.",
+        "properties": {
+          "nfc_uid": {
+            "title": "Nfc Uid",
+            "type": "string"
+          },
+          "pin": {
+            "title": "Pin",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nfc_uid",
+          "pin"
+        ],
+        "title": "BandLogin",
+        "type": "object"
+      },
       "BarBac": {
         "description": "Everyone the machine has poured for tonight, sorted by the estimate.",
         "properties": {
@@ -650,6 +669,21 @@
             "title": "Must Login To Dispense",
             "type": "boolean"
           },
+          "nfc_enabled": {
+            "default": true,
+            "title": "Nfc Enabled",
+            "type": "boolean"
+          },
+          "nfc_glasses": {
+            "default": true,
+            "title": "Nfc Glasses",
+            "type": "boolean"
+          },
+          "nfc_wristbands": {
+            "default": false,
+            "title": "Nfc Wristbands",
+            "type": "boolean"
+          },
           "shot_size": {
             "default": 30,
             "title": "Shot Size",
@@ -762,6 +796,9 @@
           "max_ingredient_ml",
           "metric",
           "must_login_to_dispense",
+          "nfc_enabled",
+          "nfc_glasses",
+          "nfc_wristbands",
           "shot_size",
           "show_bac",
           "show_double",
@@ -1301,6 +1338,11 @@
           "email": {
             "default": "",
             "title": "Email",
+            "type": "string"
+          },
+          "kind": {
+            "default": "glass",
+            "title": "Kind",
             "type": "string"
           },
           "name": {
@@ -2413,6 +2455,21 @@
             "title": "Must Login To Dispense",
             "type": "boolean"
           },
+          "nfc_enabled": {
+            "default": true,
+            "title": "Nfc Enabled",
+            "type": "boolean"
+          },
+          "nfc_glasses": {
+            "default": true,
+            "title": "Nfc Glasses",
+            "type": "boolean"
+          },
+          "nfc_wristbands": {
+            "default": false,
+            "title": "Nfc Wristbands",
+            "type": "boolean"
+          },
           "shot_size": {
             "default": 30,
             "title": "Shot Size",
@@ -3187,7 +3244,7 @@
         "type": "object"
       },
       "ScanResult": {
-        "description": "What a swipe of a tag turned out to mean.\n\nThree answers, and the screen does something different for each:\n\n  unknown    no glass carries that tag. Somebody has to enter it, which is\n             what the glasses page is for.\n  unclaimed  a glass nobody is holding. Ask who this is -- the welcome\n             screen -- and claim it for them.\n  claimed    a glass with somebody's name on it. They are now logged in,\n             and whatever they pour is logged to them.",
+        "description": "What a swipe of a tag turned out to mean.\n\nThe screen does something different for each:\n\n  unknown    nothing carries that tag. Somebody has to say what it is,\n             which `kinds` below says whether it can even be asked.\n  unclaimed  a glass nobody is holding. Ask who this is -- the welcome\n             screen -- and claim it for them.\n  claimed    a glass with somebody's name on it. They are now logged in,\n             and whatever they pour is logged to them.\n  person     a wristband, and its wearer is now logged in. A band says who\n             and nothing about what they are drinking out of.\n  needs_pin  a wristband belonging to somebody who logs in with one. The\n             band is the username; the PIN is the part that proves it.",
         "properties": {
           "glass": {
             "anyOf": [
@@ -3200,10 +3257,28 @@
             ],
             "default": null
           },
+          "kinds": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Kinds",
+            "type": "array"
+          },
           "nfc_uid": {
             "default": "",
             "title": "Nfc Uid",
             "type": "string"
+          },
+          "person": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserAccount"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "session": {
             "$ref": "#/components/schemas/Session"
@@ -3212,7 +3287,9 @@
             "enum": [
               "unknown",
               "unclaimed",
-              "claimed"
+              "claimed",
+              "person",
+              "needs_pin"
             ],
             "title": "Status",
             "type": "string"
@@ -3220,7 +3297,9 @@
         },
         "required": [
           "glass",
+          "kinds",
           "nfc_uid",
+          "person",
           "session",
           "status"
         ],
@@ -3593,6 +3672,21 @@
             "title": "Must Login To Dispense",
             "type": "boolean"
           },
+          "nfc_enabled": {
+            "default": true,
+            "title": "Nfc Enabled",
+            "type": "boolean"
+          },
+          "nfc_glasses": {
+            "default": true,
+            "title": "Nfc Glasses",
+            "type": "boolean"
+          },
+          "nfc_wristbands": {
+            "default": false,
+            "title": "Nfc Wristbands",
+            "type": "boolean"
+          },
           "shot_size": {
             "default": 30,
             "title": "Shot Size",
@@ -3746,6 +3840,9 @@
           "max_ingredient_ml",
           "metric",
           "must_login_to_dispense",
+          "nfc_enabled",
+          "nfc_glasses",
+          "nfc_wristbands",
           "shot_size",
           "show_advanced_tools",
           "show_bac",
@@ -6869,6 +6966,47 @@
           }
         },
         "summary": "Log in, and say who that turned out to be.",
+        "tags": []
+      }
+    },
+    "/ws/session/band": {
+      "post": {
+        "description": "Deliberately open, like the password login beside it: the screen somebody walks up to is not logged into anything, which is the point.\n\nSlowed rather than counted, and per person rather than per browser -- see pinlock.py. Four digits is ten thousand guesses and a band left on the bar is unlimited attempts at it.",
+        "operationId": "post__ws_session_band",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BandLogin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Finish what tapping a staff wristband started.",
         "tags": []
       }
     },

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { scanTag, claimGlass, uploadMyPhoto, watchScans } from "@/api";
+import { scanTag, claimGlass, loginWithBand, uploadMyPhoto, watchScans } from "@/api";
 import { useAuth } from "@/context/AuthContext";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import { useSound } from "@/hooks/useSound";
@@ -56,8 +56,14 @@ type Stage =
   | { at: "waiting" }
   | { at: "unknown"; uid: string }
   /** `glass` is null for a tag the machine has not seen: claiming it is what
-   *  brings the glass into existence, so there is nothing to show yet. */
-  | { at: "welcome"; uid: string; glass: Glass | null }
+   *  brings the glass into existence, so there is nothing to show yet.
+   *
+   *  `kinds` is what this bar lets an unknown tag become. Two of them and the
+   *  form has to ask which is in their hand; one, and it already knows. */
+  | { at: "welcome"; uid: string; glass: Glass | null; kinds?: string[] }
+  /** A staff wristband. The band said who; the PIN is the part that proves
+   *  it, because a tag's number is readable by any phone that gets near it. */
+  | { at: "pin"; uid: string; name: string }
   | { at: "hello"; name: string };
 
 const SEXES: { value: Sex; label: string }[] = [
@@ -79,6 +85,9 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
   const [weight, setWeight] = useState("");
   const [sex, setSex] = useState<Sex>("");
   const [photo, setPhoto] = useState<File | null>(null);
+  //: Which the guest says they are holding, when the bar has both kinds on.
+  const [kind, setKind] = useState("glass");
+  const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
   const camera = useRef<HTMLInputElement>(null);
   const { refresh, session } = useAuth();
@@ -121,6 +130,8 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
     setWeight("");
     setSex("");
     setPhoto(null);
+    setKind("glass");
+    setPin("");
   }, []);
 
   const close = useCallback(() => {
@@ -152,14 +163,31 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
             refresh();
             close();
           }, 1600);
+        } else if (result.status === "person") {
+          // A wristband whose wearer needed no proving: a guest is
+          // authenticated without being authorised.
+          welcomeBack();
+          openFor({ at: "hello", name: result.session.user });
+          setTimeout(() => {
+            refresh();
+            close();
+          }, 1600);
+        } else if (result.status === "needs_pin") {
+          openFor({ at: "pin", uid: result.nfc_uid, name: result.person?.name ?? "" });
         } else if (result.status === "unclaimed" && result.glass) {
           needsAName();
           openFor({ at: "welcome", uid: result.nfc_uid, glass: result.glass });
-        } else if (guestsMayAdd) {
-          // A glass nobody has entered is not a dead end: say who you are and
-          // it becomes yours. Beats finding a member of staff mid-party.
+        } else if (guestsMayAdd && (result.kinds?.length ?? 0) > 0) {
+          // A tag nobody has entered is not a dead end: say who you are and it
+          // becomes yours. Beats finding a member of staff mid-party.
           needsAName();
-          openFor({ at: "welcome", uid: result.nfc_uid, glass: null });
+          setKind(result.kinds?.[0] ?? "glass");
+          openFor({
+            at: "welcome",
+            uid: result.nfc_uid,
+            glass: null,
+            kinds: result.kinds ?? [],
+          });
         } else {
           // Nothing to say. An unknown tag on a machine that will not take new
           // glasses is staff scanning inventory, or somebody's bus pass.
@@ -177,6 +205,26 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
 
   useEffect(() => watchScans(handleTap), [handleTap]);
 
+  const enterPin = async (uid: string) => {
+    setBusy(true);
+    try {
+      const result = await loginWithBand(uid, pin);
+      setStage({ at: "hello", name: result.session.user });
+      setPin("");
+      setTimeout(() => {
+        refresh();
+        close();
+      }, 1600);
+    } catch (err) {
+      // Says which it was: the wrong PIN, or too many of them. Cleared either
+      // way, because the next attempt is a fresh one.
+      toast.error((err as Error).message);
+      setPin("");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const claim = async (uid: string) => {
     if (!name.trim()) return toast.error("We need a name to put on it");
     setBusy(true);
@@ -188,6 +236,7 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
       const result = await claimGlass({
         nfc_uid: uid,
         name: name.trim(),
+        kind,
         ...(password ? { password } : {}),
         ...(email.trim() ? { email: email.trim() } : {}),
         ...(phone.trim() ? { phone: phone.trim() } : {}),
@@ -306,6 +355,30 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-5">
+              {/* Only when the bar has both kinds on and the machine has never
+                  seen this tag. With one kind there is nothing to ask, and
+                  asking anyway is a question with one answer. */}
+              {(stage.kinds?.length ?? 0) > 1 && (
+                <div className="space-y-1">
+                  <span className="text-sm font-medium">What did you just tap?</span>
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { value: "glass", label: "A glass" },
+                      { value: "band", label: "My wristband" },
+                    ].map((choice) => (
+                      <Button
+                        key={choice.value}
+                        type="button"
+                        variant={kind === choice.value ? "default" : "secondary"}
+                        onClick={() => setKind(choice.value)}
+                      >
+                        {choice.label}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <label className="block space-y-1">
                 <span className="text-sm font-medium">What should we call you?</span>
                 <Input
@@ -434,6 +507,43 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
                   onClick={() => claim(stage.uid)}
                 >
                   {busy ? "..." : "That's me"}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* A staff wristband. The band is the username and this is the
+            password: a tag's number is readable by any phone that gets near
+            it, so on its own it says who and proves nothing. Wrong PINs slow
+            down on the server, per person. */}
+        {stage.at === "pin" && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Hello, {stage.name}</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <p className="text-sm text-muted-foreground">Your PIN, and you are in.</p>
+              <Input
+                type="password"
+                inputMode="numeric"
+                autoComplete="off"
+                autoFocus
+                value={pin}
+                aria-label="PIN"
+                onChange={(e) => setPin(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && void enterPin(stage.uid)}
+              />
+              <div className="flex gap-2">
+                <Button variant="secondary" className="flex-1" onClick={close} disabled={busy}>
+                  Not now
+                </Button>
+                <Button
+                  className="flex-1"
+                  disabled={busy || !pin}
+                  onClick={() => void enterPin(stage.uid)}
+                >
+                  {busy ? "..." : "Log in"}
                 </Button>
               </div>
             </CardContent>

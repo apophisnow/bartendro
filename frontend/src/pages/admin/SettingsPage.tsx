@@ -15,6 +15,7 @@ import {
   Database,
   Droplet,
   Image as ImageIcon,
+  Nfc,
   Ruler,
   Smartphone,
   Stethoscope,
@@ -35,6 +36,12 @@ const SECTIONS = [
     icon: Users,
     title: "People",
     detail: "Who can log in, and what each of them may do.",
+  },
+  {
+    to: "/admin/nfc",
+    icon: Nfc,
+    title: "Tags",
+    detail: "Whether the machine reads NFC, and whether a tag is a glass or a wristband.",
   },
   {
     to: "/admin/sounds",

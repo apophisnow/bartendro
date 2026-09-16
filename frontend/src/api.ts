@@ -191,6 +191,17 @@ export async function simulateScan(nfc_uid: string): Promise<void> {
  * came off the glass a moment ago. A tag the machine has never seen becomes a
  * glass, unless the bar has turned that off.
  */
+/** Finish a staff wristband login. The band said who; this proves it. */
+export async function loginWithBand(nfc_uid: string, pin: string): Promise<ScanResult> {
+  const res = await fetch(`${API_BASE}/ws/session/band`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ nfc_uid, pin }),
+  });
+  if (!res.ok) throw new Error(await explain(res, `That did not work: ${res.status}`));
+  return res.json();
+}
+
 export async function claimGlass(claim: GlassClaim): Promise<ScanResult> {
   const res = await fetch(`${API_BASE}/ws/glasses/claim`, {
     method: "POST",
