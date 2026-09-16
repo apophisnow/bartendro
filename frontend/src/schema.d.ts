@@ -159,6 +159,97 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ws/containers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every vessel the bar still uses, on a pump or on the shelf. */
+        get: operations["get__ws_containers"];
+        put?: never;
+        /**
+         * Enter a vessel without putting it on anything.
+         * @description For the spare bottle in the cupboard, and for a bar labelling a crate of jugs before service. Scanning one onto a pump does this too; this is the path for saying what a vessel is before it is needed.
+         */
+        post: operations["post__ws_containers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ws/containers/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tap a bottle in. Either onto a pump, or to say it is full again.
+         * @description The whole point of doing it by tag: stocking the machine is a physical act with both hands full, and the alternative is finding a pump in a list while holding a two-litre jug.
+         *
+         *     With a pump given, the vessel goes on it. Without one, it is filled up wherever it already stands -- the everyday case, since the same jug comes back to the same pump all night.
+         *
+         *     A tag the machine has never seen is entered as it goes, the way the glassware page enters a crate of tumblers: what it holds comes from the pump it is being put on, and what it holds a full measure of comes from what that ingredient's bottle is recorded as holding. Stopping to ask would make this slower than the list it replaces, and every number is correctable on the containers page afterwards.
+         *
+         *     Assigning fills up as well, because putting a bottle on a pump is what somebody does with a full one. A part-full vessel being moved is the exception, and the containers page is where its count gets corrected.
+         */
+        post: operations["post__ws_containers_scan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ws/containers/{container_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Correct a vessel: its label, its size, its price, what it holds.
+         * @description Changing the size does not change what is believed to be left. The two are different facts -- how big the jug is, and how much is in it -- and somebody correcting a capacity typo is not telling the machine a refill happened. Tapping it in is how that gets said.
+         */
+        post: operations["post__ws_containers_{container_id}"];
+        /**
+         * Take a vessel out of use, keeping what it poured.
+         * @description Retired rather than deleted, like everything a refill points at. It comes off whatever pump it was on, because a bottle that has been thrown away is not standing on anything -- and its tag goes with it, so the sticker can be put on something else.
+         */
+        delete: operations["delete__ws_containers_{container_id}"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ws/containers/{container_id}/refill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say a vessel is full, from the list rather than from a reader.
+         * @description The same act as tapping it, for a bar whose reader is across the room or whose sticker has stopped reading. It writes the same row, so nothing downstream can tell the two apart.
+         */
+        post: operations["post__ws_containers_{container_id}_refill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ws/dashboard": {
         parameters: {
             query?: never;
@@ -1839,6 +1930,126 @@ export interface components {
          */
         ComponentDrafts: components["schemas"]["ComponentDraft"][];
         /**
+         * Container
+         * @description A vessel with a tag on it, standing on a pump.
+         *
+         *     The physical thing rather than what is in it: a jug, a spirit bottle, the
+         *     carton somebody decanted the juice into. What it holds can change; the
+         *     vessel is the same vessel.
+         */
+        Container: {
+            /**
+             * Capacity Ml
+             * @default 0
+             */
+            capacity_ml: number;
+            /**
+             * Cost
+             * @default 0
+             */
+            cost: number;
+            /**
+             * Created At
+             * @default 0
+             */
+            created_at: number;
+            /**
+             * Dispenser Id
+             * @default 0
+             */
+            dispenser_id: number;
+            /**
+             * Filled At
+             * @default 0
+             */
+            filled_at: number;
+            /** Id */
+            id: number;
+            /**
+             * Ingredient Id
+             * @default 0
+             */
+            ingredient_id: number;
+            /**
+             * Ingredient Name
+             * @default
+             */
+            ingredient_name: string;
+            /**
+             * Label
+             * @default
+             */
+            label: string;
+            /**
+             * Nfc Uid
+             * @default
+             */
+            nfc_uid: string;
+            /**
+             * Remaining Ml
+             * @default 0
+             */
+            remaining_ml: number;
+            /**
+             * Retired
+             * @default false
+             */
+            retired: boolean;
+        };
+        /**
+         * ContainerDraft
+         * @description A vessel being entered or corrected. An absent field is left as it was.
+         */
+        ContainerDraft: {
+            /**
+             * Capacity Ml
+             * @default 0
+             */
+            capacity_ml?: number;
+            /**
+             * Cost
+             * @default 0
+             */
+            cost?: number;
+            /**
+             * Ingredient Id
+             * @default 0
+             */
+            ingredient_id?: number;
+            /**
+             * Label
+             * @default
+             */
+            label?: string;
+            /**
+             * Nfc Uid
+             * @default
+             */
+            nfc_uid?: string;
+        };
+        /** ContainerList */
+        ContainerList: {
+            /** Containers */
+            containers: components["schemas"]["Container"][];
+        };
+        /**
+         * ContainerScan
+         * @description A vessel held against the reader, and what that tap is for.
+         *
+         *     Keyed by the tag rather than by a row id, for the reason a glass is: the
+         *     tag is what the caller has, since it came off the bottle in their hand a
+         *     moment ago.
+         */
+        ContainerScan: {
+            /**
+             * Dispenser Id
+             * @default 0
+             */
+            dispenser_id?: number;
+            /** Nfc Uid */
+            nfc_uid: string;
+        };
+        /**
          * Credentials
          * @description Who you say you are, and what proves it.
          *
@@ -2011,6 +2222,8 @@ export interface components {
              * @default true
              */
             connected: boolean;
+            /** @default null */
+            container: components["schemas"]["Container"] | null;
             /** Id */
             id: number;
             /**
@@ -2183,6 +2396,11 @@ export interface components {
              * @default false
              */
             must_login_to_dispense: boolean;
+            /**
+             * Nfc Containers
+             * @default false
+             */
+            nfc_containers: boolean;
             /**
              * Nfc Enabled
              * @default true
@@ -3503,6 +3721,11 @@ export interface components {
              */
             must_login_to_dispense?: boolean;
             /**
+             * Nfc Containers
+             * @default false
+             */
+            nfc_containers?: boolean;
+            /**
              * Nfc Enabled
              * @default true
              */
@@ -4178,8 +4401,14 @@ export interface components {
          *                  and nothing about what they are drinking out of.
          *       needs_pin  a wristband belonging to somebody who logs in with one. The
          *                  band is the username; the PIN is the part that proves it.
+         *       container  a vessel that stands on a pump. Nobody is logged in and
+         *                  nothing is claimed: it is a bottle, and saying so is the whole
+         *                  answer. What a bar does with one happens on the dispensers
+         *                  page, where somebody knows which pump they are stocking.
          */
         ScanResult: {
+            /** @default null */
+            container: components["schemas"]["Container"] | null;
             /** @default null */
             glass: components["schemas"]["Glass"] | null;
             /** Kinds */
@@ -4196,7 +4425,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "unknown" | "unclaimed" | "claimed" | "person" | "needs_pin";
+            status: "unknown" | "unclaimed" | "claimed" | "person" | "needs_pin" | "container";
         };
         /**
          * ServiceScan
@@ -4527,6 +4756,11 @@ export interface components {
              */
             must_login_to_dispense: boolean;
             /**
+             * Nfc Containers
+             * @default false
+             */
+            nfc_containers: boolean;
+            /**
              * Nfc Enabled
              * @default true
              */
@@ -4678,6 +4912,16 @@ export interface components {
          */
         Tag: {
             /**
+             * Container Id
+             * @default 0
+             */
+            container_id: number;
+            /**
+             * Container Label
+             * @default
+             */
+            container_label: string;
+            /**
              * Created At
              * @default 0
              */
@@ -4699,7 +4943,7 @@ export interface components {
              * @default glass
              * @enum {string}
              */
-            kind: "glass" | "band";
+            kind: "glass" | "band" | "container";
             /**
              * Retired
              * @default false
@@ -5338,6 +5582,198 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Outcome"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    get__ws_containers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContainerList"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    post__ws_containers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContainerDraft"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Container"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    post__ws_containers_scan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContainerScan"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanResult"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    "post__ws_containers_{container_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                container_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContainerDraft"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Container"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    "delete__ws_containers_{container_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                container_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    "post__ws_containers_{container_id}_refill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                container_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Container"];
                 };
             };
             /** @description Unprocessable Content */

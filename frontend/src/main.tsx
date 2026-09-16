@@ -31,6 +31,7 @@ const SoundsPage = lazy(() => import("./pages/admin/SoundsPage"));
 const NfcPage = lazy(() => import("./pages/admin/NfcPage"));
 const DevicesPage = lazy(() => import("@/pages/admin/DevicesPage"));
 const TagsPage = lazy(() => import("@/pages/admin/TagsPage"));
+const ContainersPage = lazy(() => import("@/pages/admin/ContainersPage"));
 const PairPage = lazy(() => import("@/pages/PairPage"));
 const ShotsPage = lazy(() => import("./pages/ShotsPage"));
 const OrdersPage = lazy(() => import("@/pages/admin/OrdersPage"));
@@ -172,6 +173,14 @@ const router = createBrowserRouter([
             element: (
               <Suspense fallback={<PageFallback />}>
                 <DevicesPage />
+              </Suspense>
+            ),
+          },
+          {
+            path: "/admin/containers",
+            element: (
+              <Suspense fallback={<PageFallback />}>
+                <ContainersPage />
               </Suspense>
             ),
           },

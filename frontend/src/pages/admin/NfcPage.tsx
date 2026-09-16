@@ -18,7 +18,10 @@ export default function NfcPage() {
   // fetched once. Without this the menu goes on asking the old question.
   const { reload: reloadDisplay } = useDisplayOptions();
 
-  const set = async (key: "nfc_enabled" | "nfc_glasses" | "nfc_wristbands", on: boolean) => {
+  const set = async (
+    key: "nfc_enabled" | "nfc_glasses" | "nfc_wristbands" | "nfc_containers",
+    on: boolean
+  ) => {
     await commit(key, on);
     await reloadDisplay();
   };
@@ -53,15 +56,21 @@ export default function NfcPage() {
         <CardContent className="space-y-4">
           <SwitchRow
             label="Glasses"
-            hint="A tag in the base of a glass. Tapping one says which glass it is, and who is drinking out of it."
+            hint="Tapping one says which glass it is, and who is drinking out of it."
             checked={options.nfc_glasses}
             onChange={(v) => void set("nfc_glasses", v)}
           />
           <SwitchRow
             label="Wristbands"
-            hint="A tag on a wrist. It says who somebody is and nothing about what they are drinking out of — a guest taps one instead of typing their name again, and staff tap one and then a PIN."
+            hint="A guest taps one instead of typing their name again. Staff tap one and then a PIN."
             checked={options.nfc_wristbands}
             onChange={(v) => void set("nfc_wristbands", v)}
+          />
+          <SwitchRow
+            label="Bottles"
+            hint="Stock a pump by tapping the bottle standing on it, and tell the machine a refill happened — which is the one thing it cannot otherwise know with the level sensors off."
+            checked={options.nfc_containers}
+            onChange={(v) => void set("nfc_containers", v)}
           />
           {options.nfc_glasses && options.nfc_wristbands && (
             <p className="text-xs text-muted-foreground">
@@ -69,7 +78,7 @@ export default function NfcPage() {
               Turn one off and it stops asking.
             </p>
           )}
-          {!options.nfc_glasses && !options.nfc_wristbands && (
+          {!options.nfc_glasses && !options.nfc_wristbands && !options.nfc_containers && (
             <p className="text-xs text-muted-foreground">
               Nothing can be entered by tapping it. Tags the machine already knows still work.
             </p>

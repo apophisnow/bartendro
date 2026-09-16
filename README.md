@@ -154,8 +154,8 @@ lists what is plugged in. A udev rule giving the reader a stable symlink is
 worth it if event numbers move about; permissions are not an issue, since the
 service runs as root for the I²C bus anyway.
 
-A tag may be a glass or a wristband, and which one an unknown number becomes
-follows from the bar's switches at Settings -> What a tag can be. A band says
+A tag may be a glass, a wristband or a bottle, and which one an unknown number
+becomes follows from the bar's switches at Settings -> What a tag can be. A band says
 who somebody is and nothing about what they are drinking out of: a guest taps
 one instead of typing their name again, and staff tap one and then a PIN, since
 the number on a tag is readable by any phone that gets near it. Staff bands are
@@ -163,6 +163,15 @@ handed out at Settings -> Tags rather than claimed, because a tag must not be a
 way round a password. The same page retires one, which is how a band cut off at
 the end of a night stops being a way back in -- the number goes back into
 circulation and the drinks it was part of keep the name they were poured under.
+
+A tag on a bottle is for the other side of the machine. Pick what the next tap
+is for on the dispensers page -- onto pump 5, or filled up -- and then tap,
+which is an act for somebody with a two-litre jug in one hand and no free
+finger for a list of fifteen pumps. A bottle the machine has not seen becomes
+one as it goes, holding whatever that pump holds; Settings -> Bottles is where
+its size and price get corrected. This is also the only way the machine can be
+told a bottle came back: `use_liquid_level_sensors` is off by default, and
+without a sensor nothing else ever puts an empty pump back into service.
 
 Tags are never typed in as part of using the machine -- a glass is identified
 by being tapped, and nothing else. What a bench without a reader has instead is

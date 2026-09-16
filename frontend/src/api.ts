@@ -29,6 +29,8 @@ import type {
   UserAccount,
   Glass,
   GlassType,
+  Container,
+  ContainerDraft,
   ScanResult,
   Tag,
   ShotList,
@@ -412,6 +414,69 @@ export async function setGlassService(nfc_uid: string, service: string): Promise
   });
   if (!res.ok) throw new Error(await explain(res, `Could not move it: ${res.status}`));
   return res.json();
+}
+
+// --- the vessels on the pumps ---
+
+/** Every vessel the bar still uses, on a pump or on the shelf. */
+export async function listContainers(): Promise<Container[]> {
+  const res = await fetch(`${API_BASE}/ws/containers`);
+  if (!res.ok) throw new Error(await explain(res, `Could not read the bottles: ${res.status}`));
+  return ((await res.json()) as { containers: Container[] }).containers;
+}
+
+/**
+ * Tap a bottle in: onto a pump, or to say it is full again.
+ *
+ * `dispenser_id` of 0 fills it up where it already stands, which is the
+ * everyday act -- the same jug comes back to the same pump all night. A tag
+ * the machine has never seen becomes a vessel holding whatever that pump
+ * holds, so stocking is one tap rather than a form.
+ */
+export async function scanContainer(nfc_uid: string, dispenser_id = 0): Promise<ScanResult> {
+  const res = await fetch(`${API_BASE}/ws/containers/scan`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ nfc_uid, dispenser_id }),
+  });
+  if (!res.ok) throw new Error(await explain(res, `Could not stock it: ${res.status}`));
+  return res.json();
+}
+
+/** Enter a vessel without putting it on anything -- the spare in the cupboard. */
+export async function createContainer(draft: Partial<ContainerDraft>): Promise<Container> {
+  const res = await fetch(`${API_BASE}/ws/containers`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(draft),
+  });
+  if (!res.ok) throw new Error(await explain(res, `Could not add it: ${res.status}`));
+  return res.json();
+}
+
+export async function saveContainer(
+  id: number,
+  draft: Partial<ContainerDraft>
+): Promise<Container> {
+  const res = await fetch(`${API_BASE}/ws/containers/${id}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(draft),
+  });
+  if (!res.ok) throw new Error(await explain(res, `Could not save it: ${res.status}`));
+  return res.json();
+}
+
+/** Say it is full, from the list rather than from a reader. Same row written. */
+export async function refillContainer(id: number): Promise<Container> {
+  const res = await fetch(`${API_BASE}/ws/containers/${id}/refill`, { method: "POST" });
+  if (!res.ok) throw new Error(await explain(res, `Could not fill it: ${res.status}`));
+  return res.json();
+}
+
+/** Take a vessel out of use, keeping what it poured. The sticker is let go. */
+export async function retireContainer(id: number): Promise<void> {
+  await act(`/ws/containers/${id}`, { method: "DELETE" });
 }
 
 // --- the noises the machine makes ---

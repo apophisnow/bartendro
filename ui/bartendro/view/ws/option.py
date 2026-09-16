@@ -59,6 +59,9 @@ DISPLAY_OPTIONS = (
     'nfc_enabled',
     'nfc_glasses',
     'nfc_wristbands',
+    # Staff stock the machine from the dispensers page, which is a staff page
+    # rather than an admin one and so reads its settings from here.
+    'nfc_containers',
     # The kiosk is what makes the noises, so it needs to be told which.
     'sound_glass_claimed',
     'sound_glass_unassigned',

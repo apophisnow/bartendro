@@ -14,6 +14,7 @@ import {
   ChevronRight,
   Database,
   Droplet,
+  Milk,
   Image as ImageIcon,
   Nfc,
   Ruler,
@@ -55,6 +56,12 @@ const SECTIONS = [
     icon: Nfc,
     title: "Tags",
     detail: "Which numbers the bar answers to. Hand out a wristband, or retire one.",
+  },
+  {
+    to: "/admin/containers",
+    icon: Milk,
+    title: "Bottles",
+    detail: "The vessels that stand on the pumps, and what each one holds.",
   },
   {
     to: "/admin/sounds",

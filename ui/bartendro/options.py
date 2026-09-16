@@ -118,6 +118,11 @@ bartendro_options = {
     # are drinking out of. Off, because a bar that has not bought wristbands
     # should not be asked which kind of tag it has just seen.
     'nfc_wristbands': False,
+    # A tag on the vessel standing on a pump. Staff scan a bottle in rather
+    # than finding its pump in a list, and the machine is told a refill
+    # happened -- which is the one thing it has never been able to know. Off,
+    # because it asks a bar to put stickers on its bottles first.
+    'nfc_containers': False,
     # Whether a screen has to be paired before it may pour, read tags, or see
     # how the night is going. Off, because every machine that upgrades into
     # this already has screens it has never been introduced to, and turning it

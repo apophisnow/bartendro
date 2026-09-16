@@ -95,6 +95,10 @@ export type Sex = UserAccount["sex"];
 /** A physical glass with an NFC tag in its base. */
 export type Glass = S["Glass"];
 
+/** A vessel with a tag on it, standing on a pump. */
+export type Container = S["Container"];
+export type ContainerDraft = S["ContainerDraft"];
+
 /** What a swipe of a tag turned out to mean. */
 export type ScanResult = S["ScanResult"];
 

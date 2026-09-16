@@ -56,6 +56,7 @@ from bartendro.model.option import Option
 # Who drank what, and out of which glass.
 from bartendro.model.glass import Glass
 from bartendro.model.glass_type import GlassType
+from bartendro.model.container import Container, Refill
 from bartendro.model.tag import Tag
 from bartendro.model.user import User
 from bartendro.model.pour import Pour, PourIngredient
@@ -77,6 +78,14 @@ DrinkIngredient.ingredient = relationship(Ingredient, backref=backref("drink_ing
 #DrinkIngredient.drink= relationship(Drink, backref=backref("drink_ingredient"))
 
 Dispenser.ingredient = relationship(Ingredient, backref=backref("dispenser"))
+
+# The vessel standing on a pump, and what it holds. Neither is read by the pour
+# path -- `Dispenser.ingredient_id` above is still what pours -- so these are
+# for the screens that stock the machine and for the refill arithmetic.
+Dispenser.container = relationship(Container, backref=backref("dispenser",
+                                                              uselist=False))
+Container.ingredient = relationship(Ingredient)
+Refill.container = relationship(Container, backref=backref("refills"))
 
 # What an ingredient is made of, when it is made rather than poured. Ordered,
 # because a recipe for it reads in an order even though the pour does not care.
@@ -107,6 +116,8 @@ Glass.tag = relationship(Tag, backref=backref("glass"), uselist=False,
 User.bands = relationship(Tag, backref=backref("wearer"),
                           primaryjoin="User.id == Tag.user_id",
                           cascade="all, delete-orphan")
+Container.tag = relationship(Tag, backref=backref("container"), uselist=False,
+                             cascade="all, delete-orphan")
 
 # The shape a glass is. Only a default for its capacity and a way to count
 # the shelf by shape -- nothing at pour time reads it.
@@ -136,7 +147,8 @@ from bartendro.view.ws import ingredient as ws_ingredient, dispenser as ws_dispe
                               network as ws_network, report as ws_report, \
                               user as ws_user, glass as ws_glass, \
                               pours as ws_pours, bac as ws_bac, \
-                              setup as ws_setup, device as ws_device
+                              setup as ws_setup, device as ws_device, \
+                              container as ws_container
 
 
 @app.before_request

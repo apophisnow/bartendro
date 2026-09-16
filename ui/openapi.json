@@ -260,6 +260,153 @@
         "title": "ComponentDrafts",
         "type": "array"
       },
+      "Container": {
+        "description": "A vessel with a tag on it, standing on a pump.\n\nThe physical thing rather than what is in it: a jug, a spirit bottle, the\ncarton somebody decanted the juice into. What it holds can change; the\nvessel is the same vessel.",
+        "properties": {
+          "capacity_ml": {
+            "default": 0,
+            "title": "Capacity Ml",
+            "type": "number"
+          },
+          "cost": {
+            "default": 0,
+            "title": "Cost",
+            "type": "number"
+          },
+          "created_at": {
+            "default": 0,
+            "title": "Created At",
+            "type": "integer"
+          },
+          "dispenser_id": {
+            "default": 0,
+            "title": "Dispenser Id",
+            "type": "integer"
+          },
+          "filled_at": {
+            "default": 0,
+            "title": "Filled At",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "ingredient_id": {
+            "default": 0,
+            "title": "Ingredient Id",
+            "type": "integer"
+          },
+          "ingredient_name": {
+            "default": "",
+            "title": "Ingredient Name",
+            "type": "string"
+          },
+          "label": {
+            "default": "",
+            "title": "Label",
+            "type": "string"
+          },
+          "nfc_uid": {
+            "default": "",
+            "title": "Nfc Uid",
+            "type": "string"
+          },
+          "remaining_ml": {
+            "default": 0,
+            "title": "Remaining Ml",
+            "type": "number"
+          },
+          "retired": {
+            "default": false,
+            "title": "Retired",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "capacity_ml",
+          "cost",
+          "created_at",
+          "dispenser_id",
+          "filled_at",
+          "id",
+          "ingredient_id",
+          "ingredient_name",
+          "label",
+          "nfc_uid",
+          "remaining_ml",
+          "retired"
+        ],
+        "title": "Container",
+        "type": "object"
+      },
+      "ContainerDraft": {
+        "description": "A vessel being entered or corrected. An absent field is left as it was.",
+        "properties": {
+          "capacity_ml": {
+            "default": 0,
+            "title": "Capacity Ml",
+            "type": "number"
+          },
+          "cost": {
+            "default": 0,
+            "title": "Cost",
+            "type": "number"
+          },
+          "ingredient_id": {
+            "default": 0,
+            "title": "Ingredient Id",
+            "type": "integer"
+          },
+          "label": {
+            "default": "",
+            "title": "Label",
+            "type": "string"
+          },
+          "nfc_uid": {
+            "default": "",
+            "title": "Nfc Uid",
+            "type": "string"
+          }
+        },
+        "title": "ContainerDraft",
+        "type": "object"
+      },
+      "ContainerList": {
+        "properties": {
+          "containers": {
+            "items": {
+              "$ref": "#/components/schemas/Container"
+            },
+            "title": "Containers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "containers"
+        ],
+        "title": "ContainerList",
+        "type": "object"
+      },
+      "ContainerScan": {
+        "description": "A vessel held against the reader, and what that tap is for.\n\nKeyed by the tag rather than by a row id, for the reason a glass is: the\ntag is what the caller has, since it came off the bottle in their hand a\nmoment ago.",
+        "properties": {
+          "dispenser_id": {
+            "default": 0,
+            "title": "Dispenser Id",
+            "type": "integer"
+          },
+          "nfc_uid": {
+            "title": "Nfc Uid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nfc_uid"
+        ],
+        "title": "ContainerScan",
+        "type": "object"
+      },
       "Credentials": {
         "description": "Who you say you are, and what proves it.\n\nA guest is normally identified by the glass in their hand rather than by\nthis. A password is how somebody gets their identity back without the\nglass -- a different tumbler, a phone instead of the tablet, a return visit\nnext week -- and how staff and admins log in at all.",
         "properties": {
@@ -529,6 +676,17 @@
             "title": "Connected",
             "type": "boolean"
           },
+          "container": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Container"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -561,6 +719,7 @@
         },
         "required": [
           "connected",
+          "container",
           "id",
           "ingredient_id",
           "ingredient_name",
@@ -740,6 +899,11 @@
             "title": "Must Login To Dispense",
             "type": "boolean"
           },
+          "nfc_containers": {
+            "default": false,
+            "title": "Nfc Containers",
+            "type": "boolean"
+          },
           "nfc_enabled": {
             "default": true,
             "title": "Nfc Enabled",
@@ -867,6 +1031,7 @@
           "max_ingredient_ml",
           "metric",
           "must_login_to_dispense",
+          "nfc_containers",
           "nfc_enabled",
           "nfc_glasses",
           "nfc_wristbands",
@@ -2573,6 +2738,11 @@
             "title": "Must Login To Dispense",
             "type": "boolean"
           },
+          "nfc_containers": {
+            "default": false,
+            "title": "Nfc Containers",
+            "type": "boolean"
+          },
           "nfc_enabled": {
             "default": true,
             "title": "Nfc Enabled",
@@ -3470,8 +3640,19 @@
         "type": "object"
       },
       "ScanResult": {
-        "description": "What a swipe of a tag turned out to mean.\n\nThe screen does something different for each:\n\n  unknown    nothing carries that tag. Somebody has to say what it is,\n             which `kinds` below says whether it can even be asked.\n  unclaimed  a glass nobody is holding. Ask who this is -- the welcome\n             screen -- and claim it for them.\n  claimed    a glass with somebody's name on it. They are now logged in,\n             and whatever they pour is logged to them.\n  person     a wristband, and its wearer is now logged in. A band says who\n             and nothing about what they are drinking out of.\n  needs_pin  a wristband belonging to somebody who logs in with one. The\n             band is the username; the PIN is the part that proves it.",
+        "description": "What a swipe of a tag turned out to mean.\n\nThe screen does something different for each:\n\n  unknown    nothing carries that tag. Somebody has to say what it is,\n             which `kinds` below says whether it can even be asked.\n  unclaimed  a glass nobody is holding. Ask who this is -- the welcome\n             screen -- and claim it for them.\n  claimed    a glass with somebody's name on it. They are now logged in,\n             and whatever they pour is logged to them.\n  person     a wristband, and its wearer is now logged in. A band says who\n             and nothing about what they are drinking out of.\n  needs_pin  a wristband belonging to somebody who logs in with one. The\n             band is the username; the PIN is the part that proves it.\n  container  a vessel that stands on a pump. Nobody is logged in and\n             nothing is claimed: it is a bottle, and saying so is the whole\n             answer. What a bar does with one happens on the dispensers\n             page, where somebody knows which pump they are stocking.",
         "properties": {
+          "container": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Container"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "glass": {
             "anyOf": [
               {
@@ -3515,13 +3696,15 @@
               "unclaimed",
               "claimed",
               "person",
-              "needs_pin"
+              "needs_pin",
+              "container"
             ],
             "title": "Status",
             "type": "string"
           }
         },
         "required": [
+          "container",
           "glass",
           "kinds",
           "nfc_uid",
@@ -3959,6 +4142,11 @@
             "title": "Must Login To Dispense",
             "type": "boolean"
           },
+          "nfc_containers": {
+            "default": false,
+            "title": "Nfc Containers",
+            "type": "boolean"
+          },
           "nfc_enabled": {
             "default": true,
             "title": "Nfc Enabled",
@@ -4128,6 +4316,7 @@
           "max_ingredient_ml",
           "metric",
           "must_login_to_dispense",
+          "nfc_containers",
           "nfc_enabled",
           "nfc_glasses",
           "nfc_wristbands",
@@ -4164,6 +4353,16 @@
       "Tag": {
         "description": "One tag, and the one thing it means to this bar.",
         "properties": {
+          "container_id": {
+            "default": 0,
+            "title": "Container Id",
+            "type": "integer"
+          },
+          "container_label": {
+            "default": "",
+            "title": "Container Label",
+            "type": "string"
+          },
           "created_at": {
             "default": 0,
             "title": "Created At",
@@ -4187,7 +4386,8 @@
             "default": "glass",
             "enum": [
               "glass",
-              "band"
+              "band",
+              "container"
             ],
             "title": "Kind",
             "type": "string"
@@ -4214,6 +4414,8 @@
           }
         },
         "required": [
+          "container_id",
+          "container_label",
           "created_at",
           "glass_id",
           "glass_label",
@@ -5040,6 +5242,251 @@
           }
         },
         "summary": "ws_dispenser_clean_right <GET>",
+        "tags": []
+      }
+    },
+    "/ws/containers": {
+      "get": {
+        "description": "",
+        "operationId": "get__ws_containers",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContainerList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Every vessel the bar still uses, on a pump or on the shelf.",
+        "tags": []
+      },
+      "post": {
+        "description": "For the spare bottle in the cupboard, and for a bar labelling a crate of jugs before service. Scanning one onto a pump does this too; this is the path for saying what a vessel is before it is needed.",
+        "operationId": "post__ws_containers",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContainerDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Container"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Enter a vessel without putting it on anything.",
+        "tags": []
+      }
+    },
+    "/ws/containers/scan": {
+      "post": {
+        "description": "The whole point of doing it by tag: stocking the machine is a physical act with both hands full, and the alternative is finding a pump in a list while holding a two-litre jug.\n\nWith a pump given, the vessel goes on it. Without one, it is filled up wherever it already stands -- the everyday case, since the same jug comes back to the same pump all night.\n\nA tag the machine has never seen is entered as it goes, the way the glassware page enters a crate of tumblers: what it holds comes from the pump it is being put on, and what it holds a full measure of comes from what that ingredient's bottle is recorded as holding. Stopping to ask would make this slower than the list it replaces, and every number is correctable on the containers page afterwards.\n\nAssigning fills up as well, because putting a bottle on a pump is what somebody does with a full one. A part-full vessel being moved is the exception, and the containers page is where its count gets corrected.",
+        "operationId": "post__ws_containers_scan",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContainerScan"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Tap a bottle in. Either onto a pump, or to say it is full again.",
+        "tags": []
+      }
+    },
+    "/ws/containers/{container_id}": {
+      "delete": {
+        "description": "Retired rather than deleted, like everything a refill points at. It comes off whatever pump it was on, because a bottle that has been thrown away is not standing on anything -- and its tag goes with it, so the sticker can be put on something else.",
+        "operationId": "delete__ws_containers_{container_id}",
+        "parameters": [
+          {
+            "description": "",
+            "in": "path",
+            "name": "container_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Take a vessel out of use, keeping what it poured.",
+        "tags": []
+      },
+      "post": {
+        "description": "Changing the size does not change what is believed to be left. The two are different facts -- how big the jug is, and how much is in it -- and somebody correcting a capacity typo is not telling the machine a refill happened. Tapping it in is how that gets said.",
+        "operationId": "post__ws_containers_{container_id}",
+        "parameters": [
+          {
+            "description": "",
+            "in": "path",
+            "name": "container_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContainerDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Container"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Correct a vessel: its label, its size, its price, what it holds.",
+        "tags": []
+      }
+    },
+    "/ws/containers/{container_id}/refill": {
+      "post": {
+        "description": "The same act as tapping it, for a bar whose reader is across the room or whose sticker has stopped reading. It writes the same row, so nothing downstream can tell the two apart.",
+        "operationId": "post__ws_containers_{container_id}_refill",
+        "parameters": [
+          {
+            "description": "",
+            "in": "path",
+            "name": "container_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Container"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Say a vessel is full, from the list rather than from a reader.",
         "tags": []
       }
     },

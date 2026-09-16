@@ -41,12 +41,20 @@ def _connected(index):
 @staff_required
 @api.validate(resp=Spec(HTTP_200=List[DispenserInfo]))
 def ws_dispensers_list():
+    # Imported here rather than at the top: container.py reads this module for
+    # the light-pushing below, and at module level that would be a cycle.
+    from bartendro.view.ws.container import on_each_pump
+
     dispensers = db.session.query(Dispenser).order_by(Dispenser.id).all()
+    vessels = on_each_pump(dispensers)
     return [
         DispenserInfo(
             id=d.id,
             ingredient_id=d.ingredient_id or 0,
             ingredient_name=naming.full(d.ingredient.name) if d.ingredient else '',
+            # What is actually standing here, for a bar that tags its bottles.
+            # None on every machine that does not, which is most of them.
+            container=vessels.get(d.id),
             level_reading=d.level_reading or 0,
             level_state=d.level_state or 0,
             led_color=d.led_color or '',

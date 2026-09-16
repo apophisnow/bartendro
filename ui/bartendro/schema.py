@@ -211,6 +211,11 @@ class DispenserInfo(BaseModel):
     id: int
     ingredient_id: int = 0
     ingredient_name: str = ""
+    #: The vessel standing on this pump, when the bar tags its bottles. Null is
+    #: the ordinary case. What pours from here is `ingredient_id` above either
+    #: way -- scanning a vessel writes both, so nothing in the pour path has to
+    #: know this exists.
+    container: Optional["Container"] = None
     level_reading: int = 0
     #: 0 = out, 1 = ok, 2 = low.
     level_state: int = 0
@@ -385,6 +390,9 @@ class SystemOptions(BaseModel):
     nfc_enabled: bool = True
     nfc_glasses: bool = True
     nfc_wristbands: bool = False
+    #: A tag on the vessel standing on a pump, so staff can scan a bottle in
+    #: rather than find its pump in a list.
+    nfc_containers: bool = False
     #: Whether a screen must be paired before it may pour, read tags, or
     #: see how the night is going. Only ever gates anonymous requests --
     #: staff and admins are asked for a password instead. Not a display
@@ -475,6 +483,7 @@ class DisplayOptions(BaseModel):
     nfc_enabled: bool = True
     nfc_glasses: bool = True
     nfc_wristbands: bool = False
+    nfc_containers: bool = False
     sound_glass_claimed: str = "/sounds/chime.mp3"
     sound_glass_unassigned: str = ""
     sound_glass_scanned: str = ""
@@ -672,7 +681,73 @@ class Glass(BaseModel):
     claimed_at: int = 0
 
 
-ScanStatus = Literal["unknown", "unclaimed", "claimed", "person", "needs_pin"]
+# --- Containers --------------------------------------------------------------
+
+class Container(BaseModel):
+    """A vessel with a tag on it, standing on a pump.
+
+    The physical thing rather than what is in it: a jug, a spirit bottle, the
+    carton somebody decanted the juice into. What it holds can change; the
+    vessel is the same vessel.
+    """
+
+    id: int
+    #: As the reader reports it. One tag is one vessel.
+    nfc_uid: str = ""
+    #: What is written on it, if anything -- "the big jug", "gin 2".
+    label: str = ""
+    #: What it holds. 0 for one nobody has said yet.
+    ingredient_id: int = 0
+    ingredient_name: str = ""
+    #: Full to the top, in ml. 0 means nobody has said.
+    capacity_ml: float = 0
+    #: What is believed to be left, counted down from a refill rather than
+    #: measured.
+    remaining_ml: float = 0
+    #: What its contents cost. Separate from the ingredient's price because two
+    #: pumps of the same gin can have been bought at different prices.
+    cost: float = 0
+    #: Which pump it is standing on, or 0 for one on the shelf.
+    dispenser_id: int = 0
+    #: When it was last filled up. 0 for never.
+    filled_at: int = 0
+    retired: bool = False
+    created_at: int = 0
+
+
+class ContainerList(BaseModel):
+    containers: List[Container] = Field(default_factory=list)
+
+
+class ContainerDraft(BaseModel):
+    """A vessel being entered or corrected. An absent field is left as it was."""
+
+    #: As the reader reports it. Normalised on the way in, so two readers that
+    #: disagree about case still find the same vessel.
+    nfc_uid: str = ""
+    label: str = ""
+    #: What it holds. 0 clears it.
+    ingredient_id: int = 0
+    capacity_ml: float = 0
+    cost: float = 0
+
+
+class ContainerScan(BaseModel):
+    """A vessel held against the reader, and what that tap is for.
+
+    Keyed by the tag rather than by a row id, for the reason a glass is: the
+    tag is what the caller has, since it came off the bottle in their hand a
+    moment ago.
+    """
+
+    nfc_uid: str
+    #: Which pump to stand it on. 0 fills it up where it already is, which is
+    #: the everyday act -- a bottle runs out and the same vessel comes back.
+    dispenser_id: int = 0
+
+
+ScanStatus = Literal["unknown", "unclaimed", "claimed", "person", "needs_pin",
+                     "container"]
 
 
 class ScanResult(BaseModel):
@@ -690,12 +765,18 @@ class ScanResult(BaseModel):
                  and nothing about what they are drinking out of.
       needs_pin  a wristband belonging to somebody who logs in with one. The
                  band is the username; the PIN is the part that proves it.
+      container  a vessel that stands on a pump. Nobody is logged in and
+                 nothing is claimed: it is a bottle, and saying so is the whole
+                 answer. What a bar does with one happens on the dispensers
+                 page, where somebody knows which pump they are stocking.
     """
 
     status: ScanStatus
     #: The tag that was read, whether or not anything carries it.
     nfc_uid: str = ""
     glass: Optional[Glass] = None
+    #: The vessel, when the tag is on one.
+    container: Optional[Container] = None
     #: Whose band it is, for the two band answers. Carried on `needs_pin` as
     #: well, so the screen can say whose PIN it is asking for.
     person: Optional[UserAccount] = None
@@ -1249,7 +1330,7 @@ class GlassDraft(BaseModel):
 
 
 #: What a tag stands for. One number means one thing; see model/tag.py.
-TagKind = Literal["glass", "band"]
+TagKind = Literal["glass", "band", "container"]
 
 
 class Tag(BaseModel):
@@ -1265,6 +1346,9 @@ class Tag(BaseModel):
     #: Whose band it is, for a band. 0 otherwise.
     user_id: int = 0
     user_name: str = ""
+    #: The vessel it is on, for a container tag. 0 otherwise.
+    container_id: int = 0
+    container_label: str = ""
     #: A retired tag keeps its history and stops answering. It also stops
     #: holding its number, so the same sticker can be entered again.
     retired: bool = False

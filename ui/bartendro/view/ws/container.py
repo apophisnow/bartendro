@@ -1,0 +1,439 @@
+# -*- coding: utf-8 -*-
+"""The vessels that stand on the pumps, and what is left in each.
+
+A refill has always been invisible to this machine. `level_state` is the only
+notion it has of whether there is liquid in a bottle, it is written by a sensor
+sweep and by nothing else, and the sensors are off by default -- so on a stock
+machine nothing ever tells it a bottle came back.
+
+A container is how somebody tells it. The tag is on the vessel rather than on
+the pump, because the vessel is what a person picks up: they plug a fresh jug
+in and hold it against the reader, and the machine learns what is on that pump
+and that it is full. One act, done with one hand, by somebody whose other hand
+is holding a bottle.
+
+Nothing here is on the pour path. `Dispenser.ingredient_id` is still what
+pours; scanning a vessel writes it along with everything else, so the mixer,
+availability and composition are untouched by any of this.
+"""
+
+from time import time
+
+from flask import request
+from flask_login import current_user
+from spectree import Response as Spec
+from werkzeug.exceptions import BadRequest, Conflict, Forbidden, NotFound
+
+from bartendro import app, db, mixer
+from bartendro import naming
+from bartendro.auth import staff_required
+from bartendro.model.container import Container, Refill
+from bartendro.model.dispenser import Dispenser
+from bartendro.model.ingredient import Ingredient
+from bartendro.schema import (Container as ContainerOut, ContainerDraft,
+                              ContainerList, ContainerScan, Ok, ScanResult)
+from bartendro.spec import api
+from bartendro.view.ws.dispenser import show_dispenser_lights
+from bartendro.view.ws.glass import (normalise, _refuse_a_taken_tag,
+                                     _refuse_if_tags_are_off)
+from bartendro.view.ws.misc import session_for
+
+
+def containers_enabled():
+    """Whether this bar puts tags on its bottles.
+
+    Tolerating options not being loaded, as the pour path does: a startup
+    failure should show as the startup error it is, rather than as a reader
+    that has quietly stopped recognising bottles.
+    """
+    return bool(getattr(getattr(app, 'options', None), 'nfc_containers', False))
+
+
+def _refuse_if_containers_are_off():
+    _refuse_if_tags_are_off()
+    if not containers_enabled():
+        raise Forbidden("This bar does not tag its bottles")
+
+
+def _on_which_pump(container_ids):
+    """Which pump each of those vessels is standing on, in one query."""
+    if not container_ids:
+        return {}
+    rows = (db.session.query(Dispenser.container_id, Dispenser.id)
+            .filter(Dispenser.container_id.in_(container_ids)).all())
+    return {container_id: pump for container_id, pump in rows}
+
+
+def _last_filled(container_ids):
+    """When each of those was last filled up, by container id.
+
+    One query for the whole list rather than one per row, the way the glasses
+    page reads its last drinks: a bar with thirty vessels would otherwise be a
+    query a line.
+    """
+    if not container_ids:
+        return {}
+    rows = (db.session.query(Refill.container_id,
+                             db.func.max(Refill.at).label('at'))
+            .filter(Refill.container_id.in_(container_ids))
+            .group_by(Refill.container_id).all())
+    return {container_id: at or 0 for container_id, at in rows}
+
+
+def _out(container, pumps=None, filled=None):
+    if pumps is None:
+        pumps = _on_which_pump([container.id]) if container.id else {}
+    if filled is None:
+        filled = _last_filled([container.id]) if container.id else {}
+    ingredient = (db.session.get(Ingredient, container.ingredient_id)
+                  if container.ingredient_id else None)
+    return ContainerOut(
+        id=container.id,
+        nfc_uid=container.nfc_uid or '',
+        label=container.label or '',
+        ingredient_id=container.ingredient_id or 0,
+        ingredient_name=naming.full(ingredient.name) if ingredient else '',
+        capacity_ml=container.capacity_ml or 0,
+        remaining_ml=container.remaining_ml or 0,
+        cost=container.cost or 0,
+        dispenser_id=pumps.get(container.id, 0),
+        filled_at=filled.get(container.id, 0),
+        retired=bool(container.retired),
+        created_at=container.created_at or 0,
+    )
+
+
+def container_out(container):
+    """The public shape of one vessel, for the screens outside this file."""
+    return _out(container)
+
+
+def on_each_pump(dispensers):
+    """The vessel standing on each of those pumps, by dispenser id.
+
+    For the dispensers listing, which draws every pump the machine has: a
+    lookup per row would be fifteen queries to answer one question, and the
+    usual answer is that there are no vessels at all.
+    """
+    wanted = {d.container_id: d.id for d in dispensers if d.container_id}
+    if not wanted:
+        return {}
+    rows = (db.session.query(Container)
+            .filter(Container.id.in_(wanted)).all())
+    pumps = {container.id: wanted[container.id] for container in rows}
+    filled = _last_filled(list(pumps))
+    return {wanted[row.id]: _out(row, pumps, filled) for row in rows}
+
+
+def container_with_tag(uid):
+    """The vessel that tag is on, or None. A glass is not a bottle."""
+    # Imported through glass.py's lookup so retired tags are refused in one
+    # place: a sticker peeled off a bottle is not a bottle.
+    from bartendro.view.ws.glass import tag_for
+
+    tag = tag_for(uid)
+    if tag is None or tag.container_id is None:
+        return None
+    return db.session.get(Container, tag.container_id)
+
+
+# --- the act ------------------------------------------------------------------
+
+def _fill_up(container, dispenser, now):
+    """Say this vessel is full, and write down that somebody said so.
+
+    The snapshot is the point of the row. A bottle re-priced next month must
+    not rewrite what this one cost, which is the rule `PourIngredient` already
+    follows for a pour.
+    """
+    container.remaining_ml = container.capacity_ml or 0
+    db.session.add(Refill(
+        container_id=container.id,
+        dispenser_id=dispenser.id if dispenser is not None else None,
+        ingredient_id=container.ingredient_id,
+        capacity_ml=container.capacity_ml or 0,
+        cost=container.cost or 0,
+        at=now,
+        # Null for a refill by a browser nobody is logged into, which is the
+        # ordinary state of the bar tablet. Worth recording when it is there
+        # and not worth refusing when it is not.
+        by_user_id=current_user.id if current_user.is_authenticated else None,
+    ))
+
+
+def _stand_on(container, dispenser):
+    """Put a vessel on a pump, taking whatever was there off it.
+
+    Both directions of the ingredient, because either half can be the one that
+    knows. A vessel entered by tapping it onto a stocked pump takes what that
+    pump holds; a vessel that already knows what it holds tells the pump. The
+    first is how a bar starts tagging bottles without retyping its shelf.
+    """
+    if container.ingredient_id:
+        dispenser.ingredient_id = container.ingredient_id
+    elif dispenser.ingredient_id:
+        container.ingredient_id = dispenser.ingredient_id
+
+    # A vessel stands on one pump. Clearing it off any other is what makes
+    # moving a bottle a single act rather than two.
+    (db.session.query(Dispenser)
+     .filter(Dispenser.container_id == container.id,
+             Dispenser.id != dispenser.id)
+     .update({'container_id': None}, synchronize_session=False))
+    dispenser.container_id = container.id
+
+
+def _after_stocking():
+    """The follow-through a dispenser change already has.
+
+    Lifted from `ws_dispensers_save`, which does exactly this for the same
+    reason: what is loaded decides what is on the menu, and the menu is cached.
+    """
+    try:
+        app.mc.delete("top_drinks")
+        app.mc.delete("other_drinks")
+        app.mc.delete("available_drink_list")
+    except Exception:  # noqa: BLE001 -- a cold cache is not worth a 500
+        pass
+    try:
+        show_dispenser_lights()
+    except Exception:  # noqa: BLE001 -- nor is a dark LED
+        pass
+    try:
+        app.mixer.check_levels()
+    except Exception:  # noqa: BLE001 -- nor is a missing sensor
+        pass
+
+
+@app.route('/ws/containers/scan', methods=['POST'])
+@staff_required
+@api.validate(json=ContainerScan, resp=Spec(HTTP_200=ScanResult))
+def ws_container_scan():
+    """Tap a bottle in. Either onto a pump, or to say it is full again.
+
+    The whole point of doing it by tag: stocking the machine is a physical act
+    with both hands full, and the alternative is finding a pump in a list while
+    holding a two-litre jug.
+
+    With a pump given, the vessel goes on it. Without one, it is filled up
+    wherever it already stands -- the everyday case, since the same jug comes
+    back to the same pump all night.
+
+    A tag the machine has never seen is entered as it goes, the way the
+    glassware page enters a crate of tumblers: what it holds comes from the
+    pump it is being put on, and what it holds a full measure of comes from
+    what that ingredient's bottle is recorded as holding. Stopping to ask would
+    make this slower than the list it replaces, and every number is correctable
+    on the containers page afterwards.
+
+    Assigning fills up as well, because putting a bottle on a pump is what
+    somebody does with a full one. A part-full vessel being moved is the
+    exception, and the containers page is where its count gets corrected.
+    """
+    _refuse_if_containers_are_off()
+
+    body = request.context.json
+    uid = normalise(body.nfc_uid)
+    if not uid:
+        raise BadRequest("That scan carried no tag")
+
+    dispenser = None
+    if body.dispenser_id:
+        dispenser = db.session.get(Dispenser, body.dispenser_id)
+        if dispenser is None:
+            raise NotFound("There is no dispenser %d" % body.dispenser_id)
+
+    now = int(time())
+    container = container_with_tag(uid)
+
+    if container is None:
+        if dispenser is None:
+            raise BadRequest("That bottle is new. Say which pump it goes on.")
+        # A tag already meaning something else says so plainly rather than
+        # failing on the uniqueness rule underneath.
+        _refuse_a_taken_tag(uid)
+        ingredient = (db.session.get(Ingredient, dispenser.ingredient_id)
+                      if dispenser.ingredient_id else None)
+        container = Container(
+            uid, '',
+            ingredient_id=dispenser.ingredient_id or None,
+            # What a full one holds, and what one costs, as the catalogue
+            # records them. A starting point rather than an answer: the vessel
+            # on the machine may be a decanted half of that bottle.
+            capacity_ml=(ingredient.bottle_ml or 0) if ingredient else 0,
+            cost=(ingredient.bottle_cost or 0) if ingredient else 0,
+            created_at=now)
+        db.session.add(container)
+        db.session.flush()
+    elif container.retired:
+        raise Conflict("That bottle was retired")
+
+    if dispenser is None:
+        dispenser = (db.session.query(Dispenser)
+                     .filter(Dispenser.container_id == container.id).first())
+        if dispenser is None:
+            raise BadRequest("That bottle is on no pump. Say which one.")
+    else:
+        _stand_on(container, dispenser)
+
+    _fill_up(container, dispenser, now)
+    # A full bottle is not an empty one, whatever the last sensor sweep said.
+    # With the sensors on, the next sweep is ground truth and overwrites this;
+    # with them off -- which is the default -- this is the only thing that ever
+    # puts a pump back into service.
+    dispenser.level_state = mixer.LEVEL_OK
+    db.session.commit()
+
+    _after_stocking()
+    return ScanResult(status='container', nfc_uid=uid,
+                      container=_out(container), session=session_for())
+
+
+# --- the vessels themselves ---------------------------------------------------
+
+@app.route('/ws/containers')
+@staff_required
+@api.validate(resp=Spec(HTTP_200=ContainerList))
+def ws_containers_list():
+    """Every vessel the bar still uses, on a pump or on the shelf."""
+    rows = (db.session.query(Container)
+            .filter(Container.retired == False)  # noqa: E712
+            .order_by(Container.label, Container.id).all())
+    ids = [row.id for row in rows]
+    pumps = _on_which_pump(ids)
+    filled = _last_filled(ids)
+    return ContainerList(containers=[_out(row, pumps, filled) for row in rows])
+
+
+@app.route('/ws/containers', methods=['POST'])
+@staff_required
+@api.validate(json=ContainerDraft, resp=Spec(HTTP_200=ContainerOut))
+def ws_container_create():
+    """Enter a vessel without putting it on anything.
+
+    For the spare bottle in the cupboard, and for a bar labelling a crate of
+    jugs before service. Scanning one onto a pump does this too; this is the
+    path for saying what a vessel is before it is needed.
+    """
+    _refuse_if_containers_are_off()
+
+    draft = request.context.json
+    uid = normalise(draft.nfc_uid)
+    if not uid:
+        raise BadRequest("A bottle needs the tag that is on it")
+    _refuse_a_taken_tag(uid)
+
+    if draft.ingredient_id and db.session.get(Ingredient,
+                                              draft.ingredient_id) is None:
+        raise BadRequest("No such ingredient")
+
+    container = Container(uid, draft.label.strip(),
+                          ingredient_id=draft.ingredient_id or None,
+                          capacity_ml=draft.capacity_ml or 0,
+                          cost=draft.cost or 0,
+                          created_at=int(time()))
+    db.session.add(container)
+    db.session.commit()
+    return _out(container)
+
+
+@app.route('/ws/containers/<int:container_id>', methods=['POST'])
+@staff_required
+@api.validate(json=ContainerDraft, resp=Spec(HTTP_200=ContainerOut))
+def ws_container_save(container_id):
+    """Correct a vessel: its label, its size, its price, what it holds.
+
+    Changing the size does not change what is believed to be left. The two are
+    different facts -- how big the jug is, and how much is in it -- and
+    somebody correcting a capacity typo is not telling the machine a refill
+    happened. Tapping it in is how that gets said.
+    """
+    container = db.session.get(Container, container_id)
+    if container is None:
+        raise NotFound("No such bottle: %d" % container_id)
+
+    draft = request.context.json
+    sent = draft.model_fields_set
+
+    if 'nfc_uid' in sent:
+        uid = normalise(draft.nfc_uid)
+        if not uid:
+            raise BadRequest("A bottle needs the tag that is on it")
+        if uid != container.nfc_uid:
+            _refuse_a_taken_tag(uid)
+            container.tag.uid = uid
+    if 'label' in sent:
+        container.label = draft.label.strip()
+    if 'ingredient_id' in sent:
+        if draft.ingredient_id and db.session.get(
+                Ingredient, draft.ingredient_id) is None:
+            raise BadRequest("No such ingredient")
+        container.ingredient_id = draft.ingredient_id or None
+        # The pump follows the bottle. Somebody who has just said this jug
+        # holds cranberry has said what pump 4 pours, and leaving those
+        # disagreeing is how a machine starts serving the wrong thing.
+        pump = (db.session.query(Dispenser)
+                .filter(Dispenser.container_id == container.id).first())
+        if pump is not None and container.ingredient_id:
+            pump.ingredient_id = container.ingredient_id
+    if 'capacity_ml' in sent:
+        container.capacity_ml = draft.capacity_ml or 0
+    if 'cost' in sent:
+        container.cost = draft.cost or 0
+
+    db.session.commit()
+    return _out(container)
+
+
+@app.route('/ws/containers/<int:container_id>/refill', methods=['POST'])
+@staff_required
+@api.validate(resp=Spec(HTTP_200=ContainerOut))
+def ws_container_refill(container_id):
+    """Say a vessel is full, from the list rather than from a reader.
+
+    The same act as tapping it, for a bar whose reader is across the room or
+    whose sticker has stopped reading. It writes the same row, so nothing
+    downstream can tell the two apart.
+    """
+    container = db.session.get(Container, container_id)
+    if container is None:
+        raise NotFound("No such bottle: %d" % container_id)
+    if container.retired:
+        raise Conflict("That bottle was retired")
+
+    dispenser = (db.session.query(Dispenser)
+                 .filter(Dispenser.container_id == container.id).first())
+    _fill_up(container, dispenser, int(time()))
+    if dispenser is not None:
+        dispenser.level_state = mixer.LEVEL_OK
+    db.session.commit()
+
+    if dispenser is not None:
+        _after_stocking()
+    return _out(container)
+
+
+@app.route('/ws/containers/<int:container_id>', methods=['DELETE'])
+@staff_required
+@api.validate(resp=Spec(HTTP_200=Ok))
+def ws_container_retire(container_id):
+    """Take a vessel out of use, keeping what it poured.
+
+    Retired rather than deleted, like everything a refill points at. It comes
+    off whatever pump it was on, because a bottle that has been thrown away is
+    not standing on anything -- and its tag goes with it, so the sticker can be
+    put on something else.
+    """
+    container = db.session.get(Container, container_id)
+    if container is None:
+        raise NotFound("No such bottle: %d" % container_id)
+
+    container.retired = True
+    container.remaining_ml = 0
+    if container.tag is not None:
+        container.tag.retired = True
+    (db.session.query(Dispenser)
+     .filter(Dispenser.container_id == container.id)
+     .update({'container_id': None}, synchronize_session=False))
+    db.session.commit()
+    return Ok()

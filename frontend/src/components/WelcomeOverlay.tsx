@@ -27,6 +27,8 @@ import { Camera, Nfc } from "lucide-react";
  *   claimed    they are logged in by the time this returns. Say hello and get
  *              out of the way -- the menu is where they were going.
  *   unclaimed  a glass with no name on it. Ask for one.
+ *   container  a bottle off the back of the machine. Say what it is, so a
+ *              wrong tag reads as a wrong tag.
  *   unknown    nothing carries that tag, and nobody at a drinks menu can do
  *              anything about it. A message, not a screen.
  *
@@ -64,6 +66,10 @@ type Stage =
   /** A staff wristband. The band said who; the PIN is the part that proves
    *  it, because a tag's number is readable by any phone that gets near it. */
   | { at: "pin"; uid: string; name: string }
+  /** A bottle off the back of the machine. Nobody is logged in and nothing is
+   *  claimed -- saying what it is is the whole answer, and stocking happens on
+   *  the dispensers page where somebody knows which pump they are at. */
+  | { at: "bottle"; what: string }
   | { at: "hello"; name: string };
 
 const SEXES: { value: Sex; label: string }[] = [
@@ -174,6 +180,14 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
             refresh();
             close();
           }, 1600);
+        } else if (result.status === "container") {
+          // Somebody at the menu has picked up a bottle rather than a glass.
+          // Named rather than refused, so it reads as a wrong tag and not as a
+          // machine that has stopped working.
+          openFor({
+            at: "bottle",
+            what: result.container?.ingredient_name || result.container?.label || "",
+          });
         } else if (result.status === "needs_pin") {
           openFor({ at: "pin", uid: result.nfc_uid, name: result.person?.name ?? "" });
         } else if (result.status === "unclaimed" && result.glass) {
@@ -344,6 +358,20 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
               </p>
               <Button variant="secondary" className="w-full" onClick={reset}>
                 Try another glass
+              </Button>
+            </CardContent>
+          </Card>
+        )}
+
+        {stage.at === "bottle" && (
+          <Card>
+            <CardHeader>
+              <CardTitle>{stage.what ? `That is the ${stage.what}` : "That is a bottle"}</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4 text-sm text-muted-foreground">
+              <p>Tap the glass you are drinking out of instead.</p>
+              <Button variant="secondary" className="w-full" onClick={reset}>
+                Try again
               </Button>
             </CardContent>
           </Card>

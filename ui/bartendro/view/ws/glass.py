@@ -34,6 +34,7 @@ from werkzeug.exceptions import (BadRequest, Conflict, Forbidden,
 from bartendro import app, db
 from bartendro import scanner, stepup
 from bartendro.auth import device_required, staff_required
+from bartendro.model.container import Container
 from bartendro.model.glass import (Glass, GONE, IN_SERVICE,
                                    SERVICE_STATES, WASHING)
 from bartendro.model.glass_type import GlassType
@@ -155,6 +156,8 @@ def _refuse_a_taken_tag(uid, glass=None):
         return
     if taken.is_band:
         raise Conflict("That tag is somebody's wristband")
+    if taken.is_container:
+        raise Conflict("That tag is on a bottle")
     raise Conflict("That tag is already on a glass")
 
 
@@ -188,14 +191,24 @@ def _tag_out(tag):
     """One tag, and the one thing it stands for."""
     glass = db.session.get(Glass, tag.glass_id) if tag.glass_id else None
     who = db.session.get(User, tag.user_id) if tag.user_id else None
+    vessel = (db.session.get(Container, tag.container_id)
+              if tag.container_id else None)
+    if tag.is_band:
+        kind = 'band'
+    elif tag.is_container:
+        kind = 'container'
+    else:
+        kind = 'glass'
     return TagOut(
         id=tag.id,
         uid=tag.uid or '',
-        kind='band' if tag.is_band else 'glass',
+        kind=kind,
         glass_id=tag.glass_id or 0,
         glass_label=(glass.label or '') if glass else '',
         user_id=tag.user_id or 0,
         user_name=(who.name or '') if who else '',
+        container_id=tag.container_id or 0,
+        container_label=(vessel.label or '') if vessel else '',
         retired=bool(tag.retired),
         created_at=tag.created_at or 0,
     )
@@ -314,6 +327,20 @@ def ws_scan():
     # of, so it is a different answer rather than a kind of glass.
     if tag is not None and tag.is_band:
         return _band_scan(tag, uid)
+
+    # A bottle is nobody. Said plainly rather than left to fall through as an
+    # unknown tag, which is what a guest at the menu would otherwise be invited
+    # to enter as a glass. Stocking the machine happens on the dispensers page,
+    # where somebody knows which pump they are standing at.
+    if tag is not None and tag.is_container:
+        # Imported here: container.py reads this module for its tag lookups,
+        # and at the top this would be a cycle.
+        from bartendro.view.ws.container import container_out
+
+        vessel = db.session.get(Container, tag.container_id)
+        return ScanResult(status='container', nfc_uid=uid,
+                          container=container_out(vessel) if vessel else None,
+                          session=session_for())
 
     glass = glass_with_tag(uid, in_service_only=True)
     if glass is None:
@@ -523,6 +550,11 @@ def ws_glass_claim():
     existing = tag_for(uid)
     if existing is not None and existing.is_band:
         raise Conflict("That tag is somebody's wristband")
+    # And a bottle is not a glass either. Without this the claim falls through
+    # to "a tag nothing carries", makes a second glass with the same number,
+    # and dies on the uniqueness rule with a 500 rather than a sentence.
+    if existing is not None and existing.is_container:
+        raise Conflict("That tag is on a bottle")
 
     if kind == 'band':
         return _claim_band(uid, claim)

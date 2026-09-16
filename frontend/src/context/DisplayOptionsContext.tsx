@@ -49,6 +49,7 @@ const DEFAULTS: DisplayOptions = {
   nfc_enabled: true,
   nfc_glasses: true,
   nfc_wristbands: false,
+  nfc_containers: false,
   sound_glass_claimed: "",
   sound_glass_unassigned: "",
   sound_glass_scanned: "",

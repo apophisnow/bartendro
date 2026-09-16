@@ -1,9 +1,11 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { toast } from "sonner";
 import type { DispenserInfo, Ingredient } from "@/types";
 import {
   fetchDispensers,
   fetchIngredients,
+  scanContainer,
+  watchScans,
   saveDispensers,
   relightDispensers,
   assignDispenserColors,
@@ -34,6 +36,29 @@ const STATUS_LABELS: Record<number, string> = {
   2: "Low",
 };
 
+/**
+ * What the next tap is for, when the bar tags its bottles.
+ *
+ * Stocking the machine is a physical act with both hands full: a fresh jug goes
+ * in and the tag on it goes past the reader. Picking the answer once and then
+ * tapping is the whole feature, exactly as it is on the glassware page -- the
+ * alternative is finding a pump in a list while holding two litres of orange
+ * juice.
+ *
+ * Refill is the everyday one and needs no pump picked, because the same vessel
+ * comes back to the same pump all night.
+ */
+type Mode = null | { kind: "refill" } | { kind: "stand"; dispenserId: number };
+
+/** How long ago, in the roughest terms a bar needs. */
+function agesAgo(at: number) {
+  if (!at) return "never filled";
+  const hours = (Date.now() / 1000 - at) / 3600;
+  if (hours < 1) return "filled just now";
+  if (hours < 24) return `filled ${Math.round(hours)}h ago`;
+  return `filled ${Math.round(hours / 24)}d ago`;
+}
+
 export default function DispensersPage() {
   const { options: display } = useDisplayOptions();
   const units = useUnits();
@@ -48,8 +73,16 @@ export default function DispensersPage() {
   // request in flight, and the first to land must not clear the notice.
   const [inFlight, setInFlight] = useState(0);
   const [savedAt, setSavedAt] = useState(0);
+  const [mode, setMode] = useState<Mode>(null);
+  //: How many bottles this run of tapping has got through, so somebody
+  //: restocking can see it is working without reading the list.
+  const [tally, setTally] = useState(0);
+  // Read inside the scan handler, which is set up once and would otherwise
+  // close over whichever mode was showing when the page loaded.
+  const running = useRef<Mode>(null);
+  const tagsOnBottles = Boolean(display.nfc_containers);
 
-  const load = () => {
+  const load = useCallback(() => {
     Promise.all([fetchDispensers(), fetchIngredients()])
       .then(([d, b]) => {
         setDispensers(d);
@@ -57,9 +90,40 @@ export default function DispensersPage() {
       })
       .catch((err) => toast.error(err.message))
       .finally(() => setLoading(false));
+  }, []);
+
+  useEffect(load, [load]);
+
+  /** The one place the mode moves, so the ref and the tally move with it. */
+  const pick = (next: Mode) => {
+    running.current = next;
+    setMode(next);
+    setTally(0);
   };
 
-  useEffect(load, []);
+  // A bottle held against the reader, once somebody has said what the tap is
+  // for. Nothing picked means nothing happens: this page is open all evening,
+  // and a tap nobody asked for should not restock a pump.
+  useEffect(() => {
+    if (!tagsOnBottles) return;
+    return watchScans(async (uid) => {
+      const now = running.current;
+      if (!now) return;
+      try {
+        const result = await scanContainer(uid, now.kind === "stand" ? now.dispenserId : 0);
+        const vessel = result.container;
+        toast.success(
+          now.kind === "stand"
+            ? `${vessel?.ingredient_name || "That bottle"} is on dispenser ${now.dispenserId}`
+            : `${vessel?.ingredient_name || "That bottle"} is full again`
+        );
+        setTally((n) => n + 1);
+        load();
+      } catch (err) {
+        toast.error((err as Error).message);
+      }
+    });
+  }, [load, tagsOnBottles]);
 
   /**
    * Assign a bottle to a dispenser and write it straight away.
@@ -160,6 +224,65 @@ export default function DispensersPage() {
     <div className="max-w-2xl mx-auto px-4 py-6 space-y-6">
       <h2 className="text-2xl font-bold text-center">Dispensers</h2>
 
+      {/* Pick the answer once, then tap. Restocking is done with both hands
+          full, and the alternative is finding a pump in a list while holding
+          a two-litre jug. */}
+      {tagsOnBottles && (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-lg">What is the next tap for?</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant={mode === null ? "default" : "secondary"}
+                onClick={() => pick(null)}
+              >
+                Nothing
+              </Button>
+              <Button
+                size="sm"
+                variant={mode?.kind === "refill" ? "default" : "secondary"}
+                onClick={() => pick({ kind: "refill" })}
+              >
+                Filled up
+              </Button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-muted-foreground">Put on</span>
+              {dispensers.map((d) => (
+                <Button
+                  key={d.id}
+                  size="sm"
+                  variant={
+                    mode?.kind === "stand" && mode.dispenserId === d.id ? "default" : "secondary"
+                  }
+                  onClick={() => pick({ kind: "stand", dispenserId: d.id })}
+                >
+                  {d.id}
+                </Button>
+              ))}
+            </div>
+
+            <p className="text-sm">
+              {mode ? (
+                <>
+                  <span className="font-medium">{tally}</span> tapped. Keep going, or pick something
+                  else above.
+                </>
+              ) : (
+                <span className="text-muted-foreground">
+                  A bottle tapped onto a pump takes over that pump and counts as full. One the
+                  machine has not seen becomes a bottle as it goes.
+                </span>
+              )}
+            </p>
+          </CardContent>
+        </Card>
+      )}
+
       <div className="flex flex-wrap justify-center gap-2">
         <Button variant="secondary" onClick={() => handleAction("Clean started", cleanAll)}>
           Clean All
@@ -250,6 +373,16 @@ export default function DispensersPage() {
                   />
                   {/* Not a fault, but worth saying: a drink pours the amount it
                       asked for from one of them, not that amount from each. */}
+                  {/* Which vessel is standing here, and when it was last
+                      filled. The pump's own reading says whether there is
+                      liquid in it; this says which bottle that is. */}
+                  {d.container && (
+                    <p className="text-xs text-muted-foreground">
+                      {d.container.label || d.container.nfc_uid} — {agesAgo(d.container.filled_at)}
+                      {d.container.capacity_ml > 0 &&
+                        `, holds ${units.volume(d.container.capacity_ml)}`}
+                    </p>
+                  )}
                   {duplicates.has(d.ingredient_id) && (
                     <p className="text-xs text-muted-foreground">
                       Also in dispenser {duplicates.get(d.ingredient_id)!.join(" and ")}. Drinks
