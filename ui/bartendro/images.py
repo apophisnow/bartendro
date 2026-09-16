@@ -26,7 +26,19 @@ except ImportError:
 
 log = logging.getLogger('bartendro')
 
-ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'webp', 'svg'}
+# Raster only, and deliberately.
+#
+# SVG was here, stored verbatim because rasterising a vector only loses
+# quality. Which is true, and is not the whole of it: an SVG is a document, it
+# may contain a <script>, and these are served from the machine's own origin
+# next to the session cookie. Drawing one in an <img> is safe, but the file
+# also has an address, and anything navigated to at that address runs there.
+#
+# The path that made it matter is a guest's photo: `ws_me_photo` is reachable
+# by anybody who has tapped a glass, which is the lowest standing the machine
+# has. A crisp logo is not worth handing that person a script on the bar
+# tablet, so the vector goes and everything left is re-encoded on the way in.
+ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'webp'}
 MODES = ('light', 'dark')
 
 # The menu draws these at 200px wide. 800 leaves room for a high-density
@@ -86,11 +98,7 @@ def _store(subdir, key, mode, source, ext, max_edge=None):
     if not os.path.exists(directory):
         os.makedirs(directory)
 
-    if ext == 'svg':
-        # Vector: already small, and rasterising it would only lose quality.
-        data, ext = source.read(), 'svg'
-    else:
-        data, ext = _shrink(source, ext, max_edge)
+    data, ext = _shrink(source, ext, max_edge)
 
     filename = secure_filename("%d_%s.%s" % (key, mode, ext))
 
@@ -156,13 +164,13 @@ def fetch_url(url):
     # final say -- plenty of image URLs carry no extension at all.
     ext = None
     if content_type.startswith('image/'):
-        ext = {'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp',
-               'image/svg+xml': 'svg'}.get(content_type)
+        ext = {'image/jpeg': 'jpg', 'image/png': 'png',
+               'image/webp': 'webp'}.get(content_type)
     if ext is None:
         tail = os.path.splitext(urllib.parse.unquote(parsed.path))[1].lstrip('.').lower()
         ext = tail if tail in ALLOWED_EXTENSIONS else 'jpg'
 
-    if content_type and not content_type.startswith('image/') and ext != 'svg':
+    if content_type and not content_type.startswith('image/'):
         raise BadRequest("That address is a %s, not a picture" % content_type)
 
     return data, ext
@@ -230,10 +238,15 @@ def _shrink(file_storage, ext, max_edge=None):
         return buf.getvalue(), out_ext
 
     except (UnidentifiedImageError, OSError, ValueError) as e:
-        log.warning("Could not process %s (%s); storing it as uploaded",
-                    file_storage.filename, e)
-        file_storage.seek(0)
-        return file_storage.read(), ext
+        # Refused rather than stored untouched, which is what this used to do.
+        # The fallback above is for a machine missing Pillow -- a deployment
+        # shortcoming, where a photo larger than ideal beats an upload that
+        # fails. This is the other case: Pillow is here and has looked at the
+        # file and says it is not a picture. Writing those bytes anyway would
+        # put whatever they are on disk under an image extension, served from
+        # the machine's own origin.
+        log.warning("Refused %s: %s", file_storage.filename, e)
+        raise BadRequest("That file is not a picture the machine can read")
 
 
 def _fingerprint(data):

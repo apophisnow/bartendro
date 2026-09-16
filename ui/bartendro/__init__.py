@@ -151,6 +151,26 @@ from bartendro.view.ws import ingredient as ws_ingredient, dispenser as ws_dispe
                               container as ws_container
 
 
+@app.after_request
+def dont_guess_the_type(response):
+    """Take the machine at its word about what it is serving.
+
+    Everything under /static/images is a file somebody uploaded, and the one
+    thing standing between an uploaded file and a script running on this origin
+    is the content type it is served with. Sniffing is a browser deciding that
+    the type looks wrong and having a guess instead, which is exactly the
+    decision that must not be available here.
+
+    Set on every response rather than on the uploads alone: it costs one header
+    and there is nothing this machine serves that anybody should be guessing
+    about. Here rather than in the Caddyfile because the dev server has no
+    Caddy in front of it, and a protection only the robot gets is one nobody
+    tests.
+    """
+    response.headers.setdefault('X-Content-Type-Options', 'nosniff')
+    return response
+
+
 @app.before_request
 def before_request(exception=None):
     """Refuse everything while the machine has not come up.
