@@ -33,8 +33,9 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Archive, Hand, Nfc, Pencil, Smartphone, Trash2, Undo2 } from "lucide-react";
+import { Archive, Nfc, Pencil, Smartphone, Trash2, Undo2 } from "lucide-react";
 import { nfcSupport, explainNfcFailure, ignoreRepeats, readTags } from "@/lib/webnfc";
+import Avatar from "@/components/Avatar";
 
 /**
  * The glasses, and whose hand each one is in.
@@ -121,9 +122,13 @@ function GlassRow({
           </span>
           <span className="shrink-0 font-mono text-xs text-muted-foreground">{glass.nfc_uid}</span>
         </span>
+        {/* Their face, or their initial on a colour of their own. The
+            fallback is the common case rather than an afterthought -- most
+            guests decline the camera -- and either way it is the same mark
+            they are shown by everywhere else. */}
         {glass.held_by && (
-          <span className="flex items-center gap-1 truncate text-xs text-muted-foreground">
-            <Hand className="h-3 w-3 shrink-0" />
+          <span className="flex items-center gap-1.5 truncate pt-0.5 text-xs text-muted-foreground">
+            <Avatar name={glass.held_by.name} photo={glass.held_by.photo} size={20} />
             {glass.held_by.name}
           </span>
         )}
