@@ -540,9 +540,13 @@ class Glass(BaseModel):
     label: str = ""
     #: Filled to the brim, in ml, so a pour can be measured against it.
     capacity_ml: int = 0
-    #: Out of circulation. Kept rather than deleted, so the pours attributed to
-    #: it stay attributed.
-    retired: bool = False
+    #: "in", "washing" or "gone". Kept rather than deleted whatever the
+    #: answer, so the pours attributed to it stay attributed.
+    service: str = "in"
+    #: The shape it is, or 0 for one entered before types existed.
+    type_id: int = 0
+    #: That shape's name, ready to show. Blank when it has none.
+    type_name: str = ""
     #: Whoever is drinking out of it, or null. A claim nobody released goes
     #: stale on its own rather than following the glass into the dishwasher.
     held_by: Optional[UserAccount] = None
@@ -1050,6 +1054,42 @@ class Credentials(BaseModel):
     password: str = ""
 
 
+class GlassType(BaseModel):
+    """A shape of glass the bar keeps, and how many of them there are."""
+
+    id: int
+    name: str = ""
+    #: Stamped onto a glass when one is entered, and not read again after.
+    capacity_ml: int = 0
+    #: How many of this shape are on the shelf, in the sink, and gone.
+    in_service: int = 0
+    washing: int = 0
+    gone: int = 0
+
+
+class GlassTypeDraft(BaseModel):
+    """A shape being named or re-measured."""
+
+    name: str = ""
+    capacity_ml: int = 0
+
+
+class GlassTypeList(BaseModel):
+    types: List[GlassType] = Field(default_factory=list)
+
+
+class ServiceScan(BaseModel):
+    """Where a glass is going: back on the shelf, to the sink, or to the bin.
+
+    Keyed by the tag rather than by a row id, because the tag is what the
+    caller has -- it came off the glass in their hand a moment ago.
+    """
+
+    nfc_uid: str
+    #: One of "in", "washing", "gone".
+    service: str
+
+
 class GlassDraft(BaseModel):
     """A glass being entered or corrected. An absent field is left as it was."""
 
@@ -1058,7 +1098,10 @@ class GlassDraft(BaseModel):
     nfc_uid: str = ""
     label: str = ""
     capacity_ml: int = 0
-    retired: bool = False
+    #: The shape it is. 0 clears it.
+    type_id: int = 0
+    #: One of "in", "washing", "gone".
+    service: str = "in"
 
 
 class GlassClaim(BaseModel):

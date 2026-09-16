@@ -294,16 +294,33 @@ def test_one_tag_is_one_glass(bar):
     assert bar.post('/ws/glasses', json={'nfc_uid': '04:a2:24:b1'}).status_code == 409
 
 
-def test_a_retired_glass_is_out_of_service(bar):
+def test_a_glass_out_of_circulation_is_not_a_glass(bar):
+    """Whichever way it left. Not a fourth status the welcome screen would
+    have to handle: a glass in the sink is not one a guest can pick up."""
+    for state in ('washing', 'gone'):
+        gid = glass_id('04A224B1')
+        claim(bar, uid_of(gid), 'Sam')
+        as_admin(bar)
+
+        res = bar.post('/ws/glasses/%d' % gid, json={'service': state})
+        assert res.status_code == 200, state
+        assert scan(bar, '04A224B1')[1]['status'] == 'unknown', state
+        assert claim(bar, uid_of(gid), 'Jo')[0] == 400, state
+
+        bar.post('/ws/glasses/%d' % gid, json={'service': 'in'})
+
+
+def test_leaving_circulation_puts_the_glass_down(bar):
+    """Otherwise one dropped in the sink stays logged in as whoever had it,
+    and the next tap says hello to them."""
     gid = glass_id('04A224B1')
     claim(bar, uid_of(gid), 'Sam')
     as_admin(bar)
+    bar.post('/ws/glasses/%d' % gid, json={'service': 'washing'})
 
-    assert bar.post('/ws/glasses/%d' % gid, json={'retired': True}).status_code == 200
-    # Not a fourth status the welcome screen would have to handle: a glass out
-    # of circulation is not a glass.
-    assert scan(bar, '04A224B1')[1]['status'] == 'unknown'
-    assert claim(bar, uid_of(gid), 'Jo')[0] == 400
+    held = [g for g in bar.get('/ws/glasses').get_json() if g['id'] == gid][0]
+    assert held['held_by'] is None
+    assert held['claimed_at'] == 0
 
 
 # --- simulating a tap --------------------------------------------------------

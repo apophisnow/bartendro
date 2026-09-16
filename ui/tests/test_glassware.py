@@ -1,0 +1,197 @@
+# -*- coding: utf-8 -*-
+"""Shapes of glass, and where each one is.
+
+Two things a bar already knew and the machine did not.
+
+What shape a glass is: entering a crate of tumblers meant typing a capacity
+forty times and getting one of them wrong. A type says it once, and is stamped
+onto each glass as its tag is tapped -- a default, not a lookup, so an odd
+glass can be corrected and re-measuring the type later leaves the shelf alone.
+
+And why a glass is not available. One bit covered two facts -- in the
+dishwasher, and broken -- and a bar counting stock needs them apart, because
+one comes back tonight and the other never does.
+"""
+import pytest
+
+from bartendro import app, db
+from bartendro.model.glass import Glass
+from bartendro.model.user import User, ROLE_STAFF
+
+
+@pytest.fixture
+def bar(client):
+    """A member of staff, logged in, with an empty shelf."""
+    was_disabled = app.config.get('LOGIN_DISABLED')
+    app.config['LOGIN_DISABLED'] = False
+
+    hand = User('jo', ROLE_STAFF, 0)
+    hand.set_password('pouring')
+    db.session.add(hand)
+    db.session.commit()
+    client.post('/ws/session', json={'name': 'jo', 'password': 'pouring'})
+
+    yield client
+    app.config['LOGIN_DISABLED'] = was_disabled
+
+
+def add_type(bar, name, ml):
+    res = bar.post('/ws/glass-types', json={'name': name, 'capacity_ml': ml})
+    assert res.status_code == 200, res.get_data(as_text=True)
+    return res.get_json()['id']
+
+
+def tap(bar, uid, type_id=None):
+    body = {'nfc_uid': uid}
+    if type_id is not None:
+        body['type_id'] = type_id
+    return bar.post('/ws/glasses', json=body)
+
+
+def scan_service(bar, uid, state):
+    return bar.post('/ws/glasses/service',
+                    json={'nfc_uid': uid, 'service': state})
+
+
+# --- the shapes --------------------------------------------------------------
+
+def test_a_shape_is_named_once(bar):
+    add_type(bar, 'Rocks', 300)
+    types = bar.get('/ws/glass-types').get_json()['types']
+
+    assert [(t['name'], t['capacity_ml']) for t in types] == [('Rocks', 300)]
+
+
+def test_two_shapes_cannot_share_a_name(bar):
+    add_type(bar, 'Rocks', 300)
+    again = bar.post('/ws/glass-types',
+                     json={'name': 'Rocks', 'capacity_ml': 250})
+    assert again.status_code == 409
+
+
+def test_a_shape_needs_a_name(bar):
+    assert bar.post('/ws/glass-types',
+                    json={'name': '  ', 'capacity_ml': 300}).status_code == 400
+
+
+# --- entering a crate of them ------------------------------------------------
+
+def test_scanning_a_crate_needs_no_typing(bar):
+    """The whole point: say "rocks" once, then tap forty tags."""
+    rocks = add_type(bar, 'Rocks', 300)
+    for uid in ('04A224B1', '04A224B2', '04A224B3'):
+        assert tap(bar, uid, rocks).status_code == 200
+
+    shelf = bar.get('/ws/glasses').get_json()
+    assert len(shelf) == 3
+    assert {g['capacity_ml'] for g in shelf} == {300}
+    assert {g['type_name'] for g in shelf} == {'Rocks'}
+
+
+def test_an_odd_glass_can_be_corrected_afterwards(bar):
+    rocks = add_type(bar, 'Rocks', 300)
+    gid = tap(bar, '04A224B1', rocks).get_json()['id']
+
+    bar.post('/ws/glasses/%d' % gid, json={'capacity_ml': 280})
+    assert db.session.get(Glass, gid).capacity_ml == 280
+
+
+def test_re_measuring_a_shape_leaves_the_shelf_alone(bar):
+    """Those are physical objects somebody has already measured, and a typo
+    here must not quietly resize forty of them."""
+    rocks = add_type(bar, 'Rocks', 300)
+    tap(bar, '04A224B1', rocks)
+
+    bar.post('/ws/glass-types/%d' % rocks, json={'capacity_ml': 250})
+
+    db.session.expire_all()
+    assert db.session.query(Glass).one().capacity_ml == 300
+
+
+def test_a_glass_of_no_particular_shape_is_still_a_glass(bar):
+    assert tap(bar, '04A224B1').status_code == 200
+    assert bar.get('/ws/glasses').get_json()[0]['type_name'] == ''
+
+
+def test_a_shape_that_does_not_exist_is_refused(bar):
+    assert tap(bar, '04A224B1', 999).status_code == 400
+
+
+# --- in and out of service ---------------------------------------------------
+
+def test_a_glass_scans_into_the_sink_and_back(bar):
+    rocks = add_type(bar, 'Rocks', 300)
+    tap(bar, '04A224B1', rocks)
+
+    out = scan_service(bar, '04A224B1', 'washing')
+    assert out.get_json()['service'] == 'washing'
+    assert scan_service(bar, '04A224B1', 'in').get_json()['service'] == 'in'
+
+
+def test_a_broken_glass_can_come_back_too(bar):
+    """Staff mis-scan, and a glass written off sometimes turns up."""
+    tap(bar, '04A224B1')
+
+    out = scan_service(bar, '04A224B1', 'gone')
+    assert out.get_json()['service'] == 'gone'
+    assert scan_service(bar, '04A224B1', 'in').get_json()['service'] == 'in'
+
+
+def test_a_tag_nobody_entered_is_entered_as_it_goes(bar):
+    """Glasses come back from a party in a crate, and stopping to ask which of
+    them are new would make this slower than the list it replaces."""
+    assert scan_service(bar, 'DEADBEEF', 'washing').status_code == 200
+    assert db.session.query(Glass).one().nfc_uid == 'DEADBEEF'
+
+
+def test_somewhere_a_glass_cannot_be(bar):
+    tap(bar, '04A224B1')
+    assert scan_service(bar, '04A224B1', 'polished').status_code == 400
+
+
+def test_a_scan_with_no_tag_in_it(bar):
+    assert scan_service(bar, '  ', 'washing').status_code == 400
+
+
+# --- counting the shelf ------------------------------------------------------
+
+def test_the_shelf_is_counted_by_shape(bar):
+    rocks = add_type(bar, 'Rocks', 300)
+    coupe = add_type(bar, 'Coupe', 180)
+    for uid in ('04A224B1', '04A224B2', '04A224B3'):
+        tap(bar, uid, rocks)
+    tap(bar, '04A224C1', coupe)
+
+    scan_service(bar, '04A224B2', 'washing')
+    scan_service(bar, '04A224B3', 'gone')
+
+    listed = bar.get('/ws/glass-types').get_json()['types']
+    by_name = {t['name']: t for t in listed}
+    assert (by_name['Rocks']['in_service'], by_name['Rocks']['washing'],
+            by_name['Rocks']['gone']) == (1, 1, 1)
+    assert by_name['Coupe']['in_service'] == 1
+
+
+def test_forgetting_a_shape_keeps_the_glasses(bar):
+    """They are still glasses, and still the size somebody measured."""
+    rocks = add_type(bar, 'Rocks', 300)
+    tap(bar, '04A224B1', rocks)
+
+    assert bar.delete('/ws/glass-types/%d' % rocks).status_code == 200
+
+    db.session.expire_all()
+    glass = db.session.query(Glass).one()
+    assert glass.type_id is None
+    assert glass.capacity_ml == 300
+
+
+def test_glassware_is_not_a_guests_business(client):
+    was_disabled = app.config.get('LOGIN_DISABLED')
+    app.config['LOGIN_DISABLED'] = False
+    try:
+        assert client.get('/ws/glass-types').status_code == 401
+        assert client.post('/ws/glasses/service',
+                           json={'nfc_uid': 'DEADBEEF',
+                                 'service': 'gone'}).status_code == 401
+    finally:
+        app.config['LOGIN_DISABLED'] = was_disabled

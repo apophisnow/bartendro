@@ -424,6 +424,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ws/glass-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** ws_glass_types_list <GET> */
+        get: operations["get__ws_glass-types"];
+        put?: never;
+        /** ws_glass_type_create <POST> */
+        post: operations["post__ws_glass-types"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ws/glass-types/{type_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rename or re-measure a shape.
+         * @description Re-measuring changes what the next glass entered is stamped with and nothing already on the shelf: those are physical objects somebody has measured, and a typo here should not quietly resize forty of them.
+         */
+        post: operations["post__ws_glass-types_{type_id}"];
+        /** Forget a shape. The glasses stay, and keep the size they were given. */
+        delete: operations["delete__ws_glass-types_{type_id}"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ws/glasses": {
         parameters: {
             query?: never;
@@ -485,6 +524,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ws/glasses/service": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Scan a glass out of circulation, or back into it.
+         * @description The whole point of doing it by tag: somebody clearing a table has a tray of glasses and one hand free. They pick the state once on the screen and then tap, tap, tap -- rather than finding forty rows in a list.
+         *
+         *     A tag the machine has never seen is entered as it goes. Glasses come back from a party in a crate, and stopping to ask which of them are new would make this slower than the list it replaces.
+         */
+        post: operations["post__ws_glasses_service"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ws/glasses/{glass_id}": {
         parameters: {
             query?: never;
@@ -498,7 +559,7 @@ export interface paths {
         post: operations["post__ws_glasses_{glass_id}"];
         /**
          * Forget a glass entirely.
-         * @description Retiring is usually what is wanted: a deleted glass leaves its pours pointing at nothing, while a retired one stays out of circulation and keeps them. This is for a tag entered by mistake.
+         * @description Scanning it out as gone is usually what is wanted: a deleted glass leaves its pours pointing at nothing, while one marked gone stays out of circulation and keeps them. This is for a tag entered by mistake.
          */
         delete: operations["delete__ws_glasses_{glass_id}"];
         options?: never;
@@ -1027,7 +1088,7 @@ export interface paths {
          * A tag was read. Say what that means, and log in if it means somebody.
          * @description Deliberately open: the screen a guest walks up to is not logged into anything, and swiping is how that stops being true.
          *
-         *     A retired glass reads as unknown. It is not a glass in service, and saying so in a fourth status would give the welcome screen a case it cannot act on.
+         *     A glass out of circulation reads as unknown. It is not a glass in service, and saying so in a fourth status would give the welcome screen a case it cannot act on.
          */
         post: operations["post__ws_scan"];
         delete?: never;
@@ -2249,10 +2310,20 @@ export interface components {
              */
             nfc_uid: string;
             /**
-             * Retired
-             * @default false
+             * Service
+             * @default in
              */
-            retired: boolean;
+            service: string;
+            /**
+             * Type Id
+             * @default 0
+             */
+            type_id: number;
+            /**
+             * Type Name
+             * @default
+             */
+            type_name: string;
         };
         /**
          * GlassClaim
@@ -2320,13 +2391,72 @@ export interface components {
              */
             nfc_uid?: string;
             /**
-             * Retired
-             * @default false
+             * Service
+             * @default in
              */
-            retired?: boolean;
+            service?: string;
+            /**
+             * Type Id
+             * @default 0
+             */
+            type_id?: number;
         };
         /** GlassList */
         GlassList: components["schemas"]["Glass"][];
+        /**
+         * GlassType
+         * @description A shape of glass the bar keeps, and how many of them there are.
+         */
+        GlassType: {
+            /**
+             * Capacity Ml
+             * @default 0
+             */
+            capacity_ml: number;
+            /**
+             * Gone
+             * @default 0
+             */
+            gone: number;
+            /** Id */
+            id: number;
+            /**
+             * In Service
+             * @default 0
+             */
+            in_service: number;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Washing
+             * @default 0
+             */
+            washing: number;
+        };
+        /**
+         * GlassTypeDraft
+         * @description A shape being named or re-measured.
+         */
+        GlassTypeDraft: {
+            /**
+             * Capacity Ml
+             * @default 0
+             */
+            capacity_ml?: number;
+            /**
+             * Name
+             * @default
+             */
+            name?: string;
+        };
+        /** GlassTypeList */
+        GlassTypeList: {
+            /** Types */
+            types: components["schemas"]["GlassType"][];
+        };
         /**
          * ImageSaved
          * @description Where the picture ended up, ready to put in an <img src>.
@@ -3624,6 +3754,19 @@ export interface components {
              * @enum {string}
              */
             status: "unknown" | "unclaimed" | "claimed";
+        };
+        /**
+         * ServiceScan
+         * @description Where a glass is going: back on the shelf, to the sink, or to the bin.
+         *
+         *     Keyed by the tag rather than by a row id, because the tag is what the
+         *     caller has -- it came off the glass in their hand a moment ago.
+         */
+        ServiceScan: {
+            /** Nfc Uid */
+            nfc_uid: string;
+            /** Service */
+            service: string;
         };
         /**
          * Session
@@ -5088,6 +5231,134 @@ export interface operations {
             };
         };
     };
+    "get__ws_glass-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlassTypeList"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    "post__ws_glass-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GlassTypeDraft"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlassType"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    "post__ws_glass-types_{type_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                type_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GlassTypeDraft"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlassType"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    "delete__ws_glass-types_{type_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                type_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
     get__ws_glasses: {
         parameters: {
             query?: never;
@@ -5199,6 +5470,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    post__ws_glasses_service: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceScan"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Glass"];
                 };
             };
             /** @description Unprocessable Content */

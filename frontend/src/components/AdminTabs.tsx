@@ -20,7 +20,7 @@ const TABS = [
   // one down and walks off. It sat under Admin, which is admins only, so the
   // people actually handling the glasses could not reach the screen for them.
   // The endpoints behind it have always been staff's.
-  { to: "/admin/glasses", label: "Glasses" },
+  { to: "/admin/glasses", label: "Glassware" },
 ];
 
 /**

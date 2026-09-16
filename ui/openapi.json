@@ -1253,10 +1253,20 @@
             "title": "Nfc Uid",
             "type": "string"
           },
-          "retired": {
-            "default": false,
-            "title": "Retired",
-            "type": "boolean"
+          "service": {
+            "default": "in",
+            "title": "Service",
+            "type": "string"
+          },
+          "type_id": {
+            "default": 0,
+            "title": "Type Id",
+            "type": "integer"
+          },
+          "type_name": {
+            "default": "",
+            "title": "Type Name",
+            "type": "string"
           }
         },
         "required": [
@@ -1266,7 +1276,9 @@
           "id",
           "label",
           "nfc_uid",
-          "retired"
+          "service",
+          "type_id",
+          "type_name"
         ],
         "title": "Glass",
         "type": "object"
@@ -1343,10 +1355,15 @@
             "title": "Nfc Uid",
             "type": "string"
           },
-          "retired": {
-            "default": false,
-            "title": "Retired",
-            "type": "boolean"
+          "service": {
+            "default": "in",
+            "title": "Service",
+            "type": "string"
+          },
+          "type_id": {
+            "default": 0,
+            "title": "Type Id",
+            "type": "integer"
           }
         },
         "title": "GlassDraft",
@@ -1358,6 +1375,83 @@
         },
         "title": "GlassList",
         "type": "array"
+      },
+      "GlassType": {
+        "description": "A shape of glass the bar keeps, and how many of them there are.",
+        "properties": {
+          "capacity_ml": {
+            "default": 0,
+            "title": "Capacity Ml",
+            "type": "integer"
+          },
+          "gone": {
+            "default": 0,
+            "title": "Gone",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "in_service": {
+            "default": 0,
+            "title": "In Service",
+            "type": "integer"
+          },
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
+          },
+          "washing": {
+            "default": 0,
+            "title": "Washing",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "capacity_ml",
+          "gone",
+          "id",
+          "in_service",
+          "name",
+          "washing"
+        ],
+        "title": "GlassType",
+        "type": "object"
+      },
+      "GlassTypeDraft": {
+        "description": "A shape being named or re-measured.",
+        "properties": {
+          "capacity_ml": {
+            "default": 0,
+            "title": "Capacity Ml",
+            "type": "integer"
+          },
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "title": "GlassTypeDraft",
+        "type": "object"
+      },
+      "GlassTypeList": {
+        "properties": {
+          "types": {
+            "items": {
+              "$ref": "#/components/schemas/GlassType"
+            },
+            "title": "Types",
+            "type": "array"
+          }
+        },
+        "required": [
+          "types"
+        ],
+        "title": "GlassTypeList",
+        "type": "object"
       },
       "ImageSaved": {
         "description": "Where the picture ended up, ready to put in an <img src>.",
@@ -3102,6 +3196,25 @@
           "status"
         ],
         "title": "ScanResult",
+        "type": "object"
+      },
+      "ServiceScan": {
+        "description": "Where a glass is going: back on the shelf, to the sink, or to the bin.\n\nKeyed by the tag rather than by a row id, because the tag is what the\ncaller has -- it came off the glass in their hand a moment ago.",
+        "properties": {
+          "nfc_uid": {
+            "title": "Nfc Uid",
+            "type": "string"
+          },
+          "service": {
+            "title": "Service",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nfc_uid",
+          "service"
+        ],
+        "title": "ServiceScan",
         "type": "object"
       },
       "Session": {
@@ -4983,6 +5096,168 @@
         "tags": []
       }
     },
+    "/ws/glass-types": {
+      "get": {
+        "description": "",
+        "operationId": "get__ws_glass-types",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlassTypeList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "ws_glass_types_list <GET>",
+        "tags": []
+      },
+      "post": {
+        "description": "",
+        "operationId": "post__ws_glass-types",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GlassTypeDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlassType"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "ws_glass_type_create <POST>",
+        "tags": []
+      }
+    },
+    "/ws/glass-types/{type_id}": {
+      "delete": {
+        "description": "",
+        "operationId": "delete__ws_glass-types_{type_id}",
+        "parameters": [
+          {
+            "description": "",
+            "in": "path",
+            "name": "type_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Forget a shape. The glasses stay, and keep the size they were given.",
+        "tags": []
+      },
+      "post": {
+        "description": "Re-measuring changes what the next glass entered is stamped with and nothing already on the shelf: those are physical objects somebody has measured, and a typo here should not quietly resize forty of them.",
+        "operationId": "post__ws_glass-types_{type_id}",
+        "parameters": [
+          {
+            "description": "",
+            "in": "path",
+            "name": "type_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GlassTypeDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlassType"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Rename or re-measure a shape.",
+        "tags": []
+      }
+    },
     "/ws/glasses": {
       "get": {
         "description": "",
@@ -5125,9 +5400,50 @@
         "tags": []
       }
     },
+    "/ws/glasses/service": {
+      "post": {
+        "description": "The whole point of doing it by tag: somebody clearing a table has a tray of glasses and one hand free. They pick the state once on the screen and then tap, tap, tap -- rather than finding forty rows in a list.\n\nA tag the machine has never seen is entered as it goes. Glasses come back from a party in a crate, and stopping to ask which of them are new would make this slower than the list it replaces.",
+        "operationId": "post__ws_glasses_service",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceScan"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Glass"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Scan a glass out of circulation, or back into it.",
+        "tags": []
+      }
+    },
     "/ws/glasses/{glass_id}": {
       "delete": {
-        "description": "Retiring is usually what is wanted: a deleted glass leaves its pours pointing at nothing, while a retired one stays out of circulation and keeps them. This is for a tag entered by mistake.",
+        "description": "Scanning it out as gone is usually what is wanted: a deleted glass leaves its pours pointing at nothing, while one marked gone stays out of circulation and keeps them. This is for a tag entered by mistake.",
         "operationId": "delete__ws_glasses_{glass_id}",
         "parameters": [
           {
@@ -6342,7 +6658,7 @@
     },
     "/ws/scan": {
       "post": {
-        "description": "Deliberately open: the screen a guest walks up to is not logged into anything, and swiping is how that stops being true.\n\nA retired glass reads as unknown. It is not a glass in service, and saying so in a fourth status would give the welcome screen a case it cannot act on.",
+        "description": "Deliberately open: the screen a guest walks up to is not logged into anything, and swiping is how that stops being true.\n\nA glass out of circulation reads as unknown. It is not a glass in service, and saying so in a fourth status would give the welcome screen a case it cannot act on.",
         "operationId": "post__ws_scan",
         "parameters": [],
         "requestBody": {

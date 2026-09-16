@@ -58,6 +58,9 @@ export type PublicDashboard = S["PublicDashboard"];
 export type Trending = S["Trending"];
 export type DebugInfo = S["DebugInfo"];
 
+/** A shape of glass the bar keeps, with a count of where they all are. */
+export type GlassType = S["GlassType"];
+
 /** Everything pourable on its own, and how big one is. */
 export type ShotList = S["ShotList"];
 

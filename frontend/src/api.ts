@@ -25,6 +25,7 @@ import type {
   ProfileUpdate,
   UserAccount,
   Glass,
+  GlassType,
   ScanResult,
   ShotList,
   Sound,
@@ -222,6 +223,59 @@ export async function uploadMyPhoto(file: File): Promise<{ url: string }> {
     body: formData,
   });
   if (!res.ok) throw new Error(await explain(res, `Could not save the photo: ${res.status}`));
+  return res.json();
+}
+
+// --- glassware ---
+
+/** The shapes the bar keeps, each carrying its own count of the shelf. */
+export async function fetchGlassTypes(): Promise<GlassType[]> {
+  const res = await fetch(`${API_BASE}/ws/glass-types`);
+  if (!res.ok) throw new Error(await explain(res, `Could not read the types: ${res.status}`));
+  return ((await res.json()) as { types: GlassType[] }).types;
+}
+
+export async function createGlassType(draft: {
+  name: string;
+  capacity_ml: number;
+}): Promise<GlassType> {
+  const res = await fetch(`${API_BASE}/ws/glass-types`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(draft),
+  });
+  if (!res.ok) throw new Error(await explain(res, `Could not add it: ${res.status}`));
+  return res.json();
+}
+
+export async function saveGlassType(
+  id: number,
+  draft: { name?: string; capacity_ml?: number }
+): Promise<GlassType> {
+  const res = await fetch(`${API_BASE}/ws/glass-types/${id}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(draft),
+  });
+  if (!res.ok) throw new Error(await explain(res, `Could not save it: ${res.status}`));
+  return res.json();
+}
+
+export async function deleteGlassType(id: number): Promise<void> {
+  await act(`/ws/glass-types/${id}`, { method: "DELETE" });
+}
+
+/**
+ * Move a glass on or off the shelf, by the tag rather than by a row id --
+ * somebody clearing a table has a tray of glasses and one hand free.
+ */
+export async function setGlassService(nfc_uid: string, service: string): Promise<Glass> {
+  const res = await fetch(`${API_BASE}/ws/glasses/service`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ nfc_uid, service }),
+  });
+  if (!res.ok) throw new Error(await explain(res, `Could not move it: ${res.status}`));
   return res.json();
 }
 

@@ -26,10 +26,14 @@ from werkzeug.exceptions import BadRequest, Conflict, Forbidden, NotFound
 from bartendro import app, db
 from bartendro import scanner
 from bartendro.auth import staff_required
-from bartendro.model.glass import Glass
+from bartendro.model.glass import (Glass, GONE, IN_SERVICE,
+                                   SERVICE_STATES, WASHING)
+from bartendro.model.glass_type import GlassType
 from bartendro.model.user import User, ROLE_GUEST
 from bartendro.schema import (Ok, Glass as GlassOut, GlassClaim, GlassDraft,
-                              ScanRequest, ScanResult, UserAccount)
+                              ScanRequest, ScanResult, UserAccount,
+                              GlassType as GlassTypeOut, GlassTypeDraft,
+                              GlassTypeList, ServiceScan)
 from bartendro.spec import api
 from bartendro.view.ws.misc import session_for
 
@@ -75,10 +79,25 @@ def held_glass(user, now=None):
     now = int(time()) if now is None else now
     return (db.session.query(Glass)
             .filter(Glass.user_id == user.id,
-                    Glass.retired == False,  # noqa: E712
+                    Glass.service == IN_SERVICE,
                     Glass.claimed_at > now - CLAIM_SECONDS)
             .order_by(Glass.claimed_at.desc())
             .first())
+
+
+def _set_service(glass, state):
+    """Move a glass on or off the shelf.
+
+    Nobody is holding a glass that has left circulation, so the claim goes
+    with it -- otherwise a glass put in the sink stays logged in as whoever
+    had it, and the next tap says hello to them.
+    """
+    if state not in SERVICE_STATES:
+        raise BadRequest("A glass is %s" % ", ".join(SERVICE_STATES))
+    glass.service = state
+    if state != IN_SERVICE:
+        glass.user_id = None
+        glass.claimed_at = 0
 
 
 def _user_out(user):
@@ -98,7 +117,9 @@ def _out(glass):
         nfc_uid=glass.nfc_uid or '',
         label=glass.label or '',
         capacity_ml=glass.capacity_ml or 0,
-        retired=bool(glass.retired),
+        service=glass.service or IN_SERVICE,
+        type_id=glass.type_id or 0,
+        type_name=(glass.type.name if glass.type else ''),
         held_by=_user_out(holder) if holder else None,
         # Zeroed along with the holder, so a screen never shows a time for a
         # claim that has quietly lapsed.
@@ -131,7 +152,8 @@ def ws_scan():
     Deliberately open: the screen a guest walks up to is not logged into
     anything, and swiping is how that stops being true.
 
-    A retired glass reads as unknown. It is not a glass in service, and saying
+    A glass out of circulation reads as unknown. It is not a glass in
+    service, and saying
     so in a fourth status would give the welcome screen a case it cannot act
     on.
     """
@@ -140,7 +162,7 @@ def ws_scan():
         raise BadRequest("That scan carried no tag")
 
     glass = (db.session.query(Glass)
-             .filter(Glass.nfc_uid == uid, Glass.retired == False)  # noqa: E712
+             .filter(Glass.nfc_uid == uid, Glass.service == IN_SERVICE)
              .first())
     if glass is None:
         return ScanResult(status='unknown', nfc_uid=uid, session=session_for())
@@ -204,7 +226,7 @@ def ws_glass_claim():
         glass = Glass(uid, '', 0, int(time()))
         db.session.add(glass)
         db.session.flush()
-    elif glass.retired:
+    elif glass.service != IN_SERVICE:
         raise BadRequest("That glass is out of circulation")
 
     name = claim.name.strip()
@@ -361,7 +383,7 @@ def ws_scan_simulate():
 @staff_required
 @api.validate(resp=Spec(HTTP_200=List[GlassOut]))
 def ws_glasses_list():
-    glasses = db.session.query(Glass).order_by(Glass.retired, Glass.label,
+    glasses = db.session.query(Glass).order_by(Glass.service, Glass.label,
                                                Glass.id).all()
     return [_out(g) for g in glasses]
 
@@ -379,7 +401,15 @@ def ws_glass_create():
     if db.session.query(Glass).filter(Glass.nfc_uid == uid).first():
         raise Conflict("That tag is already on a glass")
 
-    glass = Glass(uid, draft.label.strip(), draft.capacity_ml, int(time()))
+    # A shape says how big one is, so a crate of tumblers is "rocks" once and
+    # then forty taps. Stamped on rather than looked up later: see the model.
+    kind = db.session.get(GlassType, draft.type_id) if draft.type_id else None
+    if draft.type_id and kind is None:
+        raise BadRequest("No such glass type")
+    capacity = draft.capacity_ml or (kind.capacity_ml if kind else 0)
+
+    glass = Glass(uid, draft.label.strip(), capacity, int(time()),
+                  type_id=kind.id if kind else None)
     db.session.add(glass)
     db.session.commit()
     return _out(glass)
@@ -409,15 +439,145 @@ def ws_glass_save(glass_id):
         glass.label = draft.label.strip()
     if 'capacity_ml' in sent:
         glass.capacity_ml = draft.capacity_ml
-    if 'retired' in sent:
-        glass.retired = draft.retired
-        if draft.retired:
-            # Nobody is holding a glass that is out of circulation.
-            glass.user_id = None
-            glass.claimed_at = 0
+    if 'type_id' in sent:
+        if draft.type_id and db.session.get(GlassType, draft.type_id) is None:
+            raise BadRequest("No such glass type")
+        glass.type_id = draft.type_id or None
+    if 'service' in sent:
+        _set_service(glass, draft.service)
 
     db.session.commit()
     return _out(glass)
+
+
+@app.route('/ws/glasses/service', methods=['POST'])
+@staff_required
+@api.validate(json=ServiceScan, resp=Spec(HTTP_200=GlassOut))
+def ws_glass_service():
+    """Scan a glass out of circulation, or back into it.
+
+    The whole point of doing it by tag: somebody clearing a table has a tray
+    of glasses and one hand free. They pick the state once on the screen and
+    then tap, tap, tap -- rather than finding forty rows in a list.
+
+    A tag the machine has never seen is entered as it goes. Glasses come back
+    from a party in a crate, and stopping to ask which of them are new would
+    make this slower than the list it replaces.
+    """
+    change = request.context.json
+    uid = normalise(change.nfc_uid)
+    if not uid:
+        raise BadRequest("That scan carried no tag")
+
+    glass = db.session.query(Glass).filter(Glass.nfc_uid == uid).first()
+    if glass is None:
+        glass = Glass(uid, '', 0, int(time()))
+        db.session.add(glass)
+        db.session.flush()
+
+    _set_service(glass, change.service)
+    db.session.commit()
+    return _out(glass)
+
+
+# --- the shapes on the shelf -------------------------------------------------
+
+def _type_out(kind, counts):
+    tally = counts.get(kind.id, {})
+    return GlassTypeOut(
+        id=kind.id,
+        name=kind.name or '',
+        capacity_ml=kind.capacity_ml or 0,
+        in_service=tally.get(IN_SERVICE, 0),
+        washing=tally.get(WASHING, 0),
+        gone=tally.get(GONE, 0),
+    )
+
+
+def _counts_by_type():
+    """How many of each shape are where, in one query rather than per row."""
+    rows = (db.session.query(Glass.type_id, Glass.service,
+                             db.func.count(Glass.id))
+            .group_by(Glass.type_id, Glass.service).all())
+    out = {}
+    for type_id, state, n in rows:
+        out.setdefault(type_id, {})[state] = n
+    return out
+
+
+@app.route('/ws/glass-types')
+@staff_required
+@api.validate(resp=Spec(HTTP_200=GlassTypeList))
+def ws_glass_types_list():
+    counts = _counts_by_type()
+    kinds = db.session.query(GlassType).order_by(GlassType.name).all()
+    return GlassTypeList(types=[_type_out(k, counts) for k in kinds])
+
+
+@app.route('/ws/glass-types', methods=['POST'])
+@staff_required
+@api.validate(json=GlassTypeDraft, resp=Spec(HTTP_200=GlassTypeOut))
+def ws_glass_type_create():
+    draft = request.context.json
+    name = draft.name.strip()
+    if not name:
+        raise BadRequest("A shape needs a name")
+    if db.session.query(GlassType).filter(GlassType.name == name).first():
+        raise Conflict("There is already a %s" % name)
+
+    kind = GlassType(name, draft.capacity_ml, int(time()))
+    db.session.add(kind)
+    db.session.commit()
+    return _type_out(kind, {})
+
+
+@app.route('/ws/glass-types/<int:type_id>', methods=['POST'])
+@staff_required
+@api.validate(json=GlassTypeDraft, resp=Spec(HTTP_200=GlassTypeOut))
+def ws_glass_type_save(type_id):
+    """Rename or re-measure a shape.
+
+    Re-measuring changes what the next glass entered is stamped with and
+    nothing already on the shelf: those are physical objects somebody has
+    measured, and a typo here should not quietly resize forty of them.
+    """
+    kind = db.session.get(GlassType, type_id)
+    if kind is None:
+        raise NotFound("No such glass type: %d" % type_id)
+
+    draft = request.context.json
+    sent = draft.model_fields_set
+    if 'name' in sent:
+        name = draft.name.strip()
+        if not name:
+            raise BadRequest("A shape needs a name")
+        clash = (db.session.query(GlassType)
+                 .filter(GlassType.name == name,
+                         GlassType.id != kind.id).first())
+        if clash:
+            raise Conflict("There is already a %s" % name)
+        kind.name = name
+    if 'capacity_ml' in sent:
+        kind.capacity_ml = draft.capacity_ml
+
+    db.session.commit()
+    return _type_out(kind, _counts_by_type())
+
+
+@app.route('/ws/glass-types/<int:type_id>', methods=['DELETE'])
+@staff_required
+@api.validate(resp=Spec(HTTP_200=Ok))
+def ws_glass_type_delete(type_id):
+    """Forget a shape. The glasses stay, and keep the size they were given."""
+    kind = db.session.get(GlassType, type_id)
+    if kind is None:
+        raise NotFound("No such glass type: %d" % type_id)
+
+    (db.session.query(Glass).filter(Glass.type_id == kind.id)
+     .update({Glass.type_id: None}))
+    db.session.delete(kind)
+    db.session.commit()
+    return Ok()
 
 
 @app.route('/ws/glasses/<int:glass_id>', methods=['DELETE'])
@@ -426,9 +586,9 @@ def ws_glass_save(glass_id):
 def ws_glass_delete(glass_id):
     """Forget a glass entirely.
 
-    Retiring is usually what is wanted: a deleted glass leaves its pours
-    pointing at nothing, while a retired one stays out of circulation and keeps
-    them. This is for a tag entered by mistake.
+    Scanning it out as gone is usually what is wanted: a deleted glass leaves
+    its pours pointing at nothing, while one marked gone stays out of
+    circulation and keeps them. This is for a tag entered by mistake.
     """
     glass = db.session.get(Glass, glass_id)
     if glass is None:

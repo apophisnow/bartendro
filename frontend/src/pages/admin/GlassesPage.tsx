@@ -9,8 +9,12 @@ import {
   releaseAllGlasses,
   simulateScan,
   watchScans,
+  fetchGlassTypes,
+  setGlassService,
+  createGlassType,
+  deleteGlassType,
 } from "@/api";
-import type { Glass } from "@/types";
+import type { Glass, GlassType } from "@/types";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -43,18 +47,38 @@ import { nfcSupport, explainNfcFailure, ignoreRepeats, readTags } from "@/lib/we
  * leaves them pointing at nothing.
  */
 
+/**
+ * What the next tap is for.
+ *
+ * Entering a crate of tumblers and clearing a tray of dirties are the same
+ * physical act -- a tag against a reader, forty times -- and both used to mean
+ * finding forty rows in a list. Picking the answer once and then tapping is
+ * the whole feature; the modes are how the page knows which answer.
+ */
+type Mode =
+  null | { kind: "add"; typeId: number } | { kind: "service"; state: "in" | "washing" | "gone" };
+
+const SERVICE_MODES = [
+  { state: "washing", label: "To the sink", said: "in the sink" },
+  { state: "in", label: "Back in service", said: "back in service" },
+  { state: "gone", label: "Broken or lost", said: "written off" },
+] as const;
+
+/** Where a glass is, in the words somebody behind the bar would use. */
+function whereabouts(glass: Glass): string {
+  if (glass.service === "washing") return "in the sink";
+  if (glass.service === "gone") return "broken or lost";
+  if (!glass.held_by) return "on the shelf";
+  const hours = Math.floor((Date.now() / 1000 - glass.claimed_at) / 3600);
+  return hours < 1 ? `with ${glass.held_by.name}` : `with ${glass.held_by.name}, ${hours}h`;
+}
+
 interface Draft {
   id: number | null;
   /** Read from a tag, never typed: it is what a glass is, not a field. */
   nfc_uid: string;
   label: string;
   capacity_ml: string;
-}
-
-function held(glass: Glass): string {
-  if (!glass.held_by) return "on the shelf";
-  const hours = Math.floor((Date.now() / 1000 - glass.claimed_at) / 3600);
-  return hours < 1 ? "just picked up" : `for ${hours}h`;
 }
 
 export default function GlassesPage() {
@@ -65,6 +89,12 @@ export default function GlassesPage() {
   const [removing, setRemoving] = useState<Glass | null>(null);
   const [clearing, setClearing] = useState(false);
   const [recognised, setRecognised] = useState<number | null>(null);
+  const [types, setTypes] = useState<GlassType[]>([]);
+  const [mode, setMode] = useState<Mode>(null);
+  //: How many tags this run of tapping has got through, so somebody holding a
+  //: crate can see it is working without counting the list.
+  const [tally, setTally] = useState(0);
+  const [shape, setShape] = useState({ name: "", capacity_ml: 300 });
   const [simulated, setSimulated] = useState("");
   // Whether the device looking at this page can read a tag itself. Settled
   // once: it cannot change without a reload, and it decides whether this page
@@ -76,6 +106,9 @@ export default function GlassesPage() {
   // Read inside the scan handler, which is set up once: without this it would
   // close over an empty list and every tap would look like a new glass.
   const known = useRef<Glass[]>([]);
+  // Same reason: the scan handler is set up once and would otherwise close
+  // over whichever mode was showing when the page loaded.
+  const running = useRef<Mode>(null);
 
   const load = useCallback(() => {
     fetchGlasses()
@@ -84,25 +117,60 @@ export default function GlassesPage() {
         setGlasses(rows);
       })
       .catch((err) => toast.error((err as Error).message));
+    fetchGlassTypes()
+      .then(setTypes)
+      .catch((err) => toast.error((err as Error).message));
   }, []);
 
   useEffect(load, [load]);
+
+  /** The one place the mode moves, so the ref and the tally move with it. */
+  const pick = (next: Mode) => {
+    running.current = next;
+    setMode(next);
+    setTally(0);
+  };
 
   // Tapping a glass here is how one gets entered, and how you find out which
   // of them you are holding.
   useEffect(
     () =>
-      watchScans((uid) => {
+      watchScans(async (uid) => {
+        const now = running.current;
         const match = known.current.find((g) => g.nfc_uid === uid);
-        if (match) {
-          setRecognised(match.id);
-          toast.success(`That is ${match.label ? `glass ${match.label}` : "an entered glass"}`);
-          setTimeout(() => setRecognised(null), 2500);
-        } else {
-          setDraft({ id: null, nfc_uid: uid, label: "", capacity_ml: "350" });
+
+        // Nothing picked: the old behaviour, which is how you find out which
+        // glass you are holding and how a single one gets entered.
+        if (!now) {
+          if (match) {
+            setRecognised(match.id);
+            toast.success(`That is ${match.label ? `glass ${match.label}` : "an entered glass"}`);
+            setTimeout(() => setRecognised(null), 2500);
+          } else {
+            setDraft({ id: null, nfc_uid: uid, label: "", capacity_ml: "350" });
+          }
+          return;
+        }
+
+        try {
+          if (now.kind === "add") {
+            // A tag already entered is not an error worth stopping a crate
+            // for -- it is a glass somebody tapped twice.
+            if (match) {
+              toast.info(`Already entered: ${match.label || match.nfc_uid}`);
+              return;
+            }
+            await createGlass({ nfc_uid: uid, label: "", type_id: now.typeId });
+          } else {
+            await setGlassService(uid, now.state);
+          }
+          setTally((n) => n + 1);
+          load();
+        } catch (err) {
+          toast.error((err as Error).message);
         }
       }),
-    []
+    [load]
   );
 
   const save = async () => {
@@ -182,13 +250,70 @@ export default function GlassesPage() {
     );
   }
 
-  const inService = glasses.filter((g) => !g.retired);
-  const retired = glasses.filter((g) => g.retired);
+  const inService = glasses.filter((g) => g.service === "in");
+  const washing = glasses.filter((g) => g.service === "washing");
+  const retired = glasses.filter((g) => g.service === "gone");
   const inHand = inService.filter((g) => g.held_by).length;
 
   return (
     <div className="max-w-lg mx-auto px-4 py-6 space-y-6">
-      <h2 className="text-2xl font-bold text-center">Glasses</h2>
+      <h2 className="text-2xl font-bold text-center">Glassware</h2>
+
+      {/* Pick the answer once, then tap. Entering a crate and clearing a tray
+          of dirties are the same physical act, and both used to mean finding
+          rows in a list. */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-lg">What is the next tap for?</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant={mode === null ? "default" : "secondary"}
+              onClick={() => pick(null)}
+            >
+              Just looking
+            </Button>
+            {SERVICE_MODES.map((m) => (
+              <Button
+                key={m.state}
+                size="sm"
+                variant={
+                  mode?.kind === "service" && mode.state === m.state ? "default" : "secondary"
+                }
+                onClick={() => pick({ kind: "service", state: m.state })}
+              >
+                {m.label}
+              </Button>
+            ))}
+          </div>
+
+          {types.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-muted-foreground">Add as</span>
+              {types.map((t) => (
+                <Button
+                  key={t.id}
+                  size="sm"
+                  variant={mode?.kind === "add" && mode.typeId === t.id ? "default" : "secondary"}
+                  onClick={() => pick({ kind: "add", typeId: t.id })}
+                >
+                  {t.name}
+                  <span className="ml-1.5 text-xs opacity-70">{units.volume(t.capacity_ml)}</span>
+                </Button>
+              ))}
+            </div>
+          )}
+
+          {mode && (
+            <p className="text-sm">
+              <span className="font-medium">{tally}</span> tapped. Keep going, or pick something
+              else above.
+            </p>
+          )}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardContent className="flex flex-col items-center gap-2 py-6 text-center">
@@ -235,6 +360,103 @@ export default function GlassesPage() {
       </Card>
 
       <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-lg">Inventory</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          {types.map((t) => (
+            <div key={t.id} className="bg-card flex items-center gap-3 rounded-lg border p-3">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium">{t.name}</span>
+                <span className="block text-xs text-muted-foreground">
+                  {units.volume(t.capacity_ml)}
+                </span>
+              </span>
+              <span className="shrink-0 text-right text-xs text-muted-foreground">
+                <span className="block text-sm tabular-nums text-foreground">
+                  {t.in_service} on the shelf
+                </span>
+                {t.washing > 0 && <span className="block">{t.washing} in the sink</span>}
+                {t.gone > 0 && <span className="block">{t.gone} broken or lost</span>}
+              </span>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={`Forget the ${t.name} shape`}
+                onClick={() =>
+                  act(() => deleteGlassType(t.id), `${t.name} forgotten. The glasses stay.`)
+                }
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </div>
+          ))}
+
+          {/* Named once, then tapped onto a crate. */}
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <Input
+              value={shape.name}
+              placeholder="Rocks, coupe, highball..."
+              aria-label="New glass shape"
+              className="min-w-0 flex-1"
+              onChange={(e) => setShape({ ...shape, name: e.target.value })}
+            />
+            <VolumeInput
+              value={shape.capacity_ml}
+              aria-label="How much it holds"
+              className="w-24 text-right"
+              onCommit={(ml) => setShape({ ...shape, capacity_ml: ml })}
+            />
+            <Button
+              size="sm"
+              disabled={!shape.name.trim()}
+              onClick={() =>
+                act(async () => {
+                  await createGlassType({
+                    name: shape.name.trim(),
+                    capacity_ml: shape.capacity_ml,
+                  });
+                  setShape({ name: "", capacity_ml: 300 });
+                }, "Shape added")
+              }
+            >
+              Add shape
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {washing.length > 0 && (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-lg">In the sink</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {washing.map((glass) => (
+              <div key={glass.id} className="bg-card flex items-center gap-3 rounded-lg border p-3">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm">{glass.label || "unlabelled"}</span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {glass.type_name || glass.nfc_uid}
+                  </span>
+                </span>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Put glass ${glass.label} back in service`}
+                  onClick={() =>
+                    act(() => saveGlass(glass.id, { service: "in" }), "Back in service")
+                  }
+                >
+                  <Undo2 className="h-4 w-4" />
+                </Button>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
+      <Card>
         <CardHeader className="flex-row items-center justify-between gap-4 space-y-0">
           <div>
             <CardTitle className="text-lg">In service</CardTitle>
@@ -276,7 +498,8 @@ export default function GlassesPage() {
                 </span>
                 <span className="flex items-center gap-1 text-xs text-muted-foreground">
                   {glass.held_by && <Hand className="h-3 w-3" />}
-                  {glass.held_by ? `${glass.held_by.name} — ${held(glass)}` : held(glass)}
+                  {whereabouts(glass)}
+                  {glass.type_name && ` · ${glass.type_name}`}
                 </span>
               </span>
               {glass.held_by && (
@@ -309,7 +532,7 @@ export default function GlassesPage() {
                 size="icon"
                 aria-label={`Retire glass ${glass.label}`}
                 onClick={() =>
-                  act(() => saveGlass(glass.id, { retired: true }), "Out of circulation")
+                  act(() => saveGlass(glass.id, { service: "gone" }), "Out of circulation")
                 }
               >
                 <Archive className="h-4 w-4" />
@@ -341,7 +564,7 @@ export default function GlassesPage() {
                   size="icon"
                   aria-label={`Put glass ${glass.label} back in service`}
                   onClick={() =>
-                    act(() => saveGlass(glass.id, { retired: false }), "Back in service")
+                    act(() => saveGlass(glass.id, { service: "in" }), "Back in service")
                   }
                 >
                   <Undo2 className="h-4 w-4" />

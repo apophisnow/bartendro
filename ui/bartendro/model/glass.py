@@ -1,6 +1,19 @@
 # -*- coding: utf-8 -*-
 from bartendro import db
-from sqlalchemy import Boolean, Column, ForeignKey, Integer, UnicodeText
+from sqlalchemy import Column, ForeignKey, Integer, UnicodeText
+
+
+#: On the shelf or in somebody's hand: a guest may tap it and it counts as
+#: stock.
+IN_SERVICE = 'in'
+#: In the dishwasher or the sink. Out of circulation for the evening and back
+#: by the next one.
+WASHING = 'washing'
+#: Broken, or it never came back. Out of circulation and not counted as stock,
+#: but still a row, because the drinks poured into it happened.
+GONE = 'gone'
+
+SERVICE_STATES = (IN_SERVICE, WASHING, GONE)
 
 
 class Glass(db.Model):
@@ -26,9 +39,14 @@ class Glass(db.Model):
     #: Filled to the brim, in ml. What a pour can be measured against, so the
     #: machine can refuse to put 300 ml into a 250 ml glass.
     capacity_ml = Column(Integer, nullable=False, default=0)
-    #: Broken, lost, or otherwise out of circulation. Kept rather than deleted,
-    #: so the pours attributed to it stay attributed.
-    retired = Column(Boolean, nullable=False, default=False)
+    #: The shape it is, or null for one entered before types existed. Only a
+    #: default for the capacity above and a way to count the shelf by shape --
+    #: nothing at pour time reads it.
+    type_id = Column(Integer, ForeignKey('glass_type.id'), nullable=True)
+    #: Whether it is available to be picked up, and if not, why. One of
+    #: SERVICE_STATES below. Kept rather than deleted whatever the answer, so
+    #: the pours attributed to it stay attributed.
+    service = Column(UnicodeText, nullable=False, default='in')
     created_at = Column(Integer, nullable=False, default=0)
 
     #: Who is drinking out of it. Null when nobody is.
@@ -40,11 +58,13 @@ class Glass(db.Model):
 
     query = db.session.query_property()
 
-    def __init__(self, nfc_uid='', label='', capacity_ml=0, created_at=0):
+    def __init__(self, nfc_uid='', label='', capacity_ml=0, created_at=0,
+                 type_id=None):
         self.nfc_uid = nfc_uid
         self.label = label
         self.capacity_ml = capacity_ml
-        self.retired = False
+        self.type_id = type_id
+        self.service = IN_SERVICE
         self.created_at = created_at
         self.user_id = None
         self.claimed_at = 0

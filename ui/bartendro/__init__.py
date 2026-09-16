@@ -55,6 +55,7 @@ from bartendro.model.option import Option
 
 # Who drank what, and out of which glass.
 from bartendro.model.glass import Glass
+from bartendro.model.glass_type import GlassType
 from bartendro.model.user import User
 from bartendro.model.pour import Pour, PourIngredient
 
@@ -90,6 +91,9 @@ Ingredient.children = relationship(
     backref=backref("parent", remote_side=[Ingredient.id]),
     foreign_keys=[Ingredient.parent_id],
 )
+# The shape a glass is. Only a default for its capacity and a way to count
+# the shelf by shape -- nothing at pour time reads it.
+Glass.type = relationship(GlassType, backref=backref("glasses"))
 CustomDrink.drink = relationship(Drink, backref=backref("custom_drink"))
 
 # A pour keeps the drink's name of its own, so this is for reading forward
