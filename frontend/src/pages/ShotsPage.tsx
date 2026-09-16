@@ -9,7 +9,6 @@ import { useUnits } from "@/hooks/useUnits";
 import { overflows } from "@/lib/fill";
 import type { ShotOption } from "@/types";
 import { Button } from "@/components/ui/button";
-import MainNav from "@/components/MainNav";
 
 /**
  * A shot, poured by whoever is standing at the machine.
@@ -65,61 +64,60 @@ export default function ShotsPage() {
     }
   };
 
+  // No top bar of its own: AppLayout renders one for every page that does not
+  // have controls belonging in its slot, and this has none.
   return (
-    <>
-      <MainNav />
-      <div className="mx-auto max-w-2xl space-y-4 p-4">
-        <section className="space-y-1">
-          <h1 className="text-2xl font-bold">Shots</h1>
-          <p className="text-sm text-muted-foreground">
-            {size > 0
-              ? `One press, ${units.volume(size)}, straight in the glass. No countdown.`
-              : "One press, straight in the glass. No countdown."}
-          </p>
-        </section>
+    <div className="mx-auto max-w-2xl space-y-4 p-4">
+      <section className="space-y-1">
+        <h1 className="text-2xl font-bold">Shots</h1>
+        <p className="text-sm text-muted-foreground">
+          {size > 0
+            ? `One press, ${units.volume(size)}, straight in the glass. No countdown.`
+            : "One press, straight in the glass. No countdown."}
+        </p>
+      </section>
 
-        {tooBig && (
-          <p className="rounded-lg border bg-card p-3 text-sm text-muted-foreground">
-            A {units.volume(size)} shot will not fit the {units.volume(session.glass_capacity_ml)}{" "}
-            glass you are holding. Find a bigger one.
-          </p>
-        )}
+      {tooBig && (
+        <p className="rounded-lg border bg-card p-3 text-sm text-muted-foreground">
+          A {units.volume(size)} shot will not fit the {units.volume(session.glass_capacity_ml)}{" "}
+          glass you are holding. Find a bigger one.
+        </p>
+      )}
 
-        {loading ? (
-          <div className="flex justify-center pt-8">
-            <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-          </div>
-        ) : shots.length === 0 ? (
-          <p className="py-8 text-center text-muted-foreground">
-            Nothing is plumbed in yet. Somebody behind the bar can load a bottle.
-          </p>
-        ) : (
-          <ul className="grid gap-2 sm:grid-cols-2">
-            {shots.map((shot) => (
-              <li key={shot.ingredient_id}>
-                <Button
-                  variant="secondary"
-                  className="h-auto min-h-16 w-full justify-start gap-3 px-3 py-3 text-left"
-                  disabled={!shot.available || tooBig || pouring !== 0}
-                  onClick={() => void pour(shot)}
-                >
-                  <FlaskConical className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-base font-medium">{shot.name}</span>
-                    <span className="block text-xs text-muted-foreground">
-                      {pouring === shot.ingredient_id
-                        ? "Pouring — hold still"
-                        : shot.available
-                          ? "Tap to pour"
-                          : "Run out"}
-                    </span>
+      {loading ? (
+        <div className="flex justify-center pt-8">
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+        </div>
+      ) : shots.length === 0 ? (
+        <p className="py-8 text-center text-muted-foreground">
+          Nothing is plumbed in yet. Somebody behind the bar can load a bottle.
+        </p>
+      ) : (
+        <ul className="grid gap-2 sm:grid-cols-2">
+          {shots.map((shot) => (
+            <li key={shot.ingredient_id}>
+              <Button
+                variant="secondary"
+                className="h-auto min-h-16 w-full justify-start gap-3 px-3 py-3 text-left"
+                disabled={!shot.available || tooBig || pouring !== 0}
+                onClick={() => void pour(shot)}
+              >
+                <FlaskConical className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-base font-medium">{shot.name}</span>
+                  <span className="block text-xs text-muted-foreground">
+                    {pouring === shot.ingredient_id
+                      ? "Pouring — hold still"
+                      : shot.available
+                        ? "Tap to pour"
+                        : "Run out"}
                   </span>
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </>
+                </span>
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
