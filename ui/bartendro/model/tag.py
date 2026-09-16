@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 from bartendro import db
-from sqlalchemy import (Boolean, CheckConstraint, Column, ForeignKey, Integer,
-                        UnicodeText)
+from sqlalchemy import (Boolean, CheckConstraint, Column, ForeignKey, Index,
+                        Integer, UnicodeText, text)
 
 
 class Tag(db.Model):
@@ -29,11 +29,18 @@ class Tag(db.Model):
         # to prevent, and one that is neither is a number with no meaning.
         CheckConstraint('(glass_id IS NULL) != (user_id IS NULL)',
                         name='tag_is_one_thing'),
+        # One live tag per number. Retired rows keep theirs and stop competing
+        # for it, which is what lets a sticker be entered again after the band
+        # it was on was cut off -- and what stops `tag_for` believing a number
+        # is free while the database says it is taken. See migration 0021.
+        Index('tag_uid_live_undx', 'uid', unique=True,
+              sqlite_where=text('retired = 0')),
     )
 
     id = Column(Integer, primary_key=True)
-    #: As the reader reports it, uppercase hex without separators.
-    uid = Column(UnicodeText, nullable=False, unique=True)
+    #: As the reader reports it, uppercase hex without separators. Unique
+    #: among tags that still answer; see the index above.
+    uid = Column(UnicodeText, nullable=False)
     #: The glass it is stuck to. At most one tag per glass, which the unique
     #: index below enforces -- a glass with two tags is two glasses.
     glass_id = Column(Integer, ForeignKey('glass.id'), nullable=True,
