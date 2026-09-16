@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { scanTag, claimGlass, uploadMyPhoto, watchScans } from "@/api";
 import { useAuth } from "@/context/AuthContext";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
+import { useChime } from "@/hooks/useChime";
 import { useIdle } from "@/hooks/useIdle";
 import { useScrollLock } from "@/hooks/useScrollLock";
 import type { Glass, Sex } from "@/types";
@@ -47,6 +48,9 @@ type Stage =
   | { at: "welcome"; uid: string; glass: Glass | null }
   | { at: "hello"; name: string };
 
+/** Served straight out of `public/`, so it needs no import and gets no hash. */
+const CHIME = "/chime.mp3";
+
 const SEXES: { value: Sex; label: string }[] = [
   { value: "male", label: "Male" },
   { value: "female", label: "Female" },
@@ -69,6 +73,7 @@ export default function WelcomeOverlay({ required }: { required: boolean }) {
   const [busy, setBusy] = useState(false);
   const camera = useRef<HTMLInputElement>(null);
   const { refresh } = useAuth();
+  const chime = useChime(CHIME);
   const { options: display } = useDisplayOptions();
   const units = useUnits();
   const guestsMayAdd = Boolean(display.guests_may_add_glasses);
@@ -111,6 +116,11 @@ export default function WelcomeOverlay({ required }: { required: boolean }) {
 
   const handleTap = useCallback(
     async (uid: string) => {
+      // Before asking the server what the tag meant, not after. It answers
+      // "did it read?", which is what somebody holding a glass against the
+      // reader wants to know, and waiting on a round-trip would make a read
+      // that worked feel like one that had not.
+      chime();
       setBusy(true);
       try {
         const result = await scanTag(uid);
@@ -138,7 +148,7 @@ export default function WelcomeOverlay({ required }: { required: boolean }) {
         setBusy(false);
       }
     },
-    [close, guestsMayAdd, openFor, refresh]
+    [chime, close, guestsMayAdd, openFor, refresh]
   );
 
   useEffect(() => watchScans(handleTap), [handleTap]);
