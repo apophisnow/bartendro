@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Pour history, read back."""
-import time
+from datetime import datetime
+from types import SimpleNamespace
 
 import pytest
 
@@ -11,8 +12,33 @@ from bartendro.model.drink_name import DrinkName
 from bartendro.model.ingredient import Ingredient
 from bartendro.model.pour import Pour, PourIngredient
 
-NOW = int(time.time())
+#: A fixed instant to pretend it is.
+#:
+#: These tests count chart columns, and a column is an hour or a calendar day
+#: -- so the answers move depending on where the real clock happens to sit.
+#: Run in the first hour after midnight, "an hour ago" and "now" fall on
+#: different dates and a day chart grows a column; run across the top of an
+#: hour, an hour chart does the same. Both failed for nobody's change.
+#:
+#: Mid-afternoon, so every offset the fixture pours at stays on one side of a
+#: boundary, and fixed rather than relative, so the suite gives the same
+#: answer at 3pm as at five past midnight.
+NOW = int(datetime(2026, 1, 15, 15, 30).timestamp())
 HOUR = 3600
+
+
+@pytest.fixture(autouse=True)
+def frozen(monkeypatch):
+    """Make the reports agree with the fixture about what time it is.
+
+    The chart runs to now rather than to the last pour, so the endpoint's
+    clock has to be the same one the pours were written against. `report` uses
+    the time module for exactly one thing, so the name is replaced there
+    rather than the clock patched out from under everything else.
+    """
+    from bartendro.view.ws import report
+
+    monkeypatch.setattr(report, 'time', SimpleNamespace(time=lambda: NOW))
 
 
 @pytest.fixture
@@ -149,20 +175,18 @@ def test_a_fixed_window_works_too(history):
 
 
 def test_a_long_period_is_charted_a_day_at_a_time(history):
-    """One column per day, from the first pour to the last.
+    """One column per day, from the first pour to now.
 
-    The expected span is worked out from the same timestamps the fixture
-    poured at rather than written down. Run shortly after local midnight, "an
-    hour ago" and "two hours ago" fall on different dates, and a hardcoded
-    number failed for reasons nobody had changed.
+    To now, and not to the last pour: a bar that has sold nothing since
+    Tuesday should see the quiet days since, rather than a chart that stops at
+    the last thing it did and looks busy.
     """
     from datetime import date
 
     _, body = report(history, '?hours=96')
     assert body['bucket'] == 'day'
     first = date.fromtimestamp(NOW - 72 * HOUR)
-    last = date.fromtimestamp(NOW - HOUR)
-    assert len(body['series']) == (last - first).days + 1
+    assert len(body['series']) == (date.fromtimestamp(NOW) - first).days + 1
     # Every pour, shots included: the chart says what the machine did, and a
     # line that ignores shots disagrees with the shot tally beside it.
     assert sum(b['count'] for b in body['series']) == 4
@@ -205,14 +229,11 @@ def test_the_chart_runs_up_to_now_even_if_nothing_has_been_poured_yet(history):
     somebody ordered something, so a lull would look like the party had been
     over for as long as it lasted.
     """
-    import time as clock
-    from datetime import datetime
-
     _, body = report(history, '?hours=6')
-    this_hour = datetime.fromtimestamp(int(clock.time())).replace(
+    this_hour = datetime.fromtimestamp(NOW).replace(
         minute=0, second=0, microsecond=0)
     assert body['series'][-1]['at'] == int(this_hour.timestamp())
-    assert body['series'][-1]['count'] == 0
+    assert body['series'][-1]['count'] == 0, "the hour nobody has drunk in yet"
 
 
 def test_an_empty_period_reports_zeroes_rather_than_nothing(history):
