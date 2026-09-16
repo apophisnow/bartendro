@@ -171,6 +171,7 @@ export type GlassClaim = S["GlassClaim"];
 
 /** Who you say you are, and what proves it. */
 export type Credentials = S["Credentials"];
+export type FirstAdmin = S["FirstAdmin"];
 
 /** A person being added or changed. An absent field is left as it was. */
 export type UserDraft = S["UserDraft"];

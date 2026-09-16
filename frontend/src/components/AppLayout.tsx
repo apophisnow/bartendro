@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import MainNav from "./MainNav";
 import Background from "./Background";
@@ -18,9 +19,13 @@ import { useGuestIdle } from "@/hooks/useGuestIdle";
  */
 const OWN_TOP_BAR = ["/", "/shots"];
 
+// Shown once in a machine's life, so it has no business in the chunk a guest
+// downloads to read the menu.
+const SetupPage = lazy(() => import("@/pages/SetupPage"));
+
 export default function AppLayout() {
   const { pathname } = useLocation();
-  const { isStaff } = useAuth();
+  const { isStaff, session } = useAuth();
   const { options: display } = useDisplayOptions();
   // The wrapper stops painting its own colour when there is a picture to show
   // through it. Cards and bars keep theirs, which is what keeps text legible
@@ -38,6 +43,20 @@ export default function AppLayout() {
   // Settings itself is a tab now, so the tabs stay up on it. What a sub-page
   // still needs is the way back to the section it belongs to.
   const inSettingsSubPage = inAdmin && isSettingsRoute(pathname) && pathname !== "/admin/settings";
+
+  // A machine nobody has claimed yet shows this and nothing else -- not the
+  // menu, not the nav, not a way round it. There is no point offering drinks
+  // from a machine whose settings anybody could walk into, and the state ends
+  // the moment somebody sets a password.
+  if (session.setup_pending) {
+    return (
+      <div className="min-h-screen bg-background">
+        <Suspense fallback={null}>
+          <SetupPage />
+        </Suspense>
+      </div>
+    );
+  }
 
   return (
     <div className={`min-h-screen ${papered ? "" : "bg-background"}`}>

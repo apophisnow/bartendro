@@ -1258,6 +1258,25 @@
         "title": "DrinkTally",
         "type": "object"
       },
+      "FirstAdmin": {
+        "description": "Who is going to run this bar, and the password they will do it with.\n\nThere is no old password to ask for: the whole point is that the machine\nshipped without one.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "password": {
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "password"
+        ],
+        "title": "FirstAdmin",
+        "type": "object"
+      },
       "Glass": {
         "description": "A physical glass with an NFC tag in its base.\n\nDurable inventory: it goes through the dishwasher and comes back to the\nnext party. Who is holding it is a temporary fact, and `held_by` is it.",
         "properties": {
@@ -3352,6 +3371,16 @@
             "title": "Role",
             "type": "string"
           },
+          "setup_pending": {
+            "default": false,
+            "title": "Setup Pending",
+            "type": "boolean"
+          },
+          "setup_taken": {
+            "default": false,
+            "title": "Setup Taken",
+            "type": "boolean"
+          },
           "user": {
             "default": "",
             "title": "User",
@@ -3368,10 +3397,27 @@
           "glass_capacity_ml",
           "photo",
           "role",
+          "setup_pending",
+          "setup_taken",
           "user",
           "user_id"
         ],
         "title": "Session",
+        "type": "object"
+      },
+      "SetupClaimed": {
+        "description": "This browser is the one setting the machine up.",
+        "properties": {
+          "claimed": {
+            "default": true,
+            "title": "Claimed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "claimed"
+        ],
+        "title": "SetupClaimed",
         "type": "object"
       },
       "ShotList": {
@@ -7007,6 +7053,78 @@
           }
         },
         "summary": "Finish what tapping a staff wristband started.",
+        "tags": []
+      }
+    },
+    "/ws/setup": {
+      "post": {
+        "description": "The seeded row is renamed rather than replaced, so anything already pointing at it -- a pour, an option, a tag -- keeps pointing at it.",
+        "operationId": "post__ws_setup",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FirstAdmin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Name the administrator and give them a password, then log them in.",
+        "tags": []
+      }
+    },
+    "/ws/setup/claim": {
+      "post": {
+        "description": "",
+        "operationId": "post__ws_setup_claim",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupClaimed"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Take the machine, if nobody else is already taking it.",
         "tags": []
       }
     },

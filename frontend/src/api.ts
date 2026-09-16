@@ -36,6 +36,7 @@ import type {
 import type {
   ComponentDraft,
   Credentials,
+  FirstAdmin,
   GlassClaim,
   GlassDraft,
   DispenserSetting,
@@ -98,7 +99,33 @@ const NOBODY: Session = {
   // Nobody is holding a glass, so there is no ceiling on a pour. Same figure
   // an unmeasured glass reports, and it means the same thing.
   glass_capacity_ml: 0,
+  // What an unreachable machine reports. Not pending: a machine we cannot ask
+  // is not a machine to offer an administrator password to.
+  setup_pending: false,
+  setup_taken: false,
 };
+
+/**
+ * Take a machine that shipped without an administrator password.
+ *
+ * Two calls rather than one because two people can open a new machine on its
+ * own access point at the same moment, and the thing at the end of that race
+ * is an administrator. The claim says which browser is doing it.
+ */
+export async function claimSetup(): Promise<void> {
+  const res = await fetch(`${API_BASE}/ws/setup/claim`, { method: "POST" });
+  if (!res.ok) throw new Error(await explain(res, `Could not start setting up: ${res.status}`));
+}
+
+export async function finishSetup(name: string, password: string): Promise<Session> {
+  const res = await fetch(`${API_BASE}/ws/setup`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name, password } satisfies FirstAdmin),
+  });
+  if (!res.ok) throw new Error(await explain(res, `Could not set it up: ${res.status}`));
+  return res.json();
+}
 
 export async function login(name: string, password: string): Promise<Session> {
   const res = await fetch(`${API_BASE}/ws/session`, {
@@ -184,13 +211,6 @@ export async function simulateScan(nfc_uid: string): Promise<void> {
   if (!res.ok) throw new Error(await explain(res, `Could not simulate that: ${res.status}`));
 }
 
-/**
- * Put a name on the glass in your hand, becoming that person while you hold it.
- *
- * Keyed by the tag rather than a row id, because the tag is what we have: it
- * came off the glass a moment ago. A tag the machine has never seen becomes a
- * glass, unless the bar has turned that off.
- */
 /** Finish a staff wristband login. The band said who; this proves it. */
 export async function loginWithBand(nfc_uid: string, pin: string): Promise<ScanResult> {
   const res = await fetch(`${API_BASE}/ws/session/band`, {
@@ -202,6 +222,13 @@ export async function loginWithBand(nfc_uid: string, pin: string): Promise<ScanR
   return res.json();
 }
 
+/**
+ * Put a name on the glass in your hand, becoming that person while you hold it.
+ *
+ * Keyed by the tag rather than a row id, because the tag is what we have: it
+ * came off the glass a moment ago. A tag the machine has never seen becomes a
+ * glass, unless the bar has turned that off.
+ */
 export async function claimGlass(claim: GlassClaim): Promise<ScanResult> {
   const res = await fetch(`${API_BASE}/ws/glasses/claim`, {
     method: "POST",

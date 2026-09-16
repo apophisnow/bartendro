@@ -1168,6 +1168,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ws/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Name the administrator and give them a password, then log them in.
+         * @description The seeded row is renamed rather than replaced, so anything already pointing at it -- a pour, an option, a tag -- keeps pointing at it.
+         */
+        post: operations["post__ws_setup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ws/setup/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take the machine, if nobody else is already taking it. */
+        post: operations["post__ws_setup_claim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ws/shots": {
         parameters: {
             query?: never;
@@ -2328,6 +2365,19 @@ export interface components {
              * @default 0
              */
             volume_ml: number;
+        };
+        /**
+         * FirstAdmin
+         * @description Who is going to run this bar, and the password they will do it with.
+         *
+         *     There is no old password to ask for: the whole point is that the machine
+         *     shipped without one.
+         */
+        FirstAdmin: {
+            /** Name */
+            name: string;
+            /** Password */
+            password: string;
         };
         /**
          * Glass
@@ -3892,6 +3942,16 @@ export interface components {
              */
             role: "admin" | "staff" | "guest";
             /**
+             * Setup Pending
+             * @default false
+             */
+            setup_pending: boolean;
+            /**
+             * Setup Taken
+             * @default false
+             */
+            setup_taken: boolean;
+            /**
              * User
              * @default
              */
@@ -3901,6 +3961,17 @@ export interface components {
              * @default 0
              */
             user_id: number;
+        };
+        /**
+         * SetupClaimed
+         * @description This browser is the one setting the machine up.
+         */
+        SetupClaimed: {
+            /**
+             * Claimed
+             * @default true
+             */
+            claimed: boolean;
         };
         /**
          * ShotList
@@ -6807,6 +6878,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScanResult"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    post__ws_setup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FirstAdmin"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    post__ws_setup_claim: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupClaimed"];
                 };
             };
             /** @description Unprocessable Content */

@@ -40,6 +40,11 @@ const NOBODY: Session = {
   // Nobody is holding a glass, so there is no ceiling on a pour. Same figure
   // an unmeasured glass reports, and it means the same thing.
   glass_capacity_ml: 0,
+  // Assume the machine is set up until it says otherwise. The optimistic way
+  // round: a moment of the menu before the setup screen appears is better than
+  // a setup screen flashing up on a machine that has been running for a year.
+  setup_pending: false,
+  setup_taken: false,
 };
 
 const AuthContext = createContext<AuthContextType | null>(null);

@@ -291,7 +291,9 @@ Done.
   certificate -> CA certificate. The glasses page can then read tags
   with the phone that is looking at it.
 
-  Default login is 'bartendro'. Check on it with:
+  Nobody can log in yet. Open the machine in a browser and it will ask you to
+  make an administrator -- it ships without a password rather than with one
+  everybody knows. Check on it with:
       systemctl status bartendro
       journalctl -u bartendro -f
 

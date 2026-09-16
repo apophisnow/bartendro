@@ -179,8 +179,17 @@ def session_for():
     browser may do exactly what a guest may do -- read the menu, and pour if
     the machine allows it -- so a screen asks one question instead of two.
     """
+    # Imported here rather than at the top for the same reason `held_glass` is
+    # below: that module imports this one, and the two would otherwise have to
+    # be ordered by hand in bartendro/__init__.
+    from bartendro.view.ws.setup import setup_pending, claimed_by_somebody_else
+
+    pending = setup_pending()
+    taken = pending and claimed_by_somebody_else()
+
     if not current_user.is_authenticated:
-        return Session(authenticated=False, role=ROLE_GUEST)
+        return Session(authenticated=False, role=ROLE_GUEST,
+                       setup_pending=pending, setup_taken=taken)
 
     # Imported here rather than at the top, as the blood-alcohol views are:
     # that module imports this one for exactly this function, and the two
@@ -200,6 +209,8 @@ def session_for():
         # which is what every machine did before glasses could say how big
         # they were.
         glass_capacity_ml=int(glass.capacity_ml or 0) if glass else 0,
+        setup_pending=pending,
+        setup_taken=taken,
     )
 
 

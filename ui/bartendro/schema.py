@@ -100,6 +100,30 @@ class Session(BaseModel):
     #: anywhere near the pumps. The server refuses an overfilling pour whatever
     #: the browser believed; this is so it rarely has to.
     glass_capacity_ml: int = 0
+    #: Whether this machine still has no administrator with a password, which
+    #: is what a fresh install is. Carried here because every screen already
+    #: asks for the session on load, so the setup screen costs no extra request.
+    setup_pending: bool = False
+    #: Whether somebody else is already part-way through setting it up. Only
+    #: meaningful while `setup_pending`.
+    setup_taken: bool = False
+
+
+class SetupClaimed(BaseModel):
+    """This browser is the one setting the machine up."""
+
+    claimed: bool = True
+
+
+class FirstAdmin(BaseModel):
+    """Who is going to run this bar, and the password they will do it with.
+
+    There is no old password to ask for: the whole point is that the machine
+    shipped without one.
+    """
+
+    name: str
+    password: str
 
 
 class Restarting(BaseModel):
