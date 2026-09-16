@@ -62,9 +62,13 @@ function agesAgo(at: number) {
 export default function DispensersPage() {
   const { options: display } = useDisplayOptions();
   const units = useUnits();
-  // Which bottle is being priced, if any. Here rather than on the ingredient
-  // editor alone because this is the page somebody is looking at with the
-  // empty bottle in their hand.
+  // Which pump's bottle is being priced, if any. Here rather than on the
+  // ingredient editor alone because this is the page somebody is looking at
+  // with the empty bottle in their hand.
+  //
+  // The pump rather than the ingredient, because two pumps can hold the same
+  // thing in two vessels bought at two prices -- which is the case the
+  // per-vessel price exists for.
   const [pricing, setPricing] = useState<number | null>(null);
   const [dispensers, setDispensers] = useState<DispenserInfo[]>([]);
   const [ingredientList, setIngredientList] = useState<Ingredient[]>([]);
@@ -432,7 +436,7 @@ export default function DispensersPage() {
                       ? "Record what this bottle cost, for drinks poured from here on"
                       : "Nothing loaded in this dispenser"
                   }
-                  onClick={() => setPricing(d.ingredient_id)}
+                  onClick={() => setPricing(d.id)}
                 >
                   New bottle
                 </Button>
@@ -492,9 +496,15 @@ export default function DispensersPage() {
 
       {pricing !== null &&
         (() => {
-          const ingredient = ingredientList.find((b) => b.id === pricing);
+          const pump = dispensers.find((d) => d.id === pricing);
+          const ingredient = ingredientList.find((b) => b.id === pump?.ingredient_id);
           return ingredient ? (
-            <BottleDialog ingredient={ingredient} onClose={() => setPricing(null)} onSaved={load} />
+            <BottleDialog
+              ingredient={ingredient}
+              container={pump?.container}
+              onClose={() => setPricing(null)}
+              onSaved={load}
+            />
           ) : null;
         })()}
     </div>

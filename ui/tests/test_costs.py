@@ -299,3 +299,106 @@ def test_a_quiet_period_costs_nothing_rather_than_being_unpriceable(bar):
     body = client.get('/ws/reports/pours').get_json()
     assert body['cost'] == 0
     assert body['cost_known'] is True
+
+
+# --- priced from the bottle that actually served it ---------------------------
+#
+# `bottle_cost` lives on the ingredient, so two pumps of the same gin shared one
+# price -- and they are two bottles, bought separately, quite possibly for
+# different money. The vessel on the pump is where a price belongs, and until
+# the pour log recorded which pump served a line there was no way to reach it.
+
+@pytest.fixture
+def pumps(bar):
+    """Two pumps of the same gin, each with a vessel of its own."""
+    from bartendro.model.container import Container
+    from bartendro.model.dispenser import Dispenser
+
+    client, users = bar
+    for number in (1, 2):
+        pump = Dispenser(db.session.get(Ingredient, 1))
+        pump.id = number
+        db.session.add(pump)
+    db.session.commit()
+    return client
+
+
+def put_on(pump_id, cost, capacity=750, uid=None):
+    from bartendro.model.container import Container
+    from bartendro.model.dispenser import Dispenser
+
+    vessel = Container(uid or 'V%d' % pump_id, '', ingredient_id=1,
+                       capacity_ml=capacity, cost=cost, created_at=0)
+    db.session.add(vessel)
+    db.session.flush()
+    db.session.get(Dispenser, pump_id).container_id = vessel.id
+    db.session.commit()
+    return vessel
+
+
+def pour_from(pump_id, ml=60.0):
+    from bartendro.view.ws.drink import _record_pour
+
+    with app.test_request_context():
+        _record_pour(None, {1: ml}, ml, {1: pump_id}, when=NOW)
+    return db.session.query(PourIngredient).order_by(
+        PourIngredient.id.desc()).first()
+
+
+def test_the_vessel_on_the_pump_sets_the_price(pumps):
+    put_on(1, cost=30)
+    assert pour_from(1).cost == pytest.approx(60 * 30 / 750)
+
+
+def test_two_bottles_of_the_same_thing_can_cost_different_money(pumps):
+    """The reason this exists. One ingredient, one catalogue price, two pumps,
+    two real bottles bought at two prices."""
+    put_on(1, cost=30)
+    put_on(2, cost=18)
+
+    assert pour_from(1).cost == pytest.approx(60 * 30 / 750)
+    assert pour_from(2).cost == pytest.approx(60 * 18 / 750)
+
+
+def test_a_pump_with_no_vessel_falls_back_to_the_catalogue(pumps):
+    """The everyday answer, and the one an untagged machine always gets."""
+    assert pour_from(1).cost == pytest.approx(60 * 24 / 750)
+
+
+def test_a_vessel_nobody_has_priced_falls_back_too(pumps):
+    put_on(1, cost=0)
+    assert pour_from(1).cost == pytest.approx(60 * 24 / 750)
+
+
+def test_a_vessel_of_unknown_size_falls_back_as_well(pumps):
+    """A price with nothing to divide it by is not a price per millilitre."""
+    put_on(1, cost=30, capacity=0)
+    assert pour_from(1).cost == pytest.approx(60 * 24 / 750)
+
+
+def test_unpriced_either_way_stays_unpriced(pumps):
+    """Still not free. The whole point of the flag the reports carry."""
+    gin = db.session.get(Ingredient, 1)
+    gin.bottle_cost = 0
+    db.session.commit()
+    put_on(1, cost=0)
+
+    assert pour_from(1).cost is None
+
+
+def test_the_strength_still_comes_from_the_liquid(pumps):
+    """What a thing costs is a fact about the bottle; how strong it is is not."""
+    put_on(1, cost=30)
+    assert pour_from(1).abv == 40
+
+
+def test_repricing_the_vessel_leaves_what_was_poured_alone(pumps):
+    vessel = put_on(1, cost=30)
+    before = pour_from(1).cost
+
+    vessel.cost = 60
+    db.session.commit()
+    after = pour_from(1).cost
+
+    assert before == pytest.approx(60 * 30 / 750)
+    assert after == pytest.approx(60 * 60 / 750)

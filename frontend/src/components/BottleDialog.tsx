@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { loadBottle } from "@/api";
+import { loadBottle, refillContainer, saveContainer } from "@/api";
 import { useUnits } from "@/hooks/useUnits";
-import type { Ingredient } from "@/types";
+import type { Container, Ingredient } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import VolumeInput from "@/components/VolumeInput";
@@ -23,22 +23,32 @@ import {
  * the moment it happened. Buying the same gin cheaper next month is this
  * dialog, and what is already in the log keeps the price it was poured at.
  *
- * Deliberately not stock-keeping. There is no level, no depletion and no
- * purchase history, because the question being answered is "what did that
- * party cost", not "what is in the store room".
+ * On a pump carrying a tagged vessel it is that vessel's price as well, and
+ * the vessel goes back to full — a new bottle is a full one, and the pour log
+ * prices from the vessel that served it. Without this the dialog would set a
+ * number the pours on that pump no longer read.
+ *
+ * The catalogue figures are written either way. They are the fallback for
+ * every untagged pump, and what a vessel is stamped with when somebody taps a
+ * fresh one onto a pump.
  */
 export default function BottleDialog({
   ingredient,
+  container,
   onClose,
   onSaved,
 }: {
   ingredient: Ingredient;
+  /** The vessel standing on the pump, when the bar tags its bottles. */
+  container?: Container | null;
   onClose: () => void;
   onSaved?: () => void;
 }) {
   const units = useUnits();
-  const [size, setSize] = useState(ingredient.bottle_ml ? String(ingredient.bottle_ml) : "750");
-  const [cost, setCost] = useState(ingredient.bottle_cost ? String(ingredient.bottle_cost) : "");
+  // The vessel's own figures lead where there is one: it is the bottle being
+  // replaced, and the catalogue is only where a new one gets its first guess.
+  const [size, setSize] = useState(String(container?.capacity_ml || ingredient.bottle_ml || 750));
+  const [cost, setCost] = useState(String(container?.cost || ingredient.bottle_cost || ""));
   const [busy, setBusy] = useState(false);
 
   const ml = Number(size);
@@ -49,7 +59,13 @@ export default function BottleDialog({
     setBusy(true);
     try {
       await loadBottle(ingredient.id, { bottle_ml: ml || 0, bottle_cost: price || 0 });
-      toast.success(`${ingredient.name} priced`);
+      if (container) {
+        await saveContainer(container.id, { capacity_ml: ml || 0, cost: price || 0 });
+        await refillContainer(container.id);
+      }
+      toast.success(
+        container ? `${ingredient.name} priced and full again` : `${ingredient.name} priced`
+      );
       onSaved?.();
       onClose();
     } catch (err) {
@@ -70,6 +86,7 @@ export default function BottleDialog({
             What this bottle holds and what it cost. Drinks already poured keep the price they were
             poured at — this is the price from here on, so buying the next one cheaper is just
             typing the new number.
+            {container ? " The bottle on the pump goes back to full." : ""}
           </p>
           <div className="flex gap-3">
             <label className="block flex-1 space-y-1">

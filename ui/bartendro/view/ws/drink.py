@@ -12,6 +12,7 @@ from werkzeug.exceptions import (ServiceUnavailable, BadRequest, Forbidden,
 
 from bartendro import app, db, images, mixer, naming
 from bartendro.model import units
+from bartendro.model.container import Container
 from bartendro.model.dispenser import Dispenser
 from bartendro.model.drink import Drink
 from bartendro.model.drink_ingredient import DrinkIngredient
@@ -137,6 +138,34 @@ def _pour_counts():
     return {drink_id: count for drink_id, count in rows}
 
 
+def _price_per_ml(ingredient, dispenser_id):
+    """What a millilitre of this cost, from the bottle that actually served it.
+
+    `bottle_cost` lives on the ingredient, which means two pumps of the same
+    gin share one price -- and they are two bottles, bought separately, quite
+    possibly at different prices. The vessel on the pump is where a price
+    belongs, and until the pour log recorded which pump served a line there was
+    no way to reach it.
+
+    The ingredient is still the fallback, and it is the everyday answer: a bar
+    that has not tagged its bottles, or has not priced the one on that pump,
+    gets exactly the figure it always did. A vessel is stamped with the
+    catalogue's price when it is tapped onto a pump, so the two only ever
+    differ where somebody has said they should.
+
+    None from both means nobody has priced it. Not zero -- unpriced and free
+    are different facts, and a total that treats the first as the second is a
+    total nobody should trust.
+    """
+    if dispenser_id:
+        dispenser = db.session.get(Dispenser, dispenser_id)
+        if dispenser is not None and dispenser.container_id:
+            vessel = db.session.get(Container, dispenser.container_id)
+            if vessel is not None and vessel.cost_per_ml is not None:
+                return vessel.cost_per_ml
+    return ingredient.cost_per_ml if ingredient else None
+
+
 def _record_pour(drink, recipe, size_ml, served_by=None, when=None):
     """Write down what just happened, ingredient by ingredient.
 
@@ -189,7 +218,12 @@ def _record_pour(drink, recipe, size_ml, served_by=None, when=None):
     served_by = served_by or {}
     for ingredient_id, ml in recipe.items():
         ingredient = db.session.get(Ingredient, ingredient_id)
-        per_ml = ingredient.cost_per_ml if ingredient else None
+        dispenser_id = served_by.get(ingredient_id)
+        # Priced from the vessel that served it where there is one, and from
+        # the catalogue otherwise. The strength beside it stays the
+        # ingredient's: what a thing costs is a fact about the bottle it came
+        # out of, and how strong it is is a fact about the liquid.
+        per_ml = _price_per_ml(ingredient, dispenser_id)
         db.session.add(PourIngredient(
             pour_id=pour.id,
             ingredient_id=ingredient_id,
@@ -199,7 +233,7 @@ def _record_pour(drink, recipe, size_ml, served_by=None, when=None):
             # facts, and a total that treats the first as the second is a
             # total nobody should trust.
             cost=(per_ml * ml) if per_ml is not None else None,
-            dispenser_id=served_by.get(ingredient_id),
+            dispenser_id=dispenser_id,
         ))
     db.session.commit()
 
