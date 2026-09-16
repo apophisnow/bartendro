@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { FlaskConical } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { FlaskConical, Martini, Sparkles } from "lucide-react";
 import { fetchShots, pourShot } from "@/api";
 import { useAuth } from "@/context/AuthContext";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import { useSound } from "@/hooks/useSound";
 import { useUnits } from "@/hooks/useUnits";
 import { overflows } from "@/lib/fill";
+import { pickLucky } from "@/lib/lucky";
 import type { ShotOption } from "@/types";
 import { Button } from "@/components/ui/button";
 
@@ -32,7 +34,11 @@ export default function ShotsPage() {
   const [size, setSize] = useState(0);
   const [loading, setLoading] = useState(true);
   const [pouring, setPouring] = useState(0);
+  // So feeling lucky twice running does not hand back the same bottle, which
+  // reads as the button having done nothing.
+  const [lastPoured, setLastPoured] = useState(0);
   const { session } = useAuth();
+  const navigate = useNavigate();
   const { options: display } = useDisplayOptions();
   const units = useUnits();
   const shotSound = useSound(String(display.sound_shot ?? ""));
@@ -50,11 +56,13 @@ export default function ShotsPage() {
   // A shot is small, so this almost never bites -- but a thimble is a glass
   // too, and the machine knows how big theirs is.
   const tooBig = overflows(size, session.glass_capacity_ml);
+  const pourable = shots.filter((shot) => shot.available);
 
   const pour = async (shot: ShotOption) => {
     setPouring(shot.ingredient_id);
     try {
       await pourShot(shot.ingredient_id);
+      setLastPoured(shot.ingredient_id);
       shotSound();
       toast.success(`${shot.name} poured!`);
     } catch (err) {
@@ -66,6 +74,13 @@ export default function ShotsPage() {
 
   // No top bar of its own: AppLayout renders one for every page that does not
   // have controls belonging in its slot, and this has none.
+  /** A bottle nobody chose. Poured on the spot, like every other press here. */
+  const surprise = () => {
+    const pool = pourable.map((shot) => ({ ...shot, id: shot.ingredient_id }));
+    const pick = pickLucky(pool, pool.find((s) => s.id === lastPoured) ?? null);
+    if (pick) void pour(pick);
+  };
+
   return (
     <div className="mx-auto max-w-2xl space-y-4 p-4">
       <section className="space-y-1">
@@ -76,6 +91,33 @@ export default function ShotsPage() {
             : "One press, straight in the glass. No countdown."}
         </p>
       </section>
+
+      <div className="flex flex-wrap items-center gap-2">
+        {/* The other half of the pair on the menu: one button each way, in the
+            same place, so the two screens read as two views of one machine
+            rather than as a page and a detour off it. */}
+        <Button variant="outline" size="lg" className="shrink-0" onClick={() => navigate("/")}>
+          <Martini className="mr-1.5 h-4 w-4" />
+          Drinks
+        </Button>
+
+        {/* Here too, meaning the same thing and pouring a bottle instead of a
+            recipe. No modal: every other press on this page pours where it
+            stands, and one button asking first would only look like a fault. */}
+        {display.show_feeling_lucky && pourable.length > 0 && (
+          <Button
+            variant="outline"
+            size="lg"
+            className="shrink-0"
+            disabled={tooBig || pouring !== 0}
+            onClick={surprise}
+          >
+            <Sparkles className="mr-1.5 h-4 w-4" />
+            <span className="hidden sm:inline">Feeling lucky</span>
+            <span className="sm:hidden">Lucky</span>
+          </Button>
+        )}
+      </div>
 
       {tooBig && (
         <p className="rounded-lg border bg-card p-3 text-sm text-muted-foreground">

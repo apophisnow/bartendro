@@ -33,7 +33,11 @@ def bar(tree, options, globals_stub, client, monkeypatch):
     options.shot_size = 44
 
     for number, ingredient_id in enumerate((EAGLE_RARE, TITOS), start=1):
-        dispenser = Dispenser(db.session.get(Ingredient, ingredient_id))
+        ingredient = db.session.get(Ingredient, ingredient_id)
+        # Both are spirits. The catalogue fixture does not set a strength, and
+        # the shot list shows spirits only.
+        ingredient.abv = 40
+        dispenser = Dispenser(ingredient)
         dispenser.id = number
         dispenser.level_state = 1
         db.session.add(dispenser)
@@ -66,6 +70,16 @@ def test_it_names_what_is_plumbed_in(bar):
     assert all(names), "a bottle with no name on it is not an offer"
 
 
+def test_the_mixers_are_not_on_it(bar):
+    """Nobody walks up to a machine for a shot of cranberry juice, and a list
+    with the mixers in it buries the bottles somebody might actually want."""
+    juice = db.session.get(Ingredient, TITOS)
+    juice.abv = 0
+    db.session.commit()
+
+    assert [s['ingredient_id'] for s in listed(bar)['shots']] == [EAGLE_RARE]
+
+
 def test_it_says_how_big_a_shot_is(bar):
     """So a screen can say so before pouring rather than after."""
     assert listed(bar)['shot_size_ml'] == 44
@@ -81,6 +95,33 @@ def test_an_empty_bottle_is_shown_and_not_offered(bar):
     by_id = {s['ingredient_id']: s for s in listed(bar)['shots']}
     assert by_id[EAGLE_RARE]['available'] is False
     assert by_id[TITOS]['available'] is True
+
+
+def test_two_bottles_of_the_same_thing_are_one_offer(bar):
+    """A bar with two gins on the machine has two pumps and one gin, and
+    offering it twice is two identical buttons that do the same thing."""
+    second = Dispenser(db.session.get(Ingredient, EAGLE_RARE))
+    second.id = 3
+    second.level_state = 1
+    db.session.add(second)
+    db.session.commit()
+
+    ids = [s['ingredient_id'] for s in listed(bar)['shots']]
+    assert ids == [EAGLE_RARE, TITOS]
+
+
+def test_one_empty_bottle_does_not_hide_the_full_one(bar):
+    """Pourable if any pump holding it is: the mixer picks which."""
+    bar.options.use_liquid_level_sensors = True
+    db.session.get(Dispenser, 1).level_state = LEVEL_OUT
+    spare = Dispenser(db.session.get(Ingredient, EAGLE_RARE))
+    spare.id = 3
+    spare.level_state = 1
+    db.session.add(spare)
+    db.session.commit()
+
+    by_id = {s['ingredient_id']: s for s in listed(bar)['shots']}
+    assert by_id[EAGLE_RARE]['available'] is True
 
 
 # --- pouring one -------------------------------------------------------------

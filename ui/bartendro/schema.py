@@ -822,7 +822,11 @@ class ImageSaved(BaseModel):
 
 
 class ShotOption(BaseModel):
-    """One bottle a guest could have a shot of, straight."""
+    """One bottle a guest could have a shot of, straight.
+
+    Spirits only: the mixers are plumbed into the same machine and nobody
+    walks up to it for a shot of cranberry juice.
+    """
 
     ingredient_id: int
     #: As it should be read out on a menu, not as it is filed.

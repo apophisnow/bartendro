@@ -569,18 +569,36 @@ def ws_shots_list():
     Whether they may then pour one is the pour's business, not this list's --
     a bar that requires a login still requires it.
     """
+    # Keyed by ingredient, not by dispenser: a bar with two bottles of gin on
+    # the machine has two pumps and one gin, and offering it twice is two
+    # identical buttons that do the same thing. Pourable if any of them is,
+    # since the mixer picks the pump.
     rows = []
+    seen = {}
     for dispenser in db.session.query(Dispenser).order_by(Dispenser.id).all():
         if not dispenser.ingredient_id:
             continue
         ingredient = db.session.get(Ingredient, dispenser.ingredient_id)
         if ingredient is None:
             continue
-        rows.append(ShotOption(
-            ingredient_id=ingredient.id,
-            name=naming.full(ingredient.name),
-            available=_pourable(dispenser) and _has_pump(dispenser.id),
-        ))
+        # Spirits only. A shot of cranberry juice is not a thing anybody walks
+        # up to a machine for, and a list with the mixers in it buries the six
+        # bottles somebody might actually want among fifteen. By abv rather
+        # than by character, because abv is the fact -- it is what the machine
+        # already uses to work out how drunk somebody is.
+        if int(ingredient.abv or 0) <= 0:
+            continue
+        ready = _pourable(dispenser) and _has_pump(dispenser.id)
+        already = seen.get(ingredient.id)
+        if already is not None:
+            already.available = already.available or ready
+            continue
+
+        option = ShotOption(ingredient_id=ingredient.id,
+                            name=naming.full(ingredient.name),
+                            available=ready)
+        seen[ingredient.id] = option
+        rows.append(option)
 
     size = int(getattr(app.options, 'shot_size', 0) or 0)
     return ShotList(shots=rows, shot_size_ml=size)
