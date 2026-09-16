@@ -26,6 +26,7 @@ import type {
   UserAccount,
   Glass,
   ScanResult,
+  ShotList,
   Sound,
 } from "./types";
 // Everything a request body is made of, generated from the same models the
@@ -467,6 +468,13 @@ async function act(path: string, init?: RequestInit): Promise<void> {
   if (!res.ok) throw new Error(await explain(res, `Failed: ${res.status}`));
   const body = (await res.json().catch(() => null)) as Outcome | null;
   if (body && body.ok === false) throw new Error(body.message || "That did not work");
+}
+
+/** What a guest could have a shot of. Public, like the menu. */
+export async function fetchShots(): Promise<ShotList> {
+  const res = await fetch(`${API_BASE}/ws/shots`);
+  if (!res.ok) throw new Error(await explain(res, `Could not read the shots: ${res.status}`));
+  return res.json();
 }
 
 export async function pourShot(ingredientId: number): Promise<void> {

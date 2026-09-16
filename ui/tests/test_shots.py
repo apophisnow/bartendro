@@ -1,0 +1,132 @@
+# -*- coding: utf-8 -*-
+"""A shot, poured by whoever is standing at the machine.
+
+Shotbot mode has been a setting since before this file: it was in the options
+table, in the settings screen and in the payload the drinks screen reads, and
+nothing anywhere acted on it. The reason it could not was that the only lists
+of what is plumbed in were staff-only, so a guest at the menu had no way to
+find out the machine even had tequila in it.
+
+So the list is public, like the menu and for the same reason: the screen
+somebody walks up to is not logged into anything. Whether they may then pour
+is the pour's business, and that rule has not moved.
+"""
+import time
+from types import SimpleNamespace
+
+import pytest
+
+from bartendro import app, db
+from bartendro.model.dispenser import Dispenser
+from bartendro.model.glass import Glass
+from bartendro.model.ingredient import Ingredient
+
+EAGLE_RARE = 3
+TITOS = 11
+LEVEL_OUT = 0
+
+
+@pytest.fixture
+def bar(tree, options, globals_stub, client, monkeypatch):
+    """Two bottles on the machine and a mixer that only remembers."""
+    options.use_liquid_level_sensors = False
+    options.shot_size = 44
+
+    for number, ingredient_id in enumerate((EAGLE_RARE, TITOS), start=1):
+        dispenser = Dispenser(db.session.get(Ingredient, ingredient_id))
+        dispenser.id = number
+        dispenser.level_state = 1
+        db.session.add(dispenser)
+    db.session.commit()
+
+    poured = []
+    monkeypatch.setattr(
+        app, 'mixer',
+        SimpleNamespace(dispense_shot=lambda d, ml: poured.append((d.id, ml))),
+        raising=False)
+    return SimpleNamespace(client=client, poured=poured, options=options)
+
+
+def listed(bar):
+    return bar.client.get('/ws/shots').get_json()
+
+
+# --- what is on offer --------------------------------------------------------
+
+def test_the_list_is_public(bar):
+    """The screen somebody walks up to is not logged into anything, which is
+    exactly why this could not be offered before."""
+    assert bar.client.get('/ws/shots').status_code == 200
+
+
+def test_it_names_what_is_plumbed_in(bar):
+    names = [s['name'] for s in listed(bar)['shots']]
+
+    assert len(names) == 2
+    assert all(names), "a bottle with no name on it is not an offer"
+
+
+def test_it_says_how_big_a_shot_is(bar):
+    """So a screen can say so before pouring rather than after."""
+    assert listed(bar)['shot_size_ml'] == 44
+
+
+def test_an_empty_bottle_is_shown_and_not_offered(bar):
+    """Greyed out rather than gone: "we have that, it has run out" is an
+    answer, where a bottle vanishing looks like the machine forgetting it."""
+    bar.options.use_liquid_level_sensors = True
+    db.session.get(Dispenser, 1).level_state = LEVEL_OUT
+    db.session.commit()
+
+    by_id = {s['ingredient_id']: s for s in listed(bar)['shots']}
+    assert by_id[EAGLE_RARE]['available'] is False
+    assert by_id[TITOS]['available'] is True
+
+
+# --- pouring one -------------------------------------------------------------
+
+def test_a_guest_may_pour_one(bar):
+    """The whole point. A machine that pours drinks for anybody has no reason
+    to make a shot the one thing that needs a password."""
+    bar.options.must_login_to_dispense = False
+
+    res = bar.client.get('/ws/shots/%d' % EAGLE_RARE)
+
+    assert res.status_code == 200
+    assert bar.poured == [(1, 44)]
+
+
+def test_a_bar_that_wants_a_name_still_wants_one(bar):
+    """Unchanged, and deliberately: this is the same gate the drinks menu has,
+    and making shots the exception would be a hole rather than a feature."""
+    bar.options.must_login_to_dispense = True
+
+    assert bar.client.get('/ws/shots/%d' % EAGLE_RARE).status_code == 401
+    assert bar.poured == []
+
+
+def test_nothing_holds_that(bar):
+    res = bar.client.get('/ws/shots/999')
+
+    assert res.get_json()['ok'] is False
+    assert bar.poured == []
+
+
+def test_a_shot_too_big_for_the_glass_is_refused(bar):
+    """Rarely a problem -- a shot is small -- but a thimble is a glass too,
+    and the rule must not depend on which endpoint somebody reached for."""
+    was_disabled = app.config.get('LOGIN_DISABLED')
+    app.config['LOGIN_DISABLED'] = False
+    try:
+        now = int(time.time())
+        db.session.add(Glass('04A224B9', 'thimble', 20, now))
+        db.session.commit()
+        bar.client.post('/ws/glasses/claim',
+                        json={'nfc_uid': '04A224B9', 'name': 'Sam'})
+
+        res = bar.client.get('/ws/shots/%d' % EAGLE_RARE)
+
+        assert res.status_code == 400
+        assert bar.poured == [], "and it never reached the pumps"
+    finally:
+        app.config['LOGIN_DISABLED'] = was_disabled

@@ -25,7 +25,8 @@ from bartendro.schema import (Ok, Outcome, Poured, Deleted, BulkUpdated,
                               Unfiled, Arranged, ImageSaved,
                               Drink as DrinkOut, DrinkStyle as StyleOut,
                               PourRequest, RecipeDraft, RecipeBulkUpdate,
-                              RecipeBulkDelete, StyleDrafts, MenuPlacements)
+                              RecipeBulkDelete, StyleDrafts, MenuPlacements,
+                              ShotList, ShotOption)
 from bartendro.model.drink_name import DrinkName
 from bartendro.model.drink_step import DrinkStep
 from bartendro.model.drink_style import DrinkStyle
@@ -555,6 +556,36 @@ def ws_drink_pour(drink_id):
     return Poured(ml=total_ml)
 
 
+@app.route('/ws/shots')
+@api.validate(resp=Spec(HTTP_200=ShotList))
+def ws_shots_list():
+    """What a guest could have a shot of.
+
+    Public, like the menu and for the same reason: the screen somebody walks
+    up to is not logged into anything, and the staff-only dispenser list is
+    why there was no way to offer this at all. Nothing here says what is in
+    the machine that the drinks menu does not already say.
+
+    Whether they may then pour one is the pour's business, not this list's --
+    a bar that requires a login still requires it.
+    """
+    rows = []
+    for dispenser in db.session.query(Dispenser).order_by(Dispenser.id).all():
+        if not dispenser.ingredient_id:
+            continue
+        ingredient = db.session.get(Ingredient, dispenser.ingredient_id)
+        if ingredient is None:
+            continue
+        rows.append(ShotOption(
+            ingredient_id=ingredient.id,
+            name=naming.full(ingredient.name),
+            available=_pourable(dispenser) and _has_pump(dispenser.id),
+        ))
+
+    size = int(getattr(app.options, 'shot_size', 0) or 0)
+    return ShotList(shots=rows, shot_size_ml=size)
+
+
 @app.route('/ws/shots/<int:ingredient_id>')
 @api.validate(resp=Spec(HTTP_200=Outcome))
 def ws_shots(ingredient_id):
@@ -568,6 +599,11 @@ def ws_shots(ingredient_id):
         return Outcome(ok=False, message="Nothing on the machine holds that.")
 
     ml = app.options.shot_size
+    # A shot goes in the same glass a drink would. Rarely a problem -- a shot
+    # is small -- but a thimble is a glass too, and the rule should not depend
+    # on which endpoint somebody reached for.
+    _refuse_if_it_will_not_fit(ml, batch=False)
+
     try:
         app.mixer.dispense_shot(dispenser, ml)
     except mixer.BartendroCantPourError as err:

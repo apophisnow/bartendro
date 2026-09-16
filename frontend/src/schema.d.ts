@@ -1085,6 +1085,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ws/shots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a guest could have a shot of.
+         * @description Public, like the menu and for the same reason: the screen somebody walks up to is not logged into anything, and the staff-only dispenser list is why there was no way to offer this at all. Nothing here says what is in the machine that the drinks menu does not already say.
+         *
+         *     Whether they may then pour one is the pour's business, not this list's -- a bar that requires a login still requires it.
+         */
+        get: operations["get__ws_shots"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ws/shots/{ingredient_id}": {
         parameters: {
             query?: never;
@@ -3626,6 +3648,34 @@ export interface components {
              * @default 0
              */
             user_id: number;
+        };
+        /**
+         * ShotList
+         * @description Everything pourable on its own, in dispenser order.
+         */
+        ShotList: {
+            /**
+             * Shot Size Ml
+             * @default 0
+             */
+            shot_size_ml: number;
+            /** Shots */
+            shots: components["schemas"]["ShotOption"][];
+        };
+        /**
+         * ShotOption
+         * @description One bottle a guest could have a shot of, straight.
+         */
+        ShotOption: {
+            /**
+             * Available
+             * @default true
+             */
+            available: boolean;
+            /** Ingredient Id */
+            ingredient_id: number;
+            /** Name */
+            name: string;
         };
         /**
          * Sound
@@ -6277,6 +6327,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Session"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    get__ws_shots: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShotList"];
                 };
             };
             /** @description Unprocessable Content */

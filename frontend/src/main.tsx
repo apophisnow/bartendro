@@ -28,6 +28,7 @@ const PeoplePage = lazy(() => import("@/pages/admin/PeoplePage"));
 const GlassesPage = lazy(() => import("@/pages/admin/GlassesPage"));
 const ScanPage = lazy(() => import("@/pages/admin/ScanPage"));
 const SoundsPage = lazy(() => import("./pages/admin/SoundsPage"));
+const ShotsPage = lazy(() => import("./pages/ShotsPage"));
 const OrdersPage = lazy(() => import("@/pages/admin/OrdersPage"));
 const ProfilePage = lazy(() => import("@/pages/ProfilePage"));
 // Both boards are chunks of their own: the wall display is loaded by one
@@ -51,6 +52,16 @@ const router = createBrowserRouter([
     children: [
       { path: "/", element: <HomePage /> },
       { path: "/login", element: <LoginPage /> },
+      {
+        // Public like the menu: the screen somebody walks up to is not logged
+        // into anything, and pouring still obeys the bar's own login rule.
+        path: "/shots",
+        element: (
+          <Suspense fallback={<PageFallback />}>
+            <ShotsPage />
+          </Suspense>
+        ),
+      },
       {
         // Public on purpose: it hangs on a wall where the party can see it,
         // and the endpoint behind it sends nothing a guest may not read.

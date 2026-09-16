@@ -58,6 +58,12 @@ export type PublicDashboard = S["PublicDashboard"];
 export type Trending = S["Trending"];
 export type DebugInfo = S["DebugInfo"];
 
+/** Everything pourable on its own, and how big one is. */
+export type ShotList = S["ShotList"];
+
+/** One bottle a guest could have a shot of, straight. */
+export type ShotOption = S["ShotOption"];
+
 /** One clip the machine could be told to play. */
 export type Sound = S["Sound"];
 

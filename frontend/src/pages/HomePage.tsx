@@ -1,6 +1,7 @@
+import { useNavigate } from "react-router-dom";
 import { useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
-import { Search, X, Sparkles } from "lucide-react";
+import { FlaskConical, Search, Sparkles, X } from "lucide-react";
 import type { BacEstimate, Drink } from "@/types";
 import DrinkCard from "@/components/DrinkCard";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -57,6 +58,7 @@ const TRENDING_HOURS = 24 * 7;
 export default function HomePage() {
   const { options: display } = useDisplayOptions();
   const { session } = useAuth();
+  const navigate = useNavigate();
   const [drinks, setDrinks] = useState<Drink[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -261,6 +263,21 @@ export default function HomePage() {
               </Button>
             )}
           </div>
+
+          {/* Shotbot mode, which was a setting long before it was a screen.
+              Beside Feeling lucky because it is the same kind of thing: one
+              press, no choosing, straight in the glass. */}
+          {display.use_shotbot_ui && (
+            <Button
+              variant="outline"
+              size="lg"
+              className="shrink-0"
+              onClick={() => navigate("/shots")}
+            >
+              <FlaskConical className="mr-1.5 h-4 w-4" />
+              Shots
+            </Button>
+          )}
 
           {display.show_feeling_lucky && pourable.length > 0 && (
             <Button

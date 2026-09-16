@@ -3142,6 +3142,54 @@
         "title": "Session",
         "type": "object"
       },
+      "ShotList": {
+        "description": "Everything pourable on its own, in dispenser order.",
+        "properties": {
+          "shot_size_ml": {
+            "default": 0,
+            "title": "Shot Size Ml",
+            "type": "integer"
+          },
+          "shots": {
+            "items": {
+              "$ref": "#/components/schemas/ShotOption"
+            },
+            "title": "Shots",
+            "type": "array"
+          }
+        },
+        "required": [
+          "shot_size_ml",
+          "shots"
+        ],
+        "title": "ShotList",
+        "type": "object"
+      },
+      "ShotOption": {
+        "description": "One bottle a guest could have a shot of, straight.",
+        "properties": {
+          "available": {
+            "default": true,
+            "title": "Available",
+            "type": "boolean"
+          },
+          "ingredient_id": {
+            "title": "Ingredient Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "available",
+          "ingredient_id",
+          "name"
+        ],
+        "title": "ShotOption",
+        "type": "object"
+      },
       "Sound": {
         "description": "One clip the machine could be told to play.",
         "properties": {
@@ -6447,6 +6495,37 @@
           }
         },
         "summary": "Log in, and say who that turned out to be.",
+        "tags": []
+      }
+    },
+    "/ws/shots": {
+      "get": {
+        "description": "Public, like the menu and for the same reason: the screen somebody walks up to is not logged into anything, and the staff-only dispenser list is why there was no way to offer this at all. Nothing here says what is in the machine that the drinks menu does not already say.\n\nWhether they may then pour one is the pour's business, not this list's -- a bar that requires a login still requires it.",
+        "operationId": "get__ws_shots",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShotList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "What a guest could have a shot of.",
         "tags": []
       }
     },

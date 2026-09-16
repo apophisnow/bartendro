@@ -821,6 +821,26 @@ class ImageSaved(BaseModel):
     url: str
 
 
+class ShotOption(BaseModel):
+    """One bottle a guest could have a shot of, straight."""
+
+    ingredient_id: int
+    #: As it should be read out on a menu, not as it is filed.
+    name: str
+    #: False when the bottle is empty or no pump answers for it. Listed
+    #: anyway, greyed out: "we have that but it has run out" is an answer, and
+    #: a bottle vanishing off the list looks like the machine forgetting it.
+    available: bool = True
+
+
+class ShotList(BaseModel):
+    """Everything pourable on its own, in dispenser order."""
+
+    shots: List[ShotOption] = Field(default_factory=list)
+    #: What one comes to, in ml, so a screen can say so before pouring.
+    shot_size_ml: int = 0
+
+
 class Sound(BaseModel):
     """One clip the machine could be told to play."""
 
