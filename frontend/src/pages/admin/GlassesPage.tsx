@@ -814,7 +814,11 @@ export default function GlassesPage() {
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              onClick={() => act(() => releaseAllGlasses(), "Everything back on the shelf")}
+              onClick={() =>
+                act(() => releaseAllGlasses(), "Everything back on the shelf").then(() =>
+                  setClearing(false)
+                )
+              }
             >
               Clear them
             </AlertDialogAction>
