@@ -8,7 +8,8 @@ the decoder needs no hardware and no root to test.
 """
 import queue
 
-from bartendro.scanner import Decoder, Hub, MAX_LENGTH, PARTIAL_SECONDS
+from bartendro.scanner import (Decoder, Hub, MAX_LENGTH, PARTIAL_SECONDS,
+                               find_device)
 
 
 def type_out(decoder, keys, shifted=False):
@@ -164,3 +165,83 @@ def test_a_screen_that_goes_away_stops_being_a_listener(client):
 
     res.close()
     assert scanner.hub.listeners == before, "or every refresh leaks a queue"
+
+
+# --- finding the reader among the input devices ------------------------------
+
+class FakeDevice(object):
+    """An input device, without Linux or a reader to plug in."""
+
+    def __init__(self, path, name):
+        self.path = path
+        self.name = name
+        self.closed = False
+
+    def close(self):
+        self.closed = True
+
+
+def plug_in(monkeypatch, *devices):
+    """Stand evdev up around `devices`, and unset the overrides.
+
+    evdev is Linux-only and opening a real device needs a real reader, so the
+    module itself is the thing to fake.
+    """
+    import sys
+    import types
+
+    by_path = {device.path: device for device in devices}
+    module = types.ModuleType('evdev')
+    module.list_devices = lambda: [device.path for device in devices]
+    module.InputDevice = lambda path: by_path[path]
+    monkeypatch.setitem(sys.modules, 'evdev', module)
+
+    monkeypatch.delenv('BARTENDRO_SCANNER', raising=False)
+    monkeypatch.delenv('BARTENDRO_SCANNER_NAME', raising=False)
+    return devices
+
+
+def test_a_reader_that_never_says_rfid_is_still_found(monkeypatch):
+    """The reader on the bar calls itself after the chip inside it.
+
+    Matching only "RFID" left it sitting there typing at nobody, which looks
+    from the welcome screen exactly like a broken scan.
+    """
+    reader, = plug_in(
+        monkeypatch,
+        FakeDevice('/dev/input/event0', 'ARM CM0 USB HID Keyboard'))
+    assert find_device() is reader
+
+
+def test_a_keyboard_somebody_is_standing_at_is_left_alone(monkeypatch):
+    """Grabbing it would take the machine's own keyboard away from them."""
+    keyboard, = plug_in(monkeypatch,
+                        FakeDevice('/dev/input/event0', 'Dell USB Keyboard'))
+    assert find_device() is None
+    assert keyboard.closed, "and not left open either"
+
+
+def test_the_reader_is_picked_out_from_among_other_devices(monkeypatch):
+    keyboard, reader = plug_in(
+        monkeypatch,
+        FakeDevice('/dev/input/event0', 'Dell USB Keyboard'),
+        FakeDevice('/dev/input/event1', 'Generic RFID Reader'))
+    assert find_device() is reader
+
+
+def test_a_named_reader_is_the_only_one_looked_for(monkeypatch):
+    """Naming one means that device, not whatever the defaults would reach."""
+    plug_in(monkeypatch,
+            FakeDevice('/dev/input/event0', 'ARM CM0 USB HID Keyboard'))
+    assert find_device('Acme Reader') is None
+
+    monkeypatch.setenv('BARTENDRO_SCANNER_NAME', 'Acme Reader')
+    assert find_device() is None
+
+
+def test_a_path_skips_the_search(monkeypatch):
+    """Which is what a udev rule and a stable symlink are for."""
+    reader, = plug_in(monkeypatch,
+                      FakeDevice('/dev/input/event0', 'nothing like a reader'))
+    monkeypatch.setenv('BARTENDRO_SCANNER', '/dev/input/event0')
+    assert find_device() is reader

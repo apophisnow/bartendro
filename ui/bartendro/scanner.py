@@ -136,10 +136,16 @@ hub = Hub()
 
 # --- the device -------------------------------------------------------------
 
-#: Substring of the reader's name, for finding it among the input devices. A
+#: Substrings of a reader's name, for finding it among the input devices. A
 #: full path in BARTENDRO_SCANNER skips the search entirely, which is what a
 #: udev rule and a stable symlink are for.
-DEFAULT_NAME_HINT = 'RFID'
+#:
+#: Several, because readers do not agree on what to call themselves and plenty
+#: never say "RFID" at all -- the one on the bar reports as "ARM CM0 USB HID
+#: Keyboard", which is the microcontroller inside it and nothing about what it
+#: does. Each is still specific enough not to match a keyboard somebody is
+#: standing at, which is the thing that must not be grabbed.
+DEFAULT_NAME_HINTS = ('rfid', 'nfc', 'arm cm0')
 
 SHIFTS = ('KEY_LEFTSHIFT', 'KEY_RIGHTSHIFT')
 
@@ -157,11 +163,15 @@ def find_device(name_hint=None):
     if path:
         return InputDevice(path)
 
-    hint = (name_hint or os.environ.get('BARTENDRO_SCANNER_NAME')
-            or DEFAULT_NAME_HINT).lower()
+    # A hint that was asked for is the only one tried: somebody naming their
+    # reader means that device and not whatever else the defaults would reach.
+    given = name_hint or os.environ.get('BARTENDRO_SCANNER_NAME')
+    hints = (given.lower(),) if given else DEFAULT_NAME_HINTS
+
     for candidate in list_devices():
         device = InputDevice(candidate)
-        if hint in (device.name or '').lower():
+        name = (device.name or '').lower()
+        if any(hint in name for hint in hints):
             return device
         device.close()
     return None

@@ -128,12 +128,25 @@ server-sent events at `/ws/scans` and the browser posts the tag back to
 `/ws/scan`, which is the same path a typed-in tag takes.
 
 The reader is found by name, because "a device with keys on it" also describes
-the keyboard somebody may be standing at:
+the keyboard somebody may be standing at. Readers disagree about what to call
+themselves, so several names are tried -- `RFID`, `NFC`, and `ARM CM0`, the last
+being the reader on the bar, which is named after the microcontroller inside it
+and says nothing about what it does:
 
 ```sh
 # /etc/default/bartendro
-BARTENDRO_SCANNER_NAME=RFID          # substring of the device name (default)
+BARTENDRO_SCANNER_NAME=Acme          # a substring of the name, tried by itself
 BARTENDRO_SCANNER=/dev/input/event3  # or say exactly which, skipping the search
+```
+
+Naming one is how a reader none of the defaults reach gets found; it replaces
+the defaults rather than joining them, so naming yours cannot pick up somebody
+else's. If a tap does nothing at all, the log says which of these happened:
+
+```sh
+journalctl -u bartendro -b | grep -i "tag reader"
+# Tag reader: ARM CM0 USB HID Keyboard on /dev/input/event0   -- open
+# No tag reader found. Tags can still be typed in.            -- never matched
 ```
 
 `python3 -c "import evdev; print([evdev.InputDevice(p).name for p in evdev.list_devices()])"`
