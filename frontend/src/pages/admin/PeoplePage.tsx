@@ -73,6 +73,8 @@ interface Draft {
   role: Role;
   password: string;
   hadPassword: boolean;
+  pin: string;
+  hadPin: boolean;
   /** As typed, in whatever unit is being shown. "" is not given. */
   weight: string;
   sex: Sex;
@@ -84,6 +86,8 @@ const BLANK: Draft = {
   role: "guest",
   password: "",
   hadPassword: false,
+  pin: "",
+  hadPin: false,
   weight: "",
   sex: "",
 };
@@ -143,6 +147,10 @@ export default function PeoplePage() {
         name,
         role: draft.role,
         ...(draft.password ? { password: draft.password } : {}),
+        // Same rule as the password: blank is untouched, not cleared. The
+        // machine never gives either back, so a screen cannot tell the two
+        // apart without being told.
+        ...(draft.pin ? { pin: draft.pin } : {}),
         weight_lb: typed > 0 ? units.fromWeight(typed) : 0,
         sex: draft.sex,
       };
@@ -226,6 +234,7 @@ export default function PeoplePage() {
                         <Wine className="h-3 w-3" />
                       )}
                       {person.has_password ? "password set" : "known by their glass"}
+                      {person.has_pin && " · PIN set"}
                       <span aria-hidden>·</span>
                       {/* "never seen", not "seen never" -- the word order has
                           to change with the case, so the whole phrase comes
@@ -264,6 +273,8 @@ export default function PeoplePage() {
                         role: person.role,
                         password: "",
                         hadPassword: person.has_password,
+                        pin: "",
+                        hadPin: person.has_pin,
                         weight: person.weight_lb ? String(units.toWeight(person.weight_lb)) : "",
                         sex: person.sex,
                       })
@@ -372,8 +383,25 @@ export default function PeoplePage() {
                 />
                 <span className="block text-xs text-muted-foreground">
                   {draft.role === "guest"
-                    ? "Optional. A guest is normally known by the glass in their hand; a password is how they get their name back without it."
+                    ? "Optional, and not offered to guests any more — they use a PIN. Kept for anyone who already had one."
                     : "Required. Left blank, whatever they have now is kept."}
+                </span>
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-sm font-medium">PIN</span>
+                <Input
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder={draft.hadPin ? "unchanged" : "none"}
+                  value={draft.pin}
+                  onChange={(e) => setDraft({ ...draft, pin: e.target.value })}
+                />
+                <span className="block text-xs text-muted-foreground">
+                  {draft.role === "guest"
+                    ? "Guards their own figures and details. Pouring never asks for it."
+                    : "What makes a wristband a login: the band says who, the PIN proves it. Without one, tapping their band does nothing."}
                 </span>
               </label>
             </div>

@@ -49,6 +49,10 @@ const NOBODY: Session = {
   // the machine says otherwise, and meaningless while devices_required is off.
   device: "",
   devices_required: false,
+  // Nothing to prove and nothing that will ask: a PIN is opt-in, and almost
+  // nobody sets one.
+  has_pin: false,
+  pin_verified: false,
 };
 
 const AuthContext = createContext<AuthContextType | null>(null);

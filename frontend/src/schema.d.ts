@@ -69,6 +69,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ws/bands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put a tag on somebody, on their behalf.
+         * @description Staff and admins cannot claim a band the way a guest does -- `_claim_band` refuses them, because a tag must not be a way round a password and a guest typing a staff name must not reach that account. So enrolling is somebody else's act: a member of staff holds the band against the reader and says whose it is.
+         *
+         *     Which makes this the only path by which a staff band exists at all, and the reason `needs_pin` was unreachable before it.
+         */
+        post: operations["post__ws_bands"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ws/checklevels": {
         parameters: {
             query?: never;
@@ -1225,7 +1247,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/ws/session/band": {
+    "/ws/session/pin": {
         parameters: {
             query?: never;
             header?: never;
@@ -1235,12 +1257,14 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Finish what tapping a staff wristband started.
-         * @description Deliberately open, like the password login beside it: the screen somebody walks up to is not logged into anything, which is the point.
+         * Prove a PIN. Two things want that, and they are the same act.
+         * @description With a tag, it finishes what tapping a staff wristband started: the band said who, and a tag's number is readable by any phone that gets near it, so the PIN is the part that proves it. Deliberately open, like the password login beside it -- the screen somebody walks up to is not logged into anything, which is the point.
          *
-         *     Slowed rather than counted, and per person rather than per browser -- see pinlock.py. Four digits is ten thousand guesses and a band left on the bar is unlimited attempts at it.
+         *     Without one, it is somebody already logged in reaching for their own blood-alcohol estimate or their own details. A guest's PIN is a step-up rather than a login: tapping never asks for one, because a keypad between somebody and a drink would undo what a tag is for. See stepup.py.
+         *
+         *     Slowed rather than counted, and per person rather than per browser -- see pinlock.py. Four digits is ten thousand guesses, and a band or a glass left on the bar is unlimited attempts at it.
          */
-        post: operations["post__ws_session_band"];
+        post: operations["post__ws_session_pin"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1425,6 +1449,45 @@ export interface paths {
          * @description Deleting a heading is not a way to delete the drinks under it, and asking for confirmation about that is a worse answer than simply not doing it.
          */
         delete: operations["delete__ws_styles_{style_id}"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ws/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every tag this bar still answers to, and what each one means. */
+        get: operations["get__ws_tags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ws/tags/{tag_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Stop answering to a number, without losing what it did.
+         * @description Retired rather than deleted, like everything else a pour might point at. A band cut off at the end of a night is not a way back in, and a sticker peeled off a broken glass is not a glass -- but the drinks poured while it was either of those still happened.
+         *
+         *     The number itself is let go: uniqueness applies to tags that still answer, so the same sticker can be entered again on something else. See migration 0021.
+         */
+        delete: operations["delete__ws_tags_{tag_id}"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1657,14 +1720,17 @@ export interface components {
             weight_lb: number;
         };
         /**
-         * BandLogin
-         * @description A wristband and the PIN that proves it is the wearer holding it.
+         * BandEnrolment
+         * @description A tag, and whose wristband it is going to be.
+         *
+         *     Staff cannot claim a band the way a guest does -- a tag must not be a way
+         *     round a password -- so somebody behind the bar does it for them.
          */
-        BandLogin: {
+        BandEnrolment: {
             /** Nfc Uid */
             nfc_uid: string;
-            /** Pin */
-            pin: string;
+            /** User Id */
+            user_id: number;
         };
         /**
          * BarBac
@@ -2026,11 +2092,6 @@ export interface components {
              */
             ask_for_email: boolean;
             /**
-             * Ask For Password
-             * @default true
-             */
-            ask_for_password: boolean;
-            /**
              * Ask For Phone
              * @default false
              */
@@ -2040,6 +2101,11 @@ export interface components {
              * @default true
              */
             ask_for_photo: boolean;
+            /**
+             * Ask For Pin
+             * @default true
+             */
+            ask_for_pin: boolean;
             /**
              * Ask For Sex
              * @default false
@@ -2579,11 +2645,6 @@ export interface components {
             /** Nfc Uid */
             nfc_uid: string;
             /**
-             * Password
-             * @default
-             */
-            password?: string;
-            /**
              * Phone
              * @default
              */
@@ -2593,6 +2654,11 @@ export interface components {
              * @default
              */
             photo?: string;
+            /**
+             * Pin
+             * @default
+             */
+            pin?: string;
             /**
              * Sex
              * @default
@@ -3326,11 +3392,6 @@ export interface components {
              */
             ask_for_email?: boolean;
             /**
-             * Ask For Password
-             * @default true
-             */
-            ask_for_password?: boolean;
-            /**
              * Ask For Phone
              * @default false
              */
@@ -3340,6 +3401,11 @@ export interface components {
              * @default true
              */
             ask_for_photo?: boolean;
+            /**
+             * Ask For Pin
+             * @default true
+             */
+            ask_for_pin?: boolean;
             /**
              * Ask For Sex
              * @default false
@@ -3653,6 +3719,25 @@ export interface components {
             role?: "" | "control" | "display";
         };
         /**
+         * PinLogin
+         * @description A PIN, and optionally the tag it is being offered for.
+         *
+         *     Two jobs, because they are the same act. With a `nfc_uid` it finishes what
+         *     tapping a staff wristband started: the band said who, and this proves it.
+         *     Without one it is somebody already logged in reaching for something
+         *     personal -- their own blood-alcohol estimate, or their own details -- and
+         *     proving that the glass in their hand is theirs.
+         */
+        PinLogin: {
+            /**
+             * Nfc Uid
+             * @default
+             */
+            nfc_uid?: string;
+            /** Pin */
+            pin: string;
+        };
+        /**
          * PourEntry
          * @description One act of the machine pouring, as a person would read it back.
          */
@@ -3858,10 +3943,20 @@ export interface components {
          */
         ProfileUpdate: {
             /**
+             * Clear Pin
+             * @default false
+             */
+            clear_pin?: boolean;
+            /**
              * Current Password
              * @default
              */
             current_password?: string;
+            /**
+             * Current Pin
+             * @default
+             */
+            current_pin?: string;
             /**
              * Email
              * @default
@@ -3877,6 +3972,11 @@ export interface components {
              * @default
              */
             phone?: string;
+            /**
+             * Pin
+             * @default
+             */
+            pin?: string;
             /**
              * Sex
              * @default
@@ -4119,10 +4219,20 @@ export interface components {
              */
             glass_capacity_ml: number;
             /**
+             * Has Pin
+             * @default false
+             */
+            has_pin: boolean;
+            /**
              * Photo
              * @default
              */
             photo: string;
+            /**
+             * Pin Verified
+             * @default false
+             */
+            pin_verified: boolean;
             /**
              * Role
              * @default guest
@@ -4306,11 +4416,6 @@ export interface components {
              */
             ask_for_email: boolean;
             /**
-             * Ask For Password
-             * @default true
-             */
-            ask_for_password: boolean;
-            /**
              * Ask For Phone
              * @default false
              */
@@ -4320,6 +4425,11 @@ export interface components {
              * @default true
              */
             ask_for_photo: boolean;
+            /**
+             * Ask For Pin
+             * @default true
+             */
+            ask_for_pin: boolean;
             /**
              * Ask For Sex
              * @default false
@@ -4546,6 +4656,60 @@ export interface components {
              */
             wifi_ssid: string;
         };
+        /**
+         * Tag
+         * @description One tag, and the one thing it means to this bar.
+         */
+        Tag: {
+            /**
+             * Created At
+             * @default 0
+             */
+            created_at: number;
+            /**
+             * Glass Id
+             * @default 0
+             */
+            glass_id: number;
+            /**
+             * Glass Label
+             * @default
+             */
+            glass_label: string;
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @default glass
+             * @enum {string}
+             */
+            kind: "glass" | "band";
+            /**
+             * Retired
+             * @default false
+             */
+            retired: boolean;
+            /**
+             * Uid
+             * @default
+             */
+            uid: string;
+            /**
+             * User Id
+             * @default 0
+             */
+            user_id: number;
+            /**
+             * User Name
+             * @default
+             */
+            user_name: string;
+        };
+        /** TagList */
+        TagList: {
+            /** Tags */
+            tags: components["schemas"]["Tag"][];
+        };
         /** Tally */
         Tally: {
             /**
@@ -4631,6 +4795,11 @@ export interface components {
              * @default false
              */
             has_password: boolean;
+            /**
+             * Has Pin
+             * @default false
+             */
+            has_pin: boolean;
             /** Id */
             id: number;
             /**
@@ -4760,6 +4929,11 @@ export interface components {
              */
             clear_password?: boolean;
             /**
+             * Clear Pin
+             * @default false
+             */
+            clear_pin?: boolean;
+            /**
              * Email
              * @default
              */
@@ -4784,6 +4958,11 @@ export interface components {
              * @default
              */
             photo?: string;
+            /**
+             * Pin
+             * @default
+             */
+            pin?: string;
             /**
              * Role
              * @default guest
@@ -4994,6 +5173,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    post__ws_bands: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BandEnrolment"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tag"];
                 };
             };
             /** @description Unprocessable Content */
@@ -7177,7 +7389,7 @@ export interface operations {
             };
         };
     };
-    post__ws_session_band: {
+    post__ws_session_pin: {
         parameters: {
             query?: never;
             header?: never;
@@ -7186,7 +7398,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["BandLogin"];
+                "application/json": components["schemas"]["PinLogin"];
             };
         };
         responses: {
@@ -7528,6 +7740,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Unfiled"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    get__ws_tags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagList"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    "delete__ws_tags_{tag_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tag_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
                 };
             };
             /** @description Unprocessable Content */

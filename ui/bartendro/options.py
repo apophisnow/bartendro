@@ -60,7 +60,11 @@ bartendro_options = {
     # serve them until they type an address.
     'ask_for_photo': True,
     'ask_for_email': False,
-    'ask_for_password': True,
+    # Whether the welcome screen offers a PIN. What it buys is privacy
+    # rather than access: tapping still logs somebody straight in, and the
+    # PIN is asked for only when they reach their own blood-alcohol figure
+    # or their own details. Almost nobody sets one, which is the point.
+    'ask_for_pin': True,
     'ask_for_phone': False,
     # Weight and sex are asked for one reason and feed one number: the
     # blood-alcohol estimate. Off by default, because a bar that is not

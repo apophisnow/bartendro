@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { fetchMe, fetchMyPours, saveProfile, uploadMyPhoto } from "@/api";
 import { useAuth } from "@/context/AuthContext";
+import PinGate from "@/components/PinGate";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import type { PourEntry, UserAccount } from "@/types";
 import PourList from "@/components/PourList";
@@ -46,6 +47,9 @@ export default function ProfilePage() {
   const [current, setCurrent] = useState("");
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
+  const [currentPin, setCurrentPin] = useState("");
+  const [pin, setPin] = useState("");
+  const [pinAgain, setPinAgain] = useState("");
   const [busy, setBusy] = useState(false);
   const camera = useRef<HTMLInputElement>(null);
   const { refresh } = useAuth();
@@ -56,7 +60,11 @@ export default function ProfilePage() {
   // it is how they log in at all, so a bar that has stopped offering guests a
   // password must not also lock its own people out of changing theirs.
   const isGuest = me?.role === "guest";
-  const maySetPassword = !isGuest || Boolean(display.ask_for_password);
+  // A password is how staff log in, so they keep the card. Guests have moved
+  // to PINs: a password at a party is a thing nobody will do, and the job it
+  // did for them is the one below.
+  const maySetPassword = !isGuest;
+  const maySetPin = !isGuest || Boolean(display.ask_for_pin);
   // A field the bar has switched off is not offered -- except to staff and
   // admins, who are not the people the data-collection settings are about.
   const asked = (on: boolean) => !isGuest || Boolean(on);
@@ -166,6 +174,25 @@ export default function ProfilePage() {
     }
   };
 
+  const savePin = async () => {
+    if (!pin) return toast.error("Type a new PIN first");
+    if (pin !== pinAgain) return toast.error("Those two do not match");
+    setBusy(true);
+    try {
+      setMe(await saveProfile({ pin, ...(me?.has_pin ? { current_pin: currentPin } : {}) }));
+      setCurrentPin("");
+      setPin("");
+      setPinAgain("");
+      // Setting it counts as proving it, so nothing asks again a moment later.
+      await refresh();
+      toast.success("PIN set");
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (!me) {
     return (
       <div className="flex justify-center pt-12">
@@ -175,191 +202,239 @@ export default function ProfilePage() {
   }
 
   return (
-    <div className="mx-auto max-w-lg space-y-6 px-4 py-6">
-      <div className="flex flex-col items-center gap-3 text-center">
-        <Avatar name={me.name} photo={me.photo} size={96} />
-        <div>
-          <h2 className="text-2xl font-bold">{me.name}</h2>
-          <p className="text-xs text-muted-foreground">
-            {me.role === "guest" ? "Drinking here" : `Runs the bar — ${me.role}`}
-          </p>
-        </div>
+    <PinGate>
+      <div className="mx-auto max-w-lg space-y-6 px-4 py-6">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <Avatar name={me.name} photo={me.photo} size={96} />
+          <div>
+            <h2 className="text-2xl font-bold">{me.name}</h2>
+            <p className="text-xs text-muted-foreground">
+              {me.role === "guest" ? "Drinking here" : `Runs the bar — ${me.role}`}
+            </p>
+          </div>
 
-        {/* A file input rather than getUserMedia: it opens the camera on a
+          {/* A file input rather than getUserMedia: it opens the camera on a
             phone and the picker on a tablet, needs no permission dance, and
             works over plain http, which the bar tablet is on. */}
-        <input
-          ref={camera}
-          type="file"
-          accept="image/*"
-          capture="user"
-          className="hidden"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file) takePhoto(file);
-            e.target.value = "";
-          }}
-        />
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={busy}
-          onClick={() => camera.current?.click()}
-        >
-          <Camera className="mr-2 h-4 w-4" />
-          {me.photo ? "Retake photo" : "Take a photo"}
-        </Button>
-      </div>
+          <input
+            ref={camera}
+            type="file"
+            accept="image/*"
+            capture="user"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) takePhoto(file);
+              e.target.value = "";
+            }}
+          />
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={busy}
+            onClick={() => camera.current?.click()}
+          >
+            <Camera className="mr-2 h-4 w-4" />
+            {me.photo ? "Retake photo" : "Take a photo"}
+          </Button>
+        </div>
 
-      {showBac && <BacPanel />}
+        {showBac && <BacPanel />}
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Your drinks</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {drinks === null ? (
-            <p className="py-4 text-center text-sm text-muted-foreground">Looking...</p>
-          ) : (
-            <PourList
-              pours={drinks}
-              empty="Nothing yet. Tap your glass at the machine and the next one is yours."
-            />
-          )}
-        </CardContent>
-      </Card>
-
-      {(showEmail || showPhone) && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">How to reach you</CardTitle>
+            <CardTitle className="text-lg">Your drinks</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-3">
-            {showEmail && (
-              <Input
-                type="email"
-                autoComplete="email"
-                value={email}
-                placeholder="sam@example.com"
-                onChange={(e) => setEmail(e.target.value)}
+          <CardContent>
+            {drinks === null ? (
+              <p className="py-4 text-center text-sm text-muted-foreground">Looking...</p>
+            ) : (
+              <PourList
+                pours={drinks}
+                empty="Nothing yet. Tap your glass at the machine and the next one is yours."
               />
             )}
-            {showPhone && (
-              <Input
-                type="tel"
-                autoComplete="tel"
-                value={phone}
-                placeholder="555 0100"
-                onChange={(e) => setPhone(e.target.value)}
-              />
-            )}
-            <p className="text-xs text-muted-foreground">Optional. Nothing is sent to either.</p>
-            <Button
-              size="sm"
-              disabled={busy || (email === me.email && phone === me.phone)}
-              onClick={saveContact}
-            >
-              Save
-            </Button>
           </CardContent>
         </Card>
-      )}
 
-      {(showWeight || showSex) && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">For the estimate</CardTitle>
-            <p className="text-xs text-muted-foreground">
-              These two are used for one thing: working out the number above. Skip them and it
-              assumes an average build instead, and says so.
-            </p>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {showWeight && (
-              <label className="block space-y-1">
-                <span className="text-sm font-medium">Weight ({units.weightUnit})</span>
+        {(showEmail || showPhone) && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">How to reach you</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {showEmail && (
                 <Input
-                  type="number"
-                  inputMode="decimal"
-                  min={0}
-                  value={weight}
-                  placeholder={units.metric ? "64" : "140"}
-                  onChange={(e) => setWeight(e.target.value)}
+                  type="email"
+                  autoComplete="email"
+                  value={email}
+                  placeholder="sam@example.com"
+                  onChange={(e) => setEmail(e.target.value)}
                 />
-              </label>
-            )}
-            {showSex && (
-              <fieldset className="space-y-1">
-                <legend className="text-sm font-medium">Sex</legend>
-                <div className="grid grid-cols-3 gap-2">
-                  {SEXES.map((option) => (
-                    <Button
-                      key={option.value}
-                      type="button"
-                      variant={sex === option.value ? "default" : "secondary"}
-                      onClick={() => setSex(option.value)}
-                    >
-                      {option.label}
-                    </Button>
-                  ))}
-                </div>
-                {/* Said plainly rather than left to be wondered about. The
-                    field is here for one number and nothing else reads it. */}
-                <span className="block text-xs text-muted-foreground">
-                  Alcohol spreads through body water, and the average fraction differs. That is the
-                  whole of what this is for.
-                </span>
-              </fieldset>
-            )}
-            <Button size="sm" disabled={busy} onClick={saveBody}>
-              Save
-            </Button>
-          </CardContent>
-        </Card>
-      )}
+              )}
+              {showPhone && (
+                <Input
+                  type="tel"
+                  autoComplete="tel"
+                  value={phone}
+                  placeholder="555 0100"
+                  onChange={(e) => setPhone(e.target.value)}
+                />
+              )}
+              <p className="text-xs text-muted-foreground">Optional. Nothing is sent to either.</p>
+              <Button
+                size="sm"
+                disabled={busy || (email === me.email && phone === me.phone)}
+                onClick={saveContact}
+              >
+                Save
+              </Button>
+            </CardContent>
+          </Card>
+        )}
 
-      {maySetPassword && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">
-              {me.has_password ? "Change password" : "Set a password"}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <p className="text-xs text-muted-foreground">
-              {me.has_password
-                ? "You need the one you have now: anybody holding your glass is already logged in as you."
-                : "So you get your name back without the glass — a different tumbler, a phone, or next week."}
-            </p>
-            {me.has_password && (
+        {(showWeight || showSex) && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">For the estimate</CardTitle>
+              <p className="text-xs text-muted-foreground">
+                These two are used for one thing: working out the number above. Skip them and it
+                assumes an average build instead, and says so.
+              </p>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {showWeight && (
+                <label className="block space-y-1">
+                  <span className="text-sm font-medium">Weight ({units.weightUnit})</span>
+                  <Input
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    value={weight}
+                    placeholder={units.metric ? "64" : "140"}
+                    onChange={(e) => setWeight(e.target.value)}
+                  />
+                </label>
+              )}
+              {showSex && (
+                <fieldset className="space-y-1">
+                  <legend className="text-sm font-medium">Sex</legend>
+                  <div className="grid grid-cols-3 gap-2">
+                    {SEXES.map((option) => (
+                      <Button
+                        key={option.value}
+                        type="button"
+                        variant={sex === option.value ? "default" : "secondary"}
+                        onClick={() => setSex(option.value)}
+                      >
+                        {option.label}
+                      </Button>
+                    ))}
+                  </div>
+                  {/* Said plainly rather than left to be wondered about. The
+                    field is here for one number and nothing else reads it. */}
+                  <span className="block text-xs text-muted-foreground">
+                    Alcohol spreads through body water, and the average fraction differs. That is
+                    the whole of what this is for.
+                  </span>
+                </fieldset>
+              )}
+              <Button size="sm" disabled={busy} onClick={saveBody}>
+                Save
+              </Button>
+            </CardContent>
+          </Card>
+        )}
+
+        {maySetPassword && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">
+                {me.has_password ? "Change password" : "Set a password"}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <p className="text-xs text-muted-foreground">
+                {me.has_password
+                  ? "You need the one you have now: anybody holding your glass is already logged in as you."
+                  : "So you get your name back without the glass — a different tumbler, a phone, or next week."}
+              </p>
+              {me.has_password && (
+                <Input
+                  type="password"
+                  autoComplete="current-password"
+                  value={current}
+                  placeholder="Current password"
+                  onChange={(e) => setCurrent(e.target.value)}
+                />
+              )}
               <Input
                 type="password"
-                autoComplete="current-password"
-                value={current}
-                placeholder="Current password"
-                onChange={(e) => setCurrent(e.target.value)}
+                autoComplete="new-password"
+                value={password}
+                placeholder="New password"
+                onChange={(e) => setPassword(e.target.value)}
               />
-            )}
-            <Input
-              type="password"
-              autoComplete="new-password"
-              value={password}
-              placeholder="New password"
-              onChange={(e) => setPassword(e.target.value)}
-            />
-            <Input
-              type="password"
-              autoComplete="new-password"
-              value={again}
-              placeholder="Once more"
-              onChange={(e) => setAgain(e.target.value)}
-            />
-            <Button size="sm" disabled={busy || !password} onClick={savePassword}>
-              {me.has_password ? "Change it" : "Set it"}
-            </Button>
-          </CardContent>
-        </Card>
-      )}
-    </div>
+              <Input
+                type="password"
+                autoComplete="new-password"
+                value={again}
+                placeholder="Once more"
+                onChange={(e) => setAgain(e.target.value)}
+              />
+              <Button size="sm" disabled={busy || !password} onClick={savePassword}>
+                {me.has_password ? "Change it" : "Set it"}
+              </Button>
+            </CardContent>
+          </Card>
+        )}
+
+        {maySetPin && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">
+                {me.has_pin ? "Change your PIN" : "Set a PIN"}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <p className="text-xs text-muted-foreground">
+                {me.has_pin
+                  ? "You need the one you have now: anybody holding your glass is already logged in as you."
+                  : "Keeps this page and your drinks to yourself. Pouring never asks for it, so it costs you nothing at the bar."}
+              </p>
+              {me.has_pin && (
+                <Input
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={currentPin}
+                  placeholder="Current PIN"
+                  onChange={(e) => setCurrentPin(e.target.value)}
+                />
+              )}
+              <Input
+                type="password"
+                inputMode="numeric"
+                autoComplete="off"
+                value={pin}
+                placeholder="New PIN"
+                onChange={(e) => setPin(e.target.value)}
+              />
+              <Input
+                type="password"
+                inputMode="numeric"
+                autoComplete="off"
+                value={pinAgain}
+                placeholder="Once more"
+                onChange={(e) => setPinAgain(e.target.value)}
+              />
+              <Button size="sm" disabled={busy || !pin} onClick={savePin}>
+                {me.has_pin ? "Change it" : "Set it"}
+              </Button>
+            </CardContent>
+          </Card>
+        )}
+      </div>
+    </PinGate>
   );
 }

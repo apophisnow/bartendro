@@ -7,7 +7,7 @@ import subprocess
 import logging
 from werkzeug.exceptions import (ServiceUnavailable, InternalServerError,
                                  BadRequest, Unauthorized)
-from bartendro import app, db, SQLALCHEMY_DATABASE_FILE, fsm, STATIC_FOLDER
+from bartendro import app, db, stepup, SQLALCHEMY_DATABASE_FILE, fsm, STATIC_FOLDER
 from flask import Flask, request, Response
 from spectree import Response as Spec
 from bartendro.spec import api
@@ -222,6 +222,8 @@ def session_for():
         setup_taken=taken,
         device=device,
         devices_required=required,
+        has_pin=bool(current_user.has_pin),
+        pin_verified=stepup.verified(),
     )
 
 
@@ -267,6 +269,9 @@ def ws_session_start():
 def ws_session_end():
     """Log out. Answers with the session that is left, which is nobody's."""
     logout_user()
+    # The PIN mark goes too. A browser the next guest picks up must not
+    # inherit the last one's proof.
+    stepup.forget()
     return session_for()
 
 

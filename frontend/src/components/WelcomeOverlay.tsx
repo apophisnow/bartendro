@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { scanTag, claimGlass, loginWithBand, uploadMyPhoto, watchScans } from "@/api";
+import { scanTag, claimGlass, provePin, uploadMyPhoto, watchScans } from "@/api";
 import { useAuth } from "@/context/AuthContext";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import { useSound } from "@/hooks/useSound";
@@ -79,7 +79,9 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
   //: moment they stop reading it.
   const [waved, setWaved] = useState(false);
   const [name, setName] = useState("");
-  const [password, setPassword] = useState("");
+  //: A PIN the guest is setting on the way in, if the bar offers it. Not the
+  //: one below, which is a staff member proving a band they already have.
+  const [ownPin, setOwnPin] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [weight, setWeight] = useState("");
@@ -113,7 +115,7 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
   // one there is nobody to attribute a drink to.
   const askPhoto = Boolean(display.ask_for_photo);
   const askEmail = Boolean(display.ask_for_email);
-  const askPassword = Boolean(display.ask_for_password);
+  const askPin = Boolean(display.ask_for_pin);
   const askPhone = Boolean(display.ask_for_phone);
   // The two the blood-alcohol estimate needs. Grouped under one heading on
   // the form, because asked side by side and unexplained they read as a
@@ -124,7 +126,7 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
   const reset = useCallback(() => {
     setStage({ at: "waiting" });
     setName("");
-    setPassword("");
+    setOwnPin("");
     setEmail("");
     setPhone("");
     setWeight("");
@@ -208,7 +210,7 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
   const enterPin = async (uid: string) => {
     setBusy(true);
     try {
-      const result = await loginWithBand(uid, pin);
+      const result = await provePin(pin, uid);
       setStage({ at: "hello", name: result.session.user });
       setPin("");
       setTimeout(() => {
@@ -237,7 +239,7 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
         nfc_uid: uid,
         name: name.trim(),
         kind,
-        ...(password ? { password } : {}),
+        ...(ownPin ? { pin: ownPin } : {}),
         ...(email.trim() ? { email: email.trim() } : {}),
         ...(phone.trim() ? { phone: phone.trim() } : {}),
         ...(typedWeight > 0 ? { weight_lb: units.fromWeight(typedWeight) } : {}),
@@ -478,18 +480,19 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
                 </div>
               )}
 
-              {askPassword && (
+              {askPin && (
                 <label className="block space-y-1">
-                  <span className="text-sm font-medium">Password (optional)</span>
+                  <span className="text-sm font-medium">PIN (optional)</span>
                   <Input
                     type="password"
-                    autoComplete="new-password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    inputMode="numeric"
+                    autoComplete="off"
+                    value={ownPin}
+                    onChange={(e) => setOwnPin(e.target.value)}
                   />
                   <span className="block text-xs text-muted-foreground">
-                    Only worth setting if you want your name back without this glass — a different
-                    tumbler, or your phone.
+                    Only if you want your drinks and your details kept to yourself. Pouring never
+                    asks for it.
                   </span>
                 </label>
               )}

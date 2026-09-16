@@ -106,7 +106,9 @@ def test_nobody_logged_in_reads_as_a_guest(bar):
                     'setup_pending': False, 'setup_taken': False,
                     # No screen has been paired and the bar is not asking
                     # for one, so this browser stands where it always did.
-                    'device': '', 'devices_required': False}
+                    'device': '', 'devices_required': False,
+                    # Nobody is logged in, so there is nobody to have a PIN.
+                    'has_pin': False, 'pin_verified': False}
 
 
 def test_a_password_is_not_stored_in_the_clear(bar):

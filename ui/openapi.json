@@ -88,23 +88,23 @@
         "title": "BacEstimate",
         "type": "object"
       },
-      "BandLogin": {
-        "description": "A wristband and the PIN that proves it is the wearer holding it.",
+      "BandEnrolment": {
+        "description": "A tag, and whose wristband it is going to be.\n\nStaff cannot claim a band the way a guest does -- a tag must not be a way\nround a password -- so somebody behind the bar does it for them.",
         "properties": {
           "nfc_uid": {
             "title": "Nfc Uid",
             "type": "string"
           },
-          "pin": {
-            "title": "Pin",
-            "type": "string"
+          "user_id": {
+            "title": "User Id",
+            "type": "integer"
           }
         },
         "required": [
           "nfc_uid",
-          "pin"
+          "user_id"
         ],
-        "title": "BandLogin",
+        "title": "BandEnrolment",
         "type": "object"
       },
       "BarBac": {
@@ -646,11 +646,6 @@
             "title": "Ask For Email",
             "type": "boolean"
           },
-          "ask_for_password": {
-            "default": true,
-            "title": "Ask For Password",
-            "type": "boolean"
-          },
           "ask_for_phone": {
             "default": false,
             "title": "Ask For Phone",
@@ -659,6 +654,11 @@
           "ask_for_photo": {
             "default": true,
             "title": "Ask For Photo",
+            "type": "boolean"
+          },
+          "ask_for_pin": {
+            "default": true,
+            "title": "Ask For Pin",
             "type": "boolean"
           },
           "ask_for_sex": {
@@ -848,9 +848,9 @@
         },
         "required": [
           "ask_for_email",
-          "ask_for_password",
           "ask_for_phone",
           "ask_for_photo",
+          "ask_for_pin",
           "ask_for_sex",
           "ask_for_weight",
           "bac_cutoff",
@@ -1443,11 +1443,6 @@
             "title": "Nfc Uid",
             "type": "string"
           },
-          "password": {
-            "default": "",
-            "title": "Password",
-            "type": "string"
-          },
           "phone": {
             "default": "",
             "title": "Phone",
@@ -1456,6 +1451,11 @@
           "photo": {
             "default": "",
             "title": "Photo",
+            "type": "string"
+          },
+          "pin": {
+            "default": "",
+            "title": "Pin",
             "type": "string"
           },
           "sex": {
@@ -2455,11 +2455,6 @@
             "title": "Ask For Email",
             "type": "boolean"
           },
-          "ask_for_password": {
-            "default": true,
-            "title": "Ask For Password",
-            "type": "boolean"
-          },
           "ask_for_phone": {
             "default": false,
             "title": "Ask For Phone",
@@ -2468,6 +2463,11 @@
           "ask_for_photo": {
             "default": true,
             "title": "Ask For Photo",
+            "type": "boolean"
+          },
+          "ask_for_pin": {
+            "default": true,
+            "title": "Ask For Pin",
             "type": "boolean"
           },
           "ask_for_sex": {
@@ -2836,6 +2836,25 @@
         "title": "PairingWanted",
         "type": "object"
       },
+      "PinLogin": {
+        "description": "A PIN, and optionally the tag it is being offered for.\n\nTwo jobs, because they are the same act. With a `nfc_uid` it finishes what\ntapping a staff wristband started: the band said who, and this proves it.\nWithout one it is somebody already logged in reaching for something\npersonal -- their own blood-alcohol estimate, or their own details -- and\nproving that the glass in their hand is theirs.",
+        "properties": {
+          "nfc_uid": {
+            "default": "",
+            "title": "Nfc Uid",
+            "type": "string"
+          },
+          "pin": {
+            "title": "Pin",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pin"
+        ],
+        "title": "PinLogin",
+        "type": "object"
+      },
       "PourEntry": {
         "description": "One act of the machine pouring, as a person would read it back.",
         "properties": {
@@ -3132,9 +3151,19 @@
       "ProfileUpdate": {
         "description": "What somebody may change about their own account.\n\nNot their name and not their role. The name is what they log in with and\nwhat every pour of theirs is filed under, and the role is the whole of the\nauthorisation model -- neither is a thing to let an account holder set on\ntheir own behalf. Both are an administrator's job, on the people page.\n\nAn absent field is left alone, which is why none of these is required:\nsaving an email must not silently clear a password.",
         "properties": {
+          "clear_pin": {
+            "default": false,
+            "title": "Clear Pin",
+            "type": "boolean"
+          },
           "current_password": {
             "default": "",
             "title": "Current Password",
+            "type": "string"
+          },
+          "current_pin": {
+            "default": "",
+            "title": "Current Pin",
             "type": "string"
           },
           "email": {
@@ -3150,6 +3179,11 @@
           "phone": {
             "default": "",
             "title": "Phone",
+            "type": "string"
+          },
+          "pin": {
+            "default": "",
+            "title": "Pin",
             "type": "string"
           },
           "sex": {
@@ -3521,10 +3555,20 @@
             "title": "Glass Capacity Ml",
             "type": "integer"
           },
+          "has_pin": {
+            "default": false,
+            "title": "Has Pin",
+            "type": "boolean"
+          },
           "photo": {
             "default": "",
             "title": "Photo",
             "type": "string"
+          },
+          "pin_verified": {
+            "default": false,
+            "title": "Pin Verified",
+            "type": "boolean"
           },
           "role": {
             "default": "guest",
@@ -3562,7 +3606,9 @@
           "device",
           "devices_required",
           "glass_capacity_ml",
+          "has_pin",
           "photo",
+          "pin_verified",
           "role",
           "setup_pending",
           "setup_taken",
@@ -3795,11 +3841,6 @@
             "title": "Ask For Email",
             "type": "boolean"
           },
-          "ask_for_password": {
-            "default": true,
-            "title": "Ask For Password",
-            "type": "boolean"
-          },
           "ask_for_phone": {
             "default": false,
             "title": "Ask For Phone",
@@ -3808,6 +3849,11 @@
           "ask_for_photo": {
             "default": true,
             "title": "Ask For Photo",
+            "type": "boolean"
+          },
+          "ask_for_pin": {
+            "default": true,
+            "title": "Ask For Pin",
             "type": "boolean"
           },
           "ask_for_sex": {
@@ -4040,9 +4086,9 @@
           "ap_passwd",
           "ap_ssid",
           "ask_for_email",
-          "ask_for_password",
           "ask_for_phone",
           "ask_for_photo",
+          "ask_for_pin",
           "ask_for_sex",
           "ask_for_weight",
           "bac_cutoff",
@@ -4090,6 +4136,88 @@
           "wifi_ssid"
         ],
         "title": "SystemOptions",
+        "type": "object"
+      },
+      "Tag": {
+        "description": "One tag, and the one thing it means to this bar.",
+        "properties": {
+          "created_at": {
+            "default": 0,
+            "title": "Created At",
+            "type": "integer"
+          },
+          "glass_id": {
+            "default": 0,
+            "title": "Glass Id",
+            "type": "integer"
+          },
+          "glass_label": {
+            "default": "",
+            "title": "Glass Label",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "default": "glass",
+            "enum": [
+              "glass",
+              "band"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "retired": {
+            "default": false,
+            "title": "Retired",
+            "type": "boolean"
+          },
+          "uid": {
+            "default": "",
+            "title": "Uid",
+            "type": "string"
+          },
+          "user_id": {
+            "default": 0,
+            "title": "User Id",
+            "type": "integer"
+          },
+          "user_name": {
+            "default": "",
+            "title": "User Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "created_at",
+          "glass_id",
+          "glass_label",
+          "id",
+          "kind",
+          "retired",
+          "uid",
+          "user_id",
+          "user_name"
+        ],
+        "title": "Tag",
+        "type": "object"
+      },
+      "TagList": {
+        "properties": {
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/Tag"
+            },
+            "title": "Tags",
+            "type": "array"
+          }
+        },
+        "required": [
+          "tags"
+        ],
+        "title": "TagList",
         "type": "object"
       },
       "Tally": {
@@ -4223,6 +4351,11 @@
             "title": "Has Password",
             "type": "boolean"
           },
+          "has_pin": {
+            "default": false,
+            "title": "Has Pin",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -4277,6 +4410,7 @@
           "created_at",
           "email",
           "has_password",
+          "has_pin",
           "id",
           "last_seen",
           "name",
@@ -4396,6 +4530,11 @@
             "title": "Clear Password",
             "type": "boolean"
           },
+          "clear_pin": {
+            "default": false,
+            "title": "Clear Pin",
+            "type": "boolean"
+          },
           "email": {
             "default": "",
             "title": "Email",
@@ -4419,6 +4558,11 @@
           "photo": {
             "default": "",
             "title": "Photo",
+            "type": "string"
+          },
+          "pin": {
+            "default": "",
+            "title": "Pin",
             "type": "string"
           },
           "role": {
@@ -4708,6 +4852,47 @@
           }
         },
         "summary": "Put a picture behind the drinks menu.",
+        "tags": []
+      }
+    },
+    "/ws/bands": {
+      "post": {
+        "description": "Staff and admins cannot claim a band the way a guest does -- `_claim_band` refuses them, because a tag must not be a way round a password and a guest typing a staff name must not reach that account. So enrolling is somebody else's act: a member of staff holds the band against the reader and says whose it is.\n\nWhich makes this the only path by which a staff band exists at all, and the reason `needs_pin` was unreachable before it.",
+        "operationId": "post__ws_bands",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BandEnrolment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tag"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Put a tag on somebody, on their behalf.",
         "tags": []
       }
     },
@@ -7343,16 +7528,16 @@
         "tags": []
       }
     },
-    "/ws/session/band": {
+    "/ws/session/pin": {
       "post": {
-        "description": "Deliberately open, like the password login beside it: the screen somebody walks up to is not logged into anything, which is the point.\n\nSlowed rather than counted, and per person rather than per browser -- see pinlock.py. Four digits is ten thousand guesses and a band left on the bar is unlimited attempts at it.",
-        "operationId": "post__ws_session_band",
+        "description": "With a tag, it finishes what tapping a staff wristband started: the band said who, and a tag's number is readable by any phone that gets near it, so the PIN is the part that proves it. Deliberately open, like the password login beside it -- the screen somebody walks up to is not logged into anything, which is the point.\n\nWithout one, it is somebody already logged in reaching for their own blood-alcohol estimate or their own details. A guest's PIN is a step-up rather than a login: tapping never asks for one, because a keypad between somebody and a drink would undo what a tag is for. See stepup.py.\n\nSlowed rather than counted, and per person rather than per browser -- see pinlock.py. Four digits is ten thousand guesses, and a band or a glass left on the bar is unlimited attempts at it.",
+        "operationId": "post__ws_session_pin",
         "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/BandLogin"
+                "$ref": "#/components/schemas/PinLogin"
               }
             }
           },
@@ -7380,7 +7565,7 @@
             "description": "Unprocessable Content"
           }
         },
-        "summary": "Finish what tapping a staff wristband started.",
+        "summary": "Prove a PIN. Two things want that, and they are the same act.",
         "tags": []
       }
     },
@@ -7760,6 +7945,79 @@
           }
         },
         "summary": "Remove a section. Its drinks stay, unfiled.",
+        "tags": []
+      }
+    },
+    "/ws/tags": {
+      "get": {
+        "description": "",
+        "operationId": "get__ws_tags",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Every tag this bar still answers to, and what each one means.",
+        "tags": []
+      }
+    },
+    "/ws/tags/{tag_id}": {
+      "delete": {
+        "description": "Retired rather than deleted, like everything else a pour might point at. A band cut off at the end of a night is not a way back in, and a sticker peeled off a broken glass is not a glass -- but the drinks poured while it was either of those still happened.\n\nThe number itself is let go: uniqueness applies to tags that still answer, so the same sticker can be entered again on something else. See migration 0021.",
+        "operationId": "delete__ws_tags_{tag_id}",
+        "parameters": [
+          {
+            "description": "",
+            "in": "path",
+            "name": "tag_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Stop answering to a number, without losing what it did.",
         "tags": []
       }
     },

@@ -147,7 +147,7 @@ def test_the_right_pin_finishes_it(bar):
     staff_with_band('BANDJO')
     bar.post('/ws/scan', json={'nfc_uid': 'BANDJO'})
 
-    res = bar.post('/ws/session/band',
+    res = bar.post('/ws/session/pin',
                    json={'nfc_uid': 'BANDJO', 'pin': '1234'})
 
     assert res.status_code == 200
@@ -156,7 +156,7 @@ def test_the_right_pin_finishes_it(bar):
 
 def test_the_wrong_pin_does_not(bar):
     staff_with_band('BANDJO')
-    res = bar.post('/ws/session/band',
+    res = bar.post('/ws/session/pin',
                    json={'nfc_uid': 'BANDJO', 'pin': '0000'})
 
     assert res.status_code == 401
@@ -173,7 +173,7 @@ def test_guessing_gets_slower(bar):
     hand = staff_with_band('BANDJO')
 
     def try_pin(pin):
-        return bar.post('/ws/session/band',
+        return bar.post('/ws/session/pin',
                         json={'nfc_uid': 'BANDJO', 'pin': pin}).status_code
 
     for _ in range(ALLOWED):
@@ -186,6 +186,124 @@ def test_guessing_gets_slower(bar):
 
 
 def test_a_band_nobody_has_enrolled_is_not_a_login(bar):
-    res = bar.post('/ws/session/band',
+    res = bar.post('/ws/session/pin',
                    json={'nfc_uid': 'NOSUCHTAG', 'pin': '1234'})
     assert res.status_code == 400
+
+
+# --- handing a band out, and taking it back ----------------------------------
+#
+# A guest claims their own band by typing a name. Staff cannot: `_claim_band`
+# refuses them, because a tag must not be a way round a password. So a staff
+# band exists only because somebody behind the bar enrolled it -- which is what
+# made `needs_pin` reachable at all.
+
+def behind_the_bar(client):
+    """Somebody with a staff login, which enrolling and retiring both need."""
+    from bartendro.model.user import ROLE_ADMIN
+    boss = User('karl', ROLE_ADMIN, 0)
+    boss.set_password('boozemeup')
+    db.session.add(boss)
+    db.session.commit()
+    client.post('/ws/session', json={'name': 'karl', 'password': 'boozemeup'})
+    return client
+
+
+def enrol(client, uid, user_id):
+    return client.post('/ws/bands', json={'nfc_uid': uid, 'user_id': user_id})
+
+
+def staff_called(name='jo', pin='1234'):
+    from bartendro.model.user import ROLE_STAFF
+    who = User(name, ROLE_STAFF, 0)
+    who.set_password('pouring')
+    if pin:
+        who.set_pin(pin)
+    db.session.add(who)
+    db.session.commit()
+    return who
+
+
+def test_staff_can_put_a_band_on_somebody(bar):
+    behind_the_bar(bar)
+    jo = staff_called()
+    assert enrol(bar, 'BANDJO', jo.id).status_code == 200
+
+    _, body = scan(bar, 'BANDJO')
+    assert body['status'] == 'needs_pin'
+    assert body['person']['name'] == 'jo'
+
+
+def test_a_band_is_no_use_without_a_pin_to_go_with_it(bar):
+    """Said when the band is handed over rather than discovered at the reader,
+    where the answer would be a refusal nobody can act on."""
+    behind_the_bar(bar)
+    jo = staff_called(pin=None)
+
+    assert enrol(bar, 'BANDJO', jo.id).status_code == 400
+    assert db.session.query(Tag).count() == 0, "and no band was handed over"
+
+
+def test_a_tag_already_meaning_something_is_refused(bar):
+    claim(bar, 'DEADBEEF', 'Sam', kind='band')
+    bar.delete('/ws/session')
+    behind_the_bar(bar)
+    jo = staff_called()
+
+    assert enrol(bar, 'DEADBEEF', jo.id).status_code == 409
+
+
+def test_enrolling_is_not_a_guest_thing(bar):
+    jo = staff_called()
+    bar.delete('/ws/session')
+    assert enrol(bar, 'BANDJO', jo.id).status_code == 401
+
+
+# --- retiring ----------------------------------------------------------------
+
+def test_a_retired_band_stops_answering(bar):
+    """A band cut off at the end of a night is not a way back in."""
+    claim(bar, 'DEADBEEF', 'Sam', kind='band')
+    tag_id = db.session.query(Tag).one().id
+    bar.delete('/ws/session')
+    behind_the_bar(bar)
+
+    assert bar.delete('/ws/tags/%d' % tag_id).status_code == 200
+    assert scan(bar, 'DEADBEEF')[1]['status'] == 'unknown'
+
+
+def test_a_retired_tag_keeps_its_history(bar):
+    """Retired rather than deleted, like everything else a pour points at."""
+    claim(bar, 'DEADBEEF', 'Sam', kind='band')
+    tag_id = db.session.query(Tag).one().id
+    bar.delete('/ws/session')
+    behind_the_bar(bar)
+    bar.delete('/ws/tags/%d' % tag_id)
+
+    assert db.session.get(Tag, tag_id) is not None
+    assert db.session.query(User).filter_by(name='Sam').count() == 1
+
+
+def test_a_retired_number_can_be_used_again(bar):
+    """The bug this had before 0021: `tag_for` said the number was free while
+    the database still held it, so the next use was an IntegrityError."""
+    claim(bar, 'DEADBEEF', 'Sam', kind='band')
+    bar.delete('/ws/session')
+    behind_the_bar(bar)
+    bar.delete('/ws/tags/%d' % db.session.query(Tag).one().id)
+    bar.delete('/ws/session')
+
+    assert claim(bar, 'DEADBEEF', 'Robin', kind='band')[0] == 200
+    live = db.session.query(Tag).filter_by(retired=False).one()
+    assert live.uid == 'DEADBEEF'
+    assert db.session.query(Tag).count() == 2, "the old row is still there"
+
+
+def test_the_tag_list_says_what_each_one_is(bar):
+    claim(bar, 'DEADBEEF', 'Sam', kind='band')
+    bar.delete('/ws/session')
+    behind_the_bar(bar)
+
+    tags = bar.get('/ws/tags').get_json()['tags']
+    assert [(t['uid'], t['kind'], t['user_name']) for t in tags] == [
+        ('DEADBEEF', 'band', 'Sam')]

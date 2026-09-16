@@ -30,6 +30,7 @@ import type {
   Glass,
   GlassType,
   ScanResult,
+  Tag,
   ShotList,
   Sound,
 } from "./types";
@@ -109,6 +110,10 @@ const NOBODY: Session = {
   // An unreachable machine is not one to claim a standing with.
   device: "",
   devices_required: false,
+  // Nothing to prove and nothing that will ask: a PIN is opt-in, and almost
+  // nobody sets one.
+  has_pin: false,
+  pin_verified: false,
 };
 
 /**
@@ -266,15 +271,52 @@ export async function simulateScan(nfc_uid: string): Promise<void> {
   if (!res.ok) throw new Error(await explain(res, `Could not simulate that: ${res.status}`));
 }
 
-/** Finish a staff wristband login. The band said who; this proves it. */
-export async function loginWithBand(nfc_uid: string, pin: string): Promise<ScanResult> {
-  const res = await fetch(`${API_BASE}/ws/session/band`, {
+/**
+ * Prove a PIN. Two things want that, and they are the same act.
+ *
+ * With a tag it finishes a staff wristband login -- the band said who, and a
+ * tag's number is readable by any phone that gets near it. Without one it is
+ * somebody already logged in reaching for their own figures or their own
+ * details, which is the only thing a guest's PIN guards: tapping a glass
+ * never asks for one.
+ */
+export async function provePin(pin: string, nfc_uid = ""): Promise<ScanResult> {
+  const res = await fetch(`${API_BASE}/ws/session/pin`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ nfc_uid, pin }),
   });
   if (!res.ok) throw new Error(await explain(res, `That did not work: ${res.status}`));
   return res.json();
+}
+
+/** Every tag the bar still answers to. Staff only. */
+export async function listTags(): Promise<Tag[]> {
+  const res = await fetch(`${API_BASE}/ws/tags`);
+  if (!res.ok) throw new Error(await explain(res, `Could not read the tags: ${res.status}`));
+  return ((await res.json()) as { tags: Tag[] }).tags;
+}
+
+/**
+ * Put a wristband on somebody, on their behalf.
+ *
+ * Staff cannot claim one the way a guest does -- a tag must not be a way round
+ * a password -- so this is how a staff band comes to exist at all.
+ */
+export async function enrolBand(nfc_uid: string, user_id: number): Promise<Tag> {
+  const res = await fetch(`${API_BASE}/ws/bands`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ nfc_uid, user_id }),
+  });
+  if (!res.ok) throw new Error(await explain(res, `Could not hand it over: ${res.status}`));
+  return res.json();
+}
+
+/** Stop answering to a tag, keeping what it did. The number is let go too. */
+export async function retireTag(id: number): Promise<void> {
+  const res = await fetch(`${API_BASE}/ws/tags/${id}`, { method: "DELETE" });
+  if (!res.ok) throw new Error(await explain(res, `Could not retire it: ${res.status}`));
 }
 
 /**

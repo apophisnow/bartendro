@@ -26,12 +26,15 @@ class User(UserMixin, db.Model):
     from it but a better screen.
 
     A guest is normally identified by the glass in their hand, so
-    `password_hash` is null for most of them -- a password prompt at a party is
-    a thing nobody will do. It is optional rather than absent because it is how
-    somebody gets their identity back without the glass: a different tumbler, a
-    phone instead of the tablet, or a return visit next week. Staff and admins
-    must have one, which is enforced where accounts are made rather than by the
-    column, since the column cannot tell why it is empty.
+    `password_hash` is null for almost all of them -- a password prompt at a
+    party is a thing nobody will do. Staff and admins must have one, which is
+    enforced where accounts are made rather than by the column, since the
+    column cannot tell why it is empty.
+
+    The screens no longer offer a guest a password; they offer a PIN, which is
+    short enough that somebody will actually set one and guards the narrow
+    thing worth guarding (see `pin_hash`). The column stays because guests who
+    set one before that still have it, and because it costs nothing to keep.
     """
 
     __tablename__ = 'user'
@@ -43,11 +46,17 @@ class User(UserMixin, db.Model):
     #: Null means there is no password, not that the password is blank. Only a
     #: guest may be in that state.
     password_hash = Column(UnicodeText)
-    #: A short secret for logging in by wristband. The band is the username,
-    #: not the password -- a tag's number is readable by any phone that gets
-    #: near it, so on its own it identifies and proves nothing. Staff supply
-    #: this as well; a guest, who is authenticated without being authorised,
-    #: does not need one.
+    #: A short secret, and what it means depends on who set it.
+    #:
+    #: For staff it is how a wristband becomes a login: the band is the
+    #: username, not the password -- a tag's number is readable by any phone
+    #: that gets near it, so on its own it identifies and proves nothing.
+    #:
+    #: For a guest it is a step-up rather than a login. Tapping still logs them
+    #: straight in; the PIN is asked for only when they reach their own
+    #: blood-alcohol figure or their own details, which is the only part a
+    #: glass left on the bar could otherwise abuse. Almost nobody sets one, and
+    #: nothing asks those who do not.
     #:
     #: Hashed like the password and kept apart from it: a full password typed
     #: on a tablet behind a bar is the thing the band exists to avoid, and

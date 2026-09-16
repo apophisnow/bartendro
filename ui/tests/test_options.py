@@ -266,12 +266,12 @@ def test_the_drinks_screen_reads_the_settings_the_bar_chose(client, options):
     """
     options.ask_for_photo = False
     options.ask_for_email = True
-    options.ask_for_password = False
+    options.ask_for_pin = False
 
     body = client.get('/ws/display-options').get_json()
     assert body['ask_for_photo'] is False
     assert body['ask_for_email'] is True
-    assert body['ask_for_password'] is False
+    assert body['ask_for_pin'] is False
 
 
 def test_the_drinks_screen_still_answers_before_the_machine_has_booted(client):

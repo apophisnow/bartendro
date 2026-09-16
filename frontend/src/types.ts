@@ -73,6 +73,7 @@ export type Sound = S["Sound"];
 /** Who this browser is logged in as. */
 export type Session = S["Session"];
 export type Device = S["Device"];
+export type Tag = S["Tag"];
 export type DeviceRole = Session["device"];
 export type PairingOffer = S["PairingOffer"];
 

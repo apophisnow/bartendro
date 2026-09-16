@@ -48,7 +48,7 @@ DISPLAY_OPTIONS = (
     'guests_may_add_glasses',
     'ask_for_photo',
     'ask_for_email',
-    'ask_for_password',
+    'ask_for_pin',
     'ask_for_phone',
     'ask_for_weight',
     'ask_for_sex',

@@ -111,7 +111,10 @@ def test_claiming_makes_a_guest_and_logs_them_in(bar):
                                # say a drink will not fit before pouring it.
                                'glass_capacity_ml': 350,
                                'setup_pending': False, 'setup_taken': False,
-                               'device': '', 'devices_required': False}
+                               'device': '', 'devices_required': False,
+                               # Sam set no PIN, so there is nothing to prove
+                               # and nothing that will ever ask.
+                               'has_pin': False, 'pin_verified': False}
 
 
 def test_swiping_a_claimed_glass_logs_that_person_back_in(bar):
@@ -133,39 +136,35 @@ def test_a_returning_name_is_the_same_person_not_a_second_account(bar):
     assert scan(bar, '04A224B2')[1]['session']['user_id'] == first
 
 
-def test_a_guest_may_set_a_password_but_need_not(bar):
+def test_a_guest_may_set_a_pin_but_need_not(bar):
+    """Almost nobody will, which is why tapping never asks for one."""
     claim(bar, '04A224B1', 'Sam')
-    assert db.session.query(User).filter_by(name='Sam').one().has_password is False
+    assert db.session.query(User).filter_by(name='Sam').one().has_pin is False
 
-    claim(bar, '04A224B2', 'Jo', password='hello')
-    bar.delete('/ws/session')
-    # Which is how they get their name back without the glass.
-    assert bar.post('/ws/session',
-                    json={'name': 'Jo', 'password': 'hello'}).status_code == 200
+    claim(bar, '04A224B2', 'Jo', pin='1234')
+    assert db.session.query(User).filter_by(name='Jo').one().has_pin is True
 
 
-def test_a_claim_cannot_change_a_password_it_did_not_ask_for(bar):
+def test_a_claim_cannot_change_a_pin_it_did_not_ask_for(bar):
     """The hole this rule exists to close.
 
     Claiming is unauthenticated and keyed by a name, so without this anybody
-    who knows a guest's name could take the account that guest set a password
-    to keep.
+    who knows a guest's name could take the account that guest set a PIN to
+    keep.
     """
-    claim(bar, '04A224B1', 'Jo', password='hello')
+    claim(bar, '04A224B1', 'Jo', pin='1234')
     bar.delete('/ws/session')
 
-    claim(bar, '04A224B2', 'jo', password='mine-now')
-    bar.delete('/ws/session')
+    claim(bar, '04A224B2', 'jo', pin='9999')
 
-    assert bar.post('/ws/session',
-                    json={'name': 'Jo', 'password': 'mine-now'}).status_code == 401
-    assert bar.post('/ws/session',
-                    json={'name': 'Jo', 'password': 'hello'}).status_code == 200
+    jo = db.session.query(User).filter_by(name='Jo').one()
+    assert jo.check_pin('1234'), "the one they set"
+    assert not jo.check_pin('9999'), "not the one somebody else typed"
 
 
-def test_a_claim_cannot_edit_somebody_who_set_a_password(bar):
+def test_a_claim_cannot_edit_somebody_who_set_a_pin(bar):
     """Nor the rest of their details, by the same argument."""
-    claim(bar, '04A224B1', 'Jo', password='hello', email='jo@example.com')
+    claim(bar, '04A224B1', 'Jo', pin='1234', email='jo@example.com')
     bar.delete('/ws/session')
 
     claim(bar, '04A224B2', 'jo', email='not-jo@example.com', weight_lb=200)
@@ -175,7 +174,20 @@ def test_a_claim_cannot_edit_somebody_who_set_a_password(bar):
     assert jo.weight_lb == 0
 
 
-def test_a_guest_with_no_password_is_still_the_regular_coming_back(bar):
+def test_a_claim_cannot_edit_somebody_who_set_a_password(bar):
+    """The same rule, for the other kind of secret. Staff have passwords, and
+    so do guests who set one before the machine started offering PINs."""
+    claim(bar, '04A224B1', 'Jo')
+    db.session.query(User).filter_by(name='Jo').one().set_password('hello')
+    db.session.commit()
+    bar.delete('/ws/session')
+
+    claim(bar, '04A224B2', 'jo', email='not-jo@example.com')
+
+    assert db.session.query(User).filter_by(name='Jo').one().email == ''
+
+
+def test_a_guest_with_no_secret_is_still_the_regular_coming_back(bar):
     """The rule is about credentials, not about locking returning guests out."""
     claim(bar, '04A224B1', 'Sam')
     bar.delete('/ws/session')

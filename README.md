@@ -154,6 +154,16 @@ lists what is plugged in. A udev rule giving the reader a stable symlink is
 worth it if event numbers move about; permissions are not an issue, since the
 service runs as root for the I²C bus anyway.
 
+A tag may be a glass or a wristband, and which one an unknown number becomes
+follows from the bar's switches at Settings -> What a tag can be. A band says
+who somebody is and nothing about what they are drinking out of: a guest taps
+one instead of typing their name again, and staff tap one and then a PIN, since
+the number on a tag is readable by any phone that gets near it. Staff bands are
+handed out at Settings -> Tags rather than claimed, because a tag must not be a
+way round a password. The same page retires one, which is how a band cut off at
+the end of a night stops being a way back in -- the number goes back into
+circulation and the drinks it was part of keep the name they were poured under.
+
 Tags are never typed in as part of using the machine -- a glass is identified
 by being tapped, and nothing else. What a bench without a reader has instead is
 `POST /ws/scans`, which publishes a tag into the same hub the reader publishes
@@ -188,13 +198,19 @@ unattributed.
 Tapping a glass makes an account. It is authenticated and not authorised: the
 machine knows whose drink that was, and nothing else follows from it. From
 their own account at `/me` they can add a photo -- which becomes their icon
-wherever staff see them -- an email address, and a password, which is how they
-get their name back when the glass is in the dishwasher.
+wherever staff see them -- an email address, and a PIN.
 
-Changing a password they already have needs the old one. A glass is a bearer
-token: whoever picks it up off the bar is logged in as its owner, so without
-that rule the password meant to survive losing the glass could be taken by
-finding it.
+The PIN is not a login, and tapping never asks for one. A glass is a bearer
+token: whoever picks it up off the bar is logged in as its owner, and that is
+the point of it -- a keypad between somebody and a drink would undo the whole
+reason for a tag, and almost nobody would set one. What a PIN guards is the
+narrow part a found glass could otherwise reach: that person's own
+blood-alcohol figure, and their own details. Give it once and the session is
+marked, the way `sudo` marks a terminal.
+
+Changing a PIN they already have needs the old one, for the same reason. Staff
+and admins keep a password too, because it is how they log in at all -- and
+because a wristband is only a login when there is a PIN behind it.
 
 A guest is forgotten again after half a minute of doing nothing (Settings ->
 Who may pour, 0 to never). Tapping a glass is both a question -- whose is this?
@@ -212,9 +228,9 @@ else.
 
 What the welcome screen asks for is the bar's decision, at Settings -> Data
 collection. A name is always asked, because without one there is nobody to
-attribute a drink to; the photo, the address and the password are each
-switchable, and all three are asked rather than required -- somebody who skips
-a field still gets their drink.
+attribute a drink to; the photo, the address and the PIN are each switchable,
+and all three are asked rather than required -- somebody who skips a field
+still gets their drink.
 
 ## What has been poured
 

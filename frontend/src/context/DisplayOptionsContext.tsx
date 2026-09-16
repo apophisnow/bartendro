@@ -33,7 +33,7 @@ const DEFAULTS: DisplayOptions = {
   // ordinary form rather than a stripped one.
   ask_for_photo: true,
   ask_for_email: false,
-  ask_for_password: true,
+  ask_for_pin: true,
   ask_for_phone: false,
   // The two the blood-alcohol estimate needs. Off, matching the machine: a
   // screen that cannot reach it must not start asking people their weight.

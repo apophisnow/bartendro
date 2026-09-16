@@ -17,9 +17,9 @@ from time import time
 
 from flask_login import current_user
 from spectree import Response as Spec
-from werkzeug.exceptions import Unauthorized
+from werkzeug.exceptions import Forbidden, Unauthorized
 
-from bartendro import app, bac, db
+from bartendro import app, bac, db, stepup
 from bartendro.auth import admin_required
 from bartendro.model.ingredient import Ingredient
 from bartendro.model.pour import Pour, PourIngredient
@@ -128,6 +128,10 @@ def ws_my_bac():
     """
     if not current_user.is_authenticated:
         raise Unauthorized("Nobody is logged in")
+    # Somebody who set a PIN asked for this to be theirs rather than whoever
+    # is holding their glass. Nobody else is ever asked; see stepup.py.
+    if stepup.needed():
+        raise Forbidden("Your PIN first")
 
     now = int(time())
     since = now - bac.LOOKBACK_HOURS * 3600

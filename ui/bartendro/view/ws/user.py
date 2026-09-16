@@ -19,7 +19,7 @@ from spectree import Response as Spec
 from werkzeug.exceptions import (BadRequest, Conflict, Forbidden, NotFound,
                                  Unauthorized)
 
-from bartendro import app, db, images
+from bartendro import app, db, images, stepup
 from bartendro.auth import admin_required
 from bartendro.model.user import User, ROLE_ADMIN, ROLE_GUEST
 from bartendro.schema import (ImageSaved, Ok, ProfileUpdate, UserAccount,
@@ -33,7 +33,7 @@ def _out(user):
         name=user.name or '',
         role=user.role or ROLE_GUEST,
         # Whether one is set. The hash itself never leaves the machine.
-        has_password=user.has_password,
+        has_password=user.has_password, has_pin=user.has_pin,
         email=user.email or '',
         phone=user.phone or '',
         weight_lb=user.weight_lb or 0,
@@ -123,6 +123,7 @@ def ws_user_create():
     user.photo = draft.photo
     _apply_details(user, draft)
     user.set_password(draft.password)
+    user.set_pin(draft.pin)
     db.session.add(user)
     db.session.commit()
     return _out(user)
@@ -166,6 +167,14 @@ def ws_user_save(user_id):
         user.set_password(None)
     elif draft.password:
         user.set_password(draft.password)
+
+    # No equivalent refusal for the PIN: nobody's only way in, since staff log
+    # in with a password and a guest with the glass in their hand. Taking one
+    # away puts a staff wristband beyond use, which is what revoking it means.
+    if draft.clear_pin:
+        user.set_pin(None)
+    elif draft.pin:
+        user.set_pin(draft.pin)
 
     db.session.commit()
     return _out(user)
@@ -232,6 +241,12 @@ def ws_me_save():
     """
     if not current_user.is_authenticated:
         raise Unauthorized("Nobody is logged in")
+    # A found glass logs somebody in as its owner. Changing who that owner is
+    # is the one thing that should not follow from picking it up, so a PIN --
+    # for the few who set one -- is asked for here and nowhere in the way of a
+    # drink. See stepup.py.
+    if stepup.needed():
+        raise Forbidden("Your PIN first")
 
     body = request.context.json
     sent = body.model_fields_set
@@ -251,6 +266,23 @@ def ws_me_save():
                 body.current_password):
             raise Forbidden("That is not your current password")
         current_user.set_password(body.password)
+
+    if body.pin:
+        # Same argument as the password above, and the same exemption: nothing
+        # to prove when there is none yet, which is how somebody sets a first
+        # one. Changing one they have needs the old one, because whoever picked
+        # their glass up off the bar is already logged in as them.
+        if current_user.has_pin and not current_user.check_pin(body.current_pin):
+            raise Forbidden("That is not your current PIN")
+        current_user.set_pin(body.pin)
+        # They have just proved it, or just set it. Either way this browser
+        # does not have to ask again.
+        stepup.remember(current_user)
+    elif body.clear_pin:
+        if current_user.has_pin and not current_user.check_pin(body.current_pin):
+            raise Forbidden("That is not your current PIN")
+        current_user.set_pin(None)
+        stepup.forget()
 
     db.session.commit()
     return _out(current_user)

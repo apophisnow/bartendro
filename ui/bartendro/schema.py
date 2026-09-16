@@ -120,6 +120,13 @@ class Session(BaseModel):
     #: Whether the bar is asking screens to be paired at all. Off, `device`
     #: means nothing and every screen may do what it always could.
     devices_required: bool = False
+    #: Whether this person has set a PIN. False for almost everybody, which is
+    #: the point: a PIN is opt-in and buys privacy rather than access.
+    has_pin: bool = False
+    #: Whether they have given it during this session. A PIN is a step-up, not
+    #: a login -- tapping a glass never asks for one -- so this is what the
+    #: screens holding somebody's own data check before showing them.
+    pin_verified: bool = False
 
 
 class Device(BaseModel):
@@ -350,7 +357,7 @@ class SystemOptions(BaseModel):
     #: These are asked, never required -- a guest who skips one still drinks.
     ask_for_photo: bool = True
     ask_for_email: bool = False
-    ask_for_password: bool = True
+    ask_for_pin: bool = True
     ask_for_phone: bool = False
     #: Weight and sex feed one number and nothing else: the blood-alcohol
     #: estimate. Off by default -- a bar not showing that has no business
@@ -445,7 +452,7 @@ class DisplayOptions(BaseModel):
     #: SystemOptions.
     ask_for_photo: bool = True
     ask_for_email: bool = False
-    ask_for_password: bool = True
+    ask_for_pin: bool = True
     ask_for_phone: bool = False
     ask_for_weight: bool = False
     ask_for_sex: bool = False
@@ -506,6 +513,9 @@ class UserAccount(BaseModel):
     #: Whether one is set, which is all a screen needs to show a placeholder
     #: rather than an empty box.
     has_password: bool = False
+    #: The same, for a PIN. An administrator sets and clears one and can never
+    #: read it back, which is the whole of what a hash is for.
+    has_pin: bool = False
     #: Optional and unused: nobody logs in with it and nothing is sent to it.
     email: str = ""
     #: The same, for a telephone number.
@@ -1225,10 +1235,56 @@ class GlassDraft(BaseModel):
     service: str = "in"
 
 
-class BandLogin(BaseModel):
-    """A wristband and the PIN that proves it is the wearer holding it."""
+#: What a tag stands for. One number means one thing; see model/tag.py.
+TagKind = Literal["glass", "band"]
+
+
+class Tag(BaseModel):
+    """One tag, and the one thing it means to this bar."""
+
+    id: int
+    #: As the reader reports it: uppercase, no separators.
+    uid: str = ""
+    kind: TagKind = "glass"
+    #: The glass it is stuck to, for a glass tag. 0 otherwise.
+    glass_id: int = 0
+    glass_label: str = ""
+    #: Whose band it is, for a band. 0 otherwise.
+    user_id: int = 0
+    user_name: str = ""
+    #: A retired tag keeps its history and stops answering. It also stops
+    #: holding its number, so the same sticker can be entered again.
+    retired: bool = False
+    created_at: int = 0
+
+
+class TagList(BaseModel):
+    tags: List[Tag] = Field(default_factory=list)
+
+
+class BandEnrolment(BaseModel):
+    """A tag, and whose wristband it is going to be.
+
+    Staff cannot claim a band the way a guest does -- a tag must not be a way
+    round a password -- so somebody behind the bar does it for them.
+    """
 
     nfc_uid: str
+    user_id: int
+
+
+class PinLogin(BaseModel):
+    """A PIN, and optionally the tag it is being offered for.
+
+    Two jobs, because they are the same act. With a `nfc_uid` it finishes what
+    tapping a staff wristband started: the band said who, and this proves it.
+    Without one it is somebody already logged in reaching for something
+    personal -- their own blood-alcohol estimate, or their own details -- and
+    proving that the glass in their hand is theirs.
+    """
+
+    #: Blank means "the person already logged into this browser".
+    nfc_uid: str = ""
     pin: str
 
 
@@ -1251,9 +1307,10 @@ class GlassClaim(BaseModel):
     #: Taken at the tablet. A URL under the uploads directory, as drink and
     #: ingredient pictures are.
     photo: str = ""
-    #: Optional, and only useful later: it is how somebody gets their name back
-    #: without the glass -- a different tumbler, a phone, a return visit.
-    password: str = ""
+    #: Optional, and what it buys is privacy rather than access: tapping still
+    #: logs them straight in, and the PIN is asked for only when reaching their
+    #: own BAC or their own details. A guest who sets none sees no change.
+    pin: str = ""
     #: Optional, and asked for only if the bar has turned the field on.
     email: str = ""
     phone: str = ""
@@ -1284,6 +1341,13 @@ class ProfileUpdate(BaseModel):
     #: The new password. Blank is not "remove it" -- see `clear_password` on
     #: UserDraft for why an empty string cannot mean that.
     password: str = ""
+    #: A new PIN, and the one it replaces. Changing a PIN you have needs the
+    #: old one for the same reason changing a password does: whoever picked
+    #: your glass up off the bar is already logged in as you. Setting a first
+    #: one needs nothing, because there is no secret to ask for.
+    pin: str = ""
+    current_pin: str = ""
+    clear_pin: bool = False
     #: The one they have now, required when they have one at all.
     #:
     #: A guest session is got by tapping a glass, so whoever is holding the
@@ -1314,6 +1378,12 @@ class UserDraft(BaseModel):
     #: Leave a guest identified only by the glass in their hand. Refused for
     #: staff and admins, who have no other way in.
     clear_password: bool = False
+    #: A short secret, set and cleared but never read back. For staff it is how
+    #: a wristband becomes a login; for a guest it is what a found glass does
+    #: not buy. Blank leaves whatever they have, for the same reason the
+    #: password does -- hence `clear_pin` beside it.
+    pin: str = ""
+    clear_pin: bool = False
     email: str = ""
     phone: str = ""
     weight_lb: float = 0

@@ -95,8 +95,9 @@ def test_two_people_may_share_an_address(bar):
 def test_saving_an_address_does_not_disturb_the_password(bar):
     """An absent field is left alone. Sending only an email must not quietly
     remove the password somebody set a minute ago."""
-    claim(bar, password='hunter2')
-    save(bar, email='sam@example.com')
+    claim(bar)
+    save(bar, password='hunter2')
+    save(bar, email='sam@example.com', current_password='hunter2')
     assert me(bar).get_json()['has_password'] is True
 
     bar.delete('/ws/session')
@@ -122,7 +123,8 @@ def test_changing_a_password_requires_the_old_one(bar):
     """A glass is a bearer token. Without this, picking somebody's tumbler up
     off the bar would let you take the password that exists precisely so they
     can get their identity back without it."""
-    claim(bar, password='hunter2')
+    claim(bar)
+    save(bar, password='hunter2')
 
     assert save(bar, password='taken').status_code == 403
     assert save(bar, password='taken', current_password='wrong').status_code == 403
@@ -136,7 +138,8 @@ def test_changing_a_password_requires_the_old_one(bar):
 
 
 def test_the_old_password_lets_it_through(bar):
-    claim(bar, password='hunter2')
+    claim(bar)
+    save(bar, password='hunter2')
     assert save(bar, password='better', current_password='hunter2').status_code == 200
 
     bar.delete('/ws/session')
@@ -265,3 +268,120 @@ def test_a_regular_coming_back_keeps_what_they_said_last_time(bar):
     body = me(bar).get_json()
     assert body['weight_lb'] == 190
     assert body['sex'] == 'male'
+
+
+# --- the PIN -----------------------------------------------------------------
+#
+# A guest's PIN is a step-up, not a login. Tapping a glass logs them in exactly
+# as before -- a keypad between somebody and a drink would undo what a tag is
+# for -- and the PIN is asked for only when reaching their own BAC or their own
+# details, which is the only part a found glass could actually abuse.
+
+def a_pin(client, pin='1234'):
+    """Claim a glass and set a PIN on the way in, as the welcome screen does."""
+    claim(client, pin=pin)
+
+
+def test_a_guest_without_a_pin_is_never_asked(bar):
+    """The ordinary case, and the reason this is opt-in: almost nobody sets
+    one, and nothing changes for them anywhere."""
+    claim(bar)
+    assert me(bar).get_json()['has_pin'] is False
+    assert save(bar, email='sam@example.com').status_code == 200
+    assert bar.get('/ws/bac/me').status_code == 200
+
+
+def test_setting_one_at_the_welcome_screen_counts(bar):
+    a_pin(bar)
+    assert me(bar).get_json()['has_pin'] is True
+
+
+def test_tapping_still_logs_them_straight_in(bar):
+    """The whole point. A PIN buys privacy, not a locked door in front of a
+    drink."""
+    a_pin(bar)
+    bar.delete('/ws/session')
+
+    body = bar.post('/ws/scan', json={'nfc_uid': '04A224B1'}).get_json()
+    assert body['status'] == 'claimed'
+    assert body['session']['authenticated'] is True
+    assert body['session']['has_pin'] is True
+    assert body['session']['pin_verified'] is False, "logged in, not proved"
+
+
+def test_their_own_details_are_behind_it(bar):
+    a_pin(bar)
+    bar.delete('/ws/session')
+    bar.post('/ws/scan', json={'nfc_uid': '04A224B1'})
+
+    assert save(bar, email='taken@example.com').status_code == 403
+    assert bar.get('/ws/bac/me').status_code == 403
+
+
+def test_giving_it_opens_them(bar):
+    a_pin(bar)
+    bar.delete('/ws/session')
+    bar.post('/ws/scan', json={'nfc_uid': '04A224B1'})
+
+    assert bar.post('/ws/session/pin', json={'pin': '1234'}).status_code == 200
+    assert bar.get('/ws/session').get_json()['pin_verified'] is True
+    assert save(bar, email='sam@example.com').status_code == 200
+    assert bar.get('/ws/bac/me').status_code == 200
+
+
+def test_a_wrong_one_does_not(bar):
+    a_pin(bar)
+    bar.delete('/ws/session')
+    bar.post('/ws/scan', json={'nfc_uid': '04A224B1'})
+
+    assert bar.post('/ws/session/pin', json={'pin': '9999'}).status_code == 401
+    assert save(bar, email='taken@example.com').status_code == 403
+
+
+def test_the_mark_does_not_outlive_the_person(bar):
+    """A browser logged out and claimed by the next guest starts again."""
+    a_pin(bar)
+    bar.post('/ws/session/pin', json={'pin': '1234'})
+    assert bar.get('/ws/session').get_json()['pin_verified'] is True
+
+    bar.delete('/ws/session')
+    bar.post('/ws/scan', json={'nfc_uid': '04A224B1'})
+    assert bar.get('/ws/session').get_json()['pin_verified'] is False
+
+
+def test_changing_a_pin_requires_the_old_one(bar):
+    """Same argument as the password: whoever picked the glass up off the bar
+    is already logged in as its owner."""
+    a_pin(bar)
+    bar.post('/ws/session/pin', json={'pin': '1234'})
+
+    assert save(bar, pin='9999').status_code == 403
+    assert save(bar, pin='9999', current_pin='wrong').status_code == 403
+    assert save(bar, pin='9999', current_pin='1234').status_code == 200
+
+    bar.delete('/ws/session')
+    bar.post('/ws/scan', json={'nfc_uid': '04A224B1'})
+    assert bar.post('/ws/session/pin', json={'pin': '9999'}).status_code == 200
+
+
+def test_a_first_pin_needs_nothing(bar):
+    """There is no secret to ask for, which is how somebody sets one at all."""
+    claim(bar)
+    assert save(bar, pin='1234').status_code == 200
+    assert me(bar).get_json()['has_pin'] is True
+
+
+def test_setting_one_counts_as_proving_it(bar):
+    """Or somebody would be asked for the PIN they typed a moment ago."""
+    claim(bar)
+    save(bar, pin='1234')
+    assert bar.get('/ws/session').get_json()['pin_verified'] is True
+
+
+def test_it_can_be_given_up(bar):
+    a_pin(bar)
+    bar.post('/ws/session/pin', json={'pin': '1234'})
+
+    assert save(bar, clear_pin=True, current_pin='1234').status_code == 200
+    assert me(bar).get_json()['has_pin'] is False
+    assert bar.get('/ws/bac/me').status_code == 200, "nothing left to prove"

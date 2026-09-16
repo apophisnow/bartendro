@@ -7,6 +7,12 @@ a swipe both identifies somebody and logs this browser in as them. A guest is
 authenticated without being authorised, so what that buys is a name on their
 pours and nothing else.
 
+A tag on a wrist says the same thing without saying what they are drinking out
+of. Staff tap one and then a PIN, because a tag's number is readable by any
+phone that gets near it; a guest taps one and is simply in. What a guest's own
+PIN guards, if they set one, is their figures and their details rather than the
+door -- see stepup.py.
+
 Nothing here knows or cares where a tag came from. A reader wired to the
 machine, a phone with WebNFC, and curl all post the same body, which is what
 makes the whole flow testable with no hardware at all.
@@ -26,7 +32,7 @@ from werkzeug.exceptions import (BadRequest, Conflict, Forbidden,
                                  Unauthorized)
 
 from bartendro import app, db
-from bartendro import scanner
+from bartendro import scanner, stepup
 from bartendro.auth import device_required, staff_required
 from bartendro.model.glass import (Glass, GONE, IN_SERVICE,
                                    SERVICE_STATES, WASHING)
@@ -36,7 +42,7 @@ from bartendro.pinlock import pins
 from bartendro.model.pour import Pour
 from bartendro.model.user import User, ROLE_GUEST
 from bartendro.schema import (Ok, Glass as GlassOut, GlassClaim, GlassDraft,
-                              BandLogin,
+                              PinLogin, BandEnrolment, Tag as TagOut, TagList,
                               ScanRequest, ScanResult, UserAccount,
                               GlassType as GlassTypeOut, GlassTypeDraft,
                               GlassTypeList, ServiceScan)
@@ -170,11 +176,29 @@ def _set_service(glass, state):
 def _user_out(user):
     return UserAccount(
         id=user.id, name=user.name or '', role=user.role or ROLE_GUEST,
-        has_password=user.has_password, email=user.email or '',
+        has_password=user.has_password, has_pin=user.has_pin,
+        email=user.email or '',
         phone=user.phone or '', weight_lb=user.weight_lb or 0,
         sex=user.sex if user.sex in ('male', 'female') else '',
         photo=user.photo or '',
         created_at=user.created_at or 0, last_seen=user.last_seen or 0)
+
+
+def _tag_out(tag):
+    """One tag, and the one thing it stands for."""
+    glass = db.session.get(Glass, tag.glass_id) if tag.glass_id else None
+    who = db.session.get(User, tag.user_id) if tag.user_id else None
+    return TagOut(
+        id=tag.id,
+        uid=tag.uid or '',
+        kind='band' if tag.is_band else 'glass',
+        glass_id=tag.glass_id or 0,
+        glass_label=(glass.label or '') if glass else '',
+        user_id=tag.user_id or 0,
+        user_name=(who.name or '') if who else '',
+        retired=bool(tag.retired),
+        created_at=tag.created_at or 0,
+    )
 
 
 def _last_drinks(glass_ids=None):
@@ -339,19 +363,22 @@ def _fill_in(user, claim):
     claiming their existing row, and a field the bar has since stopped asking
     must not wipe what they told it last time.
 
-    Somebody who has set a password is the exception, and gets nothing written
-    at all. This path is unauthenticated -- a name is the whole of what it asks
-    for -- so anybody who knows that name could otherwise edit the account the
-    password exists to protect, and `set_password` below would hand it over
-    outright. The password is how they get their identity back without the
-    glass (see `ws_me_save`, which asks for the old one before changing it);
-    a tap must not be a way around that.
+    Somebody who has set a PIN or a password is the exception, and gets nothing
+    written at all. This path is unauthenticated -- a name is the whole of what
+    it asks for -- so anybody who knows that name could otherwise edit the
+    account those exist to protect, and `set_pin` below would hand it over
+    outright.
+
+    Both, because they are the same promise made twice. A PIN is what a guest
+    sets so that the glass in somebody else's hand is not them; a password is
+    how staff log in and how a guest used to get their name back. Either one
+    means this row is somebody's rather than anybody's.
 
     Tapping and pouring as them is still open, deliberately: a glass is a
     bearer token and the worst it costs is a drink attributed wrongly. Changing
     who they are is a different thing.
     """
-    if user.has_password:
+    if user.has_password or user.has_pin:
         user.last_seen = int(time())
         return
 
@@ -365,8 +392,8 @@ def _fill_in(user, claim):
         user.weight_lb = float(claim.weight_lb)
     if claim.sex in ('male', 'female'):
         user.sex = claim.sex
-    if claim.password:
-        user.set_password(claim.password)
+    if claim.pin:
+        user.set_pin(claim.pin)
     user.last_seen = int(time())
 
 
@@ -391,29 +418,46 @@ def _claim_band(uid, claim):
                       person=_user_out(user), session=session_for())
 
 
-@app.route('/ws/session/band', methods=['POST'])
-@api.validate(json=BandLogin, resp=Spec(HTTP_200=ScanResult))
-def ws_band_login():
-    """Finish what tapping a staff wristband started.
+@app.route('/ws/session/pin', methods=['POST'])
+@api.validate(json=PinLogin, resp=Spec(HTTP_200=ScanResult))
+def ws_pin():
+    """Prove a PIN. Two things want that, and they are the same act.
 
-    Deliberately open, like the password login beside it: the screen somebody
-    walks up to is not logged into anything, which is the point.
+    With a tag, it finishes what tapping a staff wristband started: the band
+    said who, and a tag's number is readable by any phone that gets near it, so
+    the PIN is the part that proves it. Deliberately open, like the password
+    login beside it -- the screen somebody walks up to is not logged into
+    anything, which is the point.
+
+    Without one, it is somebody already logged in reaching for their own
+    blood-alcohol estimate or their own details. A guest's PIN is a step-up
+    rather than a login: tapping never asks for one, because a keypad between
+    somebody and a drink would undo what a tag is for. See stepup.py.
 
     Slowed rather than counted, and per person rather than per browser -- see
-    pinlock.py. Four digits is ten thousand guesses and a band left on the bar
-    is unlimited attempts at it.
+    pinlock.py. Four digits is ten thousand guesses, and a band or a glass left
+    on the bar is unlimited attempts at it.
     """
-    _refuse_if_tags_are_off()
-
     body = request.context.json
     uid = normalise(body.nfc_uid)
-    tag = tag_for(uid) if uid else None
-    if tag is None or not tag.is_band:
-        raise BadRequest("That is not a wristband this bar knows")
 
-    wearer = db.session.get(User, tag.user_id)
-    if wearer is None:
-        raise BadRequest("That band belongs to nobody")
+    if uid:
+        _refuse_if_tags_are_off()
+        tag = tag_for(uid)
+        if tag is None or not tag.is_band:
+            raise BadRequest("That is not a wristband this bar knows")
+        wearer = db.session.get(User, tag.user_id)
+        if wearer is None:
+            raise BadRequest("That band belongs to nobody")
+    else:
+        # The person already here, proving they are who the glass says.
+        if not current_user.is_authenticated:
+            raise Unauthorized("Nobody is logged in")
+        # The real row rather than the proxy: login_user below re-resolves
+        # what it is handed, and handing it the proxy makes that a loop.
+        wearer = current_user._get_current_object()
+        if not wearer.has_pin:
+            raise BadRequest("%s has no PIN set" % wearer.name)
 
     now = int(time())
     waiting = pins.blocked_for(wearer.id, now)
@@ -431,6 +475,7 @@ def ws_band_login():
     pins.passed(wearer.id)
     wearer.last_seen = now
     login_user(wearer)
+    stepup.remember(wearer)
     db.session.commit()
     return ScanResult(status='person', nfc_uid=uid,
                       person=_user_out(wearer), session=session_for())
@@ -863,5 +908,77 @@ def ws_glass_delete(glass_id):
         raise NotFound("No such glass: %d" % glass_id)
 
     db.session.delete(glass)
+    db.session.commit()
+    return Ok()
+
+
+# --- wristbands, as staff hand them out --------------------------------------
+
+@app.route('/ws/bands', methods=['POST'])
+@staff_required
+@api.validate(json=BandEnrolment, resp=Spec(HTTP_200=TagOut))
+def ws_band_enrol():
+    """Put a tag on somebody, on their behalf.
+
+    Staff and admins cannot claim a band the way a guest does -- `_claim_band`
+    refuses them, because a tag must not be a way round a password and a guest
+    typing a staff name must not reach that account. So enrolling is somebody
+    else's act: a member of staff holds the band against the reader and says
+    whose it is.
+
+    Which makes this the only path by which a staff band exists at all, and the
+    reason `needs_pin` was unreachable before it.
+    """
+    body = request.context.json
+    uid = normalise(body.nfc_uid)
+    if not uid:
+        raise BadRequest("That scan carried no tag")
+
+    who = db.session.get(User, body.user_id)
+    if who is None:
+        raise NotFound("No such person: %d" % body.user_id)
+    # A band on somebody who cannot be logged into by band is a band that does
+    # nothing. Said here rather than discovered at the reader.
+    if who.is_staff and not who.has_pin:
+        raise BadRequest("%s needs a PIN before a band is any use" % who.name)
+
+    _refuse_a_taken_tag(uid)
+
+    tag = Tag(uid, user_id=who.id, created_at=int(time()))
+    db.session.add(tag)
+    db.session.commit()
+    return _tag_out(tag)
+
+
+@app.route('/ws/tags')
+@staff_required
+@api.validate(resp=Spec(HTTP_200=TagList))
+def ws_tags_list():
+    """Every tag this bar still answers to, and what each one means."""
+    rows = (db.session.query(Tag).filter(Tag.retired == False)  # noqa: E712
+            .order_by(Tag.created_at.desc(), Tag.id.desc()).all())
+    return TagList(tags=[_tag_out(row) for row in rows])
+
+
+@app.route('/ws/tags/<int:tag_id>', methods=['DELETE'])
+@staff_required
+@api.validate(resp=Spec(HTTP_200=Ok))
+def ws_tag_retire(tag_id):
+    """Stop answering to a number, without losing what it did.
+
+    Retired rather than deleted, like everything else a pour might point at. A
+    band cut off at the end of a night is not a way back in, and a sticker
+    peeled off a broken glass is not a glass -- but the drinks poured while it
+    was either of those still happened.
+
+    The number itself is let go: uniqueness applies to tags that still answer,
+    so the same sticker can be entered again on something else. See migration
+    0021.
+    """
+    tag = db.session.get(Tag, tag_id)
+    if tag is None:
+        raise NotFound("No such tag: %d" % tag_id)
+
+    tag.retired = True
     db.session.commit()
     return Ok()

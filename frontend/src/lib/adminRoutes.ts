@@ -9,6 +9,7 @@ export const SETTINGS_ROUTES = [
   "/admin/people",
   "/admin/scan",
   "/admin/nfc",
+  "/admin/tags",
   "/admin/devices",
   "/admin/sounds",
   "/admin/network",

@@ -41,7 +41,7 @@ const SECTIONS = [
   {
     to: "/admin/nfc",
     icon: Nfc,
-    title: "Tags",
+    title: "What a tag can be",
     detail: "Whether the machine reads NFC, and whether a tag is a glass or a wristband.",
   },
   {
@@ -49,6 +49,12 @@ const SECTIONS = [
     icon: Tablet,
     title: "Screens",
     detail: "Which browsers are part of the bar, and whether that is asked for.",
+  },
+  {
+    to: "/admin/tags",
+    icon: Nfc,
+    title: "Tags",
+    detail: "Which numbers the bar answers to. Hand out a wristband, or retire one.",
   },
   {
     to: "/admin/sounds",
@@ -414,10 +420,10 @@ export default function SettingsPage() {
             onChange={(v) => commit("ask_for_phone", v)}
           />
           <SwitchRow
-            label="Offer a password"
-            hint="How a guest gets their name back without the glass — a different tumbler, a phone, or next week. Off, guests are known by their glass alone. Staff and admins always have one; it is how they log in."
-            checked={options.ask_for_password}
-            onChange={(v) => commit("ask_for_password", v)}
+            label="Offer a PIN"
+            hint="Guards a guest's own figures and details, and nothing else — pouring never asks for it. Off, a guest is known by their glass alone. Staff set one on the people page; it is what makes a wristband a login."
+            checked={options.ask_for_pin}
+            onChange={(v) => commit("ask_for_pin", v)}
           />
         </CardContent>
       </Card>
