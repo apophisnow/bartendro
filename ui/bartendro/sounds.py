@@ -58,6 +58,7 @@ SHIPPED = (
     '/sounds/ding.mp3',
     '/sounds/hellothere.mp3',
     '/sounds/jumpscare.mp3',
+    '/sounds/shots.mp3',
     '/sounds/surprise-snake.mp3',
     '/sounds/wow.mp3',
 )
