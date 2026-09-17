@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { fetchMe, fetchMyPours, saveProfile, uploadMyPhoto } from "@/api";
+import { emailMyEvening, fetchMe, fetchMyPours, saveProfile, uploadMyPhoto } from "@/api";
 import { useAuth } from "@/context/AuthContext";
 import PinGate from "@/components/PinGate";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
@@ -14,7 +14,7 @@ import type { Sex } from "@/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Camera } from "lucide-react";
+import { Camera, Mail } from "lucide-react";
 import Waiting from "@/components/Waiting";
 
 /**
@@ -47,6 +47,7 @@ export default function ProfilePage() {
   const [pin, setPin] = useState("");
   const [pinAgain, setPinAgain] = useState("");
   const [busy, setBusy] = useState(false);
+  const [posting, setPosting] = useState(false);
   const camera = useRef<HTMLInputElement>(null);
   const { refresh } = useAuth();
   const { options: display } = useDisplayOptions();
@@ -245,6 +246,34 @@ export default function ProfilePage() {
                 pours={drinks}
                 empty="Nothing yet. Tap your glass at the machine and the next one is yours."
               />
+            )}
+            {/* Only when the bar has a mail server and this person has given
+                an address. Asked for rather than sent: a machine that emails
+                somebody because they tapped a glass is one nobody taps twice.
+                The refusal, when the machine has been set up since this page
+                loaded, comes back as a sentence rather than an error. */}
+            {me.email && drinks !== null && drinks.length > 0 && (
+              <Button
+                variant="secondary"
+                size="sm"
+                className="mt-3 w-full"
+                disabled={posting}
+                onClick={async () => {
+                  setPosting(true);
+                  try {
+                    const said = await emailMyEvening();
+                    if (said.ok) toast.success(said.message);
+                    else toast.error(said.message);
+                  } catch (err) {
+                    toast.error((err as Error).message);
+                  } finally {
+                    setPosting(false);
+                  }
+                }}
+              >
+                <Mail className="mr-2 h-4 w-4" />
+                {posting ? "Sending..." : `Email this to ${me.email}`}
+              </Button>
             )}
           </CardContent>
         </Card>

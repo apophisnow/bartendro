@@ -10,6 +10,7 @@ in plain text, shared by everybody who worked the bar, and changed only by
 telling everyone the new one.
 """
 
+from datetime import datetime
 from time import time
 from typing import List
 
@@ -19,11 +20,12 @@ from spectree import Response as Spec
 from werkzeug.exceptions import (BadRequest, Conflict, Forbidden, NotFound,
                                  Unauthorized)
 
-from bartendro import app, db, images, stepup
+from bartendro import app, db, images, mail, stepup
 from bartendro.auth import admin_required
+from bartendro.model.pour import Pour
 from bartendro.model.user import User, ROLE_ADMIN, ROLE_GUEST
-from bartendro.schema import (AccountClaim, ImageSaved, Ok, ProfileUpdate,
-                              Session, UserAccount, UserDraft)
+from bartendro.schema import (AccountClaim, ImageSaved, Ok, Outcome,
+                              ProfileUpdate, Session, UserAccount, UserDraft)
 from bartendro.spec import api
 from bartendro.view.ws.misc import session_for
 
@@ -337,6 +339,109 @@ def ws_me_save():
 
     db.session.commit()
     return _out(current_user)
+
+
+#: How far back "tonight" reaches, in seconds.
+#:
+#: A party that runs past midnight is still one party, which is the same
+#: reasoning the wall display's default window is built on. Longer than an
+#: evening on purpose: somebody asking the morning after still means last
+#: night, and a summary that has already forgotten is no use to them.
+RECEIPT_HOURS = 18
+
+
+def _receipt(user, now):
+    """What this person has had, as something that can be read in an inbox.
+
+    Built here rather than borrowed from /ws/pours/me, which answers with the
+    shape a screen wants -- ingredients, costs, whether each was priced. None
+    of that belongs in a guest's email: what it cost the bar is the bar's
+    business, and the list of what actually left which bottle is a stocking
+    question wearing a drinks list's clothes.
+    """
+    metric = bool(getattr(getattr(app, 'options', None), 'metric', False))
+    rows = (db.session.query(Pour)
+            .filter(Pour.user_id == user.id,
+                    Pour.time >= now - RECEIPT_HOURS * 3600)
+            .order_by(Pour.time).all())
+
+    def measure(ml):
+        if metric:
+            return "%d ml" % round(ml or 0)
+        return "%.1f oz" % ((ml or 0) / 29.5735)
+
+    lines = ["Hello %s," % user.name, ""]
+    if not rows:
+        lines.append("The machine has not poured you anything tonight.")
+    else:
+        lines.append("Here is what you have had:")
+        lines.append("")
+        for row in rows:
+            when = datetime.fromtimestamp(row.time or 0).strftime('%H:%M')
+            lines.append("  %s  %s (%s)"
+                         % (when, row.drink_name or 'a shot',
+                            measure(row.size_ml)))
+        lines.append("")
+        lines.append("%d in total, %s of it."
+                     % (len(rows), measure(sum(r.size_ml or 0 for r in rows))))
+
+    lines += [
+        "",
+        # Said because somebody will otherwise read the list as one. It is a
+        # record of what this machine poured, which is not the same as what
+        # anybody drank, and says nothing about anything had elsewhere.
+        "This is what this machine poured for you. It is not a measure of "
+        "what you drank, and it knows nothing about anything you had "
+        "elsewhere.",
+    ]
+    return "\n".join(lines)
+
+
+@app.route('/ws/users/me/receipt', methods=['POST'])
+@api.validate(resp=Spec(HTTP_200=Outcome))
+def ws_me_receipt():
+    """Send yourself what you have had tonight.
+
+    Asked for rather than sent: a machine that emails somebody unprompted
+    because they tapped a glass is a machine nobody taps twice.
+
+    Behind the same PIN as the rest of your own details, for the same reason --
+    whoever picked your glass up off the bar is logged in as you, and without
+    this they could have your evening posted to your address. Almost nobody
+    sets a PIN, and for them this asks nothing, which is the deal everywhere
+    else in stepup.py too.
+
+    An Outcome rather than a refusal on the unhappy paths that are the bar's
+    configuration rather than the caller's mistake: "we have not set up mail"
+    is a sentence for the person holding the glass, not a 500.
+    """
+    if not current_user.is_authenticated:
+        raise Unauthorized("Nobody is logged in")
+    if stepup.needed():
+        raise Forbidden("Your PIN first")
+
+    where = (current_user.email or '').strip()
+    if not where:
+        return Outcome(ok=False,
+                       message="There is no address on your account yet.")
+    if not mail.configured():
+        return Outcome(ok=False,
+                       message="This bar has not set up a mail server.")
+
+    now = int(time())
+    try:
+        mail.send(where, "Your evening at %s"
+                  % str(getattr(getattr(app, 'options', None), 'machine_name',
+                                'the bar')),
+                  _receipt(current_user, now))
+    except mail.NotConfigured as err:
+        return Outcome(ok=False, message=str(err))
+    except Exception as err:                                # noqa: BLE001
+        # Broad for the same reason the test button is: smtplib has a dozen
+        # ways of saying no and the person wants the sentence.
+        return Outcome(ok=False, message="It would not send: %s" % err)
+
+    return Outcome(ok=True, message="Sent to %s" % where)
 
 
 @app.route('/ws/users/me/photo', methods=['POST'])

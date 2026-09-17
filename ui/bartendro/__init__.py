@@ -172,7 +172,7 @@ from bartendro.view.ws import ingredient as ws_ingredient, dispenser as ws_dispe
                               user as ws_user, glass as ws_glass, \
                               pours as ws_pours, bac as ws_bac, \
                               setup as ws_setup, device as ws_device, \
-                              container as ws_container
+                              container as ws_container, email as ws_email
 
 
 @app.after_request

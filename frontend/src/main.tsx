@@ -24,6 +24,7 @@ const DispensersPage = lazy(() => import("@/pages/admin/DispensersPage"));
 const IngredientsPage = lazy(() => import("@/pages/admin/IngredientsPage"));
 const DrinksPage = lazy(() => import("@/pages/admin/DrinksPage"));
 const NetworkPage = lazy(() => import("@/pages/admin/NetworkPage"));
+const EmailPage = lazy(() => import("@/pages/admin/EmailPage"));
 const LiquidLevelPage = lazy(() => import("@/pages/admin/LiquidLevelPage"));
 const BackupPage = lazy(() => import("@/pages/admin/BackupPage"));
 const PeoplePage = lazy(() => import("@/pages/admin/PeoplePage"));
@@ -245,6 +246,14 @@ const router = createBrowserRouter([
             element: (
               <Suspense fallback={<Waiting />}>
                 <BackupPage />
+              </Suspense>
+            ),
+          },
+          {
+            path: "/admin/email",
+            element: (
+              <Suspense fallback={<Waiting />}>
+                <EmailPage />
               </Suspense>
             ),
           },

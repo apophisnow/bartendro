@@ -42,6 +42,9 @@ export type LiquidLevel = S["LiquidLevel"];
 export type LiquidLevelState = S["LiquidLevelState"];
 
 export type NetworkStatus = S["NetworkStatus"];
+/** Where the machine sends mail from. Never carries the password. */
+export type EmailSettings = S["EmailSettings"];
+export type EmailSave = S["EmailSave"];
 export type NetworkApplyResult = S["NetworkApplyResult"];
 export type WifiNetwork = S["WifiNetwork"];
 

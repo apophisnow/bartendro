@@ -1561,6 +1561,132 @@
         "title": "DrinkTally",
         "type": "object"
       },
+      "EmailSave": {
+        "description": "Email settings to write. Anything not sent is left alone.",
+        "properties": {
+          "clear_password": {
+            "default": false,
+            "title": "Clear Password",
+            "type": "boolean"
+          },
+          "host": {
+            "default": "",
+            "title": "Host",
+            "type": "string"
+          },
+          "notify": {
+            "default": "",
+            "title": "Notify",
+            "type": "string"
+          },
+          "password": {
+            "default": "",
+            "title": "Password",
+            "type": "string"
+          },
+          "port": {
+            "default": 587,
+            "title": "Port",
+            "type": "integer"
+          },
+          "security": {
+            "default": "starttls",
+            "enum": [
+              "starttls",
+              "ssl",
+              "none"
+            ],
+            "title": "Security",
+            "type": "string"
+          },
+          "sender": {
+            "default": "",
+            "title": "Sender",
+            "type": "string"
+          },
+          "username": {
+            "default": "",
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "title": "EmailSave",
+        "type": "object"
+      },
+      "EmailSettings": {
+        "description": "Where this machine sends mail from, as a screen may see it.\n\nThe password is not here and never comes back -- `password_set` is what a\nform needs to show a placeholder rather than an empty box. Same shape and\nthe same reasoning as NetworkStatus two models up.",
+        "properties": {
+          "configured": {
+            "default": false,
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "host": {
+            "default": "",
+            "title": "Host",
+            "type": "string"
+          },
+          "notify": {
+            "default": "",
+            "title": "Notify",
+            "type": "string"
+          },
+          "password_set": {
+            "default": false,
+            "title": "Password Set",
+            "type": "boolean"
+          },
+          "port": {
+            "default": 587,
+            "title": "Port",
+            "type": "integer"
+          },
+          "security": {
+            "default": "starttls",
+            "enum": [
+              "starttls",
+              "ssl",
+              "none"
+            ],
+            "title": "Security",
+            "type": "string"
+          },
+          "sender": {
+            "default": "",
+            "title": "Sender",
+            "type": "string"
+          },
+          "username": {
+            "default": "",
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "configured",
+          "host",
+          "notify",
+          "password_set",
+          "port",
+          "security",
+          "sender",
+          "username"
+        ],
+        "title": "EmailSettings",
+        "type": "object"
+      },
+      "EmailTest": {
+        "description": "Somewhere to send a message that proves the settings work.",
+        "properties": {
+          "to": {
+            "default": "",
+            "title": "To",
+            "type": "string"
+          }
+        },
+        "title": "EmailTest",
+        "type": "object"
+      },
       "FirstAdmin": {
         "description": "Who is going to run this bar, and the password they will do it with.\n\nThere is no old password to ask for: the whole point is that the machine\nshipped without one.",
         "properties": {
@@ -2861,6 +2987,36 @@
             "default": false,
             "title": "Simulate Hardware",
             "type": "boolean"
+          },
+          "smtp_from": {
+            "default": "",
+            "title": "Smtp From",
+            "type": "string"
+          },
+          "smtp_host": {
+            "default": "",
+            "title": "Smtp Host",
+            "type": "string"
+          },
+          "smtp_notify": {
+            "default": "",
+            "title": "Smtp Notify",
+            "type": "string"
+          },
+          "smtp_port": {
+            "default": 587,
+            "title": "Smtp Port",
+            "type": "integer"
+          },
+          "smtp_security": {
+            "default": "starttls",
+            "title": "Smtp Security",
+            "type": "string"
+          },
+          "smtp_username": {
+            "default": "",
+            "title": "Smtp Username",
+            "type": "string"
           },
           "sound_bac_cutoff": {
             "default": "/sounds/cutoff.mp3",
@@ -4310,6 +4466,36 @@
             "title": "Simulate Hardware",
             "type": "boolean"
           },
+          "smtp_from": {
+            "default": "",
+            "title": "Smtp From",
+            "type": "string"
+          },
+          "smtp_host": {
+            "default": "",
+            "title": "Smtp Host",
+            "type": "string"
+          },
+          "smtp_notify": {
+            "default": "",
+            "title": "Smtp Notify",
+            "type": "string"
+          },
+          "smtp_port": {
+            "default": 587,
+            "title": "Smtp Port",
+            "type": "integer"
+          },
+          "smtp_security": {
+            "default": "starttls",
+            "title": "Smtp Security",
+            "type": "string"
+          },
+          "smtp_username": {
+            "default": "",
+            "title": "Smtp Username",
+            "type": "string"
+          },
           "sound_bac_cutoff": {
             "default": "/sounds/cutoff.mp3",
             "title": "Sound Bac Cutoff",
@@ -4427,6 +4613,12 @@
           "show_strength",
           "show_taster",
           "simulate_hardware",
+          "smtp_from",
+          "smtp_host",
+          "smtp_notify",
+          "smtp_port",
+          "smtp_security",
+          "smtp_username",
           "sound_bac_cutoff",
           "sound_glass_claimed",
           "sound_glass_scanned",
@@ -6357,6 +6549,117 @@
           }
         },
         "summary": "Drinks on the menu, with pourability resolved against the hardware.",
+        "tags": []
+      }
+    },
+    "/ws/email": {
+      "get": {
+        "description": "",
+        "operationId": "get__ws_email",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailSettings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "What the machine has been told about sending mail.",
+        "tags": []
+      },
+      "post": {
+        "description": "",
+        "operationId": "post__ws_email",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailSettings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Write it. Blank password means untouched, `clear_password` means gone.",
+        "tags": []
+      }
+    },
+    "/ws/email/test": {
+      "post": {
+        "description": "An Outcome rather than a refusal, because every way this fails is something the operator has to read and act on -- a wrong port, a provider refusing the password, a from-address the server will not accept on their behalf. A 500 with a stack trace in the log is the machine keeping that to itself.",
+        "operationId": "post__ws_email_test",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailTest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Outcome"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Send a message that proves the settings work, and say what happened.",
         "tags": []
       }
     },
@@ -8937,6 +9240,37 @@
           }
         },
         "summary": "Your own picture, taken at the tablet or picked on a phone.",
+        "tags": []
+      }
+    },
+    "/ws/users/me/receipt": {
+      "post": {
+        "description": "Asked for rather than sent: a machine that emails somebody unprompted because they tapped a glass is a machine nobody taps twice.\n\nBehind the same PIN as the rest of your own details, for the same reason -- whoever picked your glass up off the bar is logged in as you, and without this they could have your evening posted to your address. Almost nobody sets a PIN, and for them this asks nothing, which is the deal everywhere else in stepup.py too.\n\nAn Outcome rather than a refusal on the unhappy paths that are the bar's configuration rather than the caller's mistake: \"we have not set up mail\" is a sentence for the person holding the glass, not a 500.",
+        "operationId": "post__ws_users_me_receipt",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Outcome"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Send yourself what you have had tonight.",
         "tags": []
       }
     },

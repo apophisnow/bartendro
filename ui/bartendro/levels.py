@@ -153,6 +153,57 @@ def level_for(vessel):
     return LEVEL_OK
 
 
+#: What each state is called in a message to a person.
+_CALLED = {LEVEL_OUT: 'empty', LEVEL_LOW: 'running low', LEVEL_OK: 'full again'}
+
+
+def announce(dispenser, was):
+    """Say that a bottle has changed state, if the bar asked to be told.
+
+    The one thing about a drinks machine nobody is there to see. A bar runs
+    unattended in the corner of a room, the gin goes, and the first anybody
+    knows is a guest standing in front of a menu that has quietly shrunk.
+
+    Only a change, and only downwards. A pump that is still low after the next
+    pour is still low, and a bar told so after every drink stops reading any of
+    them; a bottle coming back to full is somebody having just refilled it,
+    which they already know because they did it.
+
+    Never raises and never waits: this is called from the pour path, and a
+    drink must not take thirty seconds because somebody's mail provider is
+    having a bad evening. See mail.send_quietly.
+    """
+    # Imported here rather than at the top: mail reads the options off `app`,
+    # which this module is imported into the middle of building.
+    from bartendro import mail
+    from bartendro.model.ingredient import Ingredient
+
+    now = dispenser.level_state
+    if now == was or now not in (LEVEL_OUT, LEVEL_LOW):
+        return
+    # Low after out is a bottle being refilled by halves, not news.
+    if was == LEVEL_OUT:
+        return
+
+    where = mail.notice_address()
+    if not where or not mail.configured():
+        return
+
+    ingredient = (db.session.get(Ingredient, dispenser.ingredient_id)
+                  if dispenser.ingredient_id else None)
+    what = (ingredient.name if ingredient else '') or 'The bottle'
+    said = _CALLED.get(now, 'changed')
+
+    mail.send_quietly(
+        where,
+        "%s is %s" % (what, said),
+        "Pump %d is %s.\n\n"
+        "This is counted rather than measured: the machine knows how much the "
+        "bottle held and how much it has poured since it was last refilled. "
+        "Tell it about a refill on the Bottles tab and the count starts "
+        "again.\n" % (dispenser.id or 0, said))
+
+
 def drew(amounts):
     """Liquid left these pumps. Take it off the count, and say what that means.
 
@@ -190,7 +241,12 @@ def drew(amounts):
         # the honest reading of that is "empty", not "minus 200 ml".
         vessel.remaining_ml = max(0.0, float(vessel.remaining_ml or 0) - float(ml))
         if not _sensors_on():
+            was = dispenser.level_state
             dispenser.level_state = level_for(vessel)
+            # Only where the count is what decided it. With the sensors on the
+            # sweep is the authority, and a notice sent from a number that is
+            # about to be overruled by a reading is a notice about nothing.
+            announce(dispenser, was)
         changed = True
 
     if changed:

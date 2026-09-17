@@ -183,6 +183,32 @@ bartendro_options = {
     # every entry on that page is something somebody has to read past to find
     # what they came for, and these are not what anybody came for.
     'show_advanced_tools': False,
+    # Email. Where the machine sends from, when the bar has given it
+    # somewhere to send. See bartendro/mail.py.
+    #
+    # The host alone decides whether any of this is on: everything else has a
+    # workable default, and asking for four fields before anything can be sent
+    # is how a feature gets switched off by accident. Blank is off.
+    'smtp_host': "",
+    'smtp_port': 587,
+    # 'starttls' (587, what almost every provider wants), 'ssl' (implicit TLS
+    # on 465) or 'none' for a relay on the local network that offers neither.
+    'smtp_security': "starttls",
+    # Blank means no login at all, which is that same local relay. Anywhere
+    # else it is an address.
+    'smtp_username': "",
+    # Never handed to the browser, like the wifi passwords: this model is what
+    # /ws/options answers with, so a field on it is a secret sent on every
+    # settings load. Written through POST /ws/email, which says whether one is
+    # set without saying what it is.
+    'smtp_password': "",
+    # What the machine sends as. Blank falls back to the username, which for
+    # most providers is the address they will accept anyway.
+    'smtp_from': "",
+    # Where a notice about the machine goes -- a bottle running out, which is
+    # the thing nobody sees because nobody is standing there. Blank is a bar
+    # that would rather not be emailed, which is a setting and not a gap.
+    'smtp_notify': "",
     # Network: run our own access point, or join an existing one. See
     # bartendro/network.py -- 'client' is only honoured if wifi_ssid is set.
     'wifi_mode': "ap",

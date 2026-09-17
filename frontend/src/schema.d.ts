@@ -622,6 +622,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ws/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the machine has been told about sending mail. */
+        get: operations["get__ws_email"];
+        put?: never;
+        /** Write it. Blank password means untouched, `clear_password` means gone. */
+        post: operations["post__ws_email"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ws/email/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a message that proves the settings work, and say what happened.
+         * @description An Outcome rather than a refusal, because every way this fails is something the operator has to read and act on -- a wrong port, a provider refusing the password, a from-address the server will not accept on their behalf. A 500 with a stack trace in the log is the machine keeping that to itself.
+         */
+        post: operations["post__ws_email_test"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ws/glass-types": {
         parameters: {
             query?: never;
@@ -1744,6 +1782,30 @@ export interface paths {
          *     Posted after the claim rather than with it, because the claim is what creates the guest and a picture needs a row to belong to.
          */
         post: operations["post__ws_users_me_photo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ws/users/me/receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send yourself what you have had tonight.
+         * @description Asked for rather than sent: a machine that emails somebody unprompted because they tapped a glass is a machine nobody taps twice.
+         *
+         *     Behind the same PIN as the rest of your own details, for the same reason -- whoever picked your glass up off the bar is logged in as you, and without this they could have your evening posted to your address. Almost nobody sets a PIN, and for them this asks nothing, which is the deal everywhere else in stepup.py too.
+         *
+         *     An Outcome rather than a refusal on the unhappy paths that are the bar's configuration rather than the caller's mistake: "we have not set up mail" is a sentence for the person holding the glass, not a 500.
+         */
+        post: operations["post__ws_users_me_receipt"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2883,6 +2945,115 @@ export interface components {
             volume_ml: number;
         };
         /**
+         * EmailSave
+         * @description Email settings to write. Anything not sent is left alone.
+         */
+        EmailSave: {
+            /**
+             * Clear Password
+             * @default false
+             */
+            clear_password?: boolean;
+            /**
+             * Host
+             * @default
+             */
+            host?: string;
+            /**
+             * Notify
+             * @default
+             */
+            notify?: string;
+            /**
+             * Password
+             * @default
+             */
+            password?: string;
+            /**
+             * Port
+             * @default 587
+             */
+            port?: number;
+            /**
+             * Security
+             * @default starttls
+             * @enum {string}
+             */
+            security?: "starttls" | "ssl" | "none";
+            /**
+             * Sender
+             * @default
+             */
+            sender?: string;
+            /**
+             * Username
+             * @default
+             */
+            username?: string;
+        };
+        /**
+         * EmailSettings
+         * @description Where this machine sends mail from, as a screen may see it.
+         *
+         *     The password is not here and never comes back -- `password_set` is what a
+         *     form needs to show a placeholder rather than an empty box. Same shape and
+         *     the same reasoning as NetworkStatus two models up.
+         */
+        EmailSettings: {
+            /**
+             * Configured
+             * @default false
+             */
+            configured: boolean;
+            /**
+             * Host
+             * @default
+             */
+            host: string;
+            /**
+             * Notify
+             * @default
+             */
+            notify: string;
+            /**
+             * Password Set
+             * @default false
+             */
+            password_set: boolean;
+            /**
+             * Port
+             * @default 587
+             */
+            port: number;
+            /**
+             * Security
+             * @default starttls
+             * @enum {string}
+             */
+            security: "starttls" | "ssl" | "none";
+            /**
+             * Sender
+             * @default
+             */
+            sender: string;
+            /**
+             * Username
+             * @default
+             */
+            username: string;
+        };
+        /**
+         * EmailTest
+         * @description Somewhere to send a message that proves the settings work.
+         */
+        EmailTest: {
+            /**
+             * To
+             * @default
+             */
+            to?: string;
+        };
+        /**
          * FirstAdmin
          * @description Who is going to run this bar, and the password they will do it with.
          *
@@ -3889,6 +4060,36 @@ export interface components {
              * @default false
              */
             simulate_hardware?: boolean;
+            /**
+             * Smtp From
+             * @default
+             */
+            smtp_from?: string;
+            /**
+             * Smtp Host
+             * @default
+             */
+            smtp_host?: string;
+            /**
+             * Smtp Notify
+             * @default
+             */
+            smtp_notify?: string;
+            /**
+             * Smtp Port
+             * @default 587
+             */
+            smtp_port?: number;
+            /**
+             * Smtp Security
+             * @default starttls
+             */
+            smtp_security?: string;
+            /**
+             * Smtp Username
+             * @default
+             */
+            smtp_username?: string;
             /**
              * Sound Bac Cutoff
              * @default /sounds/cutoff.mp3
@@ -4967,6 +5168,36 @@ export interface components {
              * @default false
              */
             simulate_hardware: boolean;
+            /**
+             * Smtp From
+             * @default
+             */
+            smtp_from: string;
+            /**
+             * Smtp Host
+             * @default
+             */
+            smtp_host: string;
+            /**
+             * Smtp Notify
+             * @default
+             */
+            smtp_notify: string;
+            /**
+             * Smtp Port
+             * @default 587
+             */
+            smtp_port: number;
+            /**
+             * Smtp Security
+             * @default starttls
+             */
+            smtp_security: string;
+            /**
+             * Smtp Username
+             * @default
+             */
+            smtp_username: string;
             /**
              * Sound Bac Cutoff
              * @default /sounds/cutoff.mp3
@@ -6539,6 +6770,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DrinkList"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    get__ws_email: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailSettings"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    post__ws_email: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailSave"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailSettings"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    post__ws_email_test: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailTest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Outcome"];
                 };
             };
             /** @description Unprocessable Content */
@@ -8705,6 +9031,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImageSaved"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    post__ws_users_me_receipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Outcome"];
                 };
             };
             /** @description Unprocessable Content */

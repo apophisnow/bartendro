@@ -14,6 +14,8 @@ import type {
   HardwareStatus,
   NetworkStatus,
   NetworkApplyResult,
+  EmailSettings,
+  EmailSave,
   WifiNetwork,
   LiquidLevelState,
   DisplayOptions,
@@ -215,6 +217,59 @@ export async function claimAccount(name: string, password: string, pin = ""): Pr
     body: JSON.stringify({ name, password, ...(pin ? { pin } : {}) }),
   });
   if (!res.ok) throw new Error(await explain(res, `Could not set it up: ${res.status}`));
+  return res.json();
+}
+
+/**
+ * Where this machine sends mail from.
+ *
+ * Its own endpoint rather than three more fields on /ws/options, for the same
+ * reason the network page is: there is a password in here, and a password on
+ * the settings model is a secret handed to the browser on every settings load.
+ * What comes back says whether one is set and never what it is.
+ */
+export async function fetchEmailSettings(): Promise<EmailSettings> {
+  const res = await fetch(`${API_BASE}/ws/email`);
+  if (!res.ok) throw new Error(await explain(res, `Could not read it: ${res.status}`));
+  return res.json();
+}
+
+/** Write it. A blank password is left out: blank means untouched, not cleared. */
+export async function saveEmailSettings(body: Partial<EmailSave>): Promise<EmailSettings> {
+  const res = await fetch(`${API_BASE}/ws/email`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(await explain(res, `Could not save it: ${res.status}`));
+  return res.json();
+}
+
+/**
+ * Send a message that proves the settings work.
+ *
+ * Answers an Outcome rather than throwing on a refusal from the mail server:
+ * every way this fails is a sentence the operator has to read and act on.
+ */
+export async function sendTestEmail(to: string): Promise<Outcome> {
+  const res = await fetch(`${API_BASE}/ws/email/test`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ to }),
+  });
+  if (!res.ok) throw new Error(await explain(res, `Could not send it: ${res.status}`));
+  return res.json();
+}
+
+/** Ask the machine to email you what it has poured you tonight. */
+export async function emailMyEvening(): Promise<Outcome> {
+  const res = await fetch(`${API_BASE}/ws/users/me/receipt`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}",
+  });
+  if (res.status === 403) throw new Error("Your PIN first");
+  if (!res.ok) throw new Error(await explain(res, `Could not send it: ${res.status}`));
   return res.json();
 }
 

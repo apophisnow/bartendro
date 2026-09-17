@@ -422,6 +422,18 @@ class SystemOptions(BaseModel):
     max_ingredient_ml: int = 120
     #: Whether the settings page offers the set-up and diagnosis tools.
     show_advanced_tools: bool = False
+    #: Where the machine sends mail from. `smtp_password` is deliberately not
+    #: here, for the same reason the two wifi passwords below are not: this
+    #: model is what /ws/options answers with, so a field on it is a secret
+    #: handed to the browser on every settings load. GET /ws/email reports
+    #: whether one is set instead, and POST /ws/email is the only path that
+    #: writes it.
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_security: str = "starttls"
+    smtp_username: str = ""
+    smtp_from: str = ""
+    smtp_notify: str = ""
     wifi_mode: str = "ap"
     wifi_ssid: str = ""
     wifi_hidden: bool = False
@@ -438,6 +450,52 @@ class SystemOptions(BaseModel):
     # the other half: the network page writes them through POST /ws/network,
     # which is the only path that has ever set them, and /ws/options now
     # refuses a key it should never have been carrying.
+
+
+class EmailSettings(BaseModel):
+    """Where this machine sends mail from, as a screen may see it.
+
+    The password is not here and never comes back -- `password_set` is what a
+    form needs to show a placeholder rather than an empty box. Same shape and
+    the same reasoning as NetworkStatus two models up.
+    """
+
+    host: str = ""
+    port: int = 587
+    security: Literal["starttls", "ssl", "none"] = "starttls"
+    username: str = ""
+    #: Whether a password is set. Never what it is.
+    password_set: bool = False
+    #: What the machine sends as. Blank falls back to the username.
+    sender: str = ""
+    #: Where a notice about the machine goes. Blank is a bar that would rather
+    #: not be emailed.
+    notify: str = ""
+    #: Whether anything can be sent at all, which is the host being set.
+    configured: bool = False
+
+
+class EmailSave(BaseModel):
+    """Email settings to write. Anything not sent is left alone."""
+
+    host: str = ""
+    port: int = 587
+    security: Literal["starttls", "ssl", "none"] = "starttls"
+    username: str = ""
+    #: Blank leaves whatever is stored, for the reason every other secret here
+    #: works that way: the machine never sends the current one back, so a form
+    #: cannot tell an untouched field from a deliberately emptied one.
+    password: str = ""
+    #: Which it says out loud instead.
+    clear_password: bool = False
+    sender: str = ""
+    notify: str = ""
+
+
+class EmailTest(BaseModel):
+    """Somewhere to send a message that proves the settings work."""
+
+    to: str = ""
 
 
 class OptionsResponse(BaseModel):

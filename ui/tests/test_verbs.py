@@ -41,6 +41,9 @@ READS = {
     '/ws/display-options',
     '/ws/download/bartendro.db',
     '/ws/drinks',
+    # Says where the machine sends mail from, and whether a password is set --
+    # never what it is. Sending anything is POST /ws/email/test.
+    '/ws/email',
     '/ws/glass-types',
     '/ws/glasses',
     '/ws/ingredients',

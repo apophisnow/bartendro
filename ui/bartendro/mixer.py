@@ -647,6 +647,12 @@ class Mixer(object):
             log.info("dispenser %d level: %d (low: %d out: %d, stored: %d)"
                      % (i, level, low_threshold, out_threshold, dispenser.level_state))
 
+            # What the sweep is about to overwrite, so the bar can be told a
+            # bottle went low or empty. The same notice the count sends where
+            # the sensors are off -- see levels.announce, which decides what is
+            # worth saying so that the two paths cannot disagree about it.
+            was = dispenser.level_state
+
             if level <= out_threshold:
                 ll_state = LEVEL_OUT
                 if dispenser.level_state != LEVEL_OUT:
@@ -666,6 +672,8 @@ class Mixer(object):
                     clear_cache = True
 
                 dispenser.level_state = LEVEL_OK
+
+            levels.announce(dispenser, was)
 
         db.session.commit()
 

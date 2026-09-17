@@ -31,9 +31,10 @@ def test_every_setting_has_a_default():
 #: a field quietly missing from the response model and a field kept out of it
 #: on purpose look identical from here.
 #:
-#: Both are set through POST /ws/network, and GET /ws/network answers whether
-#: each is set without saying what it is.
-NEVER_HANDED_BACK = {'wifi_passwd', 'ap_passwd'}
+#: The wifi pair are set through POST /ws/network and the mail one through
+#: POST /ws/email, and each of those endpoints answers whether a password is
+#: set without saying what it is.
+NEVER_HANDED_BACK = {'wifi_passwd', 'ap_passwd', 'smtp_password'}
 
 
 def test_every_default_is_a_setting():

@@ -2,6 +2,7 @@ import {
   BarChart3,
   Database,
   Droplet,
+  Mail,
   Nfc,
   Smartphone,
   Sparkles,
@@ -98,6 +99,12 @@ export const SECTIONS: Section[] = [
     icon: Wifi,
     title: "Network",
     detail: "Run its own hotspot, or join your wifi.",
+  },
+  {
+    to: "/admin/email",
+    icon: Mail,
+    title: "Email",
+    detail: "A mail server, so the machine can say the gin has gone.",
   },
   {
     to: "/admin/levels",
