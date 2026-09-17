@@ -56,12 +56,13 @@ import { SwitchRow } from "@/components/OptionRows";
 import { useUnits } from "@/hooks/useUnits";
 import VolumeInput from "@/components/VolumeInput";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Input, FIELD_CLASS } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import Waiting from "@/components/Waiting";
 import PageShell from "@/components/PageShell";
+import { cn } from "@/lib/utils";
 
 const COLLAPSED_KEY = "barbot.ingredientTree.collapsed";
 
@@ -82,9 +83,6 @@ const EMPTY_INGREDIENT: Partial<Ingredient> = {
   substitute_rank: 0,
   exclude_from_shots: false,
 };
-
-const INPUT_CLASS =
-  "flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
 
 /** Collapse state is a convenience, so a browser that refuses storage is fine. */
 function readCollapsed(): Set<number> {
@@ -434,7 +432,7 @@ export default function IngredientsPage() {
         <div className="flex flex-wrap items-center gap-2 rounded-md border bg-muted px-3 py-2">
           <span className="text-sm font-medium">{selected.size} selected</span>
           <select
-            className={`${INPUT_CLASS} ml-auto w-auto`}
+            className={`${FIELD_CLASS} ml-auto w-auto`}
             value=""
             onChange={(e) => {
               const parentId = Number(e.target.value);
@@ -697,7 +695,7 @@ function Editor({
         <Label htmlFor="ing-parent">Filed under</Label>
         <select
           id="ing-parent"
-          className={INPUT_CLASS}
+          className={FIELD_CLASS}
           value={editing.parent_id ?? ROOT}
           onChange={(e) => onFileUnder(Number(e.target.value))}
         >
@@ -879,7 +877,7 @@ function MixEditor({
                     value={component.parts}
                     aria-label={`Share of ${item?.name ?? "this component"}`}
                     onChange={(e) => set(index, { parts: Number(e.target.value) })}
-                    className="h-9 w-20 rounded-md border border-input bg-transparent px-2 text-right text-base shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    className={cn(FIELD_CLASS, "w-20 px-2 text-right")}
                   />
                   <span className="text-xs text-muted-foreground">
                     {total > 0 ? `${Math.round((component.parts / total) * 100)}%` : "parts"}
@@ -1016,7 +1014,7 @@ function ParentSelect({
 }) {
   return (
     <select
-      className={`${INPUT_CLASS} min-w-40 flex-1`}
+      className={`${FIELD_CLASS} min-w-40 flex-1`}
       value={value}
       aria-label="Component"
       onChange={(e) => onChange(Number(e.target.value))}
@@ -1048,7 +1046,7 @@ function IngredientFields({
           autoFocus={autoFocus}
           value={editing.name_pattern ?? editing.name ?? ""}
           onChange={(e) => set({ name_pattern: e.target.value, name: e.target.value })}
-          className={INPUT_CLASS}
+          className={FIELD_CLASS}
         />
         {/* Braces mark words a short label can do without. The machine works
             out both forms; nothing else ever sees a brace. */}
@@ -1062,7 +1060,7 @@ function IngredientFields({
           type="text"
           value={editing.brand || ""}
           onChange={(e) => set({ brand: e.target.value })}
-          className={INPUT_CLASS}
+          className={FIELD_CLASS}
         />
       </Field>
       <Field label="Description">
@@ -1070,7 +1068,7 @@ function IngredientFields({
           value={editing.desc || ""}
           onChange={(e) => set({ desc: e.target.value })}
           rows={2}
-          className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          className={cn(FIELD_CLASS, "h-auto py-2")}
         />
       </Field>
       {/* What a bottle of it holds and what it cost. Two numbers and a
@@ -1091,7 +1089,7 @@ function IngredientFields({
             min={0}
             value={editing.bottle_cost ?? 0}
             onChange={(bottle_cost) => set({ bottle_cost })}
-            className={INPUT_CLASS.replace("w-full", "w-24")}
+            className={FIELD_CLASS.replace("w-full", "w-24")}
           />
         </Field>
         {(editing.bottle_ml ?? 0) > 0 && (editing.bottle_cost ?? 0) > 0 && (
@@ -1109,7 +1107,7 @@ function IngredientFields({
             max={100}
             value={editing.abv ?? 0}
             onChange={(abv) => set({ abv })}
-            className={INPUT_CLASS.replace("w-full", "w-24")}
+            className={FIELD_CLASS.replace("w-full", "w-24")}
           />
         </Field>
         {/* What kind of bottle it is, which is the shelf's answer, and what
@@ -1128,7 +1126,7 @@ function IngredientFields({
               // something that has gone back to being pourable.
               set(was === is ? { type } : { type, external: is });
             }}
-            className={INPUT_CLASS.replace("w-full", "")}
+            className={FIELD_CLASS.replace("w-full", "")}
           >
             {Object.entries(INGREDIENT_TYPES).map(([val, label]) => (
               <option key={val} value={val}>
@@ -1141,7 +1139,7 @@ function IngredientFields({
           <select
             value={editing.character ?? 0}
             onChange={(e) => set({ character: Number(e.target.value) })}
-            className={INPUT_CLASS.replace("w-full", "")}
+            className={FIELD_CLASS.replace("w-full", "")}
           >
             {Object.entries(INGREDIENT_CHARACTERS).map(([val, label]) => (
               <option key={val} value={val}>

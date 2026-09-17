@@ -27,6 +27,8 @@ import {
 } from "lucide-react";
 import Waiting from "@/components/Waiting";
 import PageShell from "@/components/PageShell";
+import { FIELD_CLASS } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 
 /**
  * The machine, as opposed to the drinks.
@@ -228,7 +230,7 @@ export default function SettingsPage() {
                 await commit("currency_symbol", e.target.value || "$");
                 reloadDisplay();
               }}
-              className="flex h-9 w-16 shrink-0 rounded-md border border-input bg-transparent px-3 py-1 text-center text-base shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              className={cn(FIELD_CLASS, "w-16 shrink-0 text-center")}
             />
           </div>
         </CardContent>

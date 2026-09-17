@@ -40,7 +40,7 @@ import ImagePicker from "@/components/ImagePicker";
 import Thumb from "@/components/Thumb";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
+import { Input, FIELD_CLASS } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
@@ -513,7 +513,7 @@ export default function DrinksPage() {
                     id="r-style"
                     value={draft.style_id ?? 0}
                     onChange={(e) => patch({ style_id: Number(e.target.value) })}
-                    className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    className={FIELD_CLASS}
                   >
                     <option value={0}>Unfiled</option>
                     {styles.map((s) => (

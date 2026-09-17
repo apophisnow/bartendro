@@ -5,6 +5,8 @@ import { useUnits } from "@/hooks/useUnits";
 import { alsoIn, formatVolume } from "@/lib/units";
 import { Check } from "lucide-react";
 import HintButton from "@/components/HintButton";
+import { FIELD_CLASS } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 
 export function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -73,7 +75,7 @@ export function NumberRow({
         onChange={onChange}
         onCommit={onCommit}
         step={step}
-        className="flex h-9 w-24 shrink-0 rounded-md border border-input bg-transparent px-3 py-1 text-right text-base shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        className={cn(FIELD_CLASS, "w-24 shrink-0 text-right")}
       />
     </div>
   );

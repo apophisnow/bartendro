@@ -1,13 +1,11 @@
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Input, FIELD_CLASS } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 import { ROOT, pathOf } from "@/lib/ingredientTree";
 import { categoriesToCreate, type Proposal } from "@/lib/tidyNames";
 import type { Ingredient } from "@/types";
-
-const SELECT_CLASS =
-  "h-9 rounded-md border border-input bg-transparent px-2 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
 
 /** Where a row would be filed: an existing category, a new one, or nowhere. */
 type Destination = { kind: "root" } | { kind: "id"; id: number } | { kind: "new"; name: string };
@@ -182,7 +180,9 @@ export default function TidyNamesPanel({
                 />
                 <span className="text-xs text-muted-foreground">under</span>
                 <select
-                  className={SELECT_CLASS}
+                  // Sized like the name box beside it rather than filling the
+                  // row: the two sit together on one line.
+                  className={cn(FIELD_CLASS, "w-auto min-w-44 flex-1")}
                   disabled={off}
                   aria-label={`Category for ${p.from}`}
                   value={where.get(p.id) ?? "root:"}

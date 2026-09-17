@@ -9,7 +9,7 @@ import { useStatus } from "@/context/StatusContext";
 import Thumb from "@/components/Thumb";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Input, FIELD_CLASS } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
@@ -26,9 +26,6 @@ import {
 import { TriangleAlert, CircleSlash, Hand } from "lucide-react";
 import Waiting from "@/components/Waiting";
 import PageShell from "@/components/PageShell";
-
-const SELECT_CLASS =
-  "flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
 
 /**
  * Pour a whole pitcher of one recipe.
@@ -161,7 +158,7 @@ export default function BatchPage() {
               {drink && <Thumb item={drink} size={40} />}
               <select
                 id="batch-recipe"
-                className={SELECT_CLASS}
+                className={FIELD_CLASS}
                 value={drinkId}
                 onChange={(e) => setDrinkId(Number(e.target.value))}
               >

@@ -4,7 +4,7 @@ import { CupSoda, Trash2, Watch } from "lucide-react";
 import { listTags, enrolBand, retireTag, fetchUsers, watchScans } from "@/api";
 import type { Tag, UserAccount } from "@/types";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Input, FIELD_CLASS } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   AlertDialog,
@@ -110,7 +110,7 @@ export default function TagsPage() {
           <label className="block space-y-1">
             <span className="text-sm font-medium">Whose</span>
             <select
-              className="border-input h-9 w-full rounded-md border bg-transparent px-3 text-base"
+              className={FIELD_CLASS}
               value={wearer}
               onChange={(e) => setWearer(Number(e.target.value))}
             >
