@@ -157,8 +157,8 @@ def test_a_bar_that_did_not_ask_is_not_emailed(client, configured, post):
     assert post == []
 
 
-def test_pouring_from_a_machine_with_no_mail_server_still_works(client,
-                                                               options, post):
+def test_pouring_from_a_machine_with_no_mail_server_still_works(
+        client, options, post):
     """The whole of what a bar with no SMTP settings should notice."""
     from bartendro import levels
 
