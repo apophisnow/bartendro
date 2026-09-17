@@ -1,8 +1,8 @@
 # Building a Bartendro SD card
 
 The card is stock Raspberry Pi OS plus a provisioning script. There is no
-custom image to build: flash the official OS, boot it, run
-`scripts/provision.sh`.
+custom image to build: flash the official OS, boot it, and point
+`scripts/bootstrap.sh` at it from your laptop.
 
 Tested target: **Raspberry Pi OS 64-bit, Bookworm or newer**. The server needs
 Python 3.11+, which rules out the old Raspbian images the original Bartendro
@@ -12,12 +12,12 @@ shipped on.
 
 ## 1. Flash the card
 
-### Use Raspberry Pi Imager if you can
+### Raspberry Pi Imager, if it works for you
 
 balenaEtcher writes the image faithfully but it **cannot pre-configure the
-OS**. Raspberry Pi Imager can, and that matters here: since Bookworm there is
-no default `pi` user and SSH is off, so a card flashed with Etcher boots with
-no way in except a monitor and keyboard.
+OS**. Imager can, and that matters here: since Bookworm there is no default
+`pi` user and SSH is off, so a card flashed with Etcher boots with no way in
+except a monitor and keyboard.
 
 In Imager, pick *Raspberry Pi OS (64-bit)*, then open the settings gear before
 writing and set:
@@ -27,28 +27,26 @@ writing and set:
 - **enable SSH**
 - your wifi network — the Pi needs internet to install packages
 
-### If you are using balenaEtcher
+### `scripts/flash-card.sh`, if it does not
 
-Flash *Raspberry Pi OS (64-bit)*, then before ejecting, add two files to the
-small `bootfs` partition that appears on your desktop:
+Imager 2.0.11.1 segfaults partway through writing on macOS 26, which is why
+this script exists. It does the same job with `dd` and a `custom.toml`, and
+unlike the GUI it is repeatable:
 
-1. An empty file named `ssh` (no extension) — turns SSH on.
-2. `userconf.txt`, one line, with a password hash you generate:
+```sh
+./scripts/flash-card.sh ~/Downloads/raspios-arm64-lite.img.xz disk3
+```
 
-   ```sh
-   echo "karl:$(echo 'yourpassword' | openssl passwd -6 -stdin)" > /Volumes/bootfs/userconf.txt
-   ```
-
-That gets you a login. For the network, plug the Pi into **ethernet** for
-provisioning — configuring wifi by hand on Bookworm means hand-writing a
-NetworkManager profile, and you are about to install a UI that does exactly
-that for you.
+Run it with no disk argument and it lists the removable disks actually attached
+rather than letting you guess — card device numbers shift between insertions.
+It prompts for the password and writes a hash to the card, never the plaintext.
+macOS only.
 
 ### If the customisation does not take
 
 `custom.toml` is only read once, by a first-boot hook (`init=.../firstboot` in
 `cmdline.txt`). If the card has been booted before, that hook is already gone
-and the file is ignored silently -- you get the interactive setup wizard
+and the file is ignored silently — you get the interactive setup wizard
 instead. Two ways to tell a card has already booted:
 
 ```sh
@@ -57,47 +55,62 @@ diskutil list external                             # rootfs grown past ~2.4 GB
 ```
 
 The fix is to reflash rather than to edit `custom.toml`, which will not be
-re-read. If you would rather just finish setting the machine up by hand at the
+re-read. If you would rather finish setting the machine up by hand at the
 console, see *Configuring wifi and SSH by hand* below.
 
 ---
 
-## 2. First boot and copy the code
+## 2. One command from your laptop
+
+Once the Pi boots, is on the network and answers SSH, everything else is one
+command:
 
 ```sh
-ssh karl@bartendro.local        # or the IP from your router
+./scripts/bootstrap.sh                     # bartendro@bartendro.local
+./scripts/bootstrap.sh pi@10.42.10.40      # somewhere else
+SOFTWARE_ONLY=1 ./scripts/bootstrap.sh     # bench, no router board wired
+```
+
+It records the host key, checks sudo, copies this repo to `/opt/bartendro`,
+runs `provision.sh` on the Pi, builds the frontend **on your laptop** and
+rsyncs it over, reboots for the I2C and UART changes, and then waits for
+`/ws/status` to answer 200 before it says Ready. If the server is not healthy
+it prints the last 25 lines of the log rather than claiming success.
+
+Safe to re-run: it is the ordinary way to push a change to a machine.
+
+Everything below is what that command does, for when you want to do a piece of
+it by hand or work out why it did not.
+
+---
+
+## 3. The long way round
+
+```sh
+ssh bartendro@bartendro.local        # or the IP from your router
 
 sudo mkdir -p /opt/bartendro
 sudo chown "$USER" /opt/bartendro
 git clone <your-bartendro-remote> /opt/bartendro
 ```
 
-The script works from wherever the repo lives — `/opt/bartendro` is just the
-path the shipped nginx and systemd files assume, and the script rewrites them
-to match if you put it elsewhere.
+`/opt/bartendro` is only the path the shipped Caddy and systemd files assume;
+`provision.sh` rewrites them to wherever the repo actually is.
 
----
-
-## 3. Build and copy the frontend
-
-The UI is a separate repo (`barbot`) and is built on your laptop, not on the
-Pi — installing a Node toolchain on the robot is not worth it.
-
-On your laptop:
+The frontend is built on your laptop rather than on the Pi — installing a Node
+toolchain on the robot is not worth it. It lives in `frontend/` in this repo:
 
 ```sh
-cd ~/repos/barbot
+cd frontend
 npm ci
 npm run build
-rsync -av dist/ karl@bartendro.local:/opt/bartendro/www/
+rsync -av dist/ bartendro@bartendro.local:/opt/bartendro/www/
 ```
 
-Re-run those last two lines any time you change the frontend. Nothing needs
-restarting — nginx serves the files straight off disk.
+`./scripts/deploy.sh --ui` does those last two lines. Nothing needs restarting
+— Caddy serves the files straight off disk.
 
----
-
-## 4. Provision
+Then, on the Pi:
 
 ```sh
 cd /opt/bartendro
@@ -109,16 +122,83 @@ It is idempotent, so re-run it after pulling new code. What it does:
 
 | Step | Why |
 |---|---|
-| Installs nginx, memcached, avahi, NetworkManager, i2c-tools | Runtime |
+| Installs Caddy, memcached, avahi, NetworkManager, i2c-tools, sqlite3 | Runtime |
+| Adds Caddy's own apt repository if Debian has no package for it | Bookworm does not always carry one |
 | `dtparam=i2c_arm=on`, `enable_uart=1` | The buses that pour drinks |
-| Strips `console=serial0` from `cmdline.txt` | A login console on that UART fights the router board for the port |
+| Strips `console=serial0` from `cmdline.txt`, disables `serial-getty` | A login console on that UART fights the router board for the port |
 | Installs `uv` and syncs Python deps | Flask 3 / SQLAlchemy 2 stack |
 | Picks `RPi.GPIO` **or** `rpi-lgpio` | See *Pi 5* below |
-| Creates `bartendro.db`, runs `alembic upgrade head` | Schema |
-| Installs an nginx site and a `bartendro` systemd unit | Replaces the old restartd setup |
-| Sets the hostname to `bartendro` | Makes `bartendro.local` resolve |
+| Creates `bartendro.db`, backs up any existing one, runs `alembic upgrade head` | Schema |
+| Writes `/etc/caddy/Caddyfile` and every address the machine answers on | See *https* below |
+| Disables nginx if an older provisioning left it holding port 80 | Two servers cannot both have it |
+| Installs a `bartendro` systemd unit | Replaces the old restartd setup |
+| Sets the hostname to `bartendro`, unless somebody chose another | Makes `bartendro.local` resolve |
 
 The reboot is not optional — the I2C and UART changes only take effect then.
+
+---
+
+## 4. https, and why the phone needs it
+
+Chrome offers Web NFC to a secure context and nothing else, so **reading a
+glass with a phone means https**. There is no public name to get a real
+certificate for, and the machine spends half its life serving its own wifi with
+no route to a certificate authority — so Caddy runs an authority of its own,
+issues twelve hours at a time and renews itself. Nothing expires quietly two
+years from now.
+
+Plain http is served as plain http, deliberately: Caddy's redirect to https is
+switched off, because a browser that has not been taught to trust this
+machine's authority meets a full-page warning, and that would be the first
+thing every guest saw.
+
+The one thing you do by hand, once per phone, is teach it to trust that
+authority:
+
+```
+http://bartendro.local/bartendro-ca.crt
+```
+
+then **Settings → Security → Encryption & credentials → Install a certificate
+→ CA certificate**. The glasses page can then read tags with the phone looking
+at it.
+
+`provision.sh` writes the addresses the machine answers on into
+`/etc/default/bartendro-caddy`. A browser opening `https://10.0.0.1/` sends no
+server name — there is no name to send — so the certificate has to exist before
+the connection does, which is why they are spelled out rather than issued on
+demand. **Re-run `provision.sh` after the machine moves to a network you want
+to reach it by address on.**
+
+---
+
+## 5. Nobody can log in yet
+
+The machine ships with no administrator password rather than with one everybody
+knows. Open it in a browser and the first thing it does is ask you to make one:
+
+```
+http://bartendro.local/        (on a normal network)
+http://10.0.0.1/               (when serving its own wifi)
+```
+
+The first browser to ask claims the machine for thirty minutes, so two people
+opening a brand new Bartendro at once do not both end up an administrator.
+
+---
+
+## 6. Choose how it joins the network
+
+Log in and go to **Admin → Network**. Two modes:
+
+- **Own hotspot** — broadcasts `bartendro`, and the machine is at `10.0.0.1`.
+  This is the party mode: no infrastructure needed.
+- **Join an existing network** — sits on your wifi like anything else. Reach it
+  at `bartendro.local`.
+
+Switching to a network is probationary: if it cannot get an IP within 45
+seconds it puts the hotspot back automatically, so a mistyped password cannot
+strand a headless machine.
 
 ---
 
@@ -148,20 +228,21 @@ rather than the SoC. `provision.sh` detects the board and installs `rpi-lgpio`
 instead, which provides the same `RPi.GPIO` import, so no code changes. The
 serial and I2C paths that actually pour drinks are unaffected either way.
 
----
+### The tag reader
 
-## 5. Choose how it joins the network
+A USB reader is a keyboard as far as Linux is concerned, and it types the tag
+number followed by Enter. `bartendro/scanner.py` finds it by name and grabs the
+device, so tags do not land in whatever has focus. Readers name themselves
+badly — one calls itself `ARM CM0 USB HID Keyboard` and says nothing about
+RFID — so if yours is not found, put its name in `/etc/default/bartendro`:
 
-Log in at `http://bartendro.local/` and go to **Network**. Two modes:
+```sh
+BARTENDRO_SCANNER_NAME="ARM CM0 USB HID Keyboard"
+```
 
-- **Own hotspot** — broadcasts `bartendro`, and the machine is at `10.0.0.1`.
-  This is the party mode: no infrastructure needed.
-- **Join an existing network** — sits on your wifi like anything else. Reach it
-  at `bartendro.local`.
-
-Switching to a network is probationary: if it cannot get an IP within 45
-seconds it puts the hotspot back automatically, so a mistyped password cannot
-strand a headless machine.
+`journalctl -u bartendro -b | grep -i "tag reader"` says which it picked, or
+that it found none. A machine with no reader still works; tags are typed in
+instead.
 
 ---
 
@@ -193,7 +274,7 @@ hostname -I
 ```
 
 `nmcli device status` should report `wlan0  wifi  connected  <your-ssid>`. An
-empty `wifi list` means the radio is still blocked -- check `rfkill list`, and
+empty `wifi list` means the radio is still blocked — check `rfkill list`, and
 set the country code, which is what unblocks it.
 
 These are NetworkManager commands, which is the same stack the Network admin
@@ -206,7 +287,8 @@ page drives, so getting this far also confirms that page will work.
 ```sh
 systemctl status bartendro
 journalctl -u bartendro -f
-sudo nginx -t
+sudo caddy validate --config /etc/caddy/Caddyfile
+journalctl -u caddy -n 50
 ```
 
 **Server will not start, complains about the router board.** Check the serial
@@ -222,5 +304,16 @@ sudo BARTENDRO_SOFTWARE_ONLY=1 uv run --no-sync python bartendro_server.py --sof
 --now NetworkManager`. On an image that still uses `dhcpcd`, the two conflict —
 NetworkManager must be the one in charge.
 
-**Frontend loads but every API call 502s.** nginx is up and Flask is not:
+**Frontend loads but every API call fails.** Caddy is up and Flask is not:
 `journalctl -u bartendro -n 50`.
+
+**The browser warns about the certificate.** Expected until the phone or laptop
+has been taught this machine's authority — see *https* above. Plain http keeps
+working; what it costs is Web NFC, so the glasses page cannot scan with that
+phone.
+
+**A page is served but the API 404s, or an admin page reloads to nothing.**
+Caddy serves the React build for everything it does not proxy, and proxies
+`/ws/*` and `/static/*` to Flask on 8080. If those stopped agreeing about where
+the repo lives, re-run `provision.sh`, which rewrites the Caddyfile from
+`scripts/Caddyfile` with the real path.

@@ -125,17 +125,25 @@ fi
 echo "    provisioned"
 
 # --- 5. hardware mode --------------------------------------------------------
+#
+# Nothing to do, which is the fix. This wrote /etc/default/bartendro with `>`,
+# from both branches of a test whose two halves set the identical value -- so
+# the choice did nothing, and the write undid two things that were not its to
+# undo. `provision.sh` creates that file once and then leaves it alone, on
+# purpose, so a redeploy cannot silently flip a bench machine back into
+# hardware mode. And README tells operators to put BARTENDRO_SCANNER_NAME in
+# it, which every run of this script then deleted.
+#
+# Simulation is a setting on the machine now, and the server falls back to it
+# on its own when no router board answers -- so a bench needs nothing said
+# here. SOFTWARE_ONLY is kept as an argument because it is what somebody
+# reaches for, and it says so rather than pretending to act.
 
-say "Setting hardware mode"
 if [ "$SOFTWARE_ONLY" = "1" ]; then
-    # Not forced here any more: it is a setting now, and the server falls back
-    # to simulation on its own when no router board answers. Forcing it in the
-    # environment would leave that setting unable to turn it off.
-    run_root "sh -c 'echo BARTENDRO_SOFTWARE_ONLY=0 > /etc/default/bartendro'"
-    echo "    software-only: the UI runs, drinks are simulated"
-else
-    run_root "sh -c 'echo BARTENDRO_SOFTWARE_ONLY=0 > /etc/default/bartendro'"
-    echo "    hardware mode: a router board must be wired up"
+    say "Bench machine"
+    echo "    nothing to set: with no router board answering, the server"
+    echo "    simulates the pumps on its own. Turn it off for good under"
+    echo "    Admin -> Settings once a board is wired up."
 fi
 
 # --- 6. frontend -------------------------------------------------------------

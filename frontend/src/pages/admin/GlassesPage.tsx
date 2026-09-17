@@ -46,9 +46,11 @@ import Avatar from "@/components/Avatar";
  * otherwise the first person to pick up glass 7 next week would be served as
  * last week's Karl.
  *
- * Retiring is almost always what is wanted over removing. A retired glass stays
- * out of circulation and keeps the pours that went into it; a removed one
- * leaves them pointing at nothing.
+ * Writing a glass off is almost always what is wanted over removing it. One
+ * written off stays out of circulation and keeps the pours that went into it;
+ * a removed one leaves them pointing at nothing. Both of those used to be the
+ * same bit, which is why the word here was "retired" -- a glass in the sink and
+ * a broken one were indistinguishable until `service` split them.
  */
 
 /**

@@ -41,11 +41,10 @@ if [ "$DO_API" = 1 ]; then
     ( cd "$REPO" && git describe --always --dirty 2>/dev/null || git rev-parse --short HEAD 2>/dev/null || echo "[unknown]" ) > "$REPO/ui/version.txt"
 
     say "Syncing the backend to $PI:$REMOTE"
-    # No --delete, and the database, logs and venv are excluded: the copies on
-    # the robot are the real ones. .venv in particular is built for the Pi's
-    # architecture and must never be overwritten from a laptop.
-    # frontend/ is excluded: the Pi has no Node and never builds it. Only the
-    # output goes over, into www/, in the --ui half below.
+    # .venv is built for the Pi's architecture and must never be overwritten
+    # from a laptop. frontend/ is excluded too: the Pi has no Node and never
+    # builds it -- only the output goes over, into www/, in the --ui half below.
+    #
     # --delete, so a file removed from the repo goes from the robot too. Without
     # it a deleted migration lingers and alembic tries to replay a chain that no
     # longer exists. Everything the robot owns rather than receives is excluded,

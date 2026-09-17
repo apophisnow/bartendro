@@ -17,8 +17,9 @@ User=root
 ExecStart=/usr/local/bin/uv run --no-sync python bartendro_server.py --host 127.0.0.1 --port 8080
 Restart=always
 RestartSec=5
-# The old setup used restartd to poll for a dead process; systemd does that
-# properly, so restartd and scripts/start_bartendro.sh are no longer needed.
+# The old setup polled for a dead process with restartd and a shell script that
+# hardcoded somebody's home directory. systemd does this properly, so both are
+# gone rather than merely unused.
 
 [Install]
 WantedBy=multi-user.target

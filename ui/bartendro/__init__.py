@@ -56,7 +56,10 @@ app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 db = SQLAlchemy(app)
 
 login_manager = LoginManager()
-login_manager.login_view = "/admin/login"
+# No login_view. It named "/admin/login", a URL that has not existed for some
+# time -- and it would not be used if it did: `auth.unauthorized` is registered
+# as the handler and raises 401 rather than redirecting anywhere, because
+# logging in is POST /ws/session and the frontend looks for the status code.
 login_manager.setup_app(app)
 
 # Import models
