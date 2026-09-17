@@ -405,12 +405,24 @@ export async function deleteGlassType(id: number): Promise<void> {
 /**
  * Move a glass on or off the shelf, by the tag rather than by a row id --
  * somebody clearing a table has a tray of glasses and one hand free.
+ *
+ * `enter` says the tag is a glass the bar has not seen. Without it the machine
+ * refuses an unknown number rather than making one into stock: it cannot tell
+ * what an unseen tag is stuck to, and a new glass, a wristband, a bottle and a
+ * travelcard all arrive looking the same. `type_id` is the shape somebody said
+ * it was, which is where its capacity comes from.
  */
-export async function setGlassService(nfc_uid: string, service: string): Promise<Glass> {
+export async function setGlassService(
+  nfc_uid: string,
+  service: string,
+  entering?: { type_id: number }
+): Promise<Glass> {
   const res = await fetch(`${API_BASE}/ws/glasses/service`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ nfc_uid, service }),
+    body: JSON.stringify(
+      entering ? { nfc_uid, service, enter: true, type_id: entering.type_id } : { nfc_uid, service }
+    ),
   });
   if (!res.ok) throw new Error(await explain(res, `Could not move it: ${res.status}`));
   return res.json();

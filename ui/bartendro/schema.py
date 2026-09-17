@@ -1324,6 +1324,17 @@ class ServiceScan(BaseModel):
     nfc_uid: str
     #: One of "in", "washing", "gone".
     service: str
+    #: Whether a tag the machine has never seen is a glass. False refuses it,
+    #: which is the default, because a number nobody has entered says nothing
+    #: about what it is stuck to -- a new glass, a wristband, a bottle, or a
+    #: travelcard in somebody's back pocket all read the same. Somebody has to
+    #: look at the thing and say.
+    enter: bool = False
+    #: The shape it is, for one being entered. 0 is a glass nobody has
+    #: measured, which is a real answer for a bar that keeps no shapes -- and
+    #: the reason this is asked for at all is that a glass entered without one
+    #: can never have a pour refused for being too big.
+    type_id: int = 0
 
 
 class GlassDraft(BaseModel):

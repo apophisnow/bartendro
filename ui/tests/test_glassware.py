@@ -174,11 +174,76 @@ def test_a_broken_glass_can_come_back_too(bar):
     assert scan_service(bar, '04A224B1', 'in').get_json()['service'] == 'in'
 
 
-def test_a_tag_nobody_entered_is_entered_as_it_goes(bar):
-    """Glasses come back from a party in a crate, and stopping to ask which of
-    them are new would make this slower than the list it replaces."""
-    assert scan_service(bar, 'DEADBEEF', 'washing').status_code == 200
+def test_a_tag_nobody_entered_is_not_quietly_made_into_stock(bar):
+    """The machine cannot tell what an unseen number is stuck to.
+
+    A new glass, a wristband, a bottle and a travelcard in somebody's back
+    pocket all arrive here identically. This used to enter one as it went, so
+    one of those was quietly becoming a glass.
+    """
+    refused = scan_service(bar, 'DEADBEEF', 'washing')
+    assert refused.status_code == 404
+    assert db.session.query(Glass).count() == 0
+
+
+def test_saying_it_is_a_glass_enters_it(bar):
+    """Somebody has looked at the thing. That is what `enter` is."""
+    res = bar.post('/ws/glasses/service',
+                   json={'nfc_uid': 'DEADBEEF', 'service': 'washing',
+                         'enter': True})
+    assert res.status_code == 200
+    assert res.get_json()['service'] == 'washing'
     assert db.session.query(Glass).one().nfc_uid == 'DEADBEEF'
+
+
+def test_and_it_is_entered_with_the_shape_they_said(bar):
+    """A glass with no capacity can never have a pour refused for being too
+    big, and nothing ever comes back to measure it. If new glasses have got
+    mixed in with the dirties, this is the moment to enter them properly."""
+    rocks = add_type(bar, 'Rocks', 300)
+    as_staff(bar)
+
+    res = bar.post('/ws/glasses/service',
+                   json={'nfc_uid': 'DEADBEEF', 'service': 'in',
+                         'enter': True, 'type_id': rocks})
+    assert res.status_code == 200
+    assert (res.get_json()['type_name'], res.get_json()['capacity_ml']) \
+        == ('Rocks', 300)
+
+
+def test_a_bar_that_keeps_no_shapes_can_still_enter_one(bar):
+    res = bar.post('/ws/glasses/service',
+                   json={'nfc_uid': 'DEADBEEF', 'service': 'in',
+                         'enter': True})
+    assert res.status_code == 200
+    assert res.get_json()['capacity_ml'] == 0
+
+
+def test_a_shape_that_does_not_exist_is_refused(bar):
+    res = bar.post('/ws/glasses/service',
+                   json={'nfc_uid': 'DEADBEEF', 'service': 'in',
+                         'enter': True, 'type_id': 999})
+    assert res.status_code == 400
+    assert db.session.query(Glass).count() == 0
+
+
+def test_a_wristband_says_so_rather_than_saying_it_is_unknown(bar):
+    """It is not an unknown number. Offering to enter it as a glass would be
+    the machine asking a question it already knows the answer to."""
+    from bartendro.model.tag import Tag
+    from bartendro.model.user import User, ROLE_GUEST
+
+    who = User('sam', ROLE_GUEST, 0)
+    db.session.add(who)
+    db.session.flush()
+    db.session.add(Tag('DEADBEEF', user_id=who.id, created_at=0))
+    db.session.commit()
+
+    for body in ({'nfc_uid': 'DEADBEEF', 'service': 'in'},
+                 {'nfc_uid': 'DEADBEEF', 'service': 'in', 'enter': True}):
+        refused = bar.post('/ws/glasses/service', json=body)
+        assert refused.status_code == 409
+        assert 'wristband' in refused.get_data(as_text=True)
 
 
 def test_somewhere_a_glass_cannot_be(bar):

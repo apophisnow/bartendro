@@ -180,6 +180,9 @@ export default function GlassesPage() {
   //: A glass tapped in add mode that the machine already knows. Held here
   //: until somebody says whether it should take the shape being added.
   const [reshaping, setReshaping] = useState<Glass | null>(null);
+  //: A tag tapped in a service mode that the machine has never seen. Held
+  //: here until somebody says what it is, because the machine cannot tell.
+  const [stranger, setStranger] = useState<{ uid: string; mode: Mode } | null>(null);
   const [simulated, setSimulated] = useState("");
   // Whether the device looking at this page can read a tag itself. Settled
   // once: it cannot change without a reload, and it decides whether this page
@@ -197,6 +200,10 @@ export default function GlassesPage() {
   // Said once and then meant for the rest of the run: a crate of old glasses
   // is not forty dialogs.
   const reshapeAll = useRef(false);
+  //: The shape every unknown tag in this run is to be entered as, once
+  //: somebody has said so. Null until they have, so the first one still asks.
+  //: -1 means "skip them", for a run through a tray of somebody else's tags.
+  const enterAll = useRef<number | null>(null);
 
   const load = useCallback(() => {
     fetchGlasses()
@@ -216,6 +223,7 @@ export default function GlassesPage() {
   const pick = (next: Mode) => {
     running.current = next;
     reshapeAll.current = false;
+    enterAll.current = null;
     setMode(next);
     setTally(0);
   };
@@ -276,7 +284,24 @@ export default function GlassesPage() {
             }
             await createGlass({ nfc_uid: uid, label: "", type_id: now.typeId });
           } else {
-            await setGlassService(uid, now.state);
+            // A tag the machine has never seen is not a glass yet. It could be
+            // a new glass mixed in with the dirties, and it could as easily be
+            // a wristband, a bottle or somebody's travelcard -- the number
+            // looks the same either way, so somebody has to look at the thing.
+            //
+            // Worth stopping for even mid-crate: a glass entered without a
+            // shape has no capacity, the overfill check is silent on one, and
+            // nothing ever comes back to measure it.
+            if (!match) {
+              if (enterAll.current === null) {
+                setStranger({ uid, mode: now });
+                return;
+              }
+              if (enterAll.current < 0) return;
+              await setGlassService(uid, now.state, { type_id: enterAll.current });
+            } else {
+              await setGlassService(uid, now.state);
+            }
           }
           setTally((n) => n + 1);
           load();
@@ -305,6 +330,29 @@ export default function GlassesPage() {
       toast.error((err as Error).message);
     } finally {
       setSaving(false);
+    }
+  };
+
+  /**
+   * Enter the tag being asked about, and mean it for the rest of the run.
+   *
+   * Said once: a tray of dirties with a few new glasses in it is not a dialog
+   * per glass. What it is not is a default -- the first one always asks,
+   * because the question is what the thing in your hand actually is.
+   */
+  const enterStranger = async (typeId: number, said: string) => {
+    const it = stranger;
+    setStranger(null);
+    if (!it || it.mode?.kind !== "service") return;
+    const state = it.mode.state;
+    enterAll.current = typeId;
+    try {
+      await setGlassService(it.uid, state, { type_id: typeId });
+      setTally((n) => n + 1);
+      toast.success(`${said}. The rest of this run will follow.`);
+      load();
+    } catch (err) {
+      toast.error((err as Error).message);
     }
   };
 
@@ -822,6 +870,70 @@ export default function GlassesPage() {
             >
               Clear them
             </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* A tag the machine has never seen, tapped while glasses are being
+          moved on or off the shelf.
+
+          It used to become a glass on the spot, on the grounds that a crate
+          back from a party should not be forty questions. That answered the
+          wrong one: an unseen number says nothing about what it is stuck to,
+          so a wristband or a bottle tapped into a tray of dirties quietly
+          became stock -- and the glass it made had no shape and so no
+          capacity, which is a fact about it for as long as it exists. */}
+      <AlertDialog open={stranger !== null} onOpenChange={(open) => !open && setStranger(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {onlyGlasses ? "What shape is that one?" : "What did you just tap?"}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              Nothing here carries <code className="font-mono">{stranger?.uid}</code>.{" "}
+              {onlyGlasses
+                ? "Tags on this machine are only ever glasses, so it is a new one that got mixed in. Say what shape, so the machine knows how much it holds."
+                : "It could be a new glass that got mixed in — or a wristband, a bottle, or something in somebody’s pocket. If it is a glass, say what shape so the machine knows how much it holds."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+
+          <div className="flex flex-wrap gap-2">
+            {types.map((t) => (
+              <Button
+                key={t.id}
+                size="sm"
+                variant="secondary"
+                onClick={() => void enterStranger(t.id, `Entered as ${t.name}`)}
+              >
+                {t.name}
+                <span className="ml-1.5 text-xs opacity-70">{units.volume(t.capacity_ml)}</span>
+              </Button>
+            ))}
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() =>
+                void enterStranger(
+                  0,
+                  "Entered with no shape. Nothing will measure a pour against it."
+                )
+              }
+            >
+              A glass, shape unknown
+            </Button>
+          </div>
+
+          <AlertDialogFooter>
+            <AlertDialogCancel>Skip this one</AlertDialogCancel>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                enterAll.current = -1;
+                setStranger(null);
+              }}
+            >
+              Skip every tag it does not know
+            </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

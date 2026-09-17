@@ -781,9 +781,22 @@ def ws_glass_service():
     of glasses and one hand free. They pick the state once on the screen and
     then tap, tap, tap -- rather than finding forty rows in a list.
 
-    A tag the machine has never seen is entered as it goes. Glasses come back
-    from a party in a crate, and stopping to ask which of them are new would
-    make this slower than the list it replaces.
+    A tag the machine has never seen is refused unless the caller says it is a
+    glass. This used to enter one as it went, on the grounds that glasses come
+    back from a party in a crate and stopping to ask would make this slower
+    than the list it replaces -- which was answering the wrong question. The
+    machine cannot tell what an unseen number is stuck to. A new glass, a
+    wristband, a bottle and a travelcard in somebody's back pocket all arrive
+    here identically, and one of those was quietly becoming stock.
+
+    And a glass entered that way had no shape and so no capacity, which is a
+    fact about it for as long as it exists: the overfill check is silent on a
+    glass nobody has measured, so a crate tapped straight into service could
+    never have a pour refused for being too big. If new glasses have got mixed
+    in with the dirties, that is exactly the moment to enter them properly.
+
+    So `enter` is somebody having looked at the thing and said. `type_id` is
+    what they said it was.
     """
     change = request.context.json
     uid = normalise(change.nfc_uid)
@@ -792,8 +805,18 @@ def ws_glass_service():
 
     glass = glass_with_tag(uid)
     if glass is None:
+        # A tag that already means something else says so plainly, whether or
+        # not the caller offered to enter it: it is not an unknown number.
         _refuse_a_taken_tag(uid)
-        glass = Glass(uid, '', 0, int(time()))
+        if not change.enter:
+            raise NotFound("Nothing here carries that tag")
+
+        kind = (db.session.get(GlassType, change.type_id)
+                if change.type_id else None)
+        if change.type_id and kind is None:
+            raise BadRequest("No such glass type")
+        glass = Glass(uid, '', kind.capacity_ml if kind else 0, int(time()),
+                      type_id=kind.id if kind else None)
         db.session.add(glass)
         db.session.flush()
 
