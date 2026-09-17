@@ -33,7 +33,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Archive, Nfc, Pencil, Smartphone, Trash2, Undo2 } from "lucide-react";
+import { Archive, CupSoda, Nfc, Pencil, Smartphone, Trash2, Undo2 } from "lucide-react";
 import { nfcSupport, explainNfcFailure, ignoreRepeats, readTags } from "@/lib/webnfc";
 import Avatar from "@/components/Avatar";
 import Waiting from "@/components/Waiting";
@@ -88,8 +88,69 @@ const FOUND = "border-emerald-500 bg-emerald-500/10 animate-pulse";
 //: wins the argument.
 const AVATAR = 40;
 
-/** So a scan can scroll to the glass wherever in the page it has ended up. */
+/** A stable anchor per row, so a scan can light the one it found. */
 const rowId = (id: number) => `glass-${id}`;
+
+/**
+ * What the tag just tapped turned out to be, said in the middle of the screen.
+ *
+ * This was a toast in the bottom corner and a scroll that dragged the list to
+ * the matching row. Both were wrong for the same reason: somebody doing this
+ * is holding a glass and looking up, not reading the bottom of a tablet -- and
+ * a shelf of two hundred glasses is a list nobody wants jumping about under
+ * their thumb to show them a row they did not ask to see.
+ *
+ * So the answer comes to them, in the middle, large enough to read at arm's
+ * length. It does not take the pointer: it is an announcement rather than a
+ * question, and the next tap must land whether or not this one has faded.
+ */
+function ScanAnnounce({
+  glass,
+  volume,
+  onDismiss,
+}: {
+  glass: Glass;
+  volume: (ml: number) => string;
+  onDismiss: () => void;
+}) {
+  return (
+    <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center p-4">
+      <button
+        type="button"
+        onClick={onDismiss}
+        aria-live="polite"
+        className="bg-card pointer-events-auto flex max-w-sm flex-col items-center gap-3 rounded-2xl border-2 border-emerald-500 p-6 text-center shadow-2xl"
+      >
+        {glass.held_by ? (
+          <>
+            <Avatar name={glass.held_by.name} photo={glass.held_by.photo} size={72} />
+            <span className="text-2xl font-bold">{glass.held_by.name}</span>
+            <span className="text-muted-foreground text-sm">
+              is holding {glass.label ? `glass ${glass.label}` : "this one"}
+              {glass.type_name ? ` — ${glass.type_name}` : ""}
+            </span>
+            {/* Only ever set while somebody is holding it, so it sits here
+                rather than below: a glass on the shelf has no drink in it. */}
+            {glass.last_drink && <span className="text-sm">{glass.last_drink}</span>}
+          </>
+        ) : (
+          <>
+            <CupSoda className="text-muted-foreground h-12 w-12" aria-hidden />
+            <span className="text-2xl font-bold">
+              {glass.label ? `Glass ${glass.label}` : "An entered glass"}
+            </span>
+            <span className="text-muted-foreground text-sm">
+              {glass.type_name || "No shape"}
+              {glass.capacity_ml > 0 ? ` — ${volume(glass.capacity_ml)}` : ""}
+              {" · nobody is holding it"}
+            </span>
+          </>
+        )}
+        <span className="text-muted-foreground font-mono text-xs">{glass.nfc_uid}</span>
+      </button>
+    </div>
+  );
+}
 
 /**
  * One glass, wherever it happens to be.
@@ -181,7 +242,10 @@ export default function GlassesPage() {
   const [saving, setSaving] = useState(false);
   const [removing, setRemoving] = useState<Glass | null>(null);
   const [clearing, setClearing] = useState(false);
-  const [recognised, setRecognised] = useState<number | null>(null);
+  // The glass the last tap turned out to be, held whole rather than by id:
+  // the announcement below says what it is, and looking it up again in a list
+  // that reloads underneath it is a lookup that can miss.
+  const [recognised, setRecognised] = useState<Glass | null>(null);
   const [types, setTypes] = useState<GlassType[]>([]);
   const [mode, setMode] = useState<Mode>(null);
   //: How many tags this run of tapping has got through, so somebody holding a
@@ -272,9 +336,8 @@ export default function GlassesPage() {
         // glass you are holding and how a single one gets entered.
         if (!now) {
           if (match) {
-            setRecognised(match.id);
-            toast.success(`That is ${match.label ? `glass ${match.label}` : "an entered glass"}`);
-            setTimeout(() => setRecognised(null), 2500);
+            setRecognised(match);
+            setTimeout(() => setRecognised(null), 4000);
           } else {
             setDraft({ id: null, nfc_uid: uid, label: "", capacity_ml: "350" });
           }
@@ -411,15 +474,6 @@ export default function GlassesPage() {
     setReading(false);
   };
 
-  // A glass the machine knows is somewhere in a list that may be long and may
-  // be scrolled past. Saying "that is glass 7" off screen is saying nothing.
-  useEffect(() => {
-    if (recognised === null) return;
-    document
-      .getElementById(rowId(recognised))
-      ?.scrollIntoView({ behavior: "smooth", block: "center" });
-  }, [recognised]);
-
   // Leaving the page puts the radio down, or tags go on arriving at the bar
   // from a phone in somebody's pocket.
   useEffect(() => () => stopReading.current?.(), []);
@@ -469,6 +523,13 @@ export default function GlassesPage() {
 
   return (
     <PageShell title="Glassware">
+      {recognised && (
+        <ScanAnnounce
+          glass={recognised}
+          volume={units.volume}
+          onDismiss={() => setRecognised(null)}
+        />
+      )}
       {/* Pick the answer once, then tap. Entering a crate and clearing a tray
           of dirties are the same physical act, and both used to mean finding
           rows in a list. */}
@@ -663,7 +724,7 @@ export default function GlassesPage() {
               <GlassRow
                 key={glass.id}
                 glass={glass}
-                lit={recognised === glass.id}
+                lit={recognised?.id === glass.id}
                 volume={units.volume}
               >
                 <Button
@@ -697,7 +758,7 @@ export default function GlassesPage() {
             <GlassRow
               key={glass.id}
               glass={glass}
-              lit={recognised === glass.id}
+              lit={recognised?.id === glass.id}
               volume={units.volume}
             >
               {rowTools(glass)}
@@ -716,7 +777,7 @@ export default function GlassesPage() {
               <GlassRow
                 key={glass.id}
                 glass={glass}
-                lit={recognised === glass.id}
+                lit={recognised?.id === glass.id}
                 volume={units.volume}
               >
                 <Button
@@ -748,7 +809,7 @@ export default function GlassesPage() {
               <GlassRow
                 key={glass.id}
                 glass={glass}
-                lit={recognised === glass.id}
+                lit={recognised?.id === glass.id}
                 volume={units.volume}
               >
                 <Button

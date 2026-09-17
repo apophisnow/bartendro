@@ -683,7 +683,9 @@ class Glass(BaseModel):
     #: That shape's name, ready to show. Blank when it has none.
     type_name: str = ""
     #: The last drink poured into it, for recognising a glass by what is in
-    #: it. Blank for one nothing has been poured into.
+    #: it. Blank for one nothing has been poured into, and blank once nobody
+    #: is holding it: what is in a glass is how a tray of them is told apart,
+    #: and a glass back on the shelf is stock rather than somebody's drink.
     last_drink: str = ""
     #: Whoever is drinking out of it, or null. A claim nobody released goes
     #: stale on its own rather than following the glass into the dishwasher.

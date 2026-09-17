@@ -258,7 +258,13 @@ def _out(glass, last_drinks=None):
         service=glass.service or IN_SERVICE,
         type_id=glass.type_id or 0,
         type_name=(glass.type.name if glass.type else ''),
-        last_drink=last_drinks.get(glass.id, ''),
+        # Only while somebody is holding it. What was last poured into a glass
+        # is how staff tell one tumbler on a tray from another -- and a glass
+        # back on the shelf is not on a tray, it is stock. Leaving it there
+        # meant the whole shelf was captioned with drinks nobody was drinking,
+        # and half of them belonged to last week. Goes when the claim does,
+        # whether it was released or simply lapsed.
+        last_drink=last_drinks.get(glass.id, '') if holder else '',
         held_by=_user_out(holder) if holder else None,
         # Zeroed along with the holder, so a screen never shows a time for a
         # claim that has quietly lapsed.

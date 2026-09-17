@@ -255,17 +255,37 @@ def test_a_scan_with_no_tag_in_it(bar):
     assert scan_service(bar, '  ', 'washing').status_code == 400
 
 
-def test_a_glass_remembers_what_was_last_poured_into_it(bar):
-    """So a tray of glasses can be told apart by what is in them, which is how
-    somebody clearing a table actually recognises one."""
-    gid = tap(bar, '04A224B1').get_json()['id']
-    for when, name in ((100, 'Old Fashioned'), (200, 'Tequila Sunrise')):
+def _pour_into(gid, *drinks):
+    for when, name in drinks:
         db.session.add(Pour(time=when, drink_id=None, drink_name=name,
                             size_ml=90, glass_id=gid))
     db.session.commit()
 
+
+def test_a_glass_in_somebodys_hand_says_what_is_in_it(bar):
+    """So a tray of glasses can be told apart by what is in them, which is how
+    somebody clearing a table actually recognises one."""
+    gid = tap(bar, '04A224B1').get_json()['id']
+    _pour_into(gid, (100, 'Old Fashioned'), (200, 'Tequila Sunrise'))
+    bar.post('/ws/glasses/claim', json={'nfc_uid': '04A224B1', 'name': 'sam'})
+    as_staff(bar)
+
     listed = {g['id']: g for g in bar.get('/ws/glasses').get_json()}
     assert listed[gid]['last_drink'] == 'Tequila Sunrise'
+
+
+def test_a_glass_back_on_the_shelf_says_nothing(bar):
+    """Telling a tray apart is the whole use of it, and a glass nobody is
+    holding is not on a tray -- it is stock. The caption otherwise outlived
+    the drinker by a week."""
+    gid = tap(bar, '04A224B1').get_json()['id']
+    _pour_into(gid, (200, 'Tequila Sunrise'))
+    bar.post('/ws/glasses/claim', json={'nfc_uid': '04A224B1', 'name': 'sam'})
+    as_staff(bar)
+    bar.delete('/ws/glasses/%d/claim' % gid)
+
+    listed = {g['id']: g for g in bar.get('/ws/glasses').get_json()}
+    assert listed[gid]['last_drink'] == ''
 
 
 def test_a_glass_nothing_was_poured_into_says_nothing(bar):
