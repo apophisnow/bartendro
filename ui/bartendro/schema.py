@@ -421,10 +421,20 @@ class SystemOptions(BaseModel):
     show_advanced_tools: bool = False
     wifi_mode: str = "ap"
     wifi_ssid: str = ""
-    wifi_passwd: str = ""
     wifi_hidden: bool = False
     ap_ssid: str = "bartendro"
-    ap_passwd: str = ""
+    # `wifi_passwd` and `ap_passwd` are stored options and are deliberately not
+    # here. This model is what /ws/options answers with, so a field on it is a
+    # secret handed to the browser on every settings load -- while
+    # `ws_network_status`, two files away, goes out of its way not to, and
+    # reports `wifi_passwd_set` and `ap_secured` instead so the form can show a
+    # placeholder. Two endpoints disagreeing about the same secret is one
+    # endpoint being wrong, and it was this one.
+    #
+    # Leaving them out takes them out of OptionsPatch below as well, which is
+    # the other half: the network page writes them through POST /ws/network,
+    # which is the only path that has ever set them, and /ws/options now
+    # refuses a key it should never have been carrying.
 
 
 class OptionsResponse(BaseModel):

@@ -21,11 +21,52 @@ def test_every_setting_has_a_default():
         % sorted(missing))
 
 
+#: Stored, and deliberately never handed back.
+#:
+#: The rule below is that an option nobody can read is an option nobody can
+#: use. A secret is the one case where unreadable is the whole point, so it is
+#: an exception that has to be written down rather than one the test infers --
+#: a field quietly missing from the response model and a field kept out of it
+#: on purpose look identical from here.
+#:
+#: Both are set through POST /ws/network, and GET /ws/network answers whether
+#: each is set without saying what it is.
+NEVER_HANDED_BACK = {'wifi_passwd', 'ap_passwd'}
+
+
 def test_every_default_is_a_setting():
-    unreachable = set(bartendro_options) - set(SystemOptions.model_fields)
+    unreachable = (set(bartendro_options) - set(SystemOptions.model_fields)
+                   - NEVER_HANDED_BACK)
     assert not unreachable, (
         "these defaults are stored but are in no response model, so nothing "
         "can read them back: %s" % sorted(unreachable))
+
+
+def test_a_secret_is_not_handed_to_the_browser(client):
+    """The settings page fetches this on every load, and does not want these.
+
+    `ws_network_status` two files away goes out of its way not to return them,
+    reporting whether one is set so the form can show a placeholder. Two
+    endpoints disagreeing about the same secret is one of them being wrong.
+    """
+    from bartendro import db
+    from bartendro.model.option import Option
+
+    for key in NEVER_HANDED_BACK:
+        db.session.add(Option(key, 'hunter2'))
+    db.session.commit()
+
+    body = client.get('/ws/options').get_json()['options']
+    assert NEVER_HANDED_BACK - set(body) == NEVER_HANDED_BACK
+    assert 'hunter2' not in str(body)
+
+
+def test_nor_can_one_be_written_through_the_settings_page(client):
+    """The other half. They are set through POST /ws/network, which is the
+    only path that has ever set them."""
+    refused = client.post('/ws/options',
+                          json={'options': {'wifi_passwd': 'hunter2'}})
+    assert refused.status_code == 422
 
 
 def test_defaults_agree_on_the_value():
@@ -134,15 +175,23 @@ def test_a_save_leaves_the_settings_it_was_not_sent_alone(client):
     the wifi configuration silently threw the wifi configuration away -- and
     the machine came back up on its own access point with nobody near it.
     """
-    save(client, wifi_mode='client', wifi_ssid='the-house', wifi_passwd='hunter2')
+    from bartendro import db
+    from bartendro.model.option import Option
+
+    save(client, wifi_mode='client', wifi_ssid='the-house')
+    # The password is written by POST /ws/network rather than from here, so it
+    # goes in as that endpoint leaves it. It is the row that mattered: a
+    # machine that kept its ssid and lost its password is just as stranded.
+    db.session.add(Option('wifi_passwd', 'hunter2'))
+    db.session.commit()
 
     save(client, turbo_mode=True)
 
     after = client.get('/ws/options').get_json()['options']
     assert after['wifi_ssid'] == 'the-house'
-    assert after['wifi_passwd'] == 'hunter2'
     assert after['wifi_mode'] == 'client'
     assert after['turbo_mode'] is True
+    assert Option.query.filter_by(key='wifi_passwd').one().value == 'hunter2'
 
 
 def test_a_flag_survives_the_round_trip_as_a_flag(client):

@@ -3635,11 +3635,6 @@ export interface components {
          */
         OptionsPatch: {
             /**
-             * Ap Passwd
-             * @default
-             */
-            ap_passwd?: string;
-            /**
              * Ap Ssid
              * @default bartendro
              */
@@ -3884,11 +3879,6 @@ export interface components {
              * @default ap
              */
             wifi_mode?: string;
-            /**
-             * Wifi Passwd
-             * @default
-             */
-            wifi_passwd?: string;
             /**
              * Wifi Ssid
              * @default
@@ -4680,11 +4670,6 @@ export interface components {
          */
         SystemOptions: {
             /**
-             * Ap Passwd
-             * @default
-             */
-            ap_passwd: string;
-            /**
              * Ap Ssid
              * @default bartendro
              */
@@ -4929,11 +4914,6 @@ export interface components {
              * @default ap
              */
             wifi_mode: string;
-            /**
-             * Wifi Passwd
-             * @default
-             */
-            wifi_passwd: string;
             /**
              * Wifi Ssid
              * @default

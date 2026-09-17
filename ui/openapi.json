@@ -2650,11 +2650,6 @@
         "additionalProperties": false,
         "description": "Options to write. Anything not sent is left alone.",
         "properties": {
-          "ap_passwd": {
-            "default": "",
-            "title": "Ap Passwd",
-            "type": "string"
-          },
           "ap_ssid": {
             "default": "bartendro",
             "title": "Ap Ssid",
@@ -2898,11 +2893,6 @@
           "wifi_mode": {
             "default": "ap",
             "title": "Wifi Mode",
-            "type": "string"
-          },
-          "wifi_passwd": {
-            "default": "",
-            "title": "Wifi Passwd",
             "type": "string"
           },
           "wifi_ssid": {
@@ -4064,11 +4054,6 @@
       "SystemOptions": {
         "description": "Everything in the options table, typed.\n\nThe rows are stored as text and read back with `int()`, and because\n`isinstance(True, int)` holds, every flag arrived at the browser as 0 or 1\nwhile the TypeScript claimed a boolean. Declaring them `bool` here makes\npydantic do the conversion once, in the one place that should know.",
         "properties": {
-          "ap_passwd": {
-            "default": "",
-            "title": "Ap Passwd",
-            "type": "string"
-          },
           "ap_ssid": {
             "default": "bartendro",
             "title": "Ap Ssid",
@@ -4314,11 +4299,6 @@
             "title": "Wifi Mode",
             "type": "string"
           },
-          "wifi_passwd": {
-            "default": "",
-            "title": "Wifi Passwd",
-            "type": "string"
-          },
           "wifi_ssid": {
             "default": "",
             "title": "Wifi Ssid",
@@ -4326,7 +4306,6 @@
           }
         },
         "required": [
-          "ap_passwd",
           "ap_ssid",
           "ask_for_email",
           "ask_for_phone",
@@ -4376,7 +4355,6 @@
           "use_shotbot_ui",
           "wifi_hidden",
           "wifi_mode",
-          "wifi_passwd",
           "wifi_ssid"
         ],
         "title": "SystemOptions",
