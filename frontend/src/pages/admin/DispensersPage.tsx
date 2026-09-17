@@ -30,6 +30,7 @@ import { useUnits } from "@/hooks/useUnits";
 import BottleDialog from "@/components/BottleDialog";
 import { reparentOrphans } from "@/lib/ingredientTree";
 import Waiting from "@/components/Waiting";
+import PageShell from "@/components/PageShell";
 
 const STATUS_LABELS: Record<number, string> = {
   0: "Out",
@@ -222,9 +223,7 @@ export default function DispensersPage() {
   }
 
   return (
-    <div className="max-w-2xl mx-auto px-4 py-6 space-y-6">
-      <h2 className="text-2xl font-bold text-center">Dispensers</h2>
-
+    <PageShell title="Dispensers" wide>
       {/* Pick the answer once, then tap. Restocking is done with both hands
           full, and the alternative is finding a pump in a list while holding
           a two-litre jug. */}
@@ -504,6 +503,6 @@ export default function DispensersPage() {
             />
           ) : null;
         })()}
-    </div>
+    </PageShell>
   );
 }

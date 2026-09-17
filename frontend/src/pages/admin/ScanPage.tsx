@@ -5,6 +5,7 @@ import { nfcSupport, explainNfcFailure, ignoreRepeats, readTags } from "@/lib/we
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Nfc, ShieldAlert, Smartphone } from "lucide-react";
+import PageShell from "@/components/PageShell";
 
 /**
  * The phone you are holding, as a bare tag reader.
@@ -76,8 +77,7 @@ export default function ScanPage() {
 
   if (support !== "ready") {
     return (
-      <div className="mx-auto max-w-lg space-y-4 px-4 py-6">
-        <h2 className="text-center text-2xl font-bold">Tag reader</h2>
+      <PageShell title="Tag reader">
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-lg">
@@ -132,14 +132,12 @@ export default function ScanPage() {
             )}
           </CardContent>
         </Card>
-      </div>
+      </PageShell>
     );
   }
 
   return (
-    <div className="mx-auto max-w-lg space-y-6 px-4 py-6">
-      <h2 className="text-center text-2xl font-bold">Tag reader</h2>
-
+    <PageShell title="Tag reader">
       <div className="flex flex-col items-center gap-4 text-center">
         <Nfc
           className={`h-20 w-20 ${reading ? "animate-pulse text-primary" : "text-muted-foreground"}`}
@@ -181,6 +179,6 @@ export default function ScanPage() {
           </CardContent>
         </Card>
       )}
-    </div>
+    </PageShell>
   );
 }

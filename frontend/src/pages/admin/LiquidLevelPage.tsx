@@ -16,6 +16,7 @@ import { Separator } from "@/components/ui/separator";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { RefreshCw, TriangleAlert, FlaskConical } from "lucide-react";
 import Waiting from "@/components/Waiting";
+import PageShell from "@/components/PageShell";
 
 export default function LiquidLevelPage() {
   const [state, setState] = useState<LiquidLevelState | null>(null);
@@ -70,9 +71,7 @@ export default function LiquidLevelPage() {
     dispensers.find((d) => d.id === id)?.ingredient_name || `Dispenser ${id}`;
 
   return (
-    <div className="max-w-2xl mx-auto px-4 py-6 space-y-6">
-      <h2 className="text-2xl font-bold text-center">Liquid Levels</h2>
-
+    <PageShell title="Liquid levels" wide>
       {!state.enabled && (
         <Alert>
           <TriangleAlert />
@@ -246,6 +245,6 @@ export default function LiquidLevelPage() {
           })}
         </CardContent>
       </Card>
-    </div>
+    </PageShell>
   );
 }

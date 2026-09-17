@@ -2,6 +2,7 @@ import { useLiveOptions } from "@/hooks/useLiveOptions";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { SwitchRow, NumberRow, PresetMlRow, VolumeRow, SaveStatus } from "@/components/OptionRows";
 import Waiting from "@/components/Waiting";
+import PageShell from "@/components/PageShell";
 
 /**
  * How drinks are presented to whoever walks up to the machine.
@@ -18,9 +19,7 @@ export default function MenuPage() {
   if (!options) return null;
 
   return (
-    <div className="max-w-lg mx-auto px-4 py-6 space-y-6">
-      <h2 className="text-2xl font-bold text-center">Menu</h2>
-
+    <PageShell title="Menu">
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">Serving sizes</CardTitle>
@@ -99,6 +98,6 @@ export default function MenuPage() {
       </Card>
 
       <SaveStatus saving={saving} savedAt={savedAt} />
-    </div>
+    </PageShell>
   );
 }

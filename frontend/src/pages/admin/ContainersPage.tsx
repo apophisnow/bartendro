@@ -30,6 +30,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import Waiting from "@/components/Waiting";
+import PageShell from "@/components/PageShell";
 
 /**
  * The vessels the bar puts on its pumps.
@@ -94,9 +95,7 @@ export default function ContainersPage() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6 p-4">
-      <h1 className="text-2xl font-bold">Bottles</h1>
-
+    <PageShell title="Bottles" wide>
       {!display.nfc_containers && (
         <p className="text-muted-foreground bg-card rounded-md border border-dashed px-3 py-2 text-xs">
           Tags on bottles are switched off, so nothing can be tapped in. Anything already entered is
@@ -294,6 +293,6 @@ export default function ContainersPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </PageShell>
   );
 }

@@ -14,6 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ExternalLink, RefreshCw } from "lucide-react";
 import Waiting from "@/components/Waiting";
+import PageShell from "@/components/PageShell";
 
 /**
  * The bar, from behind it.
@@ -84,12 +85,13 @@ export default function DashboardPage() {
   const drinkers = Math.max(1, ...report.top_users.map((u) => u.count));
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6 px-4 py-6">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-2xl font-bold">Dashboard</h2>
+    <PageShell
+      title="Dashboard"
+      wide
+      actions={
         <div className="flex items-center gap-1">
           {/* The same history, minus everything a guest must not see. Here
-              because this is where somebody decides to put it on the TV. */}
+            because this is where somebody decides to put it on the TV. */}
           <Button variant="ghost" size="sm" render={<Link to="/dashboard" />}>
             <ExternalLink className="mr-1.5 h-4 w-4" />
             Wall
@@ -104,8 +106,8 @@ export default function DashboardPage() {
             <RefreshCw className={`h-4 w-4 ${busy ? "animate-spin" : ""}`} />
           </Button>
         </div>
-      </div>
-
+      }
+    >
       <div className="flex flex-wrap gap-2">
         {PERIODS.map((p) => (
           <Button
@@ -221,7 +223,7 @@ export default function DashboardPage() {
           share: i.volume_ml / mostUsed,
         }))}
       />
-    </div>
+    </PageShell>
   );
 }
 

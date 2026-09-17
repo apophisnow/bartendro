@@ -20,6 +20,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import Waiting from "@/components/Waiting";
+import PageShell from "@/components/PageShell";
 
 /**
  * Which screens are part of the bar.
@@ -106,9 +107,7 @@ export default function DevicesPage() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6 p-4">
-      <h1 className="text-2xl font-bold">Screens</h1>
-
+    <PageShell title="Screens" wide>
       <Card>
         <CardContent className="space-y-4">
           <SwitchRow
@@ -239,6 +238,6 @@ export default function DevicesPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </PageShell>
   );
 }

@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Wifi, RadioTower, Lock, RefreshCw, TriangleAlert } from "lucide-react";
 import Waiting from "@/components/Waiting";
+import PageShell from "@/components/PageShell";
 
 /** Left blank, the password fields mean "keep what's stored". */
 const KEEP_PASSWORD = "";
@@ -120,14 +121,13 @@ export default function NetworkPage() {
 
   if (!status.available) {
     return (
-      <div className="max-w-lg mx-auto px-4 py-6 space-y-4">
-        <h2 className="text-2xl font-bold text-center">Network</h2>
+      <PageShell title="Network">
         <Alert variant="destructive">
           <TriangleAlert />
           <AlertTitle>Wifi cannot be configured here</AlertTitle>
           <AlertDescription>{status.reason}</AlertDescription>
         </Alert>
-      </div>
+      </PageShell>
     );
   }
 
@@ -135,9 +135,7 @@ export default function NetworkPage() {
   const lastFailed = status.last_result.phase === "failed";
 
   return (
-    <div className="max-w-lg mx-auto px-4 py-6 space-y-6">
-      <h2 className="text-2xl font-bold text-center">Network</h2>
-
+    <PageShell title="Network">
       {lastFailed && (
         <Alert variant="destructive">
           <TriangleAlert />
@@ -329,7 +327,7 @@ export default function NetworkPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </PageShell>
   );
 }
 

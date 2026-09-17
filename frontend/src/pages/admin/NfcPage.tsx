@@ -3,6 +3,7 @@ import { useLiveOptions } from "@/hooks/useLiveOptions";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import Waiting from "@/components/Waiting";
+import PageShell from "@/components/PageShell";
 
 /**
  * What a tag can mean to this bar.
@@ -32,9 +33,7 @@ export default function NfcPage() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6 p-4">
-      <h1 className="text-2xl font-bold">Tags</h1>
-
+    <PageShell title="What a tag can be" wide>
       <Card>
         <CardContent className="space-y-4">
           <SwitchRow
@@ -84,6 +83,6 @@ export default function NfcPage() {
       </Card>
 
       <SaveStatus saving={saving} savedAt={savedAt} />
-    </div>
+    </PageShell>
   );
 }

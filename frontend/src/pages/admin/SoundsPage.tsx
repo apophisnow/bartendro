@@ -8,6 +8,7 @@ import type { Sound } from "@/types";
 import { Button } from "@/components/ui/button";
 import HintButton from "@/components/HintButton";
 import Waiting from "@/components/Waiting";
+import PageShell from "@/components/PageShell";
 
 /**
  * What the machine says, and when.
@@ -132,24 +133,27 @@ export default function SoundsPage() {
   const mine = sounds.filter((s) => s.uploaded);
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6 p-4">
-      {/* The one thing on this page that is not a choice between clips, so it
-          sits at the top rather than under the list it feeds. */}
-      <section className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-bold">Sounds</h1>
-        <input
-          ref={picker}
-          type="file"
-          accept="audio/*"
-          className="hidden"
-          onChange={(e) => void add(e.target.files?.[0])}
-        />
-        <Button variant="secondary" disabled={busy} onClick={() => picker.current?.click()}>
-          <Upload className="mr-1.5 h-4 w-4" />
-          Add custom sound
-        </Button>
-      </section>
-
+    // Adding a clip is the one thing on this page that is not a choice between
+    // clips, so it sits beside the heading rather than under the list it feeds.
+    <PageShell
+      title="Sounds"
+      wide
+      actions={
+        <>
+          <input
+            ref={picker}
+            type="file"
+            accept="audio/*"
+            className="hidden"
+            onChange={(e) => void add(e.target.files?.[0])}
+          />
+          <Button variant="secondary" disabled={busy} onClick={() => picker.current?.click()}>
+            <Upload className="mr-1.5 h-4 w-4" />
+            Add custom sound
+          </Button>
+        </>
+      }
+    >
       <section className="space-y-3">
         {MOMENTS.map((moment) => {
           const chosen = String(options[moment.key] ?? "");
@@ -224,6 +228,6 @@ export default function SoundsPage() {
           </ul>
         </section>
       )}
-    </div>
+    </PageShell>
   );
 }

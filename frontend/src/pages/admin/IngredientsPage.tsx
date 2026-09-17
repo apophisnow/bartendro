@@ -61,6 +61,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import Waiting from "@/components/Waiting";
+import PageShell from "@/components/PageShell";
 
 const COLLAPSED_KEY = "barbot.ingredientTree.collapsed";
 
@@ -351,9 +352,7 @@ export default function IngredientsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-4 px-4 py-6">
-      <h2 className="text-center text-2xl font-bold">Ingredients</h2>
-
+    <PageShell title="Ingredients" wide>
       <p className="text-center text-sm text-muted-foreground">
         Drag a bottle onto a category to file it there, or up and down to set which one gets reached
         for first. A recipe naming a category pours whatever is loaded beneath it.
@@ -566,7 +565,7 @@ export default function IngredientsPage() {
           {searching ? "Nothing matches that." : "No ingredients yet."}
         </p>
       )}
-    </div>
+    </PageShell>
   );
 }
 

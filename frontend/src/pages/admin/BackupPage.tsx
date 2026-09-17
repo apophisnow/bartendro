@@ -15,6 +15,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Download, Upload, TriangleAlert } from "lucide-react";
+import PageShell from "@/components/PageShell";
 
 export default function BackupPage() {
   const fileInput = useRef<HTMLInputElement>(null);
@@ -54,9 +55,7 @@ export default function BackupPage() {
   };
 
   return (
-    <div className="max-w-lg mx-auto px-4 py-6 space-y-6">
-      <h2 className="text-2xl font-bold text-center">Backup &amp; Restore</h2>
-
+    <PageShell title="Backup &amp; restore">
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">Download a backup</CardTitle>
@@ -126,6 +125,6 @@ export default function BackupPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </PageShell>
   );
 }

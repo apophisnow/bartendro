@@ -6,6 +6,7 @@ import type { DebugInfo } from "@/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import PageShell from "@/components/PageShell";
 
 /** "3 days, 4 hours" -- close enough for the question anyone is asking. */
 function since(seconds: number): string {
@@ -46,15 +47,16 @@ export default function DebugPage() {
   };
 
   return (
-    <div className="mx-auto max-w-2xl space-y-4 px-4 py-6">
-      <div className="flex items-center justify-between">
-        <h2 className="text-2xl font-bold">Diagnostics</h2>
+    <PageShell
+      title="Diagnostics"
+      wide
+      actions={
         <Button variant="outline" onClick={load} disabled={loading}>
           <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
           Refresh
         </Button>
-      </div>
-
+      }
+    >
       {!info ? (
         <p className="pt-8 text-center text-muted-foreground">
           {loading ? "Asking the machine..." : "The machine did not answer."}
@@ -114,7 +116,7 @@ export default function DebugPage() {
           <LogCard title="Log" hint={info.log_path} text={info.log} tail />
         </>
       )}
-    </div>
+    </PageShell>
   );
 }
 

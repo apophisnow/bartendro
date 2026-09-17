@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { KeyRound, Pencil, Trash2, UserPlus, Wine } from "lucide-react";
 import Waiting from "@/components/Waiting";
+import PageShell from "@/components/PageShell";
 
 /**
  * Who can log in, and what each of them may do.
@@ -185,9 +186,7 @@ export default function PeoplePage() {
   }
 
   return (
-    <div className="max-w-lg mx-auto px-4 py-6 space-y-6">
-      <h2 className="text-2xl font-bold text-center">People</h2>
-
+    <PageShell title="People">
       <Button className="w-full" onClick={() => setDraft({ ...BLANK })}>
         <UserPlus className="mr-2 h-4 w-4" />
         Add someone
@@ -427,6 +426,6 @@ export default function PeoplePage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </PageShell>
   );
 }

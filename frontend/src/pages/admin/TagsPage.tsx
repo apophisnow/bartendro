@@ -16,6 +16,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import PageShell from "@/components/PageShell";
 
 /**
  * Every number this bar answers to, and what each one means.
@@ -84,9 +85,7 @@ export default function TagsPage() {
   const bandable = people.filter((p) => p.role === "guest" || p.has_pin);
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6 p-4">
-      <h1 className="text-2xl font-bold">Tags</h1>
-
+    <PageShell title="Tags" wide>
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">Hand somebody a wristband</CardTitle>
@@ -188,6 +187,6 @@ export default function TagsPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </PageShell>
   );
 }

@@ -8,6 +8,7 @@ import { useUnits } from "@/hooks/useUnits";
 import { Button } from "@/components/ui/button";
 import { RefreshCw } from "lucide-react";
 import Waiting from "@/components/Waiting";
+import PageShell from "@/components/PageShell";
 
 /**
  * What the machine has poured, in the order it poured it.
@@ -83,14 +84,14 @@ export default function OrdersPage() {
   const whole = pours !== null && priced === pours.length;
 
   return (
-    <div className="mx-auto max-w-lg space-y-4 px-4 py-6">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-2xl font-bold">Orders</h2>
+    <PageShell
+      title="Orders"
+      actions={
         <Button variant="ghost" size="icon" aria-label="Refresh" disabled={busy} onClick={refresh}>
           <RefreshCw className={`h-4 w-4 ${busy ? "animate-spin" : ""}`} />
         </Button>
-      </div>
-
+      }
+    >
       {drinkers.length > 0 && (
         <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <Button
@@ -147,6 +148,6 @@ export default function OrdersPage() {
           )}
         </>
       )}
-    </div>
+    </PageShell>
   );
 }

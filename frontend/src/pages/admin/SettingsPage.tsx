@@ -26,6 +26,7 @@ import {
   Wifi,
 } from "lucide-react";
 import Waiting from "@/components/Waiting";
+import PageShell from "@/components/PageShell";
 
 /**
  * The machine, as opposed to the drinks.
@@ -162,9 +163,7 @@ export default function SettingsPage() {
   if (!options) return null;
 
   return (
-    <div className="max-w-lg mx-auto px-4 py-6 space-y-6">
-      <h2 className="text-2xl font-bold text-center">Settings</h2>
-
+    <PageShell title="Settings">
       <div className="space-y-2">
         {SECTIONS.map((section) => (
           <SectionLink key={section.to} {...section} />
@@ -600,6 +599,6 @@ export default function SettingsPage() {
       </Card>
 
       <SaveStatus saving={saving} savedAt={savedAt} />
-    </div>
+    </PageShell>
   );
 }

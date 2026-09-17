@@ -37,6 +37,7 @@ import { Archive, Nfc, Pencil, Smartphone, Trash2, Undo2 } from "lucide-react";
 import { nfcSupport, explainNfcFailure, ignoreRepeats, readTags } from "@/lib/webnfc";
 import Avatar from "@/components/Avatar";
 import Waiting from "@/components/Waiting";
+import PageShell from "@/components/PageShell";
 
 /**
  * The glasses, and whose hand each one is in.
@@ -467,9 +468,7 @@ export default function GlassesPage() {
   const retired = glasses.filter((g) => g.service === "gone");
 
   return (
-    <div className="max-w-lg mx-auto px-4 py-6 space-y-6">
-      <h2 className="text-2xl font-bold text-center">Glassware</h2>
-
+    <PageShell title="Glassware">
       {/* Pick the answer once, then tap. Entering a crate and clearing a tray
           of dirties are the same physical act, and both used to mean finding
           rows in a list. */}
@@ -1008,6 +1007,6 @@ export default function GlassesPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </PageShell>
   );
 }

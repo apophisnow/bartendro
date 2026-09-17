@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { TriangleAlert, CircleSlash, Hand } from "lucide-react";
 import Waiting from "@/components/Waiting";
+import PageShell from "@/components/PageShell";
 
 const SELECT_CLASS =
   "flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
@@ -148,9 +149,7 @@ export default function BatchPage() {
   }
 
   return (
-    <div className="max-w-lg mx-auto px-4 py-6 space-y-6">
-      <h2 className="text-2xl font-bold text-center">Batch Pour</h2>
-
+    <PageShell title="Batch pour">
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">What to make</CardTitle>
@@ -348,6 +347,6 @@ export default function BatchPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </PageShell>
   );
 }

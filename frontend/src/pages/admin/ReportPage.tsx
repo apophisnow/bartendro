@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import PourChart from "@/components/PourChart";
 import Waiting from "@/components/Waiting";
+import PageShell from "@/components/PageShell";
 
 const PERIODS: { label: string; hours: number }[] = [
   { label: "24 hours", hours: 24 },
@@ -46,9 +47,7 @@ export default function ReportPage() {
   const volume = units.largeVolume;
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6 px-4 py-6">
-      <h2 className="text-center text-2xl font-bold">Pours</h2>
-
+    <PageShell title="Pours" wide>
       <div className="flex flex-wrap justify-center gap-2">
         {PERIODS.map((p) => (
           <Button
@@ -136,7 +135,7 @@ export default function ReportPage() {
           />
         </div>
       )}
-    </div>
+    </PageShell>
   );
 }
 
