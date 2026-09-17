@@ -33,7 +33,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Archive, CupSoda, Nfc, Pencil, Smartphone, Trash2, Undo2 } from "lucide-react";
+import { Archive, CupSoda, Pencil, Smartphone, Trash2, Undo2 } from "lucide-react";
 import { nfcSupport, explainNfcFailure, ignoreRepeats, readTags } from "@/lib/webnfc";
 import Avatar from "@/components/Avatar";
 import Waiting from "@/components/Waiting";
@@ -606,34 +606,26 @@ export default function GlassesPage() {
               else above.
             </p>
           )}
-        </CardContent>
-      </Card>
 
-      <Card>
-        <CardContent className="flex flex-col items-center gap-2 py-6 text-center">
-          <Nfc
-            className={`h-8 w-8 ${reading ? "animate-pulse text-primary" : "text-muted-foreground"}`}
-            aria-hidden
-          />
-          {/* Only while the phone's own radio is on, which is a state
-              somebody has just switched into and wants confirmed. There was an
-              idle half of this saying "Tap a glass on the reader", which the
-              card above already says by asking what the next tap is for. */}
-          {reading && <p className="text-sm font-medium">Hold the phone against a glass</p>}
-          <p className="text-xs text-muted-foreground">
-            One it has not seen becomes a new glass to label. One it knows lights up below.
-          </p>
-
+          {/* How the tap happens, with what it is for. This had a card of its
+              own explaining that tapping a glass reads it, above a card headed
+              "What is the next tap for?" -- so the card said nothing the
+              heading had not, and the one thing on it worth keeping is this
+              button. Carrying the reader to the crate is the answer to
+              entering a boxful of glasses. */}
           {support === "ready" && (
             <Button
               size="sm"
-              className="mt-2"
+              variant="secondary"
               disabled={starting}
-              variant={reading ? "secondary" : "default"}
               onClick={reading ? halt : startReading}
             >
               <Smartphone className="mr-2 h-4 w-4" />
-              {starting ? "Starting..." : reading ? "Stop scanning" : "Scan with this phone"}
+              {starting
+                ? "Starting..."
+                : reading
+                  ? "Stop scanning with this phone"
+                  : "Scan with this phone"}
             </Button>
           )}
 
@@ -641,7 +633,7 @@ export default function GlassesPage() {
               telling a phone that could do this from a tablet that never
               could. Say the condition rather than promise the capability. */}
           {support === "insecure" && (
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               If this device has NFC, open{" "}
               <a
                 className="font-medium text-foreground underline"
