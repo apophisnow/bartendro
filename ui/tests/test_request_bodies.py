@@ -118,18 +118,16 @@ def test_an_option_that_was_not_sent_is_left_alone(client, options):
     assert Option.query.filter_by(key='taster_size').first().value == '40'
 
 
-def test_a_dispenser_keeps_the_bottle_a_colour_change_did_not_mention(stocked):
+def test_a_dispenser_keeps_the_bottle_a_save_did_not_mention(stocked):
+    """`ingredient_id` defaults to 0 on the model, so a row that does not
+    mention it would empty the pump if the view read the value rather than
+    asking which fields were actually sent."""
+    before = fresh(Dispenser, 1).ingredient_id
+    assert before
+
     assert stocked.post('/ws/dispensers/save',
-                        json=[{'id': 1, 'led_color': '#123456'}]).status_code == 200
-    saved = fresh(Dispenser, 1)
-    assert saved.led_color == '#123456'
-    assert saved.ingredient_id is not None, "the bottle was not mentioned"
-
-
-def test_a_colour_sent_blank_is_cleared_rather_than_left_alone(stocked):
-    stocked.post('/ws/dispensers/save', json=[{'id': 1, 'led_color': '#123456'}])
-    stocked.post('/ws/dispensers/save', json=[{'id': 1, 'led_color': ''}])
-    assert fresh(Dispenser, 1).led_color == ''
+                        json=[{'id': 1}]).status_code == 200
+    assert fresh(Dispenser, 1).ingredient_id == before
 
 
 def test_a_rank_of_zero_is_a_rank_and_not_a_silence(tree):
@@ -158,5 +156,7 @@ def test_an_empty_list_reaches_the_view(tree):
 # --- a body that may be left off entirely ------------------------------------
 
 def test_a_body_of_defaults_may_be_left_off(stocked):
-    # Every field has a default, so no body at all is a valid request.
-    assert stocked.post('/ws/dispensers/leds/assign').status_code == 200
+    # Every field has a default, so no body at all is a valid request. The
+    # answer is a refusal in words -- there is nowhere to send a test message
+    # to -- and a refusal in words is a 200.
+    assert stocked.post('/ws/email/test').status_code == 200

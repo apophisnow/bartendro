@@ -8,7 +8,7 @@ import {
   watchScans,
   saveDispensers,
   relightDispensers,
-  assignDispenserColors,
+  pointAtDispenser,
   dispenserOn,
   dispenserReverse,
   dispenserOff,
@@ -20,6 +20,7 @@ import {
   checkLevels,
   resetSystem,
 } from "@/api";
+import { Lightbulb } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import Thumb from "@/components/Thumb";
@@ -170,30 +171,6 @@ export default function DispensersPage() {
     [dispensers, ingredientList]
   );
 
-  /** Give a pump a colour, or clear it back to the stock animations. */
-  const recolour = useCallback(
-    async (dispenserId: number, led_color: string) => {
-      const previous = dispensers.find((d) => d.id === dispenserId);
-      if (!previous || previous.led_color === led_color) return;
-
-      const put = (row: DispenserInfo) =>
-        setDispensers((prev) => prev.map((d) => (d.id === dispenserId ? row : d)));
-
-      put({ ...previous, led_color });
-      setInFlight((n) => n + 1);
-      try {
-        await saveDispensers([{ id: dispenserId, led_color }]);
-        setSavedAt(Date.now());
-      } catch (err) {
-        put(previous);
-        toast.error((err as Error).message);
-      } finally {
-        setInFlight((n) => n - 1);
-      }
-    },
-    [dispensers]
-  );
-
   // These all reject with the reason now. They used to answer with a body that
   // was empty on success and carried the complaint on failure, which meant
   // reading the body to find out -- and /ws/reset, which answered "ok", was
@@ -300,33 +277,19 @@ export default function DispensersPage() {
         <Button variant="secondary" onClick={() => handleAction("System reset", resetSystem)}>
           Reset
         </Button>
-        {/* The colours live in the pumps' own memory, so a power cycle forgets
-            them and a swapped board comes back showing someone else's. */}
-        {/* Fifteen swatches picked by hand end up as fifteen shades of blue.
-            Anything already chosen is kept, so pressing this after adding a
-            pump fills the gap rather than reshuffling the bar. */}
+        {/* The patterns live in the pumps' own memory, so a power cycle
+            forgets them and a swapped board comes back showing whatever that
+            one was told last. Mostly this matters for the alarm flash on an
+            empty pump, which is the only thing the lights say on their own. */}
         <Button
           variant="ghost"
           onClick={() =>
-            handleAction("Colours assigned", async () => {
-              const { assigned } = await assignDispenserColors();
-              if (assigned === 0) throw new Error("Every pump already has a colour");
-              setDispensers(await fetchDispensers());
+            handleAction("Lights refreshed", async () => {
+              await relightDispensers();
             })
           }
         >
-          Assign colours
-        </Button>
-        <Button
-          variant="ghost"
-          onClick={() =>
-            handleAction("Lights set", async () => {
-              const { lit } = await relightDispensers();
-              if (lit === 0) throw new Error("No pump has a colour set");
-            })
-          }
-        >
-          Set lights
+          Refresh lights
         </Button>
       </div>
 
@@ -392,27 +355,31 @@ export default function DispensersPage() {
                   )}
                 </div>
               </div>
-              <div className="flex items-center gap-2">
-                {/* The pump's own light, so a badge on the menu and a glow at
-                    the back of the machine are the same colour. */}
-                <label className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <input
-                    type="color"
-                    value={d.led_color || "#000000"}
-                    aria-label={`Light colour for dispenser ${d.id}`}
-                    onChange={(e) => recolour(d.id, e.target.value)}
-                    className="h-8 w-10 cursor-pointer rounded border border-input bg-transparent"
-                  />
-                  Light
-                </label>
-                {d.led_color && (
-                  <Button variant="ghost" size="sm" onClick={() => recolour(d.id, "")}>
-                    Clear
-                  </Button>
-                )}
-              </div>
-
               <div className="flex gap-2 flex-wrap">
+                {/* Which of fifteen identical pumps is this one. Asked and
+                    answered in the same moment, which is why it replaced the
+                    colours: nothing to remember, and nothing to go stale when
+                    a bottle moves to another pump. */}
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={async () => {
+                    // Not handleAction: the answer carries how long the rest
+                    // stay dark, and a screen that does not say so leaves
+                    // somebody wondering whether they have broken the bar.
+                    try {
+                      const { seconds } = await pointAtDispenser(d.id);
+                      toast.success(
+                        `Dispenser ${d.id} is lit — the rest go dark for ${seconds} seconds`
+                      );
+                    } catch (err) {
+                      toast.error((err as Error).message);
+                    }
+                  }}
+                >
+                  <Lightbulb className="mr-1.5 h-3.5 w-3.5" />
+                  Show me this one
+                </Button>
                 <Button
                   size="sm"
                   variant="secondary"

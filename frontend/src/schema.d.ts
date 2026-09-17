@@ -492,32 +492,12 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Push every stored colour to the pumps.
-         * @description Wanted after a restart, after swapping a board, or after turning the mode on -- the lights live in the dispensers' own memory and a power cycle forgets them. Which is why this one is sent whether or not the pumps are believed to know it already: being wrong about that is the reason to press it.
+         * Put every pump's light back to what it should be showing.
+         * @description Wanted after a restart, after swapping a board, or after power cycling the pumps -- the patterns live in the dispensers' own memory and are forgotten with the power. Which is why this is sent whether or not the pumps are believed to know it already: being wrong about that is the reason to press it.
+         *
+         *     Also the way out of `point_at_dispenser` below, which is what its timer calls.
          */
         post: operations["post__ws_dispensers_leds"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/ws/dispensers/leds/assign": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Hand out a colour to every pump that has not been given one.
-         * @description Body: {"replace": false} -- true to redo the lot.
-         *
-         *     Filling the gaps by default, because the usual reason to press this twice is that a pump was added, and the second press should not reshuffle a bar somebody has already learned. Anything chosen by hand is a choice, and choices are kept.
-         */
-        post: operations["post__ws_dispensers_leds_assign"];
         delete?: never;
         options?: never;
         head?: never;
@@ -534,10 +514,30 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * What is in each bottle, and what colour its pump glows.
-         * @description A row carries only what it means to change -- `model_fields_set` is the difference between a colour that was cleared and one that was not mentioned, which a model full of defaults would flatten into each other.
+         * What is in each bottle.
+         * @description A row carries only what it means to change -- `model_fields_set` is the difference between a field set to its default and one that was not mentioned, which a model full of defaults would flatten into each other.
          */
         post: operations["post__ws_dispensers_save"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ws/dispensers/{dispenser_id}/point": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Show me this one.
+         * @description Staff rather than admin: whoever is behind the machine with a bottle in their hand is the person who needs to know which pump this is, and that is the same login that may run a pump by hand or test one.
+         */
+        post: operations["post__ws_dispensers_{dispenser_id}_point"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2025,22 +2025,6 @@ export interface components {
             updated: number;
         };
         /**
-         * ColourAssignment
-         * @description Hand out a colour to every pump that has not been given one.
-         */
-        ColourAssignment: {
-            /**
-             * Replace
-             * @default false
-             */
-            replace?: boolean;
-        };
-        /** ColoursAssigned */
-        ColoursAssigned: {
-            /** Assigned */
-            assigned: number;
-        };
-        /**
          * ComponentDraft
          * @description One thing that goes into a mix, as a share rather than an amount.
          */
@@ -2397,11 +2381,6 @@ export interface components {
              */
             ingredient_name: string;
             /**
-             * Led Color
-             * @default
-             */
-            led_color: string;
-            /**
              * Level Reading
              * @default 0
              */
@@ -2415,8 +2394,24 @@ export interface components {
         /** DispenserInfoList */
         DispenserInfoList: components["schemas"]["DispenserInfo"][];
         /**
+         * DispenserPointedAt
+         * @description Which pump is being singled out, and for how long.
+         */
+        DispenserPointedAt: {
+            /**
+             * Dispenser Id
+             * @default 0
+             */
+            dispenser_id: number;
+            /**
+             * Seconds
+             * @default 0
+             */
+            seconds: number;
+        };
+        /**
          * DispenserSetting
-         * @description What is in one bottle, and what colour its pump glows.
+         * @description What is in one bottle.
          *
          *     Each row carries only what it means to change; the rest is left alone.
          */
@@ -2428,11 +2423,6 @@ export interface components {
              * @default 0
              */
             ingredient_id?: number;
-            /**
-             * Led Color
-             * @default
-             */
-            led_color?: string;
         };
         /** DispenserSettings */
         DispenserSettings: components["schemas"]["DispenserSetting"][];
@@ -2816,11 +2806,6 @@ export interface components {
             external: boolean;
             /** Ingredient Id */
             ingredient_id: number;
-            /**
-             * Led Color
-             * @default
-             */
-            led_color: string;
             /**
              * Made From
              * @default null
@@ -3649,11 +3634,6 @@ export interface components {
         MadeFrom: {
             /** Ingredient Id */
             ingredient_id: number;
-            /**
-             * Led Color
-             * @default
-             */
-            led_color: string;
             /**
              * Ml
              * @default 0
@@ -6562,39 +6542,6 @@ export interface operations {
             };
         };
     };
-    post__ws_dispensers_leds_assign: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ColourAssignment"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ColoursAssigned"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ValidationError"];
-                };
-            };
-        };
-    };
     post__ws_dispensers_save: {
         parameters: {
             query?: never;
@@ -6615,6 +6562,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    "post__ws_dispensers_{dispenser_id}_point": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dispenser_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DispenserPointedAt"];
                 };
             };
             /** @description Unprocessable Content */

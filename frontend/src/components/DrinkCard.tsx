@@ -102,7 +102,6 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
       key: string;
       name: string;
       role: DrinkIngredient["role"];
-      color?: string;
       also?: string;
       partOf?: string;
       title?: string;
@@ -123,7 +122,6 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
             key: `part-${part.ingredient_id}`,
             name: part.short_name || part.name,
             role: "machine",
-            color: part.led_color,
             partOf: i.name,
             title: `Part of the ${i.name} in this drink`,
           });
@@ -141,7 +139,6 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
         // have room for the whole thing.
         name: i.short_name || i.name,
         role: i.role,
-        color: i.led_color,
         also: i.poured_as?.short_name || i.poured_as?.name,
         title:
           i.role === "missing"
@@ -262,16 +259,6 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
                   title={b.title}
                 >
                   {b.role === "hand" && <Hand className="mr-1 h-3 w-3" />}
-                  {/* A dot rather than a coloured badge: the pump's colour is
-                      whatever someone picked, and half of those are unreadable
-                      behind text. */}
-                  {b.color && (
-                    <span
-                      aria-hidden="true"
-                      className="mr-1 inline-block h-2 w-2 shrink-0 rounded-full ring-1 ring-black/20"
-                      style={{ backgroundColor: b.color }}
-                    />
-                  )}
                   {b.name}
                   {b.also && <span className="ml-1 font-normal opacity-70">({b.also})</span>}
                   {b.partOf && <Blend className="ml-1 h-3 w-3 opacity-70" />}

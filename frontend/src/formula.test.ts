@@ -13,7 +13,6 @@ const line = (
   short_name: name,
   poured_as: null,
   made_from: null,
-  led_color: "",
   abv: character === "alcohol" ? 40 : 0,
   character,
   // What kind of bottle it is, which is a different question -- and the one a

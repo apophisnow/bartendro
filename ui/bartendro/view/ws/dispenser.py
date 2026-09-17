@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
 import json
 import logging
+import threading
 from typing import List
 from time import sleep
 from werkzeug.exceptions import (ServiceUnavailable, InternalServerError,
                                  BadRequest, Unauthorized)
 from bartendro import app, db, levels, mixer, naming
-from bartendro.palette import distinct_colours
 from flask import Flask, request
 from flask_login import current_user
 from bartendro.model.drink import Drink
@@ -19,9 +19,8 @@ from bartendro.router.driver import MOTOR_DIRECTION_FORWARD, MOTOR_DIRECTION_BAC
 from spectree import Response as Spec
 from bartendro.spec import api
 from bartendro.auth import admin_required, staff_required
-from bartendro.schema import (Ok, Outcome, DispenserInfo, DispenserTicks,
-                              LedsApplied, ColoursAssigned, DispenserSettings,
-                              ColourAssignment)
+from bartendro.schema import (Ok, Outcome, DispenserInfo, DispenserPointedAt,
+                              DispenserTicks, LedsApplied, DispenserSettings)
 
 log = logging.getLogger('bartendro')
 
@@ -61,7 +60,6 @@ def ws_dispensers_list():
             # those differ: the column holds whatever the sensors left behind
             # when they were last switched on, and this reads OK.
             level_state=levels.state_of(d),
-            led_color=d.led_color or '',
             # Whether a pump actually answers at this place in the chain. A
             # bottle assigned to a position with no pump behind it cannot be
             # poured, and saying so here is the difference between a machine
@@ -76,13 +74,12 @@ def ws_dispensers_list():
 @admin_required
 @api.validate(json=DispenserSettings, resp=Spec(HTTP_200=Ok))
 def ws_dispensers_save():
-    """What is in each bottle, and what colour its pump glows.
+    """What is in each bottle.
 
     A row carries only what it means to change -- `model_fields_set` is the
-    difference between a colour that was cleared and one that was not
+    difference between a field set to its default and one that was not
     mentioned, which a model full of defaults would flatten into each other.
     """
-    relit = []
     for item in request.context.json.root:
         d = db.session.query(Dispenser).filter_by(id=item.id).first()
         if not d:
@@ -90,18 +87,8 @@ def ws_dispensers_save():
         sent = item.model_fields_set
         if 'ingredient_id' in sent:
             d.ingredient_id = item.ingredient_id
-        if 'led_color' in sent:
-            colour = item.led_color.strip()
-            if colour and parse_colour(colour) is None:
-                raise BadRequest("A colour looks like #rrggbb, not %r" % colour)
-            d.led_color = colour
-            relit.append(d)
     db.session.commit()
 
-    # Pushed after the write, so what the pumps are showing agrees with what
-    # was saved even if the hardware is unreachable and this does nothing.
-    if relit:
-        show_dispenser_lights()
     try:
         app.mc.delete("top_drinks")
         app.mc.delete("other_drinks")
@@ -291,17 +278,6 @@ def ws_dispenser_clean_left():
     return Outcome(ok=True)
 
 
-def parse_colour(text):
-    """"#rrggbb" as (red, green, blue), or None if it is not one."""
-    text = (text or '').strip().lstrip('#')
-    if len(text) != 6:
-        return None
-    try:
-        return tuple(int(text[i:i + 2], 16) for i in (0, 2, 4))
-    except ValueError:
-        return None
-
-
 def _faulted(index):
     """Whether the machine has decided this pump is not working."""
     driver = getattr(app, 'driver', None)
@@ -314,12 +290,18 @@ def _faulted(index):
 
 
 def wanted_light(dispenser, index):
-    """What this pump should be showing: a colour, the error flash, or stock.
+    """What this pump should be showing: the error flash, or stock.
 
-    Stock is what a pump with no colour of its own gets, and it is a thing to
-    be sent rather than a reason to send nothing: clearing a colour has to put
-    the pump back, and until it is told to, it goes on showing the colour that
-    was cleared.
+    Stock is a thing to be sent rather than a reason to send nothing. A pump
+    goes on showing whatever it was last given until something tells it
+    otherwise, so putting one back is an instruction of its own -- which is
+    what takes an emptied pump off the alarm flash when a bottle is refilled.
+
+    A pump could once be given a colour of its own here, chosen on the
+    dispensers page. It went: fifteen pumps meant fifteen colours to remember,
+    which is not a thing anybody remembers, and the question it was there to
+    answer -- which of these is pump 5 -- is answered better by pointing at
+    one. See `point_at_dispenser`.
     """
     if _faulted(index):
         return driver.ERROR
@@ -329,22 +311,20 @@ def wanted_light(dispenser, index):
     # place that tells a real answer from a leftover one.
     if levels.state_of(dispenser) == mixer.LEVEL_OUT:
         return driver.ERROR
-    colour = parse_colour(dispenser.led_color)
-    if colour is None:
-        return driver.STOCK
-    return colour
+    return driver.STOCK
 
 
-def apply_dispenser_colour(dispenser, index=None, force=False):
+def apply_dispenser_light(dispenser, index=None, force=False):
     """Tell one pump what to show. Quiet when it cannot be told.
 
     A machine with no hardware attached, or a pump that has been unplugged,
-    should not turn saving a colour into an error: the colour is a preference,
-    and it is pushed again whenever the lights are reapplied.
+    should not turn a level change into an error: the lights are decoration
+    over the top of a machine that pours either way, and they are pushed again
+    whenever anything reapplies them.
 
     Uploading is not showing. The board keeps its animations in a table, and
     the animation already playing holds the segments it was handed when it
-    started -- so a pump sent a new colour goes on showing the old one until
+    started -- so a pump sent a new pattern goes on showing the old one until
     something starts it again. `show_dispenser_lights` is what does that, and
     it is why this is not called on its own.
     """
@@ -356,9 +336,8 @@ def apply_dispenser_colour(dispenser, index=None, force=False):
     except Exception as err:  # noqa: BLE001 -- a dark LED is not worth a 500
         log.warning("Could not light dispenser %d: %s", dispenser.id, err)
         return False
-    # Counted only when the pump ended up showing a colour of its own. Putting
-    # one back to the animations it came with is work done, but it is not a
-    # pump lit, and the number goes to somebody who just pressed Set lights.
+    # Counted only when the pump ended up saying something. Putting one back to
+    # the animations it came with is work done, and it is not a pump lit.
     return ok and wanted != driver.STOCK
 
 
@@ -380,7 +359,7 @@ def show_dispenser_lights(show=True, force=False):
     lit = 0
     for index, dispenser in enumerate(
             db.session.query(Dispenser).order_by(Dispenser.id).all()):
-        if apply_dispenser_colour(dispenser, index, force=force):
+        if apply_dispenser_light(dispenser, index, force=force):
             lit += 1
     if show:
         try:
@@ -394,55 +373,120 @@ def show_dispenser_lights(show=True, force=False):
 @admin_required
 @api.validate(resp=Spec(HTTP_200=LedsApplied))
 def ws_dispensers_leds():
-    """Push every stored colour to the pumps.
+    """Put every pump's light back to what it should be showing.
 
-    Wanted after a restart, after swapping a board, or after turning the mode
-    on -- the lights live in the dispensers' own memory and a power cycle
-    forgets them. Which is why this one is sent whether or not the pumps are
+    Wanted after a restart, after swapping a board, or after power cycling the
+    pumps -- the patterns live in the dispensers' own memory and are forgotten
+    with the power. Which is why this is sent whether or not the pumps are
     believed to know it already: being wrong about that is the reason to press
     it.
+
+    Also the way out of `point_at_dispenser` below, which is what its timer
+    calls.
     """
     return LedsApplied(lit=show_dispenser_lights(force=True))
 
 
-@app.route('/ws/dispensers/leds/assign', methods=['POST'])
-@admin_required
-@api.validate(json=ColourAssignment, resp=Spec(HTTP_200=ColoursAssigned))
-def ws_dispensers_assign_colours():
-    """Hand out a colour to every pump that has not been given one.
+# --- which one of these is pump 5? -------------------------------------------
+#
+# The question this answers used to be answered by giving each pump a colour on
+# the settings page. That did not work: fifteen colours is fifteen things to
+# remember, a bar swaps bottles between pumps all evening, and the colours live
+# in the boards' own memory so a power cycle lost the lot.
+#
+# Pointing at one works because it is asked and answered in the same moment.
+# Somebody is standing at the machine with a bottle wondering which of fifteen
+# identical pumps is the one on screen; everything else goes dark and the
+# answer is the only thing still lit.
 
-    Body: {"replace": false} -- true to redo the lot.
+#: How long the rest of the bar stays dark.
+#:
+#: Long enough to look behind the machine, short enough that somebody who
+#: wandered off mid-hunt has not left the bar dark. It comes back on its own
+#: whatever happens to the browser that asked -- a screen locked, a tab closed,
+#: a phone out of range -- because the one thing this must not do is leave a
+#: working machine looking broken.
+POINT_SECONDS = 20
 
-    Filling the gaps by default, because the usual reason to press this twice
-    is that a pump was added, and the second press should not reshuffle a bar
-    somebody has already learned. Anything chosen by hand is a choice, and
-    choices are kept.
+#: The pump being pointed at, lit white: the brightest a three-colour LED does,
+#: and the one colour that cannot be mistaken for the stock animation.
+POINT_COLOUR = (255, 255, 255)
+#: Everything else, off. Darkness is what makes the other one obvious; dimming
+#: the rest would leave fifteen lit pumps and one lit slightly more.
+POINT_DARK = (0, 0, 0)
+
+#: Cancels the pending restore when a second pump is pointed at before the
+#: first has finished. One machine, one set of lights, one timer.
+_pointing = {'timer': None}
+
+
+def _stop_pointing():
+    timer = _pointing.pop('timer', None)
+    _pointing['timer'] = None
+    if timer is not None:
+        timer.cancel()
+
+
+def point_at_dispenser(dispenser_id, seconds=POINT_SECONDS):
+    """Light one pump and darken the rest, then put them all back.
+
+    Returns the number of pumps that were spoken to. The restore runs on a
+    daemon timer with an application context of its own: it reads the
+    dispensers to work out what each should go back to, and the thread it runs
+    on has neither by default.
     """
-    replace = request.context.json.replace
     dispensers = db.session.query(Dispenser).order_by(Dispenser.id).all()
     if not dispensers:
-        return ColoursAssigned(assigned=0)
+        return 0
 
-    palette = distinct_colours(len(dispensers))
-    if replace:
-        wanted = dict(zip((d.id for d in dispensers), palette))
-    else:
-        # Only the colours nobody is already using, so a new pump gets one
-        # that is not a near-twin of a pump that was there first.
-        taken = {(d.led_color or '').lower() for d in dispensers if d.led_color}
-        spare = [c for c in palette if c not in taken]
-        wanted = {}
-        for dispenser in dispensers:
-            if dispenser.led_color or not spare:
-                continue
-            wanted[dispenser.id] = spare.pop(0)
+    _stop_pointing()
 
-    for dispenser in dispensers:
-        if dispenser.id in wanted:
-            dispenser.led_color = wanted[dispenser.id]
-    db.session.commit()
+    spoken = 0
+    for index, dispenser in enumerate(dispensers):
+        want = POINT_COLOUR if dispenser.id == dispenser_id else POINT_DARK
+        try:
+            # `force`, because a pump already dark from the last time somebody
+            # pressed this is a pump the driver believes needs no telling --
+            # and the whole point is that it is dark right now.
+            if app.driver.show_dispenser(index, want, force=True):
+                spoken += 1
+        except Exception as err:  # noqa: BLE001 -- as everywhere else here
+            log.warning("Could not point at dispenser %d: %s",
+                        dispenser.id, err)
+    try:
+        app.driver.show_patterns()
+    except Exception as err:  # noqa: BLE001
+        log.warning("Could not start the pump animations: %s", err)
 
-    if wanted:
-        show_dispenser_lights()
+    def restore():
+        _pointing['timer'] = None
+        try:
+            with app.app_context():
+                show_dispenser_lights(force=True)
+        except Exception as err:  # noqa: BLE001 -- nobody is listening
+            log.warning("Could not put the lights back: %s", err)
 
-    return ColoursAssigned(assigned=len(wanted))
+    timer = threading.Timer(max(1, seconds), restore)
+    timer.daemon = True
+    _pointing['timer'] = timer
+    timer.start()
+    return spoken
+
+
+@app.route('/ws/dispensers/<int:dispenser_id>/point', methods=['POST'])
+@staff_required
+@api.validate(resp=Spec(HTTP_200=DispenserPointedAt))
+def ws_dispenser_point(dispenser_id):
+    """Show me this one.
+
+    Staff rather than admin: whoever is behind the machine with a bottle in
+    their hand is the person who needs to know which pump this is, and that is
+    the same login that may run a pump by hand or test one.
+    """
+    dispenser = db.session.query(Dispenser).filter_by(id=dispenser_id).first()
+    if dispenser is None:
+        raise BadRequest("There is no dispenser %d" % dispenser_id)
+
+    point_at_dispenser(dispenser.id)
+    return DispenserPointedAt(dispenser_id=dispenser.id,
+                              seconds=POINT_SECONDS)

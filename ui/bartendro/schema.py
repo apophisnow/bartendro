@@ -219,8 +219,6 @@ class DispenserInfo(BaseModel):
     level_reading: int = 0
     #: 0 = out, 1 = ok, 2 = low.
     level_state: int = 0
-    #: "#rrggbb" for this pump's own light; blank leaves the stock animations.
-    led_color: str = ""
     #: Whether a pump answers at this place in the chain. A bottle assigned to
     #: a position with no pump behind it cannot be poured.
     connected: bool = True
@@ -236,11 +234,19 @@ class DispenserTicks(BaseModel):
 
 
 class LedsApplied(BaseModel):
+    #: Pumps whose light was put right -- in practice, the ones flashing
+    #: because they are empty or faulted. A pump on the stock animations is
+    #: work done and is not a pump lit.
     lit: int
 
 
-class ColoursAssigned(BaseModel):
-    assigned: int
+class DispenserPointedAt(BaseModel):
+    """Which pump is being singled out, and for how long."""
+
+    dispenser_id: int = 0
+    #: Seconds before the others come back on. The machine puts them back on
+    #: its own, so a screen closed mid-hunt cannot leave the bar dark.
+    seconds: int = 0
 
 
 # --- Liquid levels ----------------------------------------------------------
@@ -1260,7 +1266,6 @@ class MadeFrom(IngredientRef):
     """One part of a mix built in the glass, with its share of the line."""
 
     ml: float = 0
-    led_color: str = ""
 
 
 class DrinkStep(BaseModel):
@@ -1283,8 +1288,6 @@ class DrinkIngredient(BaseModel):
     #: from poured_as: standing in for something and being built out of several
     #: things are different facts about a drink.
     made_from: Optional[List[MadeFrom]] = None
-    #: The colour of the pump that will turn for this, or blank.
-    led_color: str = ""
     abv: float = 0
     #: What it tastes of; not whether anyone pumps it. Read by the arithmetic
     #: that sizes a pour.
@@ -1869,26 +1872,17 @@ class ComponentDrafts(ArrayBody, RootModel[List[ComponentDraft]]):
 # --- Dispensers -------------------------------------------------------------
 
 class DispenserSetting(BaseModel):
-    """What is in one bottle, and what colour its pump glows.
+    """What is in one bottle.
 
     Each row carries only what it means to change; the rest is left alone.
     """
 
     id: int
     ingredient_id: int = 0
-    #: "#rrggbb", or blank for the stock animations.
-    led_color: str = ""
 
 
 class DispenserSettings(ArrayBody, RootModel[List[DispenserSetting]]):
     pass
-
-
-class ColourAssignment(BaseModel):
-    """Hand out a colour to every pump that has not been given one."""
-
-    #: True redoes the lot, including colours chosen by hand.
-    replace: bool = False
 
 
 # --- Options ----------------------------------------------------------------

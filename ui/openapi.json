@@ -220,31 +220,6 @@
         "title": "BulkUpdated",
         "type": "object"
       },
-      "ColourAssignment": {
-        "description": "Hand out a colour to every pump that has not been given one.",
-        "properties": {
-          "replace": {
-            "default": false,
-            "title": "Replace",
-            "type": "boolean"
-          }
-        },
-        "title": "ColourAssignment",
-        "type": "object"
-      },
-      "ColoursAssigned": {
-        "properties": {
-          "assigned": {
-            "title": "Assigned",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "assigned"
-        ],
-        "title": "ColoursAssigned",
-        "type": "object"
-      },
       "ComponentDraft": {
         "description": "One thing that goes into a mix, as a share rather than an amount.",
         "properties": {
@@ -750,11 +725,6 @@
             "title": "Ingredient Name",
             "type": "string"
           },
-          "led_color": {
-            "default": "",
-            "title": "Led Color",
-            "type": "string"
-          },
           "level_reading": {
             "default": 0,
             "title": "Level Reading",
@@ -772,7 +742,6 @@
           "id",
           "ingredient_id",
           "ingredient_name",
-          "led_color",
           "level_reading",
           "level_state"
         ],
@@ -786,8 +755,29 @@
         "title": "DispenserInfoList",
         "type": "array"
       },
+      "DispenserPointedAt": {
+        "description": "Which pump is being singled out, and for how long.",
+        "properties": {
+          "dispenser_id": {
+            "default": 0,
+            "title": "Dispenser Id",
+            "type": "integer"
+          },
+          "seconds": {
+            "default": 0,
+            "title": "Seconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dispenser_id",
+          "seconds"
+        ],
+        "title": "DispenserPointedAt",
+        "type": "object"
+      },
       "DispenserSetting": {
-        "description": "What is in one bottle, and what colour its pump glows.\n\nEach row carries only what it means to change; the rest is left alone.",
+        "description": "What is in one bottle.\n\nEach row carries only what it means to change; the rest is left alone.",
         "properties": {
           "id": {
             "title": "Id",
@@ -797,11 +787,6 @@
             "default": 0,
             "title": "Ingredient Id",
             "type": "integer"
-          },
-          "led_color": {
-            "default": "",
-            "title": "Led Color",
-            "type": "string"
           }
         },
         "required": [
@@ -1320,11 +1305,6 @@
             "title": "Ingredient Id",
             "type": "integer"
           },
-          "led_color": {
-            "default": "",
-            "title": "Led Color",
-            "type": "string"
-          },
           "made_from": {
             "anyOf": [
               {
@@ -1442,7 +1422,6 @@
           "dispensed",
           "external",
           "ingredient_id",
-          "led_color",
           "made_from",
           "manual",
           "ml",
@@ -2502,11 +2481,6 @@
             "title": "Ingredient Id",
             "type": "integer"
           },
-          "led_color": {
-            "default": "",
-            "title": "Led Color",
-            "type": "string"
-          },
           "ml": {
             "default": 0,
             "title": "Ml",
@@ -2525,7 +2499,6 @@
         },
         "required": [
           "ingredient_id",
-          "led_color",
           "ml",
           "name",
           "short_name"
@@ -6245,7 +6218,7 @@
     },
     "/ws/dispensers/leds": {
       "post": {
-        "description": "Wanted after a restart, after swapping a board, or after turning the mode on -- the lights live in the dispensers' own memory and a power cycle forgets them. Which is why this one is sent whether or not the pumps are believed to know it already: being wrong about that is the reason to press it.",
+        "description": "Wanted after a restart, after swapping a board, or after power cycling the pumps -- the patterns live in the dispensers' own memory and are forgotten with the power. Which is why this is sent whether or not the pumps are believed to know it already: being wrong about that is the reason to press it.\n\nAlso the way out of `point_at_dispenser` below, which is what its timer calls.",
         "operationId": "post__ws_dispensers_leds",
         "parameters": [],
         "responses": {
@@ -6270,54 +6243,13 @@
             "description": "Unprocessable Content"
           }
         },
-        "summary": "Push every stored colour to the pumps.",
-        "tags": []
-      }
-    },
-    "/ws/dispensers/leds/assign": {
-      "post": {
-        "description": "Body: {\"replace\": false} -- true to redo the lot.\n\nFilling the gaps by default, because the usual reason to press this twice is that a pump was added, and the second press should not reshuffle a bar somebody has already learned. Anything chosen by hand is a choice, and choices are kept.",
-        "operationId": "post__ws_dispensers_leds_assign",
-        "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ColourAssignment"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ColoursAssigned"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationError"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          }
-        },
-        "summary": "Hand out a colour to every pump that has not been given one.",
+        "summary": "Put every pump's light back to what it should be showing.",
         "tags": []
       }
     },
     "/ws/dispensers/save": {
       "post": {
-        "description": "A row carries only what it means to change -- `model_fields_set` is the difference between a colour that was cleared and one that was not mentioned, which a model full of defaults would flatten into each other.",
+        "description": "A row carries only what it means to change -- `model_fields_set` is the difference between a field set to its default and one that was not mentioned, which a model full of defaults would flatten into each other.",
         "operationId": "post__ws_dispensers_save",
         "parameters": [],
         "requestBody": {
@@ -6352,7 +6284,49 @@
             "description": "Unprocessable Content"
           }
         },
-        "summary": "What is in each bottle, and what colour its pump glows.",
+        "summary": "What is in each bottle.",
+        "tags": []
+      }
+    },
+    "/ws/dispensers/{dispenser_id}/point": {
+      "post": {
+        "description": "Staff rather than admin: whoever is behind the machine with a bottle in their hand is the person who needs to know which pump this is, and that is the same login that may run a pump by hand or test one.",
+        "operationId": "post__ws_dispensers_{dispenser_id}_point",
+        "parameters": [
+          {
+            "description": "",
+            "in": "path",
+            "name": "dispenser_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispenserPointedAt"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Show me this one.",
         "tags": []
       }
     },

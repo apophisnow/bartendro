@@ -1266,10 +1266,12 @@ export async function saveIngredientComponents(
 }
 
 /**
- * Push every stored colour back to the pumps.
+ * Put every pump's light back to what it should be showing.
  *
- * The lights live in the dispensers' own memory, so a power cycle forgets
- * them and swapping a board brings back whatever that one was told last.
+ * The patterns live in the dispensers' own memory, so a power cycle forgets
+ * them and swapping a board brings back whatever that one was told last. The
+ * count is pumps that ended up saying something -- in practice the ones
+ * flashing because they are empty or faulted.
  */
 export async function relightDispensers(): Promise<{ lit: number }> {
   const res = await fetch(`${API_BASE}/ws/dispensers/leds`, { method: "POST" });
@@ -1278,19 +1280,17 @@ export async function relightDispensers(): Promise<{ lit: number }> {
 }
 
 /**
- * Hand out a colour to every pump that has not been given one.
+ * Light one pump and darken the rest, so somebody can find it.
  *
- * `replace` redoes the lot. Left off, anything chosen by hand is kept: the
- * usual reason to press this twice is that a pump was added, and the second
- * press should not reshuffle a bar somebody has learned.
+ * The machine puts the others back on its own after the seconds it answers
+ * with -- a screen locked or a tab closed mid-hunt must not be able to leave a
+ * working bar looking broken.
  */
-export async function assignDispenserColors(replace = false): Promise<{ assigned: number }> {
-  const res = await fetch(`${API_BASE}/ws/dispensers/leds/assign`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ replace }),
-  });
-  if (!res.ok) throw new Error(`Failed to hand out colours: ${res.status}`);
+export async function pointAtDispenser(
+  id: number
+): Promise<{ dispenser_id: number; seconds: number }> {
+  const res = await fetch(`${API_BASE}/ws/dispensers/${id}/point`, { method: "POST" });
+  if (!res.ok) throw new Error(await explain(res, `Could not light it: ${res.status}`));
   return res.json();
 }
 
