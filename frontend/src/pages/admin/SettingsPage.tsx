@@ -14,7 +14,7 @@ import Waiting from "@/components/Waiting";
 import PageShell from "@/components/PageShell";
 import { FIELD_CLASS } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { SECTIONS, ADVANCED } from "@/lib/adminRoutes";
+import { SECTIONS, ADVANCED, offered } from "@/lib/adminRoutes";
 
 function SectionLink({
   to,
@@ -48,7 +48,7 @@ export default function SettingsPage() {
   // Units and currency are read by every screen through the display options,
   // which are fetched once. Without this the admin flips to millilitres and
   // the menu behind them goes on saying ounces until somebody reloads.
-  const { reload: reloadDisplay } = useDisplayOptions();
+  const { options: display, reload: reloadDisplay } = useDisplayOptions();
   const [restarting, setRestarting] = useState(false);
   const [papering, setPapering] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
@@ -61,7 +61,7 @@ export default function SettingsPage() {
   return (
     <PageShell title="Settings">
       <div className="space-y-2">
-        {SECTIONS.map((section) => (
+        {offered(SECTIONS, display).map((section) => (
           <SectionLink key={section.to} {...section} />
         ))}
       </div>
@@ -490,7 +490,9 @@ export default function SettingsPage() {
             onChange={(v) => commit("show_advanced_tools", v)}
           />
           {options.show_advanced_tools &&
-            ADVANCED.map((section) => <SectionLink key={section.to} {...section} />)}
+            offered(ADVANCED, display).map((section) => (
+              <SectionLink key={section.to} {...section} />
+            ))}
         </CardContent>
       </Card>
 

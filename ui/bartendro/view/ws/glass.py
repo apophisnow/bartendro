@@ -33,7 +33,8 @@ from werkzeug.exceptions import (BadRequest, Conflict, Forbidden,
 
 from bartendro import app, db
 from bartendro import scanner, stepup
-from bartendro.auth import device_required, staff_required
+from bartendro.auth import (acting_as_admin, device_required,
+                            staff_required)
 from bartendro.model.container import Container
 from bartendro.model.glass import (Glass, GONE, IN_SERVICE,
                                    SERVICE_STATES, WASHING)
@@ -977,11 +978,16 @@ def ws_glass_delete(glass_id):
 def ws_band_enrol():
     """Put a tag on somebody, on their behalf.
 
-    Staff and admins cannot claim a band the way a guest does -- `_claim_band`
-    refuses them, because a tag must not be a way round a password and a guest
-    typing a staff name must not reach that account. So enrolling is somebody
-    else's act: a member of staff holds the band against the reader and says
-    whose it is.
+    A band identifies and never authorises. It says who, the way a name badge
+    does, and what follows from being identified is the account's own business:
+    a guest is simply in, and staff are asked for the PIN that proves the band
+    is theirs.
+
+    Staff still do not claim one the way a guest does. A guest claims a band by
+    typing a name, and a name is not evidence -- letting that reach a staff
+    account would make the band the whole of the proof. So enrolling is
+    somebody else's act: a member of staff holds the band against the reader
+    and says whose it is.
 
     Which makes this the only path by which a staff band exists at all, and the
     reason `needs_pin` was unreachable before it.
@@ -994,10 +1000,30 @@ def ws_band_enrol():
     who = db.session.get(User, body.user_id)
     if who is None:
         raise NotFound("No such person: %d" % body.user_id)
-    # A band on somebody who cannot be logged into by band is a band that does
-    # nothing. Said here rather than discovered at the reader.
+
+    # A staff band on an account with no PIN identifies somebody who cannot
+    # then prove it, so tapping it does nothing. Rather than refuse and leave
+    # whoever is holding the band to go and find the people page, a PIN may be
+    # set on the way past -- which is the moment it is actually wanted.
+    pin = (body.pin or '').strip()
     if who.is_staff and not who.has_pin:
-        raise BadRequest("%s needs a PIN before a band is any use" % who.name)
+        if not pin:
+            raise BadRequest("%s needs a PIN before a band is any use"
+                             % who.name)
+        # Setting somebody's PIN is granting a way into their account. Staff
+        # hand out bands; only an administrator decides who may get into what,
+        # or a member of staff could give an admin account a PIN they chose and
+        # then tap their way in as an admin.
+        if not acting_as_admin():
+            raise Forbidden("Only an administrator can give %s a PIN"
+                            % who.name)
+        who.set_pin(pin)
+    elif pin:
+        # Not a silent no-op: somebody typed a PIN expecting it to take, and
+        # changing one that already exists is the people page's business, where
+        # it is not mixed up with handing out a band.
+        raise BadRequest("%s already has a PIN. Change it on the people page"
+                         % who.name)
 
     _refuse_a_taken_tag(uid)
 

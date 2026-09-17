@@ -1400,12 +1400,30 @@ class TagList(BaseModel):
 class BandEnrolment(BaseModel):
     """A tag, and whose wristband it is going to be.
 
-    Staff cannot claim a band the way a guest does -- a tag must not be a way
-    round a password -- so somebody behind the bar does it for them.
+    A band is an identifier and never an authorisation: it says who, the same
+    way a name badge does, whether the account it names is a guest's or an
+    administrator's. What follows from being identified is the account's own
+    business -- a guest is simply in, and staff are asked for the PIN that
+    proves the band is theirs.
+
+    Which is why staff do not claim one the way a guest does. A guest claims a
+    band by typing a name, and a name is not evidence; letting that reach a
+    staff account would make the band the whole of the proof. So somebody
+    already behind the bar hands it over instead.
     """
 
     nfc_uid: str
     user_id: int
+    #: A PIN to set on the way past, for a staff account that has none yet.
+    #:
+    #: Without one their band identifies an account that cannot be proved, so
+    #: tapping it does nothing -- which is a band that does nothing, discovered
+    #: at the reader. Asked for here instead, at the moment it is needed.
+    #:
+    #: Administrators only, and enforced at the endpoint rather than here:
+    #: setting somebody's PIN is granting a way into their account, and staff
+    #: handing out bands must not be able to grant themselves an admin's.
+    pin: str = ""
 
 
 class PinLogin(BaseModel):

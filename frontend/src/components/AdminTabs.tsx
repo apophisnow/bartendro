@@ -2,12 +2,28 @@ import { useEffect, useRef } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
+import { useDisplayOptions } from "@/context/DisplayOptionsContext";
+import type { DisplayOptions } from "@/types";
+
+interface Tab {
+  to: string;
+  label: string;
+  /**
+   * Whether this bar has the thing the tab is about.
+   *
+   * A tab for a feature the bar has switched off is a tab that leads to a
+   * screen which cannot do anything -- and on a phone, where most of these
+   * are already off to the right, it is one more thing to scroll past to
+   * reach the ones that work. The routes stay: an old link still opens.
+   */
+  needs?: (display: DisplayOptions) => boolean;
+}
 
 /**
  * The screens worked during a party: what is loaded, what can be poured, how
  * it is offered.
  */
-const TABS = [
+const TABS: Tab[] = [
   { to: "/admin/dashboard", label: "Dashboard" },
   { to: "/admin/dispensers", label: "Dispensers" },
   { to: "/admin/drinks", label: "Recipes" },
@@ -15,12 +31,32 @@ const TABS = [
   { to: "/admin/batch", label: "Batch" },
   { to: "/admin/menu", label: "Menu" },
   { to: "/admin/orders", label: "Orders" },
+  // Bottles is stock, and stock is worked during a party: a jug is refilled,
+  // a bottle is swapped for a different gin, somebody wants to know what the
+  // vermouth cost. It was a section under Admin, which is admins only, so the
+  // people actually carrying the bottles could not reach the page about them.
+  // The endpoints behind it have always been staff's.
+  { to: "/admin/containers", label: "Bottles" },
   // Glassware is worked during a party rather than set up before one -- a
   // glass comes back from the dishwasher, a tag stops reading, somebody puts
   // one down and walks off. It sat under Admin, which is admins only, so the
   // people actually handling the glasses could not reach the screen for them.
   // The endpoints behind it have always been staff's.
-  { to: "/admin/glasses", label: "Glassware" },
+  //
+  // Gone entirely on a bar whose glasses have no tags in them: the page is a
+  // list of tags and a reader, and both are furniture without the setting.
+  {
+    to: "/admin/glasses",
+    label: "Glassware",
+    needs: (d) => Boolean(d.nfc_enabled && d.nfc_glasses),
+  },
+  // And bands are handed out, lost and cut off all evening, which is staff's
+  // work rather than an administrator's. Only for a bar that bought them.
+  {
+    to: "/admin/wristbands",
+    label: "Wristbands",
+    needs: (d) => Boolean(d.nfc_enabled && d.nfc_wristbands),
+  },
 ];
 
 /**
@@ -36,8 +72,10 @@ const ADMIN_TAB = { to: "/admin/settings", label: "Admin" };
 export default function AdminTabs() {
   const { pathname } = useLocation();
   const { isAdmin } = useAuth();
+  const { options: display } = useDisplayOptions();
   const activeRef = useRef<HTMLAnchorElement | null>(null);
-  const tabs = isAdmin ? [...TABS, ADMIN_TAB] : TABS;
+  const offered = TABS.filter((tab) => !tab.needs || tab.needs(display));
+  const tabs = isAdmin ? [...offered, ADMIN_TAB] : offered;
 
   // On a phone or the robot's own screen most tabs are off to the right, so
   // bring the current one into view rather than leaving it hidden.

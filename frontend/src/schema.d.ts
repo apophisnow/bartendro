@@ -80,7 +80,9 @@ export interface paths {
         put?: never;
         /**
          * Put a tag on somebody, on their behalf.
-         * @description Staff and admins cannot claim a band the way a guest does -- `_claim_band` refuses them, because a tag must not be a way round a password and a guest typing a staff name must not reach that account. So enrolling is somebody else's act: a member of staff holds the band against the reader and says whose it is.
+         * @description A band identifies and never authorises. It says who, the way a name badge does, and what follows from being identified is the account's own business: a guest is simply in, and staff are asked for the PIN that proves the band is theirs.
+         *
+         *     Staff still do not claim one the way a guest does. A guest claims a band by typing a name, and a name is not evidence -- letting that reach a staff account would make the band the whole of the proof. So enrolling is somebody else's act: a member of staff holds the band against the reader and says whose it is.
          *
          *     Which makes this the only path by which a staff band exists at all, and the reason `needs_pin` was unreachable before it.
          */
@@ -1818,12 +1820,25 @@ export interface components {
          * BandEnrolment
          * @description A tag, and whose wristband it is going to be.
          *
-         *     Staff cannot claim a band the way a guest does -- a tag must not be a way
-         *     round a password -- so somebody behind the bar does it for them.
+         *     A band is an identifier and never an authorisation: it says who, the same
+         *     way a name badge does, whether the account it names is a guest's or an
+         *     administrator's. What follows from being identified is the account's own
+         *     business -- a guest is simply in, and staff are asked for the PIN that
+         *     proves the band is theirs.
+         *
+         *     Which is why staff do not claim one the way a guest does. A guest claims a
+         *     band by typing a name, and a name is not evidence; letting that reach a
+         *     staff account would make the band the whole of the proof. So somebody
+         *     already behind the bar hands it over instead.
          */
         BandEnrolment: {
             /** Nfc Uid */
             nfc_uid: string;
+            /**
+             * Pin
+             * @default
+             */
+            pin?: string;
             /** User Id */
             user_id: number;
         };

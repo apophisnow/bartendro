@@ -193,9 +193,14 @@ def test_a_band_nobody_has_enrolled_is_not_a_login(bar):
 
 # --- handing a band out, and taking it back ----------------------------------
 #
-# A guest claims their own band by typing a name. Staff cannot: `_claim_band`
-# refuses them, because a tag must not be a way round a password. So a staff
-# band exists only because somebody behind the bar enrolled it -- which is what
+# A band identifies and never authorises: it says who, the same for a guest and
+# for an administrator, and what follows from being identified belongs to the
+# account. A guest is simply in; staff are then asked for the PIN that proves
+# the band is theirs.
+#
+# Staff still do not claim one the way a guest does. A guest claims by typing a
+# name, and a name is not evidence -- so `_claim_band` refuses them, and a staff
+# band exists only because somebody behind the bar enrolled it, which is what
 # made `needs_pin` reachable at all.
 
 def behind_the_bar(client):
@@ -209,8 +214,11 @@ def behind_the_bar(client):
     return client
 
 
-def enrol(client, uid, user_id):
-    return client.post('/ws/bands', json={'nfc_uid': uid, 'user_id': user_id})
+def enrol(client, uid, user_id, pin=None):
+    body = {'nfc_uid': uid, 'user_id': user_id}
+    if pin is not None:
+        body['pin'] = pin
+    return client.post('/ws/bands', json=body)
 
 
 def staff_called(name='jo', pin='1234'):
@@ -242,6 +250,59 @@ def test_a_band_is_no_use_without_a_pin_to_go_with_it(bar):
 
     assert enrol(bar, 'BANDJO', jo.id).status_code == 400
     assert db.session.query(Tag).count() == 0, "and no band was handed over"
+
+
+def test_an_admin_can_set_the_pin_while_handing_the_band_over(bar):
+    """Which is the moment it is wanted. Refusing instead sends whoever is
+    holding the band off to another screen to come back to this one."""
+    behind_the_bar(bar)
+    jo = staff_called(pin=None)
+
+    assert enrol(bar, 'BANDJO', jo.id, pin='4321').status_code == 200
+
+    _, body = scan(bar, 'BANDJO')
+    assert body['status'] == 'needs_pin'
+    assert bar.post('/ws/session/pin',
+                    json={'nfc_uid': 'BANDJO', 'pin': '4321'}).status_code == 200
+
+
+def test_staff_cannot_give_somebody_else_a_pin(bar):
+    """A PIN is a way into an account. Handing out bands is staff's work;
+    deciding who may get into what is not -- otherwise a bartender gives the
+    admin account a PIN of their choosing and taps their way in as an admin."""
+    behind_the_bar(bar)
+    boss = staff_called(name='sam', pin=None)
+    boss.role = 'admin'
+    db.session.commit()
+    hand = staff_called(name='jo')
+    bar.post('/ws/session', json={'name': 'jo', 'password': 'pouring'})
+
+    assert enrol(bar, 'BANDSAM', boss.id, pin='0000').status_code == 403
+    assert db.session.query(Tag).count() == 0, "and no band was handed over"
+    assert not db.session.get(User, boss.id).has_pin
+    assert hand.id  # the enroller was who we thought
+
+
+def test_a_pin_for_somebody_who_has_one_is_not_quietly_ignored(bar):
+    """Somebody typed it expecting it to take. Changing one that exists is the
+    people page's business, where it is not mixed up with a wristband."""
+    behind_the_bar(bar)
+    jo = staff_called(pin='1234')
+
+    assert enrol(bar, 'BANDJO', jo.id, pin='9999').status_code == 400
+    assert db.session.get(User, jo.id).check_pin('1234')
+
+
+def test_a_guest_needs_no_pin_at_all(bar):
+    """A band identifies, and a guest being identified is the whole of it."""
+    behind_the_bar(bar)
+    sam = User('sam', 'guest', 0)
+    db.session.add(sam)
+    db.session.commit()
+
+    assert enrol(bar, 'BANDSAM', sam.id).status_code == 200
+    _, body = scan(bar, 'BANDSAM')
+    assert body['status'] == 'person'
 
 
 def test_a_tag_already_meaning_something_is_refused(bar):

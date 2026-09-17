@@ -302,14 +302,20 @@ export async function listTags(): Promise<Tag[]> {
 /**
  * Put a wristband on somebody, on their behalf.
  *
- * Staff cannot claim one the way a guest does -- a tag must not be a way round
- * a password -- so this is how a staff band comes to exist at all.
+ * A band identifies and never authorises -- it says who, and what follows from
+ * that is the account's own business. Staff still do not claim one the way a
+ * guest does, because a guest claims by typing a name and a name is not
+ * evidence, so this is how a staff band comes to exist at all.
+ *
+ * `pin` sets one on a staff account that has none yet, which the machine
+ * allows only to an administrator: a band on such an account identifies
+ * somebody who cannot then prove it, so it would be a band that does nothing.
  */
-export async function enrolBand(nfc_uid: string, user_id: number): Promise<Tag> {
+export async function enrolBand(nfc_uid: string, user_id: number, pin = ""): Promise<Tag> {
   const res = await fetch(`${API_BASE}/ws/bands`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ nfc_uid, user_id }),
+    body: JSON.stringify({ nfc_uid, user_id, ...(pin ? { pin } : {}) }),
   });
   if (!res.ok) throw new Error(await explain(res, `Could not hand it over: ${res.status}`));
   return res.json();

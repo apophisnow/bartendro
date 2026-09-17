@@ -2,7 +2,6 @@ import {
   BarChart3,
   Database,
   Droplet,
-  Milk,
   Nfc,
   Smartphone,
   Stethoscope,
@@ -11,6 +10,7 @@ import {
   Volume2,
   Wifi,
 } from "lucide-react";
+import type { DisplayOptions } from "@/types";
 
 /**
  * The admin pages that belong to Settings rather than to the drink tabs, and
@@ -29,13 +29,29 @@ import {
  * The titles are also what each page calls itself. See components/PageShell.
  */
 
+export interface Section {
+  to: string;
+  icon: typeof Users;
+  title: string;
+  detail: string;
+  /**
+   * Whether this bar has the thing the page is about.
+   *
+   * A machine with the reader switched off has no use for a page that reads
+   * tags, and offering one is offering a screen that cannot do anything. The
+   * paths stay in SETTINGS_ROUTES either way: somebody who typed the address
+   * or followed an old link still gets the page and the way back out of it.
+   */
+  needs?: (display: DisplayOptions) => boolean;
+}
+
 /**
  * The machine, as opposed to the drinks.
  *
  * Kept out of the top bar on purpose: this is set up once and then left alone,
  * while the drink tabs are worked in constantly during a party.
  */
-export const SECTIONS = [
+export const SECTIONS: Section[] = [
   {
     to: "/admin/people",
     icon: Users,
@@ -43,28 +59,22 @@ export const SECTIONS = [
     detail: "Who can log in, and what each of them may do.",
   },
   {
-    to: "/admin/nfc",
+    // Everything about tags, in the one place. The switches that say whether
+    // the machine reads them and what a number may mean were a second page of
+    // their own -- so a bar with wristbands to hand out had one screen for
+    // deciding wristbands exist and another for the wristbands, and no link
+    // between them. Never gated: this is where the reader is turned on, so a
+    // machine with it off is exactly the machine that needs to reach it.
+    to: "/admin/tags",
     icon: Nfc,
-    title: "What a tag can be",
-    detail: "Whether the machine reads NFC, and whether a tag is a glass or a wristband.",
+    title: "Tags",
+    detail: "Whether the machine reads NFC, what a tag may mean, and every number in use.",
   },
   {
     to: "/admin/devices",
     icon: Tablet,
     title: "Screens",
     detail: "Which browsers are part of the bar, and whether that is asked for.",
-  },
-  {
-    to: "/admin/tags",
-    icon: Nfc,
-    title: "Tags",
-    detail: "Which numbers the bar answers to. Hand out a wristband, or retire one.",
-  },
-  {
-    to: "/admin/containers",
-    icon: Milk,
-    title: "Bottles",
-    detail: "The vessels that stand on the pumps, and what each one holds.",
   },
   {
     to: "/admin/sounds",
@@ -112,16 +122,28 @@ export const SECTIONS = [
  * without the glasses list attached: useful for checking that a tag reads at
  * all, or for putting one on the stream while working on something else.
  */
-export const ADVANCED = [
+export const ADVANCED: Section[] = [
   {
     to: "/admin/scan",
     icon: Smartphone,
     title: "Tag reader",
     detail: "Read tags with this phone and put them on the machine's scan stream.",
+    needs: (display) => Boolean(display.nfc_enabled),
   },
 ];
 
-/** Every path under Settings, the hub itself included. */
+/** The ones this bar has any use for. */
+export function offered(sections: Section[], display: DisplayOptions): Section[] {
+  return sections.filter((section) => !section.needs || section.needs(display));
+}
+
+/**
+ * Every path under Settings, the hub itself included.
+ *
+ * Gating deliberately ignored. A page that is not offered is still a page, and
+ * somebody who arrived at one by typing the address or following a link from
+ * last month needs the step back up as much as anybody else does.
+ */
 export const SETTINGS_ROUTES = [
   "/admin/settings",
   ...SECTIONS.map((s) => s.to),

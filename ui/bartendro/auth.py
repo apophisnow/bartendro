@@ -98,6 +98,20 @@ admin_required = _requires(lambda user: user.is_admin, "an administrator")
 staff_required = _requires(lambda user: user.is_staff, "a staff login")
 
 
+def acting_as_admin():
+    """Whether this request may grant access rather than merely use it.
+
+    For the few places where the question is a branch inside a view rather than
+    a decorator on it: a staff endpoint whose body carries one field only an
+    administrator may set. Honours the same LOGIN_DISABLED escape hatch the
+    decorators do, so a test suite still turns off every check with one
+    setting rather than with one setting and an exception.
+    """
+    if current_app.config.get('LOGIN_DISABLED'):
+        return True
+    return bool(getattr(current_user, 'is_admin', False))
+
+
 def device_required(control=False):
     """This has to come from one of the bar's own screens, or from staff.
 

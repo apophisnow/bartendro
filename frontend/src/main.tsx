@@ -29,9 +29,9 @@ const PeoplePage = lazy(() => import("@/pages/admin/PeoplePage"));
 const GlassesPage = lazy(() => import("@/pages/admin/GlassesPage"));
 const ScanPage = lazy(() => import("@/pages/admin/ScanPage"));
 const SoundsPage = lazy(() => import("./pages/admin/SoundsPage"));
-const NfcPage = lazy(() => import("./pages/admin/NfcPage"));
 const DevicesPage = lazy(() => import("@/pages/admin/DevicesPage"));
 const TagsPage = lazy(() => import("@/pages/admin/TagsPage"));
+const WristbandsPage = lazy(() => import("@/pages/admin/WristbandsPage"));
 const ContainersPage = lazy(() => import("@/pages/admin/ContainersPage"));
 const PairPage = lazy(() => import("@/pages/PairPage"));
 const ShotsPage = lazy(() => import("./pages/ShotsPage"));
@@ -186,10 +186,16 @@ const router = createBrowserRouter([
             ),
           },
           {
+            // What a tag may mean, and the tags themselves, were two screens
+            // with nothing linking them. Both are Tags now.
             path: "/admin/nfc",
+            element: <Navigate to="/admin/tags" replace />,
+          },
+          {
+            path: "/admin/wristbands",
             element: (
               <Suspense fallback={<Waiting />}>
-                <NfcPage />
+                <WristbandsPage />
               </Suspense>
             ),
           },
