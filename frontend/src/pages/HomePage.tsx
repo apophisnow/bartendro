@@ -20,6 +20,7 @@ import OverfillModal from "@/components/OverfillModal";
 import { useSound } from "@/hooks/useSound";
 import { overflows, scaledToFit, totalMl, type Pour } from "@/lib/fill";
 import { useAuth } from "@/context/AuthContext";
+import Waiting from "@/components/Waiting";
 
 const POPULAR_COUNT = 5;
 
@@ -339,9 +340,7 @@ export default function HomePage() {
       )}
 
       {loading ? (
-        <div className="flex justify-center pt-12">
-          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-        </div>
+        <Waiting />
       ) : (
         <div className="space-y-10 px-4 py-6">
           {popular.length > 0 && (

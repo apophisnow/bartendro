@@ -29,6 +29,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import Waiting from "@/components/Waiting";
 
 /**
  * The vessels the bar puts on its pumps.
@@ -89,11 +90,7 @@ export default function ContainersPage() {
   };
 
   if (!containers) {
-    return (
-      <div className="flex justify-center pt-12">
-        <div className="border-primary h-8 w-8 animate-spin rounded-full border-4 border-t-transparent" />
-      </div>
-    );
+    return <Waiting />;
   }
 
   return (

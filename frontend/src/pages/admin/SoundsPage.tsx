@@ -7,6 +7,7 @@ import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import type { Sound } from "@/types";
 import { Button } from "@/components/ui/button";
 import HintButton from "@/components/HintButton";
+import Waiting from "@/components/Waiting";
 
 /**
  * What the machine says, and when.
@@ -125,11 +126,7 @@ export default function SoundsPage() {
   };
 
   if (loading || !options) {
-    return (
-      <div className="flex justify-center pt-12">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-      </div>
-    );
+    return <Waiting />;
   }
 
   const mine = sounds.filter((s) => s.uploaded);

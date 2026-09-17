@@ -14,6 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Camera } from "lucide-react";
+import Waiting from "@/components/Waiting";
 
 /**
  * Your own account, as opposed to somebody else's.
@@ -194,11 +195,7 @@ export default function ProfilePage() {
   };
 
   if (!me) {
-    return (
-      <div className="flex justify-center pt-12">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-      </div>
-    );
+    return <Waiting />;
   }
 
   return (

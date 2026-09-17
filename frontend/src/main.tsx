@@ -11,6 +11,7 @@ import AppLayout from "@/components/AppLayout";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import HomePage from "@/pages/HomePage";
 import LoginPage from "@/pages/LoginPage";
+import Waiting from "./components/Waiting";
 
 // The admin pages are a small fraction of sessions and pull in the editor's
 // combobox, select and dialog machinery. Keeping them out of the entry chunk
@@ -43,14 +44,6 @@ const AdminDashboardPage = lazy(() => import("@/pages/admin/DashboardPage"));
 const ReportPage = lazy(() => import("./pages/admin/ReportPage"));
 const DebugPage = lazy(() => import("./pages/admin/DebugPage"));
 
-function PageFallback() {
-  return (
-    <div className="flex justify-center pt-12">
-      <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-    </div>
-  );
-}
-
 const router = createBrowserRouter([
   {
     element: <AppLayout />,
@@ -62,7 +55,7 @@ const router = createBrowserRouter([
         // anything, which is the state pairing gets it out of.
         path: "/pair",
         element: (
-          <Suspense fallback={<PageFallback />}>
+          <Suspense fallback={<Waiting />}>
             <PairPage />
           </Suspense>
         ),
@@ -72,7 +65,7 @@ const router = createBrowserRouter([
         // into anything, and pouring still obeys the bar's own login rule.
         path: "/shots",
         element: (
-          <Suspense fallback={<PageFallback />}>
+          <Suspense fallback={<Waiting />}>
             <ShotsPage />
           </Suspense>
         ),
@@ -82,7 +75,7 @@ const router = createBrowserRouter([
         // and the endpoint behind it sends nothing a guest may not read.
         path: "/dashboard",
         element: (
-          <Suspense fallback={<PageFallback />}>
+          <Suspense fallback={<Waiting />}>
             <DashboardPage />
           </Suspense>
         ),
@@ -97,7 +90,7 @@ const router = createBrowserRouter([
           {
             path: "/me",
             element: (
-              <Suspense fallback={<PageFallback />}>
+              <Suspense fallback={<Waiting />}>
                 <ProfilePage />
               </Suspense>
             ),
@@ -110,7 +103,7 @@ const router = createBrowserRouter([
           {
             path: "/admin/dispensers",
             element: (
-              <Suspense fallback={<PageFallback />}>
+              <Suspense fallback={<Waiting />}>
                 <DispensersPage />
               </Suspense>
             ),
@@ -118,7 +111,7 @@ const router = createBrowserRouter([
           {
             path: "/admin/drinks",
             element: (
-              <Suspense fallback={<PageFallback />}>
+              <Suspense fallback={<Waiting />}>
                 <DrinksPage />
               </Suspense>
             ),
@@ -126,7 +119,7 @@ const router = createBrowserRouter([
           {
             path: "/admin/ingredients",
             element: (
-              <Suspense fallback={<PageFallback />}>
+              <Suspense fallback={<Waiting />}>
                 <IngredientsPage />
               </Suspense>
             ),
@@ -134,7 +127,7 @@ const router = createBrowserRouter([
           {
             path: "/admin/levels",
             element: (
-              <Suspense fallback={<PageFallback />}>
+              <Suspense fallback={<Waiting />}>
                 <LiquidLevelPage />
               </Suspense>
             ),
@@ -147,7 +140,7 @@ const router = createBrowserRouter([
           {
             path: "/admin/reports",
             element: (
-              <Suspense fallback={<PageFallback />}>
+              <Suspense fallback={<Waiting />}>
                 <ReportPage />
               </Suspense>
             ),
@@ -155,7 +148,7 @@ const router = createBrowserRouter([
           {
             path: "/admin/debug",
             element: (
-              <Suspense fallback={<PageFallback />}>
+              <Suspense fallback={<Waiting />}>
                 <DebugPage />
               </Suspense>
             ),
@@ -163,7 +156,7 @@ const router = createBrowserRouter([
           {
             path: "/admin/glasses",
             element: (
-              <Suspense fallback={<PageFallback />}>
+              <Suspense fallback={<Waiting />}>
                 <GlassesPage />
               </Suspense>
             ),
@@ -171,7 +164,7 @@ const router = createBrowserRouter([
           {
             path: "/admin/devices",
             element: (
-              <Suspense fallback={<PageFallback />}>
+              <Suspense fallback={<Waiting />}>
                 <DevicesPage />
               </Suspense>
             ),
@@ -179,7 +172,7 @@ const router = createBrowserRouter([
           {
             path: "/admin/containers",
             element: (
-              <Suspense fallback={<PageFallback />}>
+              <Suspense fallback={<Waiting />}>
                 <ContainersPage />
               </Suspense>
             ),
@@ -187,7 +180,7 @@ const router = createBrowserRouter([
           {
             path: "/admin/tags",
             element: (
-              <Suspense fallback={<PageFallback />}>
+              <Suspense fallback={<Waiting />}>
                 <TagsPage />
               </Suspense>
             ),
@@ -195,7 +188,7 @@ const router = createBrowserRouter([
           {
             path: "/admin/nfc",
             element: (
-              <Suspense fallback={<PageFallback />}>
+              <Suspense fallback={<Waiting />}>
                 <NfcPage />
               </Suspense>
             ),
@@ -203,7 +196,7 @@ const router = createBrowserRouter([
           {
             path: "/admin/sounds",
             element: (
-              <Suspense fallback={<PageFallback />}>
+              <Suspense fallback={<Waiting />}>
                 <SoundsPage />
               </Suspense>
             ),
@@ -211,7 +204,7 @@ const router = createBrowserRouter([
           {
             path: "/admin/scan",
             element: (
-              <Suspense fallback={<PageFallback />}>
+              <Suspense fallback={<Waiting />}>
                 <ScanPage />
               </Suspense>
             ),
@@ -219,7 +212,7 @@ const router = createBrowserRouter([
           {
             path: "/admin/dashboard",
             element: (
-              <Suspense fallback={<PageFallback />}>
+              <Suspense fallback={<Waiting />}>
                 <AdminDashboardPage />
               </Suspense>
             ),
@@ -227,7 +220,7 @@ const router = createBrowserRouter([
           {
             path: "/admin/orders",
             element: (
-              <Suspense fallback={<PageFallback />}>
+              <Suspense fallback={<Waiting />}>
                 <OrdersPage />
               </Suspense>
             ),
@@ -235,7 +228,7 @@ const router = createBrowserRouter([
           {
             path: "/admin/people",
             element: (
-              <Suspense fallback={<PageFallback />}>
+              <Suspense fallback={<Waiting />}>
                 <PeoplePage />
               </Suspense>
             ),
@@ -243,7 +236,7 @@ const router = createBrowserRouter([
           {
             path: "/admin/backup",
             element: (
-              <Suspense fallback={<PageFallback />}>
+              <Suspense fallback={<Waiting />}>
                 <BackupPage />
               </Suspense>
             ),
@@ -251,7 +244,7 @@ const router = createBrowserRouter([
           {
             path: "/admin/network",
             element: (
-              <Suspense fallback={<PageFallback />}>
+              <Suspense fallback={<Waiting />}>
                 <NetworkPage />
               </Suspense>
             ),
@@ -272,7 +265,7 @@ const router = createBrowserRouter([
           {
             path: "/admin/batch",
             element: (
-              <Suspense fallback={<PageFallback />}>
+              <Suspense fallback={<Waiting />}>
                 <BatchPage />
               </Suspense>
             ),
@@ -280,7 +273,7 @@ const router = createBrowserRouter([
           {
             path: "/admin/menu",
             element: (
-              <Suspense fallback={<PageFallback />}>
+              <Suspense fallback={<Waiting />}>
                 <MenuPage />
               </Suspense>
             ),
@@ -288,7 +281,7 @@ const router = createBrowserRouter([
           {
             path: "/admin/settings",
             element: (
-              <Suspense fallback={<PageFallback />}>
+              <Suspense fallback={<Waiting />}>
                 <SettingsPage />
               </Suspense>
             ),

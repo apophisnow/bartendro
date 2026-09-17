@@ -70,6 +70,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import Waiting from "@/components/Waiting";
 
 const EMPTY_LINE: DraftIngredientState = {
   ingredient_id: 0,
@@ -348,11 +349,7 @@ export default function DrinksPage() {
   };
 
   if (loading) {
-    return (
-      <div className="flex justify-center pt-12">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-      </div>
-    );
+    return <Waiting />;
   }
 
   const modeSwitch = (

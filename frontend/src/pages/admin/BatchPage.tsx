@@ -24,6 +24,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { TriangleAlert, CircleSlash, Hand } from "lucide-react";
+import Waiting from "@/components/Waiting";
 
 const SELECT_CLASS =
   "flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
@@ -143,11 +144,7 @@ export default function BatchPage() {
   };
 
   if (loading) {
-    return (
-      <div className="flex justify-center pt-12">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-      </div>
-    );
+    return <Waiting />;
   }
 
   return (

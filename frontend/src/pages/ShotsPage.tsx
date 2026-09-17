@@ -14,6 +14,7 @@ import { pickLucky } from "@/lib/lucky";
 import type { ShotOption } from "@/types";
 import { Button } from "@/components/ui/button";
 import MainNav from "@/components/MainNav";
+import Waiting from "@/components/Waiting";
 
 /**
  * A shot, poured by whoever is standing at the machine.
@@ -136,9 +137,7 @@ export default function ShotsPage() {
         )}
 
         {loading ? (
-          <div className="flex justify-center pt-8">
-            <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-          </div>
+          <Waiting />
         ) : shots.length === 0 ? (
           <p className="py-8 text-center text-muted-foreground">
             Nothing is plumbed in yet. Somebody behind the bar can load a bottle.

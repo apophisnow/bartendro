@@ -29,6 +29,7 @@ import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import { useUnits } from "@/hooks/useUnits";
 import BottleDialog from "@/components/BottleDialog";
 import { reparentOrphans } from "@/lib/ingredientTree";
+import Waiting from "@/components/Waiting";
 
 const STATUS_LABELS: Record<number, string> = {
   0: "Out",
@@ -217,11 +218,7 @@ export default function DispensersPage() {
   }
 
   if (loading) {
-    return (
-      <div className="flex justify-center pt-12">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-      </div>
-    );
+    return <Waiting />;
   }
 
   return (

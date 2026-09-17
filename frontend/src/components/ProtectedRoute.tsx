@@ -1,5 +1,6 @@
 import { Navigate, Outlet } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
+import Waiting from "@/components/Waiting";
 
 /**
  * A route somebody has to be logged in for.
@@ -15,11 +16,7 @@ export default function ProtectedRoute({ staffOnly = false }: { staffOnly?: bool
   const { isAuthenticated, isStaff, isLoading } = useAuth();
 
   if (isLoading) {
-    return (
-      <div className="flex justify-center pt-12">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-      </div>
-    );
+    return <Waiting />;
   }
 
   if (!isAuthenticated) {

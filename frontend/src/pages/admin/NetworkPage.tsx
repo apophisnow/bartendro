@@ -21,6 +21,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Wifi, RadioTower, Lock, RefreshCw, TriangleAlert } from "lucide-react";
+import Waiting from "@/components/Waiting";
 
 /** Left blank, the password fields mean "keep what's stored". */
 const KEEP_PASSWORD = "";
@@ -112,11 +113,7 @@ export default function NetworkPage() {
   };
 
   if (loading) {
-    return (
-      <div className="flex justify-center pt-12">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-      </div>
-    );
+    return <Waiting />;
   }
 
   if (!status) return null;

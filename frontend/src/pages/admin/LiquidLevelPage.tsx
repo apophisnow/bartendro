@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { RefreshCw, TriangleAlert, FlaskConical } from "lucide-react";
+import Waiting from "@/components/Waiting";
 
 export default function LiquidLevelPage() {
   const [state, setState] = useState<LiquidLevelState | null>(null);
@@ -60,11 +61,7 @@ export default function LiquidLevelPage() {
   };
 
   if (loading) {
-    return (
-      <div className="flex justify-center pt-12">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-      </div>
-    );
+    return <Waiting />;
   }
 
   if (!state) return null;

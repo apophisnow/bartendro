@@ -7,6 +7,7 @@ import Avatar from "@/components/Avatar";
 import { useUnits } from "@/hooks/useUnits";
 import { Button } from "@/components/ui/button";
 import { RefreshCw } from "lucide-react";
+import Waiting from "@/components/Waiting";
 
 /**
  * What the machine has poured, in the order it poured it.
@@ -125,9 +126,7 @@ export default function OrdersPage() {
       )}
 
       {pours === null ? (
-        <div className="flex justify-center pt-12">
-          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-        </div>
+        <Waiting />
       ) : (
         <>
           <PourList

@@ -22,6 +22,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { KeyRound, Pencil, Trash2, UserPlus, Wine } from "lucide-react";
+import Waiting from "@/components/Waiting";
 
 /**
  * Who can log in, and what each of them may do.
@@ -180,11 +181,7 @@ export default function PeoplePage() {
   };
 
   if (!people) {
-    return (
-      <div className="flex justify-center pt-12">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-      </div>
-    );
+    return <Waiting />;
   }
 
   return (

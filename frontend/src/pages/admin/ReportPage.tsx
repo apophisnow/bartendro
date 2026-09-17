@@ -6,6 +6,7 @@ import { useUnits } from "@/hooks/useUnits";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import PourChart from "@/components/PourChart";
+import Waiting from "@/components/Waiting";
 
 const PERIODS: { label: string; hours: number }[] = [
   { label: "24 hours", hours: 24 },
@@ -61,9 +62,7 @@ export default function ReportPage() {
       </div>
 
       {loading && !report ? (
-        <div className="flex justify-center pt-12">
-          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-        </div>
+        <Waiting />
       ) : !report ? (
         <p className="pt-4 text-center text-muted-foreground">Nothing to report.</p>
       ) : (

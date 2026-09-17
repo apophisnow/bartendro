@@ -13,6 +13,7 @@ import type { PourReport, UserBac } from "@/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ExternalLink, RefreshCw } from "lucide-react";
+import Waiting from "@/components/Waiting";
 
 /**
  * The bar, from behind it.
@@ -73,11 +74,7 @@ export default function DashboardPage() {
   };
 
   if (!report) {
-    return (
-      <div className="flex justify-center pt-12">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-      </div>
-    );
+    return <Waiting />;
   }
 
   const best = busiest(report.series);

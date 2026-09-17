@@ -19,6 +19,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import Waiting from "@/components/Waiting";
 
 /**
  * Which screens are part of the bar.
@@ -101,11 +102,7 @@ export default function DevicesPage() {
   };
 
   if (loading || !options) {
-    return (
-      <div className="flex justify-center pt-12">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-      </div>
-    );
+    return <Waiting />;
   }
 
   return (

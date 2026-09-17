@@ -36,6 +36,7 @@ import {
 import { Archive, Nfc, Pencil, Smartphone, Trash2, Undo2 } from "lucide-react";
 import { nfcSupport, explainNfcFailure, ignoreRepeats, readTags } from "@/lib/webnfc";
 import Avatar from "@/components/Avatar";
+import Waiting from "@/components/Waiting";
 
 /**
  * The glasses, and whose hand each one is in.
@@ -423,11 +424,7 @@ export default function GlassesPage() {
   useEffect(() => () => stopReading.current?.(), []);
 
   if (!glasses) {
-    return (
-      <div className="flex justify-center pt-12">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-      </div>
-    );
+    return <Waiting />;
   }
 
   /** The shape the dialog is offering, when one is being added. */

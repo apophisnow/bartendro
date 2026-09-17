@@ -5,6 +5,7 @@ import { useUnits } from "@/hooks/useUnits";
 import { busiest, bucketLabel } from "@/lib/dashboard";
 import PourChart from "@/components/PourChart";
 import type { PublicDashboard } from "@/types";
+import Waiting from "@/components/Waiting";
 
 /**
  * The board on the wall.
@@ -54,11 +55,7 @@ export default function DashboardPage() {
   }, [load]);
 
   if (!board) {
-    return (
-      <div className="flex min-h-[70vh] items-center justify-center">
-        <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-      </div>
-    );
+    return <Waiting full />;
   }
 
   const best = busiest(board.series);

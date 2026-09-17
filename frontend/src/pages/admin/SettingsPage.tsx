@@ -25,6 +25,7 @@ import {
   Volume2,
   Wifi,
 } from "lucide-react";
+import Waiting from "@/components/Waiting";
 
 /**
  * The machine, as opposed to the drinks.
@@ -156,11 +157,7 @@ export default function SettingsPage() {
   const picker = useRef<HTMLInputElement>(null);
 
   if (loading) {
-    return (
-      <div className="flex justify-center pt-12">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-      </div>
-    );
+    return <Waiting />;
   }
   if (!options) return null;
 

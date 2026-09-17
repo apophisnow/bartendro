@@ -2,6 +2,7 @@ import { SwitchRow, SaveStatus } from "@/components/OptionRows";
 import { useLiveOptions } from "@/hooks/useLiveOptions";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import Waiting from "@/components/Waiting";
 
 /**
  * What a tag can mean to this bar.
@@ -27,11 +28,7 @@ export default function NfcPage() {
   };
 
   if (loading || !options) {
-    return (
-      <div className="flex justify-center pt-12">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-      </div>
-    );
+    return <Waiting />;
   }
 
   return (
