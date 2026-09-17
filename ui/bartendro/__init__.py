@@ -80,7 +80,7 @@ from bartendro.model.option import Option
 # Who drank what, and out of which glass.
 from bartendro.model.glass import Glass
 from bartendro.model.glass_type import GlassType
-from bartendro.model.container import Container, Refill
+from bartendro.model.refill import Refill
 from bartendro.model.tag import Tag
 from bartendro.model.user import User
 from bartendro.model.pour import Pour, PourIngredient
@@ -105,11 +105,15 @@ Dispenser.ingredient = relationship(Ingredient, backref=backref("dispenser"))
 
 # The vessel standing on a pump, and what it holds. Neither is read by the pour
 # path -- `Dispenser.ingredient_id` above is still what pours -- so these are
-# for the screens that stock the machine and for the refill arithmetic.
-Dispenser.container = relationship(Container, backref=backref("dispenser",
-                                                              uselist=False))
-Container.ingredient = relationship(Ingredient)
-Refill.container = relationship(Container, backref=backref("refills"))
+# for the screens that stock the machine and for the fill arithmetic.
+#
+# A `glass`, because a tagged vessel is a tagged vessel whether somebody drinks
+# out of it or a tube goes into it. This relationship is also what says a
+# vessel is on a pump at all: the role is derived from here.
+Dispenser.vessel = relationship(Glass, backref=backref("dispenser",
+                                                       uselist=False))
+Glass.ingredient = relationship(Ingredient)
+Refill.vessel = relationship(Glass, backref=backref("refills"))
 
 # What an ingredient is made of, when it is made rather than poured. Ordered,
 # because a recipe for it reads in an order even though the pour does not care.
@@ -129,8 +133,8 @@ Ingredient.children = relationship(
     backref=backref("parent", remote_side=[Ingredient.id]),
     foreign_keys=[Ingredient.parent_id],
 )
-# The tag in a glass's base, and the bands somebody has been given. One tag
-# table so a uid means one thing; see model/tag.py.
+# The tag on a vessel, and the bands somebody has been given. One tag table so
+# a uid means one thing; see model/tag.py.
 #
 # Deleted with what they belong to, rather than left behind: a tag pointing at
 # neither a glass nor a person is exactly what the check constraint forbids,
@@ -140,11 +144,8 @@ Glass.tag = relationship(Tag, backref=backref("glass"), uselist=False,
 User.bands = relationship(Tag, backref=backref("wearer"),
                           primaryjoin="User.id == Tag.user_id",
                           cascade="all, delete-orphan")
-Container.tag = relationship(Tag, backref=backref("container"), uselist=False,
-                             cascade="all, delete-orphan")
-
-# The shape a glass is. Only a default for its capacity and a way to count
-# the shelf by shape -- nothing at pour time reads it.
+# The shape a vessel is. Only a default for its capacity and its thresholds,
+# and a way to count the shelf by shape -- nothing at pour time reads it.
 Glass.type = relationship(GlassType, backref=backref("glasses"))
 CustomDrink.drink = relationship(Drink, backref=backref("custom_drink"))
 

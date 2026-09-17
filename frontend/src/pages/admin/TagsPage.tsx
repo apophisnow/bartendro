@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { CupSoda, Milk, Trash2, Watch } from "lucide-react";
+import { CupSoda, Trash2, Watch } from "lucide-react";
 import { listTags, retireTag } from "@/api";
 import type { Tag } from "@/types";
 import { Button } from "@/components/ui/button";
@@ -151,7 +151,7 @@ export default function TagsPage() {
               <CardTitle className="text-lg">In use</CardTitle>
               <p className="text-xs text-muted-foreground">
                 Every number this bar still answers to. A glass gets its tag on the Glassware tab, a
-                band on the Wristbands tab, a bottle on Bottles.
+                band on the Wristbands tab, and a jug when it is tapped onto a pump.
               </p>
             </CardHeader>
             <CardContent className="space-y-2">
@@ -162,19 +162,18 @@ export default function TagsPage() {
                   <div key={tag.id} className="flex items-center gap-3 rounded-md border p-3">
                     {tag.kind === "band" ? (
                       <Watch className="text-muted-foreground h-5 w-5 shrink-0" aria-hidden />
-                    ) : tag.kind === "container" ? (
-                      <Milk className="text-muted-foreground h-5 w-5 shrink-0" aria-hidden />
                     ) : (
                       <CupSoda className="text-muted-foreground h-5 w-5 shrink-0" aria-hidden />
                     )}
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-mono text-sm">{tag.uid}</p>
+                      {/* Two kinds, not three. A tag on a jug is a tag on a
+                          vessel; whether that vessel is standing on a pump is
+                          a question for the dispensers page. */}
                       <p className="text-muted-foreground text-xs">
                         {tag.kind === "band"
                           ? `${tag.user_name || "nobody"}'s wristband`
-                          : tag.kind === "container"
-                            ? `Bottle ${tag.container_label || tag.container_id}`
-                            : `Glass ${tag.glass_label || tag.glass_id}`}
+                          : `Vessel ${tag.glass_label || tag.glass_id}`}
                       </p>
                     </div>
                     <Button

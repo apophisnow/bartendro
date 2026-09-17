@@ -27,7 +27,8 @@ from werkzeug.exceptions import BadRequest, Conflict, Forbidden, NotFound
 from bartendro import app, db, mixer
 from bartendro import naming
 from bartendro.auth import staff_required
-from bartendro.model.container import Container, Refill
+from bartendro.model.glass import Glass, GONE, IN_SERVICE
+from bartendro.model.refill import Refill
 from bartendro.model.dispenser import Dispenser
 from bartendro.model.ingredient import Ingredient
 from bartendro.schema import (Container as ContainerOut, ContainerDraft,
@@ -55,29 +56,29 @@ def _refuse_if_containers_are_off():
         raise Forbidden("This bar does not tag its bottles")
 
 
-def _on_which_pump(container_ids):
+def _on_which_pump(vessel_ids):
     """Which pump each of those vessels is standing on, in one query."""
-    if not container_ids:
+    if not vessel_ids:
         return {}
-    rows = (db.session.query(Dispenser.container_id, Dispenser.id)
-            .filter(Dispenser.container_id.in_(container_ids)).all())
-    return {container_id: pump for container_id, pump in rows}
+    rows = (db.session.query(Dispenser.glass_id, Dispenser.id)
+            .filter(Dispenser.glass_id.in_(vessel_ids)).all())
+    return {vessel_id: pump for vessel_id, pump in rows}
 
 
-def _last_filled(container_ids):
+def _last_filled(vessel_ids):
     """When each of those was last filled up, by container id.
 
     One query for the whole list rather than one per row, the way the glasses
     page reads its last drinks: a bar with thirty vessels would otherwise be a
     query a line.
     """
-    if not container_ids:
+    if not vessel_ids:
         return {}
-    rows = (db.session.query(Refill.container_id,
+    rows = (db.session.query(Refill.glass_id,
                              db.func.max(Refill.at).label('at'))
-            .filter(Refill.container_id.in_(container_ids))
-            .group_by(Refill.container_id).all())
-    return {container_id: at or 0 for container_id, at in rows}
+            .filter(Refill.glass_id.in_(vessel_ids))
+            .group_by(Refill.glass_id).all())
+    return {vessel_id: at or 0 for vessel_id, at in rows}
 
 
 def _out(container, pumps=None, filled=None):
@@ -95,12 +96,13 @@ def _out(container, pumps=None, filled=None):
         ingredient_name=naming.full(ingredient.name) if ingredient else '',
         capacity_ml=container.capacity_ml or 0,
         remaining_ml=container.remaining_ml or 0,
+        filled_ml=container.filled_ml or 0,
         low_ml=container.low_ml or 0,
         out_ml=container.out_ml or 0,
         cost=container.cost or 0,
         dispenser_id=pumps.get(container.id, 0),
         filled_at=filled.get(container.id, 0),
-        retired=bool(container.retired),
+        retired=container.service == GONE,
         created_at=container.created_at or 0,
     )
 
@@ -117,11 +119,11 @@ def on_each_pump(dispensers):
     lookup per row would be fifteen queries to answer one question, and the
     usual answer is that there are no vessels at all.
     """
-    wanted = {d.container_id: d.id for d in dispensers if d.container_id}
+    wanted = {d.glass_id: d.id for d in dispensers if d.glass_id}
     if not wanted:
         return {}
-    rows = (db.session.query(Container)
-            .filter(Container.id.in_(wanted)).all())
+    rows = (db.session.query(Glass)
+            .filter(Glass.id.in_(wanted)).all())
     pumps = {container.id: wanted[container.id] for container in rows}
     filled = _last_filled(list(pumps))
     return {wanted[row.id]: _out(row, pumps, filled) for row in rows}
@@ -134,27 +136,38 @@ def container_with_tag(uid):
     from bartendro.view.ws.glass import tag_for
 
     tag = tag_for(uid)
-    if tag is None or tag.container_id is None:
+    if tag is None or tag.glass_id is None:
         return None
-    return db.session.get(Container, tag.container_id)
+    return db.session.get(Glass, tag.glass_id)
 
 
 # --- the act ------------------------------------------------------------------
 
-def _fill_up(container, dispenser, now):
-    """Say this vessel is full, and write down that somebody said so.
+def _fill_up(container, dispenser, now, volume_ml=None, cost=None):
+    """Say this vessel has been filled, and write down that somebody said so.
 
-    The snapshot is the point of the row. A bottle re-priced next month must
-    not rewrite what this one cost, which is the rule `PourIngredient` already
+    `volume_ml` is what actually went in, and defaults to the capacity: a
+    bottle put on a pump is a full bottle, which is the everyday act. A jug
+    somebody decanted three cartons into says so instead, and the price is
+    divided by that rather than by what the jug would hold.
+
+    The snapshot is the point of the row. Juice re-priced next month must not
+    rewrite what tonight cost, which is the rule `PourIngredient` already
     follows for a pour.
     """
-    container.remaining_ml = container.capacity_ml or 0
+    went_in = container.capacity_ml or 0 if volume_ml is None else volume_ml
+    paid = container.cost or 0 if cost is None else cost
+
+    container.remaining_ml = went_in
+    container.filled_ml = went_in
+    container.cost = paid
     db.session.add(Refill(
-        container_id=container.id,
+        glass_id=container.id,
         dispenser_id=dispenser.id if dispenser is not None else None,
         ingredient_id=container.ingredient_id,
+        volume_ml=went_in,
         capacity_ml=container.capacity_ml or 0,
-        cost=container.cost or 0,
+        cost=paid,
         at=now,
         # Null for a refill by a browser nobody is logged into, which is the
         # ordinary state of the bar tablet. Worth recording when it is there
@@ -176,13 +189,21 @@ def _stand_on(container, dispenser):
     elif dispenser.ingredient_id:
         container.ingredient_id = dispenser.ingredient_id
 
+    # Nobody is drinking out of a vessel with a tube in it. On a pump, in a
+    # hand, or on the shelf -- never two of those, which is the invariant the
+    # one vessel table rests on. Standing a glass on a pump is a perfectly
+    # ordinary thing to do with a mason jar, so the claim gives way rather than
+    # the act being refused.
+    container.user_id = None
+    container.claimed_at = 0
+
     # A vessel stands on one pump. Clearing it off any other is what makes
     # moving a bottle a single act rather than two.
     (db.session.query(Dispenser)
-     .filter(Dispenser.container_id == container.id,
+     .filter(Dispenser.glass_id == container.id,
              Dispenser.id != dispenser.id)
-     .update({'container_id': None}, synchronize_session=False))
-    dispenser.container_id = container.id
+     .update({'glass_id': None}, synchronize_session=False))
+    dispenser.glass_id = container.id
 
 
 def _after_stocking():
@@ -256,7 +277,7 @@ def ws_container_scan():
         _refuse_a_taken_tag(uid)
         ingredient = (db.session.get(Ingredient, dispenser.ingredient_id)
                       if dispenser.ingredient_id else None)
-        container = Container(
+        container = Glass(
             uid, '',
             ingredient_id=dispenser.ingredient_id or None,
             # What a full one holds, and what one costs, as the catalogue
@@ -267,12 +288,12 @@ def ws_container_scan():
             created_at=now)
         db.session.add(container)
         db.session.flush()
-    elif container.retired:
+    elif container.service == GONE:
         raise Conflict("That bottle was retired")
 
     if dispenser is None:
         dispenser = (db.session.query(Dispenser)
-                     .filter(Dispenser.container_id == container.id).first())
+                     .filter(Dispenser.glass_id == container.id).first())
         if dispenser is None:
             raise BadRequest("That bottle is on no pump. Say which one.")
     else:
@@ -298,53 +319,19 @@ def ws_container_scan():
 @api.validate(resp=Spec(HTTP_200=ContainerList))
 def ws_containers_list():
     """Every vessel the bar still uses, on a pump or on the shelf."""
-    rows = (db.session.query(Container)
-            .filter(Container.retired == False)  # noqa: E712
-            .order_by(Container.label, Container.id).all())
+    rows = (db.session.query(Glass)
+            .filter(Glass.service != GONE)
+            .order_by(Glass.label, Glass.id).all())
     ids = [row.id for row in rows]
     pumps = _on_which_pump(ids)
     filled = _last_filled(ids)
     return ContainerList(containers=[_out(row, pumps, filled) for row in rows])
 
 
-@app.route('/ws/containers', methods=['POST'])
+@app.route('/ws/containers/<int:vessel_id>', methods=['POST'])
 @staff_required
 @api.validate(json=ContainerDraft, resp=Spec(HTTP_200=ContainerOut))
-def ws_container_create():
-    """Enter a vessel without putting it on anything.
-
-    For the spare bottle in the cupboard, and for a bar labelling a crate of
-    jugs before service. Scanning one onto a pump does this too; this is the
-    path for saying what a vessel is before it is needed.
-    """
-    _refuse_if_containers_are_off()
-
-    draft = request.context.json
-    uid = normalise(draft.nfc_uid)
-    if not uid:
-        raise BadRequest("A bottle needs the tag that is on it")
-    _refuse_a_taken_tag(uid)
-
-    if draft.ingredient_id and db.session.get(Ingredient,
-                                              draft.ingredient_id) is None:
-        raise BadRequest("No such ingredient")
-
-    container = Container(uid, draft.label.strip(),
-                          ingredient_id=draft.ingredient_id or None,
-                          capacity_ml=draft.capacity_ml or 0,
-                          cost=draft.cost or 0,
-                          low_ml=max(0, draft.low_ml or 0),
-                          out_ml=max(0, draft.out_ml or 0),
-                          created_at=int(time()))
-    db.session.add(container)
-    db.session.commit()
-    return _out(container)
-
-
-@app.route('/ws/containers/<int:container_id>', methods=['POST'])
-@staff_required
-@api.validate(json=ContainerDraft, resp=Spec(HTTP_200=ContainerOut))
-def ws_container_save(container_id):
+def ws_container_save(vessel_id):
     """Correct a vessel: its label, its size, its price, what it holds.
 
     Changing the size does not change what is believed to be left. The two are
@@ -352,9 +339,9 @@ def ws_container_save(container_id):
     somebody correcting a capacity typo is not telling the machine a refill
     happened. Tapping it in is how that gets said.
     """
-    container = db.session.get(Container, container_id)
+    container = db.session.get(Glass, vessel_id)
     if container is None:
-        raise NotFound("No such bottle: %d" % container_id)
+        raise NotFound("No such bottle: %d" % vessel_id)
 
     draft = request.context.json
     sent = draft.model_fields_set
@@ -377,7 +364,7 @@ def ws_container_save(container_id):
         # holds cranberry has said what pump 4 pours, and leaving those
         # disagreeing is how a machine starts serving the wrong thing.
         pump = (db.session.query(Dispenser)
-                .filter(Dispenser.container_id == container.id).first())
+                .filter(Dispenser.glass_id == container.id).first())
         if pump is not None and container.ingredient_id:
             pump.ingredient_id = container.ingredient_id
     if 'capacity_ml' in sent:
@@ -395,24 +382,24 @@ def ws_container_save(container_id):
     return _out(container)
 
 
-@app.route('/ws/containers/<int:container_id>/refill', methods=['POST'])
+@app.route('/ws/containers/<int:vessel_id>/refill', methods=['POST'])
 @staff_required
 @api.validate(resp=Spec(HTTP_200=ContainerOut))
-def ws_container_refill(container_id):
+def ws_container_refill(vessel_id):
     """Say a vessel is full, from the list rather than from a reader.
 
     The same act as tapping it, for a bar whose reader is across the room or
     whose sticker has stopped reading. It writes the same row, so nothing
     downstream can tell the two apart.
     """
-    container = db.session.get(Container, container_id)
+    container = db.session.get(Glass, vessel_id)
     if container is None:
-        raise NotFound("No such bottle: %d" % container_id)
-    if container.retired:
+        raise NotFound("No such bottle: %d" % vessel_id)
+    if container.service == GONE:
         raise Conflict("That bottle was retired")
 
     dispenser = (db.session.query(Dispenser)
-                 .filter(Dispenser.container_id == container.id).first())
+                 .filter(Dispenser.glass_id == container.id).first())
     _fill_up(container, dispenser, int(time()))
     if dispenser is not None:
         dispenser.level_state = mixer.LEVEL_OK
@@ -423,10 +410,10 @@ def ws_container_refill(container_id):
     return _out(container)
 
 
-@app.route('/ws/containers/<int:container_id>', methods=['DELETE'])
+@app.route('/ws/containers/<int:vessel_id>', methods=['DELETE'])
 @staff_required
 @api.validate(resp=Spec(HTTP_200=Ok))
-def ws_container_retire(container_id):
+def ws_container_retire(vessel_id):
     """Take a vessel out of use, keeping what it poured.
 
     Retired rather than deleted, like everything a refill points at. It comes
@@ -434,16 +421,16 @@ def ws_container_retire(container_id):
     not standing on anything -- and its tag goes with it, so the sticker can be
     put on something else.
     """
-    container = db.session.get(Container, container_id)
+    container = db.session.get(Glass, vessel_id)
     if container is None:
-        raise NotFound("No such bottle: %d" % container_id)
+        raise NotFound("No such bottle: %d" % vessel_id)
 
-    container.retired = True
+    container.service = GONE
     container.remaining_ml = 0
     if container.tag is not None:
         container.tag.retired = True
     (db.session.query(Dispenser)
-     .filter(Dispenser.container_id == container.id)
-     .update({'container_id': None}, synchronize_session=False))
+     .filter(Dispenser.glass_id == container.id)
+     .update({'glass_id': None}, synchronize_session=False))
     db.session.commit()
     return Ok()

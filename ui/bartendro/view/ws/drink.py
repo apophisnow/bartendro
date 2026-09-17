@@ -12,8 +12,8 @@ from werkzeug.exceptions import (ServiceUnavailable, BadRequest, Forbidden,
 
 from bartendro import app, db, images, mixer, naming
 from bartendro.model import units
-from bartendro.model.container import Container
 from bartendro.model.dispenser import Dispenser
+from bartendro.model.glass import Glass
 from bartendro.model.drink import Drink
 from bartendro.model.drink_ingredient import DrinkIngredient
 from bartendro.model.pour import Pour, PourIngredient
@@ -159,8 +159,8 @@ def _price_per_ml(ingredient, dispenser_id):
     """
     if dispenser_id:
         dispenser = db.session.get(Dispenser, dispenser_id)
-        if dispenser is not None and dispenser.container_id:
-            vessel = db.session.get(Container, dispenser.container_id)
+        if dispenser is not None and dispenser.glass_id:
+            vessel = db.session.get(Glass, dispenser.glass_id)
             if vessel is not None and vessel.cost_per_ml is not None:
                 return vessel.cost_per_ml
     return ingredient.cost_per_ml if ingredient else None

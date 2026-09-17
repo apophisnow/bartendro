@@ -171,11 +171,7 @@ export interface paths {
         /** Every vessel the bar still uses, on a pump or on the shelf. */
         get: operations["get__ws_containers"];
         put?: never;
-        /**
-         * Enter a vessel without putting it on anything.
-         * @description For the spare bottle in the cupboard, and for a bar labelling a crate of jugs before service. Scanning one onto a pump does this too; this is the path for saying what a vessel is before it is needed.
-         */
-        post: operations["post__ws_containers"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -208,7 +204,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/ws/containers/{container_id}": {
+    "/ws/containers/{vessel_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -221,18 +217,18 @@ export interface paths {
          * Correct a vessel: its label, its size, its price, what it holds.
          * @description Changing the size does not change what is believed to be left. The two are different facts -- how big the jug is, and how much is in it -- and somebody correcting a capacity typo is not telling the machine a refill happened. Tapping it in is how that gets said.
          */
-        post: operations["post__ws_containers_{container_id}"];
+        post: operations["post__ws_containers_{vessel_id}"];
         /**
          * Take a vessel out of use, keeping what it poured.
          * @description Retired rather than deleted, like everything a refill points at. It comes off whatever pump it was on, because a bottle that has been thrown away is not standing on anything -- and its tag goes with it, so the sticker can be put on something else.
          */
-        delete: operations["delete__ws_containers_{container_id}"];
+        delete: operations["delete__ws_containers_{vessel_id}"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/ws/containers/{container_id}/refill": {
+    "/ws/containers/{vessel_id}/refill": {
         parameters: {
             query?: never;
             header?: never;
@@ -245,7 +241,7 @@ export interface paths {
          * Say a vessel is full, from the list rather than from a reader.
          * @description The same act as tapping it, for a bar whose reader is across the room or whose sticker has stopped reading. It writes the same row, so nothing downstream can tell the two apart.
          */
-        post: operations["post__ws_containers_{container_id}_refill"];
+        post: operations["post__ws_containers_{vessel_id}_refill"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2055,11 +2051,16 @@ export interface components {
         ComponentDrafts: components["schemas"]["ComponentDraft"][];
         /**
          * Container
-         * @description A vessel with a tag on it, standing on a pump.
+         * @description A vessel standing on a pump, and what is in it.
          *
          *     The physical thing rather than what is in it: a jug, a spirit bottle, the
          *     carton somebody decanted the juice into. What it holds can change; the
          *     vessel is the same vessel.
+         *
+         *     A projection of a `glass` row rather than a table of its own -- see
+         *     model/glass.py and migration 0029. "Container" is the role, not the type:
+         *     the same mason jar is a glass when somebody drinks out of it. What makes it
+         *     one of these is a dispenser pointing at it.
          */
         Container: {
             /**
@@ -2087,6 +2088,11 @@ export interface components {
              * @default 0
              */
             filled_at: number;
+            /**
+             * Filled Ml
+             * @default 0
+             */
+            filled_ml: number;
             /** Id */
             id: number;
             /**
@@ -5265,16 +5271,6 @@ export interface components {
          */
         Tag: {
             /**
-             * Container Id
-             * @default 0
-             */
-            container_id: number;
-            /**
-             * Container Label
-             * @default
-             */
-            container_label: string;
-            /**
              * Created At
              * @default 0
              */
@@ -5296,7 +5292,7 @@ export interface components {
              * @default glass
              * @enum {string}
              */
-            kind: "glass" | "band" | "container";
+            kind: "glass" | "band";
             /**
              * Retired
              * @default false
@@ -5982,39 +5978,6 @@ export interface operations {
             };
         };
     };
-    post__ws_containers: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ContainerDraft"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Container"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ValidationError"];
-                };
-            };
-        };
-    };
     post__ws_containers_scan: {
         parameters: {
             query?: never;
@@ -6048,12 +6011,12 @@ export interface operations {
             };
         };
     };
-    "post__ws_containers_{container_id}": {
+    "post__ws_containers_{vessel_id}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                container_id: number;
+                vessel_id: number;
             };
             cookie?: never;
         };
@@ -6083,12 +6046,12 @@ export interface operations {
             };
         };
     };
-    "delete__ws_containers_{container_id}": {
+    "delete__ws_containers_{vessel_id}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                container_id: number;
+                vessel_id: number;
             };
             cookie?: never;
         };
@@ -6114,12 +6077,12 @@ export interface operations {
             };
         };
     };
-    "post__ws_containers_{container_id}_refill": {
+    "post__ws_containers_{vessel_id}_refill": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                container_id: number;
+                vessel_id: number;
             };
             cookie?: never;
         };

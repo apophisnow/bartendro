@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 from bartendro import db
-from sqlalchemy import Column, ForeignKey, Integer, UnicodeText
+from sqlalchemy import Column, Float, ForeignKey, Integer, UnicodeText
 
 
 #: On the shelf or in somebody's hand: a guest may tap it and it counts as
@@ -19,7 +19,25 @@ SERVICE_STATES = (IN_SERVICE, WASHING, GONE)
 
 
 class Glass(db.Model):
-    """A physical glass with an NFC tag in its base.
+    """A tagged vessel: a glass in somebody's hand, or a jug on a pump.
+
+    One table, because the difference between the two is what the vessel is
+    doing rather than what it is -- the same argument `User` makes for holding
+    three roles. A mason jar is a glass when somebody drinks out of it and a
+    reservoir when it is standing on pump 5, and a bar that uses it for both
+    should not have to enter it twice.
+
+    There was a second table, `container`, for the ones on pumps. It carried
+    its own tag, its own label, its own capacity, and would have needed its own
+    shapes -- a copy of `glass_type` -- and its own crate-tapping flow. See
+    migration 0029.
+
+    **What a vessel is, is derived from what points at it.** A dispenser
+    pointing at it means it is on a pump; `user_id` means somebody is holding
+    it; neither means it is on the shelf. Never stored, so there is no flag to
+    forget to clear and no way for a shape being edited to reclassify forty
+    jars. The three are mutually exclusive physically, and the claim path
+    enforces it: a vessel standing on a pump cannot be picked up.
 
     Durable inventory, not a person: a glass outlives whoever is drinking from
     it, goes through the dishwasher, and comes back to the next party. Who is
@@ -59,10 +77,48 @@ class Glass(db.Model):
     #: goes round releasing glasses.
     claimed_at = Column(Integer, nullable=False, default=0)
 
+    # --- what is in it, for a vessel standing on a pump ----------------------
+    #
+    # All null or zero for a glass somebody drinks out of, and they stay with
+    # the vessel when it comes off a pump: a jug taken off pump 3 still has two
+    # litres of orange juice in it. What makes it a pump vessel is a dispenser
+    # pointing at it, and nothing here.
+
+    #: What it holds. Null for one nobody has said yet.
+    ingredient_id = Column(Integer, ForeignKey('ingredient.id'), nullable=True)
+    #: What is believed to be left, counted down from a fill rather than
+    #: measured. See bartendro/levels.py.
+    remaining_ml = Column(Float, nullable=False, default=0)
+    #: How much actually went in at the last fill, which is not the capacity.
+    #: Three litres of juice in a four-litre jug is a fill of 3000, and pricing
+    #: it against 4000 would make every drink out of it a quarter too cheap.
+    #: 0 means nobody has filled it.
+    filled_ml = Column(Float, nullable=False, default=0)
+    #: What that fill cost, in whatever currency the bar counts in. Separate
+    #: from `ingredient.bottle_cost` because two pumps of the same gin can have
+    #: been bought at different prices, and because a decanted jug cost
+    #: whatever went into it. 0 means nobody has said.
+    cost = Column(Float, nullable=False, default=0)
+
+    # Where this vessel reads as low and where it reads as empty, in ml. Both
+    # 0 for the house rule -- see LOW_FRACTION and OUT_ML in levels.py.
+    #
+    # Facts about the object, which is why they are here and not only in that
+    # file. What a tube leaves behind depends on the shape of the bottom and
+    # where the tube sits; how much warning "low" should give depends on how
+    # fast the bar gets through it. A house rule cannot know either, and on a
+    # small vessel it does not leave the two room to differ: a fifth of a
+    # 200 ml bottle is under the dregs of most of them.
+    #: Under this much left, it reads as low. 0 uses the house rule.
+    low_ml = Column(Float, nullable=False, default=0)
+    #: At or under this much left, it reads as empty. 0 uses the house rule.
+    out_ml = Column(Float, nullable=False, default=0)
+
     query = db.session.query_property()
 
     def __init__(self, nfc_uid='', label='', capacity_ml=0, created_at=0,
-                 type_id=None):
+                 type_id=None, ingredient_id=None, cost=0, low_ml=0,
+                 out_ml=0):
         # Imported here rather than at the top: tag.py is about glasses and
         # users both, and importing it from either at module level orders the
         # two by hand.
@@ -76,11 +132,34 @@ class Glass(db.Model):
         self.created_at = created_at
         self.user_id = None
         self.claimed_at = 0
+        self.ingredient_id = ingredient_id
+        self.remaining_ml = 0
+        self.filled_ml = 0
+        self.cost = cost
+        self.low_ml = low_ml
+        self.out_ml = out_ml
 
     @property
     def nfc_uid(self):
         """The tag in its base, as the reader reports it."""
         return self.tag.uid if self.tag else ''
+
+    @property
+    def cost_per_ml(self):
+        """What one millilitre out of this vessel costs, or None.
+
+        Against what went in rather than against what the vessel holds, which
+        are the same number for a bottle filled to its neck and are not for a
+        jug somebody decanted three cartons into.
+
+        None rather than 0, for the reason `Ingredient.cost_per_ml` gives: a
+        vessel nobody has priced and one that was genuinely free are different
+        answers, and a total that treats the first as the second is a total
+        nobody should trust.
+        """
+        if not self.filled_ml or not self.cost:
+            return None
+        return float(self.cost) / float(self.filled_ml)
 
     def __repr__(self):
         return "<Glass(%s,'%s')>" % (self.id or -1, self.label or self.nfc_uid)

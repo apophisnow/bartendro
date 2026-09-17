@@ -14,7 +14,8 @@ refill is written down, and the pump goes back into service.
 import pytest
 
 from bartendro import app, db
-from bartendro.model.container import Container, Refill
+from bartendro.model.glass import Glass
+from bartendro.model.refill import Refill
 from bartendro.model.dispenser import Dispenser
 from bartendro.model.glass import Glass
 from bartendro.model.ingredient import Ingredient
@@ -70,7 +71,7 @@ def test_a_new_bottle_tapped_onto_a_pump_becomes_one(bar):
     assert body['status'] == 'container'
     assert body['container']['nfc_uid'] == '04A1'
     assert body['container']['dispenser_id'] == 1
-    assert pump(1).container_id == body['container']['id']
+    assert pump(1).glass_id == body['container']['id']
 
 
 def test_it_takes_what_the_pump_is_holding(bar):
@@ -130,7 +131,7 @@ def test_the_refill_keeps_what_was_true_at_the_time(bar):
 def test_tapping_it_again_fills_it_up_where_it_stands(bar):
     scan(bar, '04A1', dispenser_id=1)
     [vessel] = vessels(bar)
-    db.session.get(Container, vessel['id']).remaining_ml = 12
+    db.session.get(Glass, vessel['id']).remaining_ml = 12
     db.session.commit()
 
     assert scan(bar, '04A1').status_code == 200
@@ -169,7 +170,7 @@ def test_and_comes_off_the_pump_it_was_on(bar):
     scan(bar, '04A1', dispenser_id=1)
     scan(bar, '04A1', dispenser_id=2)
 
-    assert pump(1).container_id is None
+    assert pump(1).glass_id is None
     assert vessels(bar)[0]['dispenser_id'] == 2
 
 
@@ -182,7 +183,7 @@ def test_a_pump_holds_one_bottle_at_a_time(bar):
 
 
 def test_a_pump_with_no_bottle_is_not_competing_for_the_empty_slot(bar):
-    """Every pump but one has a null container_id, and null repeats freely."""
+    """Every pump but one has a null glass_id, and null repeats freely."""
     scan(bar, '04A1', dispenser_id=1)
     assert scan(bar, '04A2', dispenser_id=2).status_code == 200
     assert scan(bar, '04A3', dispenser_id=3).status_code == 200
@@ -190,13 +191,30 @@ def test_a_pump_with_no_bottle_is_not_competing_for_the_empty_slot(bar):
 
 # --- a number means one thing -------------------------------------------------
 
-def test_a_glass_cannot_also_be_a_bottle(bar):
+def test_a_glass_can_be_stood_on_a_pump(bar):
+    """One table of vessels, so a mason jar is a glass when somebody drinks
+    out of it and a reservoir when it is on pump 1. It used to be refused,
+    which meant entering the same jar twice under two numbers -- and there is
+    only one number."""
     db.session.add(Glass('04B0', 'seven', 300, 0))
     db.session.commit()
 
-    refused = scan(bar, '04B0', dispenser_id=1)
-    assert refused.status_code == 409
-    assert 'glass' in refused.get_data(as_text=True)
+    assert scan(bar, '04B0', dispenser_id=1).status_code == 200
+    assert [v['label'] for v in vessels(bar) if v['dispenser_id'] == 1] \
+        == ['seven']
+
+
+def test_standing_one_on_a_pump_takes_it_out_of_whoever_s_hand(bar):
+    """Nobody is drinking out of a vessel with a tube in it. On a pump, in a
+    hand, or on the shelf -- never two."""
+    db.session.add(Glass('04B0', 'seven', 300, 0))
+    db.session.commit()
+    bar.post('/ws/glasses/claim', json={'nfc_uid': '04B0', 'name': 'sam'})
+
+    scan(bar, '04B0', dispenser_id=1)
+
+    db.session.expire_all()
+    assert db.session.query(Glass).filter_by(label='seven').one().user_id is None
 
 
 def test_a_bottle_cannot_be_claimed_as_a_glass(bar):
@@ -226,25 +244,16 @@ def test_tapping_one_at_the_menu_says_it_is_a_bottle(bar):
     assert body['session']['authenticated'] is False
 
 
-def test_a_bottle_shows_up_in_the_tag_list_as_one(bar):
+def test_a_bottle_is_a_vessel_in_the_tag_list(bar):
+    """One table of vessels, so a tag on a jug is a tag on a vessel. Whether
+    it is standing on a pump is a question for the dispensers."""
     scan(bar, '04A1', dispenser_id=1)
     [tag] = bar.get('/ws/tags').get_json()['tags']
-    assert tag['kind'] == 'container'
-    assert tag['container_id'] == vessels(bar)[0]['id']
+    assert tag['kind'] == 'glass'
+    assert tag['glass_id'] == vessels(bar)[0]['id']
 
 
 # --- correcting one by hand ---------------------------------------------------
-
-def test_a_vessel_can_be_entered_before_it_is_needed(bar):
-    res = bar.post('/ws/containers', json={
-        'nfc_uid': '04C0', 'label': 'the big jug',
-        'ingredient_id': 11, 'capacity_ml': 2000, 'cost': 8})
-    assert res.status_code == 200
-
-    [vessel] = vessels(bar)
-    assert (vessel['label'], vessel['capacity_ml']) == ('the big jug', 2000)
-    assert vessel['dispenser_id'] == 0
-
 
 def test_correcting_the_size_does_not_claim_a_refill(bar):
     """How big the jug is and how much is in it are different facts."""
@@ -268,7 +277,7 @@ def test_saying_what_it_holds_moves_the_pump_with_it(bar):
 def test_a_refill_can_be_said_from_the_list_too(bar):
     scan(bar, '04A1', dispenser_id=1)
     [vessel] = vessels(bar)
-    db.session.get(Container, vessel['id']).remaining_ml = 0
+    db.session.get(Glass, vessel['id']).remaining_ml = 0
     db.session.commit()
 
     res = bar.post('/ws/containers/%d/refill' % vessel['id'])
@@ -289,7 +298,7 @@ def test_retiring_takes_it_off_the_pump(bar):
     [vessel] = vessels(bar)
 
     assert bar.delete('/ws/containers/%d' % vessel['id']).status_code == 200
-    assert pump(1).container_id is None
+    assert pump(1).glass_id is None
     assert vessels(bar) == []
 
 

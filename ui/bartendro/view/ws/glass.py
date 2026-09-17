@@ -35,7 +35,7 @@ from bartendro import app, db
 from bartendro import scanner, stepup
 from bartendro.auth import (acting_as_admin, device_required,
                             staff_required)
-from bartendro.model.container import Container
+from bartendro.model.dispenser import Dispenser
 from bartendro.model.glass import (Glass, GONE, IN_SERVICE,
                                    SERVICE_STATES, WASHING)
 from bartendro.model.glass_type import GlassType
@@ -161,6 +161,19 @@ def glass_with_tag(uid, in_service_only=False):
     return glass
 
 
+def on_a_pump(glass_id):
+    """The pump this vessel is standing on, or None.
+
+    What makes a vessel a bottle rather than a glass, asked rather than stored
+    -- see model/glass.py. Every caller that wants to know "is this a glass
+    somebody could pick up" is really asking this.
+    """
+    if not glass_id:
+        return None
+    return (db.session.query(Dispenser)
+            .filter(Dispenser.glass_id == glass_id).first())
+
+
 def _refuse_a_taken_tag(uid, glass=None):
     """A uid means one thing. Say which, so the message is worth reading."""
     taken = tag_for(uid)
@@ -168,7 +181,7 @@ def _refuse_a_taken_tag(uid, glass=None):
         return
     if taken.is_band:
         raise Conflict("That tag is somebody's wristband")
-    if taken.is_container:
+    if on_a_pump(taken.glass_id):
         raise Conflict("That tag is on a bottle")
     raise Conflict("That tag is already on a glass")
 
@@ -203,24 +216,14 @@ def _tag_out(tag):
     """One tag, and the one thing it stands for."""
     glass = db.session.get(Glass, tag.glass_id) if tag.glass_id else None
     who = db.session.get(User, tag.user_id) if tag.user_id else None
-    vessel = (db.session.get(Container, tag.container_id)
-              if tag.container_id else None)
-    if tag.is_band:
-        kind = 'band'
-    elif tag.is_container:
-        kind = 'container'
-    else:
-        kind = 'glass'
     return TagOut(
         id=tag.id,
         uid=tag.uid or '',
-        kind=kind,
+        kind='band' if tag.is_band else 'glass',
         glass_id=tag.glass_id or 0,
         glass_label=(glass.label or '') if glass else '',
         user_id=tag.user_id or 0,
         user_name=(who.name or '') if who else '',
-        container_id=tag.container_id or 0,
-        container_label=(vessel.label or '') if vessel else '',
         retired=bool(tag.retired),
         created_at=tag.created_at or 0,
     )
@@ -335,12 +338,12 @@ def ws_scan():
     # unknown tag, which is what a guest at the menu would otherwise be invited
     # to enter as a glass. Stocking the machine happens on the dispensers page,
     # where somebody knows which pump they are standing at.
-    if tag is not None and tag.is_container:
+    if tag is not None and on_a_pump(tag.glass_id):
         # Imported here: container.py reads this module for its tag lookups,
         # and at the top this would be a cycle.
         from bartendro.view.ws.container import container_out
 
-        vessel = db.session.get(Container, tag.container_id)
+        vessel = db.session.get(Glass, tag.glass_id)
         return ScanResult(status='container', nfc_uid=uid,
                           container=container_out(vessel) if vessel else None,
                           session=session_for())
@@ -553,10 +556,12 @@ def ws_glass_claim():
     existing = tag_for(uid)
     if existing is not None and existing.is_band:
         raise Conflict("That tag is somebody's wristband")
-    # And a bottle is not a glass either. Without this the claim falls through
-    # to "a tag nothing carries", makes a second glass with the same number,
-    # and dies on the uniqueness rule with a 500 rather than a sentence.
-    if existing is not None and existing.is_container:
+    # And a vessel standing on a pump is not something to pick up. This is the
+    # one guard the merged table needs: without it a guest taps the jug on
+    # pump 5, becomes its holder, and every drink they pour is measured against
+    # a four-litre reservoir. On a pump, in a hand, or on the shelf -- never
+    # two of those.
+    if existing is not None and on_a_pump(existing.glass_id):
         raise Conflict("That tag is on a bottle")
 
     if kind == 'band':

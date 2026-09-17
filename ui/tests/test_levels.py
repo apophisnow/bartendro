@@ -18,7 +18,7 @@ from conftest import FakeDriver
 
 from bartendro import app, db, levels
 from bartendro.levels import LEVEL_OK, LEVEL_LOW, LEVEL_OUT
-from bartendro.model.container import Container
+from bartendro.model.glass import Glass
 from bartendro.model.dispenser import Dispenser
 from bartendro.model.ingredient import Ingredient
 
@@ -46,20 +46,20 @@ def bar(tree, options):
 def stand(pump_id, capacity, left=None, uid=None):
     """Put a measured vessel on a pump, holding what that pump holds."""
     dispenser = db.session.get(Dispenser, pump_id)
-    vessel = Container(uid or 'TAG%d' % pump_id, '',
+    vessel = Glass(uid or 'TAG%d' % pump_id, '',
                        ingredient_id=dispenser.ingredient_id,
                        capacity_ml=capacity, created_at=0)
     db.session.add(vessel)
     db.session.flush()
     vessel.remaining_ml = capacity if left is None else left
-    dispenser.container_id = vessel.id
+    dispenser.glass_id = vessel.id
     db.session.commit()
     return vessel
 
 
 def left_in(vessel):
     db.session.expire_all()
-    return db.session.get(Container, vessel.id).remaining_ml
+    return db.session.get(Glass, vessel.id).remaining_ml
 
 
 def state(pump_id):
@@ -133,8 +133,8 @@ def test_it_reads_out_before_it_is_actually_empty(bar):
     stand(1, 750, left=60)
     levels.drew({1: 40})            # 20 left, under OUT_ML
     assert state(1) == LEVEL_OUT
-    assert left_in(db.session.get(Container,
-                                  db.session.get(Dispenser, 1).container_id)) == 20
+    assert left_in(db.session.get(Glass,
+                                  db.session.get(Dispenser, 1).glass_id)) == 20
 
 
 def test_a_small_bottle_can_be_given_a_warning_of_its_own(bar):

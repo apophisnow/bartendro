@@ -6,7 +6,7 @@ level sensor reads the bottle and says; `use_liquid_level_sensors` is off by
 default, so on a stock machine nothing ever said, and `level_state` held
 whatever the last sweep left behind whenever the sensors were last switched on.
 
-The second way is arithmetic. A container knows how much it holds, a refill
+The second way is arithmetic. A vessel knows how much it holds, a fill
 says it is full, and every pour now records which pump served it -- so what is
 left is what went in minus what has come out. No hardware, no calibration, and
 it works on the configuration almost every machine is actually in.
@@ -28,7 +28,7 @@ never tags a bottle must not notice any of this.
 """
 
 from bartendro import app, db
-from bartendro.model.container import Container
+from bartendro.model.glass import Glass
 from bartendro.model.dispenser import Dispenser
 
 #: The tri-state `dispenser.level_state` holds. Defined here rather than in the
@@ -39,9 +39,9 @@ LEVEL_OK = 1
 LEVEL_LOW = 2
 
 # The house rules, for a vessel nobody has had an opinion about. Both are
-# overridden per container -- `low_ml` and `out_ml` there -- because both are
+# overridden per vessel -- `low_ml` and `out_ml` there -- because both are
 # facts about a physical object rather than about millilitres in general. See
-# model/container.py.
+# model/glass.py.
 
 #: Under this much of what it holds, a vessel reads as low.
 #:
@@ -60,7 +60,7 @@ LOW_FRACTION = 0.15
 #:
 #: The two defaults collapse into each other on a small vessel: a fifth of a
 #: 200 ml bottle is under this, so one goes straight from full to empty with no
-#: warning in between. That is the case the per-container figures exist for.
+#: warning in between. That is the case the per-vessel figures exist for.
 OUT_ML = 30
 
 
@@ -73,13 +73,13 @@ def _sensors_on():
 def counting(dispenser):
     """The vessel whose count decides this pump's level, or None.
 
-    Needs a vessel with a size on it, and the sensors off. A container nobody
+    Needs a vessel with a size on it, and the sensors off. A vessel nobody
     has measured is a label and a tag; there is nothing to count down from, and
     guessing at one would be worse than not knowing.
     """
-    if _sensors_on() or dispenser is None or not dispenser.container_id:
+    if _sensors_on() or dispenser is None or not dispenser.glass_id:
         return None
-    vessel = db.session.get(Container, dispenser.container_id)
+    vessel = db.session.get(Glass, dispenser.glass_id)
     if vessel is None or (vessel.capacity_ml or 0) <= 0:
         return None
     return vessel
@@ -230,9 +230,9 @@ def drew(amounts):
         if not dispenser_id or not ml or ml <= 0:
             continue
         dispenser = db.session.get(Dispenser, dispenser_id)
-        if dispenser is None or not dispenser.container_id:
+        if dispenser is None or not dispenser.glass_id:
             continue
-        vessel = db.session.get(Container, dispenser.container_id)
+        vessel = db.session.get(Glass, dispenser.glass_id)
         if vessel is None or (vessel.capacity_ml or 0) <= 0:
             continue
 

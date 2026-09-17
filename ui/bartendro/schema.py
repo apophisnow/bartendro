@@ -793,11 +793,16 @@ class Glass(BaseModel):
 # --- Containers --------------------------------------------------------------
 
 class Container(BaseModel):
-    """A vessel with a tag on it, standing on a pump.
+    """A vessel standing on a pump, and what is in it.
 
     The physical thing rather than what is in it: a jug, a spirit bottle, the
     carton somebody decanted the juice into. What it holds can change; the
     vessel is the same vessel.
+
+    A projection of a `glass` row rather than a table of its own -- see
+    model/glass.py and migration 0029. "Container" is the role, not the type:
+    the same mason jar is a glass when somebody drinks out of it. What makes it
+    one of these is a dispenser pointing at it.
     """
 
     id: int
@@ -810,9 +815,13 @@ class Container(BaseModel):
     ingredient_name: str = ""
     #: Full to the top, in ml. 0 means nobody has said.
     capacity_ml: float = 0
-    #: What is believed to be left, counted down from a refill rather than
+    #: What is believed to be left, counted down from a fill rather than
     #: measured.
     remaining_ml: float = 0
+    #: How much actually went in at the last fill, which is not the capacity:
+    #: three litres in a four-litre jug is a fill of 3000. What the cost below
+    #: is divided by, so a part-filled vessel prices correctly.
+    filled_ml: float = 0
     #: Under this much left it reads as low; at or under the second it reads as
     #: empty. Both in ml, both 0 for the house rule -- which is a fraction of
     #: the capacity and a small figure for the dregs a pump cannot reach. Here
@@ -867,7 +876,11 @@ class ContainerScan(BaseModel):
 
 
 #: What a tag stands for. One number means one thing; see model/tag.py.
-TagKind = Literal["glass", "band", "container"]
+#:
+#: Two, not three. A tag on a jug is a tag on a vessel, and whether that vessel
+#: is standing on a pump is a question for the dispensers rather than for the
+#: tag -- see migration 0029.
+TagKind = Literal["glass", "band"]
 
 #: What a *guest* may turn an unknown tag into, which is not the same list. A
 #: bottle is entered by somebody behind the bar who knows which pump they are
@@ -1511,9 +1524,6 @@ class Tag(BaseModel):
     #: Whose band it is, for a band. 0 otherwise.
     user_id: int = 0
     user_name: str = ""
-    #: The vessel it is on, for a container tag. 0 otherwise.
-    container_id: int = 0
-    container_label: str = ""
     #: A retired tag keeps its history and stops answering. It also stops
     #: holding its number, so the same sticker can be entered again.
     retired: bool = False

@@ -263,7 +263,7 @@
         "type": "array"
       },
       "Container": {
-        "description": "A vessel with a tag on it, standing on a pump.\n\nThe physical thing rather than what is in it: a jug, a spirit bottle, the\ncarton somebody decanted the juice into. What it holds can change; the\nvessel is the same vessel.",
+        "description": "A vessel standing on a pump, and what is in it.\n\nThe physical thing rather than what is in it: a jug, a spirit bottle, the\ncarton somebody decanted the juice into. What it holds can change; the\nvessel is the same vessel.\n\nA projection of a `glass` row rather than a table of its own -- see\nmodel/glass.py and migration 0029. \"Container\" is the role, not the type:\nthe same mason jar is a glass when somebody drinks out of it. What makes it\none of these is a dispenser pointing at it.",
         "properties": {
           "capacity_ml": {
             "default": 0,
@@ -289,6 +289,11 @@
             "default": 0,
             "title": "Filled At",
             "type": "integer"
+          },
+          "filled_ml": {
+            "default": 0,
+            "title": "Filled Ml",
+            "type": "number"
           },
           "id": {
             "title": "Id",
@@ -341,6 +346,7 @@
           "created_at",
           "dispenser_id",
           "filled_at",
+          "filled_ml",
           "id",
           "ingredient_id",
           "ingredient_name",
@@ -4615,16 +4621,6 @@
       "Tag": {
         "description": "One tag, and the one thing it means to this bar.",
         "properties": {
-          "container_id": {
-            "default": 0,
-            "title": "Container Id",
-            "type": "integer"
-          },
-          "container_label": {
-            "default": "",
-            "title": "Container Label",
-            "type": "string"
-          },
           "created_at": {
             "default": 0,
             "title": "Created At",
@@ -4648,8 +4644,7 @@
             "default": "glass",
             "enum": [
               "glass",
-              "band",
-              "container"
+              "band"
             ],
             "title": "Kind",
             "type": "string"
@@ -4676,8 +4671,6 @@
           }
         },
         "required": [
-          "container_id",
-          "container_label",
           "created_at",
           "glass_id",
           "glass_label",
@@ -5542,45 +5535,6 @@
         },
         "summary": "Every vessel the bar still uses, on a pump or on the shelf.",
         "tags": []
-      },
-      "post": {
-        "description": "For the spare bottle in the cupboard, and for a bar labelling a crate of jugs before service. Scanning one onto a pump does this too; this is the path for saying what a vessel is before it is needed.",
-        "operationId": "post__ws_containers",
-        "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ContainerDraft"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Container"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationError"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          }
-        },
-        "summary": "Enter a vessel without putting it on anything.",
-        "tags": []
       }
     },
     "/ws/containers/scan": {
@@ -5624,15 +5578,15 @@
         "tags": []
       }
     },
-    "/ws/containers/{container_id}": {
+    "/ws/containers/{vessel_id}": {
       "delete": {
         "description": "Retired rather than deleted, like everything a refill points at. It comes off whatever pump it was on, because a bottle that has been thrown away is not standing on anything -- and its tag goes with it, so the sticker can be put on something else.",
-        "operationId": "delete__ws_containers_{container_id}",
+        "operationId": "delete__ws_containers_{vessel_id}",
         "parameters": [
           {
             "description": "",
             "in": "path",
-            "name": "container_id",
+            "name": "vessel_id",
             "required": true,
             "schema": {
               "format": "int32",
@@ -5667,12 +5621,12 @@
       },
       "post": {
         "description": "Changing the size does not change what is believed to be left. The two are different facts -- how big the jug is, and how much is in it -- and somebody correcting a capacity typo is not telling the machine a refill happened. Tapping it in is how that gets said.",
-        "operationId": "post__ws_containers_{container_id}",
+        "operationId": "post__ws_containers_{vessel_id}",
         "parameters": [
           {
             "description": "",
             "in": "path",
-            "name": "container_id",
+            "name": "vessel_id",
             "required": true,
             "schema": {
               "format": "int32",
@@ -5716,15 +5670,15 @@
         "tags": []
       }
     },
-    "/ws/containers/{container_id}/refill": {
+    "/ws/containers/{vessel_id}/refill": {
       "post": {
         "description": "The same act as tapping it, for a bar whose reader is across the room or whose sticker has stopped reading. It writes the same row, so nothing downstream can tell the two apart.",
-        "operationId": "post__ws_containers_{container_id}_refill",
+        "operationId": "post__ws_containers_{vessel_id}_refill",
         "parameters": [
           {
             "description": "",
             "in": "path",
-            "name": "container_id",
+            "name": "vessel_id",
             "required": true,
             "schema": {
               "format": "int32",

@@ -311,7 +311,7 @@ def test_a_quiet_period_costs_nothing_rather_than_being_unpriceable(bar):
 @pytest.fixture
 def pumps(bar):
     """Two pumps of the same gin, each with a vessel of its own."""
-    from bartendro.model.container import Container
+    from bartendro.model.glass import Glass
     from bartendro.model.dispenser import Dispenser
 
     client, users = bar
@@ -323,15 +323,24 @@ def pumps(bar):
     return client
 
 
-def put_on(pump_id, cost, capacity=750, uid=None):
-    from bartendro.model.container import Container
+def put_on(pump_id, cost, capacity=750, uid=None, filled=None):
+    """A vessel on a pump, filled to the top unless told otherwise.
+
+    `filled` is what actually went in, which is what the price is divided by.
+    It is the capacity for a bottle filled to its neck and is not for a jug
+    somebody decanted three cartons into.
+    """
+    from bartendro.model.glass import Glass
     from bartendro.model.dispenser import Dispenser
 
-    vessel = Container(uid or 'V%d' % pump_id, '', ingredient_id=1,
-                       capacity_ml=capacity, cost=cost, created_at=0)
+    went_in = capacity if filled is None else filled
+    vessel = Glass(uid or 'V%d' % pump_id, '', ingredient_id=1,
+                   capacity_ml=capacity, cost=cost, created_at=0)
+    vessel.filled_ml = went_in
+    vessel.remaining_ml = went_in
     db.session.add(vessel)
     db.session.flush()
-    db.session.get(Dispenser, pump_id).container_id = vessel.id
+    db.session.get(Dispenser, pump_id).glass_id = vessel.id
     db.session.commit()
     return vessel
 
@@ -348,6 +357,24 @@ def pour_from(pump_id, ml=60.0):
 def test_the_vessel_on_the_pump_sets_the_price(pumps):
     put_on(1, cost=30)
     assert pour_from(1).cost == pytest.approx(60 * 30 / 750)
+
+
+def test_a_part_filled_vessel_is_priced_by_what_went_into_it(pumps):
+    """Three litres of juice in a four-litre jug cost what three litres cost.
+
+    The old arithmetic divided by the vessel's capacity and assumed every fill
+    reached the neck -- true of a bottle of gin, and a quarter too cheap for a
+    jug somebody decanted three cartons into.
+    """
+    put_on(1, cost=7.20, capacity=4000, filled=3000)
+    assert pour_from(1).cost == pytest.approx(60 * 7.20 / 3000)
+
+
+def test_a_vessel_nobody_has_filled_has_no_price(pumps):
+    """Unpriced and free are different facts. A capacity and a cost with no
+    fill behind them is a vessel somebody described and never stocked."""
+    vessel = put_on(1, cost=30, filled=0)
+    assert vessel.cost_per_ml is None
 
 
 def test_two_bottles_of_the_same_thing_can_cost_different_money(pumps):
