@@ -186,7 +186,7 @@ def test_a_shot_is_a_pour_with_no_recipe(bar, monkeypatch):
     monkeypatch.setattr(app.mixer, 'dispense_shot',
                         lambda dispenser, ml: None, raising=False)
 
-    assert bar.client.get('/ws/shots/%d' % EAGLE_RARE).status_code == 200
+    assert bar.client.post('/ws/shots/%d' % EAGLE_RARE).status_code == 200
 
     pour, = logs()
     assert pour.drink_id is None
@@ -261,7 +261,7 @@ def test_a_shot_records_its_pump_too(bar):
         return {TITOS: dispenser.id}
 
     app.mixer.dispense_shot = shot
-    res = bar.client.get('/ws/shots/%d' % TITOS)
+    res = bar.client.post('/ws/shots/%d' % TITOS)
     assert res.status_code == 200, res.get_data(as_text=True)
 
     assert pumps(logs()[0]) == {TITOS: 2}

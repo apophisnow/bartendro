@@ -201,7 +201,7 @@ def test_excluding_it_does_not_stop_it_going_in_a_drink(bar):
     odd.exclude_from_shots = True
     db.session.commit()
 
-    res = bar.client.get('/ws/shots/%d' % TITOS)
+    res = bar.client.post('/ws/shots/%d' % TITOS)
 
     assert res.status_code == 200, "the endpoint pours what it is asked for"
     assert bar.poured == [(2, 44)]
@@ -249,7 +249,7 @@ def test_a_guest_may_pour_one(bar):
     to make a shot the one thing that needs a password."""
     bar.options.must_login_to_dispense = False
 
-    res = bar.client.get('/ws/shots/%d' % EAGLE_RARE)
+    res = bar.client.post('/ws/shots/%d' % EAGLE_RARE)
 
     assert res.status_code == 200
     assert bar.poured == [(1, 44)]
@@ -260,12 +260,12 @@ def test_a_bar_that_wants_a_name_still_wants_one(bar):
     and making shots the exception would be a hole rather than a feature."""
     bar.options.must_login_to_dispense = True
 
-    assert bar.client.get('/ws/shots/%d' % EAGLE_RARE).status_code == 401
+    assert bar.client.post('/ws/shots/%d' % EAGLE_RARE).status_code == 401
     assert bar.poured == []
 
 
 def test_nothing_holds_that(bar):
-    res = bar.client.get('/ws/shots/999')
+    res = bar.client.post('/ws/shots/999')
 
     assert res.get_json()['ok'] is False
     assert bar.poured == []
@@ -283,7 +283,7 @@ def test_a_shot_too_big_for_the_glass_is_refused(bar):
         bar.client.post('/ws/glasses/claim',
                         json={'nfc_uid': '04A224B9', 'name': 'Sam'})
 
-        res = bar.client.get('/ws/shots/%d' % EAGLE_RARE)
+        res = bar.client.post('/ws/shots/%d' % EAGLE_RARE)
 
         assert res.status_code == 400
         assert bar.poured == [], "and it never reached the pumps"

@@ -349,7 +349,7 @@ def test_a_test_dispense_counts_because_it_knows_its_millilitres(bar,
         dispense_ml=lambda dispenser, ml: {EAGLE_RARE: dispenser.id}),
         raising=False)
 
-    res = bar.get('/ws/dispenser/1/test')
+    res = bar.post('/ws/dispenser/1/test')
     assert res.status_code == 200, res.get_data(as_text=True)
     assert left_in(vessel) == 730
 
@@ -360,8 +360,8 @@ def test_a_pump_run_by_hand_does_not(bar):
     A count quietly slightly high beats one carrying an invented number."""
     vessel = stand(1, 750)
 
-    bar.get('/ws/dispenser/1/on')
-    bar.get('/ws/dispenser/1/off')
+    bar.post('/ws/dispenser/1/on')
+    bar.post('/ws/dispenser/1/off')
 
     assert left_in(vessel) == 750
 
@@ -374,5 +374,5 @@ def test_nor_does_cleaning(bar, monkeypatch, globals_stub):
     monkeypatch.setattr(app, 'mixer',
                         SimpleNamespace(clean=lambda: None), raising=False)
 
-    assert bar.get('/ws/clean').status_code == 200
+    assert bar.post('/ws/clean').status_code == 200
     assert left_in(vessel) == 750

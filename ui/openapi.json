@@ -5154,9 +5154,9 @@
       }
     },
     "/ws/checklevels": {
-      "get": {
+      "post": {
         "description": "",
-        "operationId": "get__ws_checklevels",
+        "operationId": "post__ws_checklevels",
         "parameters": [],
         "responses": {
           "200": {
@@ -5180,14 +5180,14 @@
             "description": "Unprocessable Content"
           }
         },
-        "summary": "ws_check_levels <GET>",
+        "summary": "ws_check_levels <POST>",
         "tags": []
       }
     },
     "/ws/clean": {
-      "get": {
+      "post": {
         "description": "",
-        "operationId": "get__ws_clean",
+        "operationId": "post__ws_clean",
         "parameters": [],
         "responses": {
           "200": {
@@ -5211,14 +5211,14 @@
             "description": "Unprocessable Content"
           }
         },
-        "summary": "ws_dispenser_clean <GET>",
+        "summary": "ws_dispenser_clean <POST>",
         "tags": []
       }
     },
     "/ws/clean/left": {
-      "get": {
+      "post": {
         "description": "",
-        "operationId": "get__ws_clean_left",
+        "operationId": "post__ws_clean_left",
         "parameters": [],
         "responses": {
           "200": {
@@ -5242,14 +5242,14 @@
             "description": "Unprocessable Content"
           }
         },
-        "summary": "ws_dispenser_clean_left <GET>",
+        "summary": "ws_dispenser_clean_left <POST>",
         "tags": []
       }
     },
     "/ws/clean/right": {
-      "get": {
+      "post": {
         "description": "",
-        "operationId": "get__ws_clean_right",
+        "operationId": "post__ws_clean_right",
         "parameters": [],
         "responses": {
           "200": {
@@ -5273,7 +5273,7 @@
             "description": "Unprocessable Content"
           }
         },
-        "summary": "ws_dispenser_clean_right <GET>",
+        "summary": "ws_dispenser_clean_right <POST>",
         "tags": []
       }
     },
@@ -5740,9 +5740,9 @@
       }
     },
     "/ws/dispenser/{disp}/off": {
-      "get": {
+      "post": {
         "description": "",
-        "operationId": "get__ws_dispenser_{disp}_off",
+        "operationId": "post__ws_dispenser_{disp}_off",
         "parameters": [
           {
             "description": "",
@@ -5777,14 +5777,14 @@
             "description": "Unprocessable Content"
           }
         },
-        "summary": "ws_dispenser_off <GET>",
+        "summary": "ws_dispenser_off <POST>",
         "tags": []
       }
     },
     "/ws/dispenser/{disp}/on": {
-      "get": {
+      "post": {
         "description": "",
-        "operationId": "get__ws_dispenser_{disp}_on",
+        "operationId": "post__ws_dispenser_{disp}_on",
         "parameters": [
           {
             "description": "",
@@ -5819,14 +5819,14 @@
             "description": "Unprocessable Content"
           }
         },
-        "summary": "ws_dispenser_on <GET>",
+        "summary": "ws_dispenser_on <POST>",
         "tags": []
       }
     },
     "/ws/dispenser/{disp}/on/reverse": {
-      "get": {
+      "post": {
         "description": "",
-        "operationId": "get__ws_dispenser_{disp}_on_reverse",
+        "operationId": "post__ws_dispenser_{disp}_on_reverse",
         "parameters": [
           {
             "description": "",
@@ -5861,14 +5861,14 @@
             "description": "Unprocessable Content"
           }
         },
-        "summary": "ws_dispenser_reverse <GET>",
+        "summary": "ws_dispenser_reverse <POST>",
         "tags": []
       }
     },
     "/ws/dispenser/{disp}/test": {
-      "get": {
+      "post": {
         "description": "",
-        "operationId": "get__ws_dispenser_{disp}_test",
+        "operationId": "post__ws_dispenser_{disp}_test",
         "parameters": [
           {
             "description": "",
@@ -5903,7 +5903,7 @@
             "description": "Unprocessable Content"
           }
         },
-        "summary": "ws_dispenser_test <GET>",
+        "summary": "ws_dispenser_test <POST>",
         "tags": []
       }
     },
@@ -7099,9 +7099,9 @@
       }
     },
     "/ws/liquidlevel/low/all/set": {
-      "get": {
+      "post": {
         "description": "",
-        "operationId": "get__ws_liquidlevel_low_all_set",
+        "operationId": "post__ws_liquidlevel_low_all_set",
         "parameters": [],
         "responses": {
           "200": {
@@ -7125,14 +7125,14 @@
             "description": "Unprocessable Content"
           }
         },
-        "summary": "ws_liquidlevel_low_all_set <GET>",
+        "summary": "ws_liquidlevel_low_all_set <POST>",
         "tags": []
       }
     },
     "/ws/liquidlevel/low/{disp}/set": {
-      "get": {
+      "post": {
         "description": "",
-        "operationId": "get__ws_liquidlevel_low_{disp}_set",
+        "operationId": "post__ws_liquidlevel_low_{disp}_set",
         "parameters": [
           {
             "description": "",
@@ -7167,14 +7167,14 @@
             "description": "Unprocessable Content"
           }
         },
-        "summary": "ws_liquidlevel_low_set <GET>",
+        "summary": "ws_liquidlevel_low_set <POST>",
         "tags": []
       }
     },
     "/ws/liquidlevel/out/all/set": {
-      "get": {
+      "post": {
         "description": "",
-        "operationId": "get__ws_liquidlevel_out_all_set",
+        "operationId": "post__ws_liquidlevel_out_all_set",
         "parameters": [],
         "responses": {
           "200": {
@@ -7198,14 +7198,14 @@
             "description": "Unprocessable Content"
           }
         },
-        "summary": "ws_liquidlevel_out_all_set <GET>",
+        "summary": "ws_liquidlevel_out_all_set <POST>",
         "tags": []
       }
     },
     "/ws/liquidlevel/out/{disp}/set": {
-      "get": {
+      "post": {
         "description": "",
-        "operationId": "get__ws_liquidlevel_out_{disp}_set",
+        "operationId": "post__ws_liquidlevel_out_{disp}_set",
         "parameters": [
           {
             "description": "",
@@ -7240,14 +7240,14 @@
             "description": "Unprocessable Content"
           }
         },
-        "summary": "ws_liquidlevel_out_set <GET>",
+        "summary": "ws_liquidlevel_out_set <POST>",
         "tags": []
       }
     },
     "/ws/liquidlevel/test/{disp}": {
-      "get": {
+      "post": {
         "description": "",
-        "operationId": "get__ws_liquidlevel_test_{disp}",
+        "operationId": "post__ws_liquidlevel_test_{disp}",
         "parameters": [
           {
             "description": "",
@@ -7282,7 +7282,7 @@
             "description": "Unprocessable Content"
           }
         },
-        "summary": "ws_liquidlevel_test <GET>",
+        "summary": "ws_liquidlevel_test <POST>",
         "tags": []
       }
     },
@@ -7788,9 +7788,9 @@
       }
     },
     "/ws/reset": {
-      "get": {
+      "post": {
         "description": "",
-        "operationId": "get__ws_reset",
+        "operationId": "post__ws_reset",
         "parameters": [],
         "responses": {
           "200": {
@@ -7814,7 +7814,7 @@
             "description": "Unprocessable Content"
           }
         },
-        "summary": "ws_reset <GET>",
+        "summary": "ws_reset <POST>",
         "tags": []
       }
     },
@@ -8175,9 +8175,9 @@
       }
     },
     "/ws/shots/{ingredient_id}": {
-      "get": {
+      "post": {
         "description": "",
-        "operationId": "get__ws_shots_{ingredient_id}",
+        "operationId": "post__ws_shots_{ingredient_id}",
         "parameters": [
           {
             "description": "",
@@ -8212,7 +8212,7 @@
             "description": "Unprocessable Content"
           }
         },
-        "summary": "ws_shots <GET>",
+        "summary": "ws_shots <POST>",
         "tags": []
       }
     },
@@ -8524,9 +8524,9 @@
       }
     },
     "/ws/test": {
-      "get": {
+      "post": {
         "description": "",
-        "operationId": "get__ws_test",
+        "operationId": "post__ws_test",
         "parameters": [],
         "responses": {
           "200": {

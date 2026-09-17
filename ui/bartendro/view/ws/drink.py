@@ -705,7 +705,7 @@ def ws_shots_list():
     return ShotList(shots=rows, shot_size_ml=size)
 
 
-@app.route('/ws/shots/<int:ingredient_id>')
+@app.route('/ws/shots/<int:ingredient_id>', methods=['POST'])
 @device_required(control=True)
 @api.validate(resp=Spec(HTTP_200=Outcome))
 def ws_shots(ingredient_id):

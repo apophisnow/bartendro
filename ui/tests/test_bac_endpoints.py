@@ -308,7 +308,7 @@ def test_nobody_swiped_means_nobody_to_cut_off(cutoff):
 def test_the_machine_refuses_to_pour_for_somebody_over_the_line(cutoff):
     client, _ = cutoff
     login(client, 'sam', 'x')
-    res = client.get('/ws/shots/1')
+    res = client.post('/ws/shots/1')
     assert res.status_code == 403
     # The estimate is in the message: a refusal nobody can see the reason for
     # is a machine that looks broken.
@@ -329,7 +329,7 @@ def test_it_still_pours_for_somebody_under_the_line(cutoff, options):
     client, _ = cutoff
     options.bac_cutoff = 0.5
     login(client, 'sam', 'x')
-    assert client.get('/ws/shots/1').status_code != 403
+    assert client.post('/ws/shots/1').status_code != 403
 
 
 def test_staff_can_still_pour_when_they_would_have_been_cut_off(cutoff):
@@ -338,10 +338,10 @@ def test_staff_can_still_pour_when_they_would_have_been_cut_off(cutoff):
     sam.role = ROLE_STAFF
     db.session.commit()
     login(client, 'sam', 'x')
-    assert client.get('/ws/shots/1').status_code != 403
+    assert client.post('/ws/shots/1').status_code != 403
 
 
 def test_nobody_logged_in_is_poured_for_as_before(cutoff):
     """The cutoff must not become a login requirement by the back door."""
     client, _ = cutoff
-    assert client.get('/ws/shots/1').status_code != 403
+    assert client.post('/ws/shots/1').status_code != 403

@@ -25,7 +25,7 @@ import sqlite3
 
 log = logging.getLogger('bartendro')
 
-@app.route('/ws/reset')
+@app.route('/ws/reset', methods=['POST'])
 @staff_required
 @api.validate(resp=Spec(HTTP_200=Ok))
 def ws_reset():
@@ -38,7 +38,7 @@ def ws_reset():
     app.mixer.reset()
     return Ok()
 
-@app.route('/ws/test')
+@app.route('/ws/test', methods=['POST'])
 @staff_required
 @api.validate(resp=Spec(HTTP_200=Outcome))
 def ws_test_chain():
@@ -54,7 +54,7 @@ def ws_test_chain():
 
     return Outcome(ok=True)
 
-@app.route('/ws/checklevels')
+@app.route('/ws/checklevels', methods=['POST'])
 @staff_required
 @api.validate(resp=Spec(HTTP_200=Ok))
 def ws_check_levels():

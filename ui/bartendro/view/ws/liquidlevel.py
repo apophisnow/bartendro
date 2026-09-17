@@ -53,7 +53,7 @@ def ws_liquidlevel():
     )
 
 
-@app.route('/ws/liquidlevel/test/<int:disp>')
+@app.route('/ws/liquidlevel/test/<int:disp>', methods=['POST'])
 @staff_required
 @api.validate(resp=Spec(HTTP_200=Ok))
 def ws_liquidlevel_test(disp):
@@ -64,7 +64,7 @@ def ws_liquidlevel_test(disp):
     app.mixer.liquid_level_test(disp, out)
     return Ok()
 
-@app.route('/ws/liquidlevel/out/<int:disp>/set')
+@app.route('/ws/liquidlevel/out/<int:disp>/set', methods=['POST'])
 @staff_required
 @api.validate(resp=Spec(HTTP_200=LevelSet))
 def ws_liquidlevel_out_set(disp):
@@ -90,7 +90,7 @@ def ws_liquidlevel_out_set(disp):
     driver.set_liquid_level_thresholds(disp, low, out)
     return LevelSet(level=out)
 
-@app.route('/ws/liquidlevel/low/<int:disp>/set')
+@app.route('/ws/liquidlevel/low/<int:disp>/set', methods=['POST'])
 @staff_required
 @api.validate(resp=Spec(HTTP_200=LevelSet))
 def ws_liquidlevel_low_set(disp):
@@ -116,7 +116,7 @@ def ws_liquidlevel_low_set(disp):
 
 from random import randint
 
-@app.route('/ws/liquidlevel/out/all/set')
+@app.route('/ws/liquidlevel/out/all/set', methods=['POST'])
 @staff_required
 @api.validate(resp=Spec(HTTP_200=LevelsSet))
 def ws_liquidlevel_out_all_set():
@@ -145,7 +145,7 @@ def ws_liquidlevel_out_all_set():
     sleep(.01)
 
     return LevelsSet(levels=data)
-@app.route('/ws/liquidlevel/low/all/set')
+@app.route('/ws/liquidlevel/low/all/set', methods=['POST'])
 @staff_required
 @api.validate(resp=Spec(HTTP_200=LevelsSet))
 def ws_liquidlevel_low_all_set():

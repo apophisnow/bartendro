@@ -122,14 +122,14 @@ def ws_dispensers_save():
 # were not governed by anything at all, so anyone on the machine's own wifi
 # could run a bottle dry.
 
-@app.route('/ws/dispenser/<int:disp>/on')
+@app.route('/ws/dispenser/<int:disp>/on', methods=['POST'])
 @staff_required
 @api.validate(resp=Spec(HTTP_200=Outcome))
 def ws_dispenser_on(disp):
     return run_dispenser(disp, True)
 
 
-@app.route('/ws/dispenser/<int:disp>/on/reverse')
+@app.route('/ws/dispenser/<int:disp>/on/reverse', methods=['POST'])
 @staff_required
 @api.validate(resp=Spec(HTTP_200=Outcome))
 def ws_dispenser_reverse(disp):
@@ -148,7 +148,7 @@ def run_dispenser(disp, forward):
 
     return Outcome(ok=True)
 
-@app.route('/ws/dispenser/<int:disp>/off')
+@app.route('/ws/dispenser/<int:disp>/off', methods=['POST'])
 @staff_required
 @api.validate(resp=Spec(HTTP_200=Outcome))
 def ws_dispenser_off(disp):
@@ -195,7 +195,7 @@ def ws_dispenser_ticks(disp):
     )
 
 
-@app.route('/ws/dispenser/<int:disp>/test')
+@app.route('/ws/dispenser/<int:disp>/test', methods=['POST'])
 @staff_required
 @api.validate(resp=Spec(HTTP_200=Outcome))
 def ws_dispenser_test(disp):
@@ -228,7 +228,7 @@ def ws_dispenser_test(disp):
                  for pump in (served_by or {}).values()})
     return Outcome(ok=True)
 
-@app.route('/ws/clean')
+@app.route('/ws/clean', methods=['POST'])
 @staff_required
 @api.validate(resp=Spec(HTTP_200=Outcome))
 def ws_dispenser_clean():
@@ -249,7 +249,7 @@ def ws_dispenser_clean():
 
     return Outcome(ok=True)
 
-@app.route('/ws/clean/right')
+@app.route('/ws/clean/right', methods=['POST'])
 @staff_required
 @api.validate(resp=Spec(HTTP_200=Outcome))
 def ws_dispenser_clean_right():
@@ -269,7 +269,7 @@ def ws_dispenser_clean_right():
         raise ServiceUnavailable(err)
     return Outcome(ok=True)
 
-@app.route('/ws/clean/left')
+@app.route('/ws/clean/left', methods=['POST'])
 @staff_required
 @api.validate(resp=Spec(HTTP_200=Outcome))
 def ws_dispenser_clean_left():

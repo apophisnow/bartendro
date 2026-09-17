@@ -727,9 +727,14 @@ export async function pourDrink(
  * otherwise -- which callers could not tell apart from a proxy's error page,
  * and which made `/ws/reset` answering "ok" look like a failure whose message
  * was the word "ok". Rejects so callers can just await it.
+ *
+ * POST by default, because everything reached through here makes the machine
+ * do something. They were GETs, which meant a link was enough to run a clean
+ * cycle or pour a shot on somebody else's bar. Callers that mean DELETE say
+ * so and are left alone.
  */
 async function act(path: string, init?: RequestInit): Promise<void> {
-  const res = await fetch(`${API_BASE}${path}`, init);
+  const res = await fetch(`${API_BASE}${path}`, { method: "POST", ...init });
   if (res.status === 401) throw new Error("Log in first");
   if (!res.ok) throw new Error(await explain(res, `Failed: ${res.status}`));
   const body = (await res.json().catch(() => null)) as Outcome | null;
@@ -999,7 +1004,7 @@ export const cleanRight = () => act("/ws/clean/right");
 
 /** Re-read every liquid level sensor and update each dispenser's state. */
 export async function checkLevels(): Promise<void> {
-  const res = await fetch(`${API_BASE}/ws/checklevels`);
+  const res = await fetch(`${API_BASE}/ws/checklevels`, { method: "POST" });
   if (!res.ok) {
     if (res.status === 503) throw new Error("Bartendro is busy");
     if (res.status === 400) throw new Error("Cannot check levels right now");
@@ -1026,12 +1031,16 @@ export async function setLiquidLevel(
   dispenser: number | "all"
 ): Promise<void> {
   const target = dispenser === "all" ? "all" : String(dispenser);
-  const res = await fetch(`${API_BASE}/ws/liquidlevel/${which}/${target}/set`);
+  const res = await fetch(`${API_BASE}/ws/liquidlevel/${which}/${target}/set`, {
+    method: "POST",
+  });
   if (!res.ok) throw new Error(`Could not set the ${which} mark: ${res.status}`);
 }
 
 export async function testLiquidLevel(dispenser: number): Promise<void> {
-  const res = await fetch(`${API_BASE}/ws/liquidlevel/test/${dispenser}`);
+  const res = await fetch(`${API_BASE}/ws/liquidlevel/test/${dispenser}`, {
+    method: "POST",
+  });
   if (!res.ok) throw new Error(`Sensor test failed: ${res.status}`);
 }
 

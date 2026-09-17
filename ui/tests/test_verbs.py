@@ -1,0 +1,114 @@
+# -*- coding: utf-8 -*-
+"""Nothing that makes the machine do something answers a GET.
+
+A GET is the request a browser makes on its own. It is what a link does, what
+an <img> does, and what happens when somebody opens a bookmark -- so a machine
+that pours a drink on a GET can be made to pour one by a page it has never
+heard of.
+
+The session cookie is SameSite=Lax, which keeps it off a request another page
+*made* but still sends it when somebody follows a link here. So a link is
+enough, and this is the half of it that closing the cookie cannot close.
+
+It was not hypothetical. `/ws/shots/<id>` poured a drink, `/ws/clean` ran a
+cleaning cycle through every pump, `/ws/reset` reset the machine, and each of
+the five liquid-level calibration endpoints wrote to a dispenser's EEPROM --
+all of them on a GET, all of them reachable by an <a href> in a message.
+
+Written as a sweep of the routing table rather than as a list, so an endpoint
+added later is covered by a test nobody has to remember to extend.
+"""
+import pytest
+
+from bartendro import app
+
+
+#: Reads. Everything here answers a question and changes nothing, which is
+#: exactly what a GET is for.
+#:
+#: Spelled out rather than inferred, because the whole point is that somebody
+#: has to look at a new endpoint and say which it is. A name is not evidence:
+#: `/ws/dispenser/<n>/ticks` reads a counter and `/ws/dispenser/<n>/test`
+#: pours twenty millilitres, and they differ by one word.
+READS = {
+    '/ws/bac',
+    '/ws/bac/me',
+    '/ws/containers',
+    '/ws/dashboard',
+    '/ws/debug',
+    '/ws/devices',
+    '/ws/dispensers',
+    '/ws/display-options',
+    '/ws/download/bartendro.db',
+    '/ws/drinks',
+    '/ws/glass-types',
+    '/ws/glasses',
+    '/ws/ingredients',
+    '/ws/liquidlevel',
+    '/ws/network',
+    '/ws/network/result',
+    # Asks the radio what it can hear and answers with a list. It changes
+    # nothing about what the machine is joined to; that is POST /ws/network.
+    '/ws/network/scan',
+    '/ws/options',
+    '/ws/pours',
+    '/ws/pours/me',
+    '/ws/reports/pours',
+    '/ws/scans',
+    '/ws/session',
+    '/ws/shots',
+    '/ws/sounds',
+    '/ws/status',
+    '/ws/styles',
+    '/ws/tags',
+    '/ws/trending',
+    '/ws/users',
+    '/ws/users/me',
+    '/ws/dispenser/<int:disp>/ticks',
+}
+
+
+def ws_rules():
+    return [r for r in app.url_map.iter_rules()
+            if str(r.rule).startswith('/ws/')]
+
+
+def test_every_ws_endpoint_is_one_or_the_other(client):
+    """A new endpoint fails this until somebody has said which it is."""
+    unclassified = sorted(str(r.rule) for r in ws_rules()
+                          if 'GET' in r.methods and str(r.rule) not in READS)
+    assert unclassified == [], (
+        "These answer a GET and are not listed as reads. If one of them makes "
+        "the machine do something, give it methods=['POST']; if it only "
+        "answers a question, add it to READS.")
+
+
+def test_nothing_in_the_reads_list_has_gone_missing(client):
+    """The other direction: a read that was renamed or removed leaves a line
+    here claiming something about an endpoint nobody has."""
+    live = {str(r.rule) for r in ws_rules()}
+    assert sorted(READS - live) == []
+
+
+@pytest.mark.parametrize('path', [
+    '/ws/shots/1',
+    '/ws/clean',
+    '/ws/clean/left',
+    '/ws/clean/right',
+    '/ws/reset',
+    '/ws/test',
+    '/ws/checklevels',
+    '/ws/dispenser/1/on',
+    '/ws/dispenser/1/on/reverse',
+    '/ws/dispenser/1/off',
+    '/ws/dispenser/1/test',
+    '/ws/liquidlevel/test/0',
+    '/ws/liquidlevel/out/0/set',
+    '/ws/liquidlevel/low/0/set',
+    '/ws/liquidlevel/out/all/set',
+    '/ws/liquidlevel/low/all/set',
+])
+def test_a_link_cannot_work_the_machine(client, path):
+    """Named one by one as well as swept above, because these are the ones it
+    was actually possible to do by sending somebody a link."""
+    assert client.get(path).status_code == 405

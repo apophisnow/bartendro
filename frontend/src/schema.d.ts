@@ -98,10 +98,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** ws_check_levels <GET> */
-        get: operations["get__ws_checklevels"];
+        get?: never;
         put?: never;
-        post?: never;
+        /** ws_check_levels <POST> */
+        post: operations["post__ws_checklevels"];
         delete?: never;
         options?: never;
         head?: never;
@@ -115,10 +115,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** ws_dispenser_clean <GET> */
-        get: operations["get__ws_clean"];
+        get?: never;
         put?: never;
-        post?: never;
+        /** ws_dispenser_clean <POST> */
+        post: operations["post__ws_clean"];
         delete?: never;
         options?: never;
         head?: never;
@@ -132,10 +132,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** ws_dispenser_clean_left <GET> */
-        get: operations["get__ws_clean_left"];
+        get?: never;
         put?: never;
-        post?: never;
+        /** ws_dispenser_clean_left <POST> */
+        post: operations["post__ws_clean_left"];
         delete?: never;
         options?: never;
         head?: never;
@@ -149,10 +149,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** ws_dispenser_clean_right <GET> */
-        get: operations["get__ws_clean_right"];
+        get?: never;
         put?: never;
-        post?: never;
+        /** ws_dispenser_clean_right <POST> */
+        post: operations["post__ws_clean_right"];
         delete?: never;
         options?: never;
         head?: never;
@@ -378,10 +378,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** ws_dispenser_off <GET> */
-        get: operations["get__ws_dispenser_{disp}_off"];
+        get?: never;
         put?: never;
-        post?: never;
+        /** ws_dispenser_off <POST> */
+        post: operations["post__ws_dispenser_{disp}_off"];
         delete?: never;
         options?: never;
         head?: never;
@@ -395,10 +395,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** ws_dispenser_on <GET> */
-        get: operations["get__ws_dispenser_{disp}_on"];
+        get?: never;
         put?: never;
-        post?: never;
+        /** ws_dispenser_on <POST> */
+        post: operations["post__ws_dispenser_{disp}_on"];
         delete?: never;
         options?: never;
         head?: never;
@@ -412,10 +412,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** ws_dispenser_reverse <GET> */
-        get: operations["get__ws_dispenser_{disp}_on_reverse"];
+        get?: never;
         put?: never;
-        post?: never;
+        /** ws_dispenser_reverse <POST> */
+        post: operations["post__ws_dispenser_{disp}_on_reverse"];
         delete?: never;
         options?: never;
         head?: never;
@@ -429,10 +429,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** ws_dispenser_test <GET> */
-        get: operations["get__ws_dispenser_{disp}_test"];
+        get?: never;
         put?: never;
-        post?: never;
+        /** ws_dispenser_test <POST> */
+        post: operations["post__ws_dispenser_{disp}_test"];
         delete?: never;
         options?: never;
         head?: never;
@@ -931,10 +931,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** ws_liquidlevel_low_all_set <GET> */
-        get: operations["get__ws_liquidlevel_low_all_set"];
+        get?: never;
         put?: never;
-        post?: never;
+        /** ws_liquidlevel_low_all_set <POST> */
+        post: operations["post__ws_liquidlevel_low_all_set"];
         delete?: never;
         options?: never;
         head?: never;
@@ -948,10 +948,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** ws_liquidlevel_low_set <GET> */
-        get: operations["get__ws_liquidlevel_low_{disp}_set"];
+        get?: never;
         put?: never;
-        post?: never;
+        /** ws_liquidlevel_low_set <POST> */
+        post: operations["post__ws_liquidlevel_low_{disp}_set"];
         delete?: never;
         options?: never;
         head?: never;
@@ -965,10 +965,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** ws_liquidlevel_out_all_set <GET> */
-        get: operations["get__ws_liquidlevel_out_all_set"];
+        get?: never;
         put?: never;
-        post?: never;
+        /** ws_liquidlevel_out_all_set <POST> */
+        post: operations["post__ws_liquidlevel_out_all_set"];
         delete?: never;
         options?: never;
         head?: never;
@@ -982,10 +982,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** ws_liquidlevel_out_set <GET> */
-        get: operations["get__ws_liquidlevel_out_{disp}_set"];
+        get?: never;
         put?: never;
-        post?: never;
+        /** ws_liquidlevel_out_set <POST> */
+        post: operations["post__ws_liquidlevel_out_{disp}_set"];
         delete?: never;
         options?: never;
         head?: never;
@@ -999,10 +999,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** ws_liquidlevel_test <GET> */
-        get: operations["get__ws_liquidlevel_test_{disp}"];
+        get?: never;
         put?: never;
-        post?: never;
+        /** ws_liquidlevel_test <POST> */
+        post: operations["post__ws_liquidlevel_test_{disp}"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1239,10 +1239,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** ws_reset <GET> */
-        get: operations["get__ws_reset"];
+        get?: never;
         put?: never;
-        post?: never;
+        /** ws_reset <POST> */
+        post: operations["post__ws_reset"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1432,10 +1432,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** ws_shots <GET> */
-        get: operations["get__ws_shots_{ingredient_id}"];
+        get?: never;
         put?: never;
-        post?: never;
+        /** ws_shots <POST> */
+        post: operations["post__ws_shots_{ingredient_id}"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1595,10 +1595,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Ping every pump that should be there, and say which one did not answer. */
-        get: operations["get__ws_test"];
+        get?: never;
         put?: never;
-        post?: never;
+        /** Ping every pump that should be there, and say which one did not answer. */
+        post: operations["post__ws_test"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5513,7 +5513,7 @@ export interface operations {
             };
         };
     };
-    get__ws_checklevels: {
+    post__ws_checklevels: {
         parameters: {
             query?: never;
             header?: never;
@@ -5542,7 +5542,7 @@ export interface operations {
             };
         };
     };
-    get__ws_clean: {
+    post__ws_clean: {
         parameters: {
             query?: never;
             header?: never;
@@ -5571,7 +5571,7 @@ export interface operations {
             };
         };
     };
-    get__ws_clean_left: {
+    post__ws_clean_left: {
         parameters: {
             query?: never;
             header?: never;
@@ -5600,7 +5600,7 @@ export interface operations {
             };
         };
     };
-    get__ws_clean_right: {
+    post__ws_clean_right: {
         parameters: {
             query?: never;
             header?: never;
@@ -6005,7 +6005,7 @@ export interface operations {
             };
         };
     };
-    "get__ws_dispenser_{disp}_off": {
+    "post__ws_dispenser_{disp}_off": {
         parameters: {
             query?: never;
             header?: never;
@@ -6036,7 +6036,7 @@ export interface operations {
             };
         };
     };
-    "get__ws_dispenser_{disp}_on": {
+    "post__ws_dispenser_{disp}_on": {
         parameters: {
             query?: never;
             header?: never;
@@ -6067,7 +6067,7 @@ export interface operations {
             };
         };
     };
-    "get__ws_dispenser_{disp}_on_reverse": {
+    "post__ws_dispenser_{disp}_on_reverse": {
         parameters: {
             query?: never;
             header?: never;
@@ -6098,7 +6098,7 @@ export interface operations {
             };
         };
     };
-    "get__ws_dispenser_{disp}_test": {
+    "post__ws_dispenser_{disp}_test": {
         parameters: {
             query?: never;
             header?: never;
@@ -7077,7 +7077,7 @@ export interface operations {
             };
         };
     };
-    get__ws_liquidlevel_low_all_set: {
+    post__ws_liquidlevel_low_all_set: {
         parameters: {
             query?: never;
             header?: never;
@@ -7106,7 +7106,7 @@ export interface operations {
             };
         };
     };
-    "get__ws_liquidlevel_low_{disp}_set": {
+    "post__ws_liquidlevel_low_{disp}_set": {
         parameters: {
             query?: never;
             header?: never;
@@ -7137,7 +7137,7 @@ export interface operations {
             };
         };
     };
-    get__ws_liquidlevel_out_all_set: {
+    post__ws_liquidlevel_out_all_set: {
         parameters: {
             query?: never;
             header?: never;
@@ -7166,7 +7166,7 @@ export interface operations {
             };
         };
     };
-    "get__ws_liquidlevel_out_{disp}_set": {
+    "post__ws_liquidlevel_out_{disp}_set": {
         parameters: {
             query?: never;
             header?: never;
@@ -7197,7 +7197,7 @@ export interface operations {
             };
         };
     };
-    "get__ws_liquidlevel_test_{disp}": {
+    "post__ws_liquidlevel_test_{disp}": {
         parameters: {
             query?: never;
             header?: never;
@@ -7660,7 +7660,7 @@ export interface operations {
             };
         };
     };
-    get__ws_reset: {
+    post__ws_reset: {
         parameters: {
             query?: never;
             header?: never;
@@ -7999,7 +7999,7 @@ export interface operations {
             };
         };
     };
-    "get__ws_shots_{ingredient_id}": {
+    "post__ws_shots_{ingredient_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -8299,7 +8299,7 @@ export interface operations {
             };
         };
     };
-    get__ws_test: {
+    post__ws_test: {
         parameters: {
             query?: never;
             header?: never;
