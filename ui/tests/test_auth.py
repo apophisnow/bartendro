@@ -160,3 +160,37 @@ def test_last_seen_is_stamped_on_the_way_in(bar):
     login(bar, 'karl', 'boozemeup')
     db.session.expire_all()
     assert db.session.query(User).filter_by(name='karl').one().last_seen >= before
+
+
+# --- the cookie the whole thing rests on ---------------------------------------
+
+def test_the_login_cookie_is_not_sent_on_another_sites_request(bar):
+    """Whoever holds it is whoever it says, so where it travels is the question.
+
+    Lax keeps it off a request some other page made -- so a page open in a
+    guest's browser cannot post to the machine as the bartender logged in at
+    the tablet. It is still sent when somebody follows a link here, which is
+    why anything that acts on a GET is a hole this does not close.
+    """
+    res = bar.post('/ws/session', json={'name': 'karl', 'password': 'boozemeup'})
+    assert res.status_code == 200
+
+    cookie = res.headers.get('Set-Cookie') or ''
+    assert 'session=' in cookie
+    assert 'SameSite=Lax' in cookie
+
+
+def test_and_javascript_cannot_read_it(bar):
+    """Flask's own default, asserted because it is the other half of the rule
+    and a default is a thing that can change under you."""
+    res = bar.post('/ws/session', json={'name': 'karl', 'password': 'boozemeup'})
+    assert 'HttpOnly' in (res.headers.get('Set-Cookie') or '')
+
+
+def test_it_is_not_marked_secure_and_that_is_deliberate(bar):
+    """The machine serves plain http on purpose -- see scripts/Caddyfile, which
+    disables the https redirect so a guest's first sight of the bar is not a
+    certificate warning. Secure would mean nobody could log in over http, which
+    is the half of the machine most people reach."""
+    res = bar.post('/ws/session', json={'name': 'karl', 'password': 'boozemeup'})
+    assert 'Secure' not in (res.headers.get('Set-Cookie') or '')

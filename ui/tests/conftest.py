@@ -24,7 +24,10 @@ def client():
     from bartendro import app, db
 
     app.config['LOGIN_DISABLED'] = True
-    app.config['WTF_CSRF_ENABLED'] = False
+    # WTF_CSRF_ENABLED was turned off here, which implied there was something
+    # to turn off. Flask-WTF is not a dependency and never has been: the
+    # setting was read by nothing, and switching off a protection that does not
+    # exist is worse than not having it, because it reads like a decision.
     # bartendro_server.py sets this at boot; before_request reads it on every
     # request, so without it every route raises.
     app.startup_err = None

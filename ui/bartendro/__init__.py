@@ -32,6 +32,27 @@ app.config.from_object(__name__)
 from bartendro import secrets_file  # noqa: E402
 app.config['SECRET_KEY'] = secrets_file.load_or_create(app.instance_path)
 
+# The login cookie, which is the whole of the authorisation check: whoever
+# holds it is whoever it says. The device and setup-claim cookies are set by
+# hand and already say this; this one is minted by Flask from the config, which
+# is why it was the one left saying nothing.
+#
+# Lax means it is not sent on a request another site made -- so a page in a
+# guest's browser cannot post to the machine as the bartender logged in at the
+# tablet. It is still sent when somebody follows a link here, which is what
+# keeps a bookmark working, and is why anything that acts on a GET is a hole
+# this does not close.
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+# Deliberately not SESSION_COOKIE_SECURE. The machine serves plain http on
+# purpose -- scripts/Caddyfile disables the https redirect, because a browser
+# that has not been taught to trust this machine's own authority meets a
+# full-page warning, and that would be the first thing every guest saw. Secure
+# would mean the cookie was never set over http, so nobody could log in on the
+# half of the machine most people reach. https is what Web NFC needs and what
+# the bar's own screens use; it is not what the machine can insist on.
+#
+# HttpOnly is Flask's default and is left to it.
+
 db = SQLAlchemy(app)
 
 login_manager = LoginManager()
