@@ -1,11 +1,13 @@
 import { describe, it, expect } from "vitest";
 import {
+  article,
   busiest,
   bucketLabel,
   describePeriod,
   height,
   labelled,
   peak,
+  timeAgo,
   MIN_CEILING,
 } from "./dashboard";
 import type { Bucket } from "@/types";
@@ -112,5 +114,40 @@ describe("labels", () => {
     expect(describePeriod(24)).toBe("24 hours");
     expect(describePeriod(24 * 7)).toBe("7 days");
     expect(describePeriod(24 * 30)).toBe("30 days");
+  });
+});
+
+describe("timeAgo", () => {
+  const now = 1_700_000_000;
+
+  it("calls anything in the last minute just now", () => {
+    expect(timeAgo(now, now)).toBe("just now");
+    expect(timeAgo(now - 44, now)).toBe("just now");
+  });
+
+  it("does not say 1 minutes", () => {
+    expect(timeAgo(now - 60, now)).toBe("a minute ago");
+  });
+
+  it("counts minutes, then hours, then days", () => {
+    expect(timeAgo(now - 120, now)).toBe("2 minutes ago");
+    expect(timeAgo(now - 3600, now)).toBe("an hour ago");
+    expect(timeAgo(now - 3 * 3600, now)).toBe("3 hours ago");
+    expect(timeAgo(now - 25 * 3600, now)).toBe("yesterday");
+    expect(timeAgo(now - 72 * 3600, now)).toBe("3 days ago");
+  });
+
+  it("treats a clock a little ahead of the machine as now", () => {
+    // Two browsers and a Pi, none of them agreeing to the second. A drink
+    // poured "in three seconds" is a drink poured just now.
+    expect(timeAgo(now + 3, now)).toBe("just now");
+  });
+});
+
+describe("article", () => {
+  it("picks the one that reads aloud", () => {
+    expect(article("Tequila Sunrise")).toBe("a");
+    expect(article("Old Fashioned")).toBe("an");
+    expect(article(" Espresso Martini")).toBe("an");
   });
 });

@@ -6,10 +6,12 @@ is who is standing in front of the screen. The public one hangs where the
 party can see it; the admin one is read by whoever is running the bar.
 
 So most of what is worth testing here is the boundary. A guest may see what is
-being poured and how the night is going. A guest may not see who is drinking
-it, how much of which bottle has gone, or what any of it cost -- and the way
-that is kept true is that the public board is its own endpoint with its own
-list of fields, rather than the report with some keys deleted.
+being poured and how the night is going, and -- in the live feed, and only
+there -- who each of the last few drinks was for, which is what a bartender
+says out loud to the same room. A guest may not see how much of which bottle
+has gone, what any of it cost, or how much anybody has had. The way that is
+kept true is that the public board is its own endpoint with its own list of
+fields, rather than the report with some keys deleted.
 """
 import time
 
@@ -121,18 +123,63 @@ def test_it_charts_the_evening_by_the_hour(party):
 
 # --- what it must not say ---------------------------------------------------
 
-def test_no_name_reaches_the_wall(party):
-    """The one thing the public board must never do.
-
-    Checked against the whole serialised body rather than field by field, so
-    a field added later cannot smuggle one through.
-    """
+def test_names_reach_the_wall_only_through_the_feed(party):
+    """The feed is the one place a name belongs, and the rest of the board is
+    still counts. Checked against the serialised body with the feed taken out,
+    so a field added later cannot smuggle one through the way this test was
+    written to catch."""
     import json
 
     client, people = party
-    body = json.dumps(board(client)).lower()
+    body = board(client)
+    body.pop('recent')
+    rest = json.dumps(body).lower()
     for name in people:
-        assert name.lower() not in body
+        assert name.lower() not in rest
+
+
+def test_the_feed_says_who_ordered_what(party):
+    """What a bartender says out loud, on a screen, to the same room."""
+    client, _ = party
+    feed = board(client)['recent']
+
+    assert [(r['name'], r['drink']) for r in feed[:2]] == [
+        ('', 'Martini'), ('sam', 'Negroni')], "newest first"
+
+
+def test_the_feed_is_drinks_rather_than_every_pour(party):
+    """A shot poured while stocking is not an order, and the totals already
+    split them the same way."""
+    client, _ = party
+    assert all(r['drink'] for r in board(client)['recent'])
+    assert len(board(client)['recent']) == 5
+
+
+def test_a_pour_nobody_swiped_for_carries_no_name(party):
+    """Which is what actually happened. The screen says "somebody"."""
+    client, _ = party
+    assert board(client)['recent'][0]['name'] == ''
+
+
+def test_the_feed_is_capped(party):
+    """A feed nobody can read from the sofa is not doing its job."""
+    from bartendro.view.ws.report import FEED_LENGTH
+
+    client, people = party
+    for n in range(FEED_LENGTH + 5):
+        db.session.add(Pour(time=NOW, drink_name='Highball %d' % n,
+                            size_ml=90, user_id=people['sam']))
+    db.session.commit()
+
+    assert len(board(client)['recent']) == FEED_LENGTH
+
+
+def test_the_feed_says_nothing_about_how_much_anybody_has_had(party):
+    """The newest few pours, not a tally per person -- so the wall cannot be
+    read as a running count of who is drunk. That number needs a login."""
+    client, _ = party
+    for row in board(client)['recent']:
+        assert set(row) == {'name', 'drink', 'at'}
 
 
 def test_no_money_reaches_the_wall(party):
@@ -159,7 +206,7 @@ def test_the_public_fields_are_a_fixed_list(party):
     client, _ = party
     assert set(board(client)) == {
         'begin', 'end', 'poured', 'drinks', 'shots', 'people',
-        'top_drinks', 'series', 'bucket', 'bucket_span'}
+        'top_drinks', 'recent', 'series', 'bucket', 'bucket_span'}
 
 
 # --- and what the bar sees ---------------------------------------------------

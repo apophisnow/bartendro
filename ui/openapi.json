@@ -3453,7 +3453,7 @@
         "type": "object"
       },
       "PublicDashboard": {
-        "description": "What may go on a screen the whole room can see.\n\nAn allowlist with a rule behind it, not a trimmed copy of the report: a\nguest may see what the bar is pouring and how the night is going, and may\nnot see who is drinking it, how much of which bottle is left, or what any\nof it cost.\n\nSo: counts, a shape over time, and a leaderboard of drinks. No names, no\nper-ingredient volumes -- which say how the bar is stocked -- and no\nmoney. The one aggregate that crosses the old line is total volume, which\nis a party statistic rather than a stocking one: it says the night is\ngoing well and nothing about which bottle to hide.",
+        "description": "What may go on a screen the whole room can see.\n\nAn allowlist with a rule behind it, not a trimmed copy of the report: a\nguest may see what the bar is pouring and how the night is going, and may\nnot see how much of which bottle is left, or what any of it cost.\n\n**Names are here now, and only in `recent`.** The rule used to be \"no\nnames at all\", which is the right default and was the wrong answer for the\none thing the room actually wants from a wall: a feed of what is being\npoured, by name, as it happens. A bar that announces \"Bob ordered a\nTequila Sunrise\" is doing on a screen what a bartender does out loud, and\nthe party is the audience either way.\n\nWhat stays out is unchanged and is the part that was never about the\nparty: per-ingredient volumes, which say how the bar is stocked, and\nmoney. And nothing here says how much anybody has had -- `recent` is a\nhandful of the newest pours, not a tally per person, so the wall cannot be\nread as a running count of who is drunk. A bar that does not want names on\na wall does not hang the wall display.\n\nThe one aggregate that crosses the old line is total volume, which is a\nparty statistic rather than a stocking one: it says the night is going well\nand nothing about which bottle to hide.",
         "properties": {
           "begin": {
             "title": "Begin",
@@ -3488,6 +3488,13 @@
           "poured": {
             "$ref": "#/components/schemas/Tally"
           },
+          "recent": {
+            "items": {
+              "$ref": "#/components/schemas/RecentPour"
+            },
+            "title": "Recent",
+            "type": "array"
+          },
           "series": {
             "items": {
               "$ref": "#/components/schemas/Bucket"
@@ -3514,11 +3521,39 @@
           "end",
           "people",
           "poured",
+          "recent",
           "series",
           "shots",
           "top_drinks"
         ],
         "title": "PublicDashboard",
+        "type": "object"
+      },
+      "RecentPour": {
+        "description": "One drink, as the room would tell it: who, what, and how long ago.\n\nThe screen turns `at` into \"just now\" rather than a clock time. Nobody\nreading a wall across a party is doing arithmetic on timestamps, and a feed\nis about recency rather than about when.",
+        "properties": {
+          "at": {
+            "default": 0,
+            "title": "At",
+            "type": "integer"
+          },
+          "drink": {
+            "default": "",
+            "title": "Drink",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "drink",
+          "name"
+        ],
+        "title": "RecentPour",
         "type": "object"
       },
       "RecipeBulkDelete": {
@@ -5560,7 +5595,7 @@
     },
     "/ws/dashboard": {
       "get": {
-        "description": "Public on purpose, and narrow on purpose. A guest may see what the bar is pouring and how the night is going; they may not see who is drinking it, how much of which bottle has gone, or what any of it cost. The report next door answers all three and needs a login for exactly that reason.\n\nSo this is its own endpoint rather than a filtered copy of that one. A field added to the report later must not appear on a wall because nobody remembered to exclude it -- the same reasoning that made the drinks screen's options an allowlist.",
+        "description": "Public on purpose, and narrow on purpose. A guest may see what the bar is pouring and how the night is going; they may not see how much of which bottle has gone, or what any of it cost. The report next door answers both and needs a login for exactly that reason.\n\nSo this is its own endpoint rather than a filtered copy of that one. A field added to the report later must not appear on a wall because nobody remembered to exclude it -- the same reasoning that made the drinks screen's options an allowlist.\n\n**`recent` carries names, and that is a deliberate change.** The rule was \"no names at all\", which is the right default and was the wrong answer for the one thing a room wants off a wall: what is being poured, for whom, as it happens. A bar announcing \"Bob ordered a Tequila Sunrise\" on a screen is doing what a bartender does out loud, to the same audience.\n\nIt is bounded to the newest few pours rather than a tally per person, so the wall says what just happened and never how much anybody has had. See `bac.py` and the People page for the figures that do say that, both of which need a login.",
         "operationId": "get__ws_dashboard",
         "parameters": [],
         "responses": {

@@ -55,6 +55,8 @@ export type UserTally = S["UserTally"];
 
 /** What may go on a screen the whole room can see. */
 export type PublicDashboard = S["PublicDashboard"];
+/** One line of the wall display's live feed: who, what, and when. */
+export type RecentPour = S["RecentPour"];
 export type Trending = S["Trending"];
 export type DebugInfo = S["DebugInfo"];
 

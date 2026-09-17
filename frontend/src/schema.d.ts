@@ -261,9 +261,13 @@ export interface paths {
         };
         /**
          * What may go on a screen the whole room can see.
-         * @description Public on purpose, and narrow on purpose. A guest may see what the bar is pouring and how the night is going; they may not see who is drinking it, how much of which bottle has gone, or what any of it cost. The report next door answers all three and needs a login for exactly that reason.
+         * @description Public on purpose, and narrow on purpose. A guest may see what the bar is pouring and how the night is going; they may not see how much of which bottle has gone, or what any of it cost. The report next door answers both and needs a login for exactly that reason.
          *
          *     So this is its own endpoint rather than a filtered copy of that one. A field added to the report later must not appear on a wall because nobody remembered to exclude it -- the same reasoning that made the drinks screen's options an allowlist.
+         *
+         *     **`recent` carries names, and that is a deliberate change.** The rule was "no names at all", which is the right default and was the wrong answer for the one thing a room wants off a wall: what is being poured, for whom, as it happens. A bar announcing "Bob ordered a Tequila Sunrise" on a screen is doing what a bartender does out loud, to the same audience.
+         *
+         *     It is bounded to the newest few pours rather than a tally per person, so the wall says what just happened and never how much anybody has had. See `bac.py` and the People page for the figures that do say that, both of which need a login.
          */
         get: operations["get__ws_dashboard"];
         put?: never;
@@ -4329,14 +4333,25 @@ export interface components {
          *
          *     An allowlist with a rule behind it, not a trimmed copy of the report: a
          *     guest may see what the bar is pouring and how the night is going, and may
-         *     not see who is drinking it, how much of which bottle is left, or what any
-         *     of it cost.
+         *     not see how much of which bottle is left, or what any of it cost.
          *
-         *     So: counts, a shape over time, and a leaderboard of drinks. No names, no
-         *     per-ingredient volumes -- which say how the bar is stocked -- and no
-         *     money. The one aggregate that crosses the old line is total volume, which
-         *     is a party statistic rather than a stocking one: it says the night is
-         *     going well and nothing about which bottle to hide.
+         *     **Names are here now, and only in `recent`.** The rule used to be "no
+         *     names at all", which is the right default and was the wrong answer for the
+         *     one thing the room actually wants from a wall: a feed of what is being
+         *     poured, by name, as it happens. A bar that announces "Bob ordered a
+         *     Tequila Sunrise" is doing on a screen what a bartender does out loud, and
+         *     the party is the audience either way.
+         *
+         *     What stays out is unchanged and is the part that was never about the
+         *     party: per-ingredient volumes, which say how the bar is stocked, and
+         *     money. And nothing here says how much anybody has had -- `recent` is a
+         *     handful of the newest pours, not a tally per person, so the wall cannot be
+         *     read as a running count of who is drunk. A bar that does not want names on
+         *     a wall does not hang the wall display.
+         *
+         *     The one aggregate that crosses the old line is total volume, which is a
+         *     party statistic rather than a stocking one: it says the night is going well
+         *     and nothing about which bottle to hide.
          */
         PublicDashboard: {
             /** Begin */
@@ -4361,11 +4376,38 @@ export interface components {
              */
             people: number;
             poured: components["schemas"]["Tally"];
+            /** Recent */
+            recent: components["schemas"]["RecentPour"][];
             /** Series */
             series: components["schemas"]["Bucket"][];
             shots: components["schemas"]["Tally"];
             /** Top Drinks */
             top_drinks: components["schemas"]["TrendingDrink"][];
+        };
+        /**
+         * RecentPour
+         * @description One drink, as the room would tell it: who, what, and how long ago.
+         *
+         *     The screen turns `at` into "just now" rather than a clock time. Nobody
+         *     reading a wall across a party is doing arithmetic on timestamps, and a feed
+         *     is about recency rather than about when.
+         */
+        RecentPour: {
+            /**
+             * At
+             * @default 0
+             */
+            at: number;
+            /**
+             * Drink
+             * @default
+             */
+            drink: string;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
         };
         /** RecipeBulkDelete */
         RecipeBulkDelete: {

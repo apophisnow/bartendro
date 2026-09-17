@@ -958,19 +958,46 @@ class Trending(BaseModel):
     drinks: List[TrendingDrink] = Field(default_factory=list)
 
 
+class RecentPour(BaseModel):
+    """One drink, as the room would tell it: who, what, and how long ago.
+
+    The screen turns `at` into "just now" rather than a clock time. Nobody
+    reading a wall across a party is doing arithmetic on timestamps, and a feed
+    is about recency rather than about when.
+    """
+
+    #: Whoever it was poured for, or "" for a pour nobody claimed a glass for.
+    #: The screen says "somebody" for those, which is what actually happened.
+    name: str = ""
+    drink: str = ""
+    #: Seconds since the epoch.
+    at: int = 0
+
+
 class PublicDashboard(BaseModel):
     """What may go on a screen the whole room can see.
 
     An allowlist with a rule behind it, not a trimmed copy of the report: a
     guest may see what the bar is pouring and how the night is going, and may
-    not see who is drinking it, how much of which bottle is left, or what any
-    of it cost.
+    not see how much of which bottle is left, or what any of it cost.
 
-    So: counts, a shape over time, and a leaderboard of drinks. No names, no
-    per-ingredient volumes -- which say how the bar is stocked -- and no
-    money. The one aggregate that crosses the old line is total volume, which
-    is a party statistic rather than a stocking one: it says the night is
-    going well and nothing about which bottle to hide.
+    **Names are here now, and only in `recent`.** The rule used to be "no
+    names at all", which is the right default and was the wrong answer for the
+    one thing the room actually wants from a wall: a feed of what is being
+    poured, by name, as it happens. A bar that announces "Bob ordered a
+    Tequila Sunrise" is doing on a screen what a bartender does out loud, and
+    the party is the audience either way.
+
+    What stays out is unchanged and is the part that was never about the
+    party: per-ingredient volumes, which say how the bar is stocked, and
+    money. And nothing here says how much anybody has had -- `recent` is a
+    handful of the newest pours, not a tally per person, so the wall cannot be
+    read as a running count of who is drunk. A bar that does not want names on
+    a wall does not hang the wall display.
+
+    The one aggregate that crosses the old line is total volume, which is a
+    party statistic rather than a stocking one: it says the night is going well
+    and nothing about which bottle to hide.
     """
 
     begin: int
@@ -983,7 +1010,13 @@ class PublicDashboard(BaseModel):
     shots: Tally = Field(default_factory=Tally)
     #: How many different people, as a number. Never a list.
     people: int = 0
+    #: Ordered by how often, most first. The wall names only the first of
+    #: them; the length is kept so a tie can be spotted and the admin board
+    #: has the same figures to work from.
     top_drinks: List[TrendingDrink] = Field(default_factory=list)
+    #: The newest pours, newest first. What makes the wall a live feed rather
+    #: than a set of totals that happen to move.
+    recent: List[RecentPour] = Field(default_factory=list)
     series: List[Bucket] = Field(default_factory=list)
     bucket: Granularity = "hour"
     bucket_span: int = 1

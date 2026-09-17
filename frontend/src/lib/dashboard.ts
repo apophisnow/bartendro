@@ -77,6 +77,47 @@ export function busiest(series: Bucket[]): Bucket | null {
   return best;
 }
 
+/**
+ * How long ago something happened, in the words a room uses.
+ *
+ * Not a clock time. Nobody reading a wall across a party is doing arithmetic
+ * on "21:47" -- the feed is about recency, and "just now" is the whole of what
+ * the newest line has to say.
+ *
+ * `now` is passed in rather than read here so the same second can be handed to
+ * every row of a list, and so this can be tested without a clock.
+ */
+export function timeAgo(at: number, now: number): string {
+  const seconds = Math.max(0, Math.round(now - at));
+  // Generous, because a pour takes a few seconds and the board polls on top of
+  // that. Something that finished forty seconds ago is still "just now" to
+  // somebody who watched it happen.
+  if (seconds < 45) return "just now";
+
+  const minutes = Math.round(seconds / 60);
+  if (minutes <= 1) return "a minute ago";
+  if (minutes < 60) return `${minutes} minutes ago`;
+
+  const hours = Math.round(minutes / 60);
+  if (hours <= 1) return "an hour ago";
+  if (hours < 24) return `${hours} hours ago`;
+
+  const days = Math.round(hours / 24);
+  return days <= 1 ? "yesterday" : `${days} days ago`;
+}
+
+/**
+ * "a" or "an", for reading a drink's name aloud.
+ *
+ * Crude on purpose -- the first letter, and nothing else. It is right for
+ * every drink on a bar menu and wrong for the handful of English words this
+ * will never see ("an hour", "a university"), and the alternative is a
+ * pronunciation dictionary shipped to a wall display.
+ */
+export function article(name: string): string {
+  return /^[aeiou]/i.test(name.trim()) ? "an" : "a";
+}
+
 /** How long a period is, in words, for a heading. */
 export function describePeriod(hours: number): string {
   if (hours === 0) return "all time";

@@ -21,9 +21,9 @@ from bartendro.model.pour import Pour
 from spectree import Response as Spec
 from bartendro.spec import api
 from bartendro.auth import device_required, staff_required
-from bartendro.schema import (PourReport, PublicDashboard, Tally, DrinkTally,
-                              IngredientTally, Bucket, UserTally, Trending,
-                              TrendingDrink, DebugInfo, DebugCounts,
+from bartendro.schema import (PourReport, PublicDashboard, RecentPour, Tally,
+                              DrinkTally, IngredientTally, Bucket, UserTally,
+                              Trending, TrendingDrink, DebugInfo, DebugCounts,
                               DebugSystem)
 from bartendro.view.ws.misc import STATE_NAMES
 
@@ -32,6 +32,13 @@ from bartendro.view.ws.misc import STATE_NAMES
 LOG_LINES = 400
 
 DEFAULT_TRENDING_HOURS = 24
+
+#: How many of the newest pours the wall display is sent.
+#:
+#: Ten or so is what fits on a screen across a room before the type has to
+#: shrink past reading distance, which is the only constraint that matters --
+#: a feed nobody can read from the sofa is a feed that is not doing its job.
+FEED_LENGTH = 10
 
 
 def _window():
@@ -364,14 +371,25 @@ def ws_public_dashboard():
     """What may go on a screen the whole room can see.
 
     Public on purpose, and narrow on purpose. A guest may see what the bar is
-    pouring and how the night is going; they may not see who is drinking it,
-    how much of which bottle has gone, or what any of it cost. The report next
-    door answers all three and needs a login for exactly that reason.
+    pouring and how the night is going; they may not see how much of which
+    bottle has gone, or what any of it cost. The report next door answers both
+    and needs a login for exactly that reason.
 
     So this is its own endpoint rather than a filtered copy of that one. A
     field added to the report later must not appear on a wall because nobody
     remembered to exclude it -- the same reasoning that made the drinks
     screen's options an allowlist.
+
+    **`recent` carries names, and that is a deliberate change.** The rule was
+    "no names at all", which is the right default and was the wrong answer for
+    the one thing a room wants off a wall: what is being poured, for whom, as
+    it happens. A bar announcing "Bob ordered a Tequila Sunrise" on a screen is
+    doing what a bartender does out loud, to the same audience.
+
+    It is bounded to the newest few pours rather than a tally per person, so
+    the wall says what just happened and never how much anybody has had. See
+    `bac.py` and the People page for the figures that do say that, both of
+    which need a login.
     """
     try:
         begin, end = _window()
@@ -398,6 +416,19 @@ def ws_public_dashboard():
          LIMIT 10
     """, begin=begin, end=end)
 
+    # Newest first, which is the order it is read in and saves the screen
+    # reversing a list it was handed backwards.
+    feed = _rows("""
+        SELECT p.drink_name AS drink, COALESCE(u.name, '') AS who,
+               p.time AS at
+          FROM pour p
+          LEFT JOIN "user" u ON u.id = p.user_id
+         WHERE p.drink_name != ''
+           AND p.time >= :begin AND p.time <= :end
+      ORDER BY p.time DESC, p.id DESC
+         LIMIT :limit
+    """, begin=begin, end=end, limit=FEED_LENGTH)
+
     bucket, span, series = _series(begin, end)
 
     return PublicDashboard(
@@ -410,6 +441,8 @@ def ws_public_dashboard():
         people=int(totals.people),
         top_drinks=[TrendingDrink(drink_id=r.id, name=r.name, count=r.n)
                     for r in top],
+        recent=[RecentPour(name=r.who or '', drink=r.drink or '', at=int(r.at))
+                for r in feed],
         series=series,
         bucket=bucket,
         bucket_span=span,
