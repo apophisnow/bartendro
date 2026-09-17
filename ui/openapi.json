@@ -338,6 +338,16 @@
             "default": false,
             "title": "Retired",
             "type": "boolean"
+          },
+          "type_id": {
+            "default": 0,
+            "title": "Type Id",
+            "type": "integer"
+          },
+          "type_name": {
+            "default": "",
+            "title": "Type Name",
+            "type": "string"
           }
         },
         "required": [
@@ -355,7 +365,9 @@
           "nfc_uid",
           "out_ml",
           "remaining_ml",
-          "retired"
+          "retired",
+          "type_id",
+          "type_name"
         ],
         "title": "Container",
         "type": "object"

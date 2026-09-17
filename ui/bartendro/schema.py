@@ -810,6 +810,10 @@ class Container(BaseModel):
     nfc_uid: str = ""
     #: What is written on it, if anything -- "the big jug", "gin 2".
     label: str = ""
+    #: The shape it is, or 0 for one nobody gave a shape. Only a default for
+    #: the figures below and a way to group a list by shape.
+    type_id: int = 0
+    type_name: str = ""
     #: What it holds. 0 for one nobody has said yet.
     ingredient_id: int = 0
     ingredient_name: str = ""

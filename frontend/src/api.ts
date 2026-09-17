@@ -534,17 +534,6 @@ export async function scanContainer(nfc_uid: string, dispenser_id = 0): Promise<
   return res.json();
 }
 
-/** Enter a vessel without putting it on anything -- the spare in the cupboard. */
-export async function createContainer(draft: Partial<ContainerDraft>): Promise<Container> {
-  const res = await fetch(`${API_BASE}/ws/containers`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(draft),
-  });
-  if (!res.ok) throw new Error(await explain(res, `Could not add it: ${res.status}`));
-  return res.json();
-}
-
 export async function saveContainer(
   id: number,
   draft: Partial<ContainerDraft>
@@ -559,8 +548,23 @@ export async function saveContainer(
 }
 
 /** Say it is full, from the list rather than from a reader. Same row written. */
-export async function refillContainer(id: number): Promise<Container> {
-  const res = await fetch(`${API_BASE}/ws/containers/${id}/refill`, { method: "POST" });
+/**
+ * Say what has gone into a vessel.
+ *
+ * No body is a bottle put on a pump: full, at whatever it was last priced at.
+ * `volume_ml` and `cost` are the other act -- cartons poured into a jug -- and
+ * are the only part the machine cannot work out for itself. `top_up` blends
+ * with what is left rather than replacing it.
+ */
+export async function refillContainer(
+  id: number,
+  fill: { volume_ml?: number; cost?: number; top_up?: boolean; ingredient_id?: number } = {}
+): Promise<Container> {
+  const res = await fetch(`${API_BASE}/ws/containers/${id}/refill`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(fill),
+  });
   if (!res.ok) throw new Error(await explain(res, `Could not fill it: ${res.status}`));
   return res.json();
 }

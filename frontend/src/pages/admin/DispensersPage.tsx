@@ -1,9 +1,10 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { toast } from "sonner";
-import type { DispenserInfo, Ingredient } from "@/types";
+import type { Container, DispenserInfo, Ingredient } from "@/types";
 import {
   fetchDispensers,
   fetchIngredients,
+  listContainers,
   scanContainer,
   watchScans,
   saveDispensers,
@@ -29,7 +30,10 @@ import IngredientSelect from "@/components/IngredientSelect";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import { useUnits } from "@/hooks/useUnits";
 import BottleDialog from "@/components/BottleDialog";
+import FillDialog from "@/components/FillDialog";
+import VesselShelf from "@/components/VesselShelf";
 import { reparentOrphans } from "@/lib/ingredientTree";
+import { percentFull } from "@/lib/vessels";
 import Waiting from "@/components/Waiting";
 import PageShell from "@/components/PageShell";
 
@@ -74,6 +78,10 @@ export default function DispensersPage() {
   // per-vessel price exists for.
   const [pricing, setPricing] = useState<number | null>(null);
   const [dispensers, setDispensers] = useState<DispenserInfo[]>([]);
+  //: Every tagged vessel, including any not standing on a pump. Listed below
+  //: the pumps rather than on a tab of its own: this is the page somebody is
+  //: at with a jug in their hand.
+  const [vessels, setVessels] = useState<Container[]>([]);
   const [ingredientList, setIngredientList] = useState<Ingredient[]>([]);
   const [loading, setLoading] = useState(true);
   // Counted, not a flag: two rows changed in quick succession each have a
@@ -97,6 +105,11 @@ export default function DispensersPage() {
       })
       .catch((err) => toast.error(err.message))
       .finally(() => setLoading(false));
+    // Separately, and quietly: a bar that does not tag its bottles has none
+    // of these and should not see an error about it.
+    listContainers()
+      .then(setVessels)
+      .catch(() => undefined);
   }, []);
 
   useEffect(load, [load]);
@@ -341,9 +354,26 @@ export default function DispensersPage() {
                       liquid in it; this says which bottle that is. */}
                   {d.container && (
                     <p className="text-xs text-muted-foreground">
-                      {d.container.label || d.container.nfc_uid} — {agesAgo(d.container.filled_at)}
-                      {d.container.capacity_ml > 0 &&
-                        `, holds ${units.volume(d.container.capacity_ml)}`}
+                      {d.container.label || d.container.nfc_uid}
+                      {d.container.capacity_ml > 0 && (
+                        <>
+                          {" — "}
+                          {units.volume(d.container.remaining_ml)} of{" "}
+                          {units.volume(d.container.capacity_ml)}
+                          {percentFull(d.container) !== null && ` (${percentFull(d.container)}%)`}
+                        </>
+                      )}
+                      {" · "}
+                      {agesAgo(d.container.filled_at)}
+                      {/* What a pour out of this one costs, which is the whole
+                          point of saying what went into it. Against what went
+                          in rather than against what the jug holds. */}
+                      {d.container.filled_ml > 0 && d.container.cost > 0 && (
+                        <>
+                          {" · "}
+                          {units.money((d.container.cost / d.container.filled_ml) * 44)} a pour
+                        </>
+                      )}
                     </p>
                   )}
                   {duplicates.has(d.ingredient_id) && (
@@ -389,19 +419,26 @@ export default function DispensersPage() {
                 </Button>
                 {/* Loading a bottle is a thing that happens at this machine,
                     with this page open, so the price goes in here rather than
-                    only in the catalogue editor two pages away. */}
+                    only in the catalogue editor two pages away.
+                    
+                    Two dialogs behind one button. A pump carrying a tagged
+                    vessel is asked what went into it, which is the only thing
+                    the machine cannot work out; one without is asked what a
+                    bottle of this costs, which is the catalogue. */}
                 <Button
                   size="sm"
                   variant="secondary"
                   disabled={!d.ingredient_id}
                   title={
                     d.ingredient_id
-                      ? "Record what this bottle cost, for drinks poured from here on"
+                      ? d.container
+                        ? "Say what has gone into the vessel on this pump"
+                        : "Record what this bottle cost, for drinks poured from here on"
                       : "Nothing loaded in this dispenser"
                   }
                   onClick={() => setPricing(d.id)}
                 >
-                  New bottle
+                  {d.container ? "Filled it" : "New bottle"}
                 </Button>
                 {/* Pours one standard measure of whatever is loaded here. The
                     amount is the Standard pour setting on the Menu page. */}
@@ -449,6 +486,10 @@ export default function DispensersPage() {
         ))}
       </div>
 
+      {/* Only for a bar that tags them. Without the setting there is nothing
+          in the list and no way to put anything in it. */}
+      {tagsOnBottles && <VesselShelf vessels={vessels} onChanged={load} />}
+
       {dispensers.length > 0 && <SaveStatus saving={inFlight > 0} savedAt={savedAt} />}
 
       {dispensers.length === 0 && (
@@ -461,6 +502,16 @@ export default function DispensersPage() {
         (() => {
           const pump = dispensers.find((d) => d.id === pricing);
           const ingredient = ingredientList.find((b) => b.id === pump?.ingredient_id);
+          if (pump?.container) {
+            return (
+              <FillDialog
+                vessel={pump.container}
+                ingredient={ingredient}
+                onClose={() => setPricing(null)}
+                onFilled={load}
+              />
+            );
+          }
           return ingredient ? (
             <BottleDialog
               ingredient={ingredient}

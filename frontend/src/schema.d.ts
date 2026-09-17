@@ -2137,6 +2137,16 @@ export interface components {
              * @default false
              */
             retired: boolean;
+            /**
+             * Type Id
+             * @default 0
+             */
+            type_id: number;
+            /**
+             * Type Name
+             * @default
+             */
+            type_name: string;
         };
         /**
          * ContainerDraft

@@ -34,7 +34,6 @@ const SoundsPage = lazy(() => import("./pages/admin/SoundsPage"));
 const DevicesPage = lazy(() => import("@/pages/admin/DevicesPage"));
 const TagsPage = lazy(() => import("@/pages/admin/TagsPage"));
 const WristbandsPage = lazy(() => import("@/pages/admin/WristbandsPage"));
-const ContainersPage = lazy(() => import("@/pages/admin/ContainersPage"));
 const PairPage = lazy(() => import("@/pages/PairPage"));
 const ShotsPage = lazy(() => import("./pages/ShotsPage"));
 const OrdersPage = lazy(() => import("@/pages/admin/OrdersPage"));
@@ -172,12 +171,12 @@ const router = createBrowserRouter([
             ),
           },
           {
+            // The vessels moved onto the page somebody is standing at with a
+            // jug in their hand. There was a tab of their own with a list, a
+            // form for a spare in a cupboard, and a second copy of the shapes
+            // idea; none of the three earned it.
             path: "/admin/containers",
-            element: (
-              <Suspense fallback={<Waiting />}>
-                <ContainersPage />
-              </Suspense>
-            ),
+            element: <Navigate to="/admin/dispensers" replace />,
           },
           {
             path: "/admin/tags",

@@ -93,6 +93,8 @@ def _out(container, pumps=None, filled=None):
         id=container.id,
         nfc_uid=container.nfc_uid or '',
         label=container.label or '',
+        type_id=container.type_id or 0,
+        type_name=(container.type.name if container.type else ''),
         ingredient_id=container.ingredient_id or 0,
         ingredient_name=naming.full(ingredient.name) if ingredient else '',
         capacity_ml=container.capacity_ml or 0,

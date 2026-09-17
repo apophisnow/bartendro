@@ -31,12 +31,6 @@ const TABS: Tab[] = [
   { to: "/admin/batch", label: "Batch" },
   { to: "/admin/menu", label: "Menu" },
   { to: "/admin/orders", label: "Orders" },
-  // Bottles is stock, and stock is worked during a party: a jug is refilled,
-  // a bottle is swapped for a different gin, somebody wants to know what the
-  // vermouth cost. It was a section under Admin, which is admins only, so the
-  // people actually carrying the bottles could not reach the page about them.
-  // The endpoints behind it have always been staff's.
-  { to: "/admin/containers", label: "Bottles" },
   // Glassware is worked during a party rather than set up before one -- a
   // glass comes back from the dishwasher, a tag stops reading, somebody puts
   // one down and walks off. It sat under Admin, which is admins only, so the

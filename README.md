@@ -176,14 +176,14 @@ Tabs for tag features the bar has switched off are not shown at all: Glassware
 goes with glass tags, Wristbands with wristbands. The addresses still work, so
 an old link opens the page.
 
-A tag on a bottle is for the other side of the machine. Pick what the next tap
-is for on the dispensers page -- onto pump 5, or filled up -- and then tap,
-which is an act for somebody with a two-litre jug in one hand and no free
-finger for a list of fifteen pumps. A bottle the machine has not seen becomes
-one as it goes, holding whatever that pump holds; the Bottles tab is where its
-size and price get corrected. This is also the only way the machine can be
-told a bottle came back: `use_liquid_level_sensors` is off by default, and
-without a sensor nothing else ever puts an empty pump back into service.
+A tag on a vessel is for the other side of the machine, and all of it lives on
+the dispensers page. Pick what the next tap is for -- onto pump 5, or filled up
+-- and then tap, which is an act for somebody with a two-litre jug in one hand
+and no free finger for a list of fifteen pumps. A vessel the machine has not
+seen becomes one as it goes, holding whatever that pump holds. This is also the
+only way the machine can be told a bottle came back: `use_liquid_level_sensors`
+is off by default, and without a sensor nothing else ever puts an empty pump
+back into service.
 
 Tags are never typed in as part of using the machine -- a glass is identified
 by being tapped, and nothing else. What a bench without a reader has instead is
@@ -268,6 +268,44 @@ Guest Experience -> Data collection. A name is always asked, because without one
 attribute a drink to; the photo, the address and the PIN are each switchable,
 and all three are asked rather than required -- somebody who skips a field
 still gets their drink.
+
+## Vessels, glasses, and the one table under both
+
+A tagged vessel is a tagged vessel whether somebody drinks out of it or a tube
+goes into it, so there is one table. A mason jar is a glass on the shelf and a
+reservoir on pump 5, and a bar that uses it for both should not have to enter
+it twice under two numbers -- there is only one number.
+
+What a vessel *is* is derived from what points at it: a dispenser means it is
+on a pump, a claim means somebody is holding it, neither means it is on the
+shelf. Never stored, so there is no flag to go stale. The three are mutually
+exclusive physically and the machine enforces it -- standing a glass on a pump
+takes it out of whoever's hand, and a vessel on a pump cannot be picked up by a
+guest tapping it.
+
+One list of shapes serves both: "1 L Mason, 1000 ml, low at 150" said once and
+then stamped onto six jars as their tags are tapped, exactly as "Rocks, 300 ml"
+is stamped onto forty tumblers. Stamped rather than looked up, so re-measuring
+a shape later resizes nothing already entered.
+
+### What a fill costs
+
+The retail bottles are not rows anywhere. Price the *ingredient* once on the
+Ingredients page -- `bottle_ml` and `bottle_cost`, "a 1 L carton costs £2.40" --
+and that is the carton.
+
+Then "Filled it" on the pump asks what went in. Three cartons is `3 ×`, and the
+machine multiplies: 3000 ml at £7.20. Every pour out of that jug is costed
+against what went into it rather than against the catalogue, and the pour log
+keeps the snapshot, so re-pricing juice next month does not rewrite what
+tonight cost.
+
+A bottle put straight on a pump needs none of that: it is full, at whatever it
+was last priced at, which is one press and nothing typed.
+
+How much went in is its own number, and not the vessel's capacity. Three litres
+in a four-litre jug is a fill of 3000; pricing it against 4000 made every drink
+out of it a quarter too cheap, which is what it used to do.
 
 ## What the bar looks like to whoever walks up
 
