@@ -167,6 +167,13 @@ export default function GlassesPage() {
   // Eyes on the crate rather than the tablet, so a tap that landed
   // should be audible.
   const heard = useSound(String(display.sound_glass_scanned ?? ""));
+  // Whether a tag on this machine can be anything but a glass. When it cannot,
+  // an unseen number is a new glass by the bar's own rule and the only open
+  // question is what shape -- which still has to be asked, because a glass
+  // entered without one has no capacity and nothing ever comes back to measure
+  // it. When it can, the first question is what the thing even is.
+  const onlyGlasses =
+    Boolean(display.nfc_glasses) && !display.nfc_wristbands && !display.nfc_containers;
   const [glasses, setGlasses] = useState<Glass[] | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
