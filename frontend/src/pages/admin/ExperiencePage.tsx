@@ -1,0 +1,390 @@
+import { useRef, useState } from "react";
+import { toast } from "sonner";
+import { clearBackground, uploadBackground } from "@/api";
+import { useLiveOptions } from "@/hooks/useLiveOptions";
+import { useDisplayOptions } from "@/context/DisplayOptionsContext";
+import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { SwitchRow, NumberRow, SaveStatus } from "@/components/OptionRows";
+import HintButton from "@/components/HintButton";
+import { Image as ImageIcon, Ruler } from "lucide-react";
+import Waiting from "@/components/Waiting";
+import PageShell from "@/components/PageShell";
+import { Input, FIELD_CLASS } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
+
+/**
+ * Everything the bar decides about the people standing in front of it.
+ *
+ * These were seven cards scattered down the Settings page between the liquid
+ * level sensors and the restart button -- what the welcome screen asks for,
+ * whether anybody is shown how drunk they are, who may pour at all, the
+ * picture behind the menu, the joke button. One question runs through all of
+ * them ("what is it like to walk up to this machine") and none of them is
+ * about the machine, which is what the rest of that page is for.
+ *
+ * The drinks themselves are still the Menu tab: sizes and what a guest may
+ * choose are worked during a party, and this is set before one.
+ */
+export default function ExperiencePage() {
+  const { options, loading, saving, savedAt, commit, update, reload } = useLiveOptions();
+  // Every screen reads the name, the units and the currency through the
+  // display options, which are fetched once. Without this the admin flips to
+  // millilitres and the menu behind them goes on saying ounces until somebody
+  // reloads.
+  const { reload: reloadDisplay } = useDisplayOptions();
+  const [papering, setPapering] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
+
+  if (loading) {
+    return <Waiting />;
+  }
+  if (!options) return null;
+
+  return (
+    <PageShell title="UI and Guest Experience">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">What this machine is called</CardTitle>
+          <p className="text-xs text-muted-foreground">
+            The heading at the top of every screen, and the name in the browser tab. Worth setting
+            for a bar running two of them, which otherwise has two machines with the same name over
+            both and no way to tell which is which but walking over to one.
+          </p>
+        </CardHeader>
+        <CardContent>
+          <Input
+            value={options.machine_name}
+            aria-label="What this machine is called"
+            placeholder="Bender 9000"
+            onChange={(e) => update("machine_name", e.target.value)}
+            onBlur={async (e) => {
+              await commit("machine_name", e.target.value);
+              reloadDisplay();
+            }}
+          />
+          <p className="pt-2 text-xs text-muted-foreground">
+            Left blank, it goes back to calling itself Bender 9000 — an empty heading reads as a
+            broken screen rather than as a choice.
+          </p>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">Units and money</CardTitle>
+          <p className="text-xs text-muted-foreground">
+            How numbers are shown, everywhere — the menu, recipes, orders, reports. Volumes are
+            stored in millilitres whatever this says, so switching back and forth changes nothing
+            the machine pours.
+          </p>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <span className="inline-flex items-center gap-1 text-sm">
+                Show volumes in
+                <HintButton
+                  label="Show volumes in"
+                  hint="Weights follow it too: pounds with ounces, kilos with millilitres."
+                />
+              </span>
+            </div>
+            <div className="flex shrink-0 gap-2">
+              {[
+                { metric: false, label: "oz" },
+                { metric: true, label: "ml" },
+              ].map((choice) => (
+                <Button
+                  key={choice.label}
+                  type="button"
+                  size="sm"
+                  variant={options.metric === choice.metric ? "default" : "secondary"}
+                  onClick={async () => {
+                    await commit("metric", choice.metric);
+                    reloadDisplay();
+                  }}
+                >
+                  <Ruler className="mr-1.5 h-3.5 w-3.5" />
+                  {choice.label}
+                </Button>
+              ))}
+            </div>
+          </div>
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <span className="inline-flex items-center gap-1 text-sm">
+                Currency
+                <HintButton label="Currency" hint="The symbol put in front of what a drink cost." />
+              </span>
+            </div>
+            <input
+              type="text"
+              maxLength={3}
+              value={options.currency_symbol}
+              aria-label="Currency symbol"
+              onChange={(e) => update("currency_symbol", e.target.value)}
+              onBlur={async (e) => {
+                await commit("currency_symbol", e.target.value || "$");
+                reloadDisplay();
+              }}
+              className={cn(FIELD_CLASS, "w-16 shrink-0 text-center")}
+            />
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">Who may pour</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <SwitchRow
+            label="Require login to dispense"
+            hint="Guests say who they are before the machine will pour."
+            checked={options.must_login_to_dispense}
+            onChange={(v) => commit("must_login_to_dispense", v)}
+          />
+          <NumberRow
+            label="Forget whoever is standing there after (seconds)"
+            hint="How long the machine keeps assuming the same person is standing there. An idle guest is logged out, and a welcome screen somebody waved away comes back. 0 does neither. Staff and admins are unaffected."
+            value={options.guest_idle_seconds}
+            onChange={(v) => update("guest_idle_seconds", v)}
+            onCommit={(v) => commit("guest_idle_seconds", v)}
+          />
+          <SwitchRow
+            label="Guests can add their own glass"
+            hint="Tapping a glass the machine has not seen offers the welcome form and enters it. Off, an unknown glass has to be added by staff."
+            checked={options.guests_may_add_glasses}
+            onChange={(v) => commit("guests_may_add_glasses", v)}
+          />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">Data collection</CardTitle>
+          <p className="text-xs text-muted-foreground">
+            What the welcome screen asks for when somebody taps a glass. A name is always asked;
+            everything here is optional, and a guest who skips a field still gets their drink.
+          </p>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <SwitchRow
+            label="Ask for a photo"
+            hint="Taken at the tablet. It becomes their icon, so staff can see whose glass is whose."
+            checked={options.ask_for_photo}
+            onChange={(v) => commit("ask_for_photo", v)}
+          />
+          <SwitchRow
+            label="Ask for an email address"
+            hint="Stored and nothing more: nothing is sent to it and nobody logs in with it."
+            checked={options.ask_for_email}
+            onChange={(v) => commit("ask_for_email", v)}
+          />
+          <SwitchRow
+            label="Ask for a phone number"
+            hint="Stored and nothing more, like the address."
+            checked={options.ask_for_phone}
+            onChange={(v) => commit("ask_for_phone", v)}
+          />
+          <SwitchRow
+            label="Offer a PIN"
+            hint="Guards a guest's own figures and details, and nothing else — pouring never asks for it. Off, a guest is known by their glass alone. Staff set one on the people page; it is what makes a wristband a login."
+            checked={options.ask_for_pin}
+            onChange={(v) => commit("ask_for_pin", v)}
+          />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">Blood alcohol</CardTitle>
+          <p className="text-xs text-muted-foreground">
+            A rough guess at how drunk somebody is, from what this machine has poured them —
+            arithmetic on the log, not a measurement. Admins see the whole bar on the People page;
+            everybody else sees only their own.
+          </p>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <SwitchRow
+            label={'Offer "Show my BAC"'}
+            hint="A button on somebody's own account page. Works whether or not they told the machine anything about themselves — it falls back to an average build and says so."
+            checked={options.show_bac}
+            onChange={(v) => commit("show_bac", v)}
+          />
+          {/* Under this heading rather than with the rest of the form, because
+              these two are only ever asked for the number above -- and a bar
+              that has switched it off has no reason to ask at all. */}
+          <SwitchRow
+            label="Ask for a weight"
+            hint="Makes the guess theirs rather than an average person's. Skipped, it assumes 140 lb."
+            checked={options.ask_for_weight}
+            onChange={(v) => commit("ask_for_weight", v)}
+          />
+          <SwitchRow
+            label="Ask for a sex"
+            hint="Alcohol spreads through body water, and the average fraction differs by sex. Skipped, it assumes male."
+            checked={options.ask_for_sex}
+            onChange={(v) => commit("ask_for_sex", v)}
+          />
+          <NumberRow
+            label="Stop serving a guest at"
+            hint={
+              "Blood alcohol the machine refuses to pour past. 0.20 is deep into " +
+              "what the charts call stupor, so a bar that has not thought about it " +
+              "still stops somewhere. 0 never refuses. Guests only -- staff typed a " +
+              "password to get in, every drink they pour for somebody else is logged " +
+              "to them, and a bartender locked out mid-service is the worse failure."
+            }
+            step={0.01}
+            value={options.bac_cutoff}
+            onChange={(v) => update("bac_cutoff", v)}
+            onCommit={(v) => commit("bac_cutoff", v)}
+          />
+          {!options.show_bac && (options.ask_for_weight || options.ask_for_sex) && (
+            <p className="bg-card rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
+              Nothing is showing the estimate, so these two are being collected and never used.
+            </p>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* The switch that turns the button on used to live on the Menu page
+          and the joke that rides on it lived here, two sections apart, so
+          turning the joke on did nothing visible and nothing said why. */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">I'm feeling lucky</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <SwitchRow
+            label="Offer the button"
+            hint="Picks something off the menu and pours it, once the guest has their glass under the nozzle."
+            checked={options.show_feeling_lucky}
+            onChange={(v) => {
+              commit("show_feeling_lucky", v);
+              reloadDisplay();
+            }}
+          />
+          {options.show_feeling_lucky && (
+            <>
+              <SwitchRow
+                label="Bill Murray"
+                hint={
+                  "Every so often it is not a drink off the menu but a shot of tequila nobody " +
+                  "ordered. Needs a tequila plumbed in; with none loaded it never fires. Off by " +
+                  "default, because a bar that has not asked for this will not enjoy it."
+                }
+                checked={options.bill_murray}
+                onChange={(v) => commit("bill_murray", v)}
+              />
+              {options.bill_murray && (
+                <NumberRow
+                  label="Chance (%)"
+                  hint="How often a lucky press goes that way rather than offering a drink."
+                  value={options.bill_murray_chance}
+                  onChange={(v) => update("bill_murray_chance", v)}
+                  onCommit={(v) => commit("bill_murray_chance", v)}
+                />
+              )}
+            </>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">Background</CardTitle>
+          <p className="text-xs text-muted-foreground">
+            A picture behind the drinks menu. Darkened and blurred so the drinks stay readable — the
+            two settings below are how much.
+          </p>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <input
+            ref={picker}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={async (e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (!file) return;
+              setPapering(true);
+              try {
+                await uploadBackground(file);
+                await reload();
+                toast.success("Background set");
+              } catch (err) {
+                toast.error((err as Error).message);
+              } finally {
+                setPapering(false);
+              }
+            }}
+          />
+          {options.background_image && (
+            <div
+              className="h-28 w-full rounded-md border bg-cover bg-center"
+              style={{ backgroundImage: `url(${JSON.stringify(options.background_image)})` }}
+              aria-label="The picture currently behind the menu"
+            />
+          )}
+          <div className="flex gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              className="flex-1"
+              disabled={papering}
+              onClick={() => picker.current?.click()}
+            >
+              <ImageIcon className="mr-2 h-4 w-4" />
+              {options.background_image ? "Replace" : "Upload a picture"}
+            </Button>
+            {options.background_image && (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={papering}
+                onClick={async () => {
+                  setPapering(true);
+                  try {
+                    await clearBackground();
+                    await reload();
+                    toast.success("Back to plain");
+                  } catch (err) {
+                    toast.error((err as Error).message);
+                  } finally {
+                    setPapering(false);
+                  }
+                }}
+              >
+                Remove
+              </Button>
+            )}
+          </div>
+          {options.background_image && (
+            <>
+              <NumberRow
+                label="Darken (%)"
+                hint="Black laid over the picture. More of it makes the drinks easier to read."
+                value={options.background_darken}
+                onChange={(v) => update("background_darken", v)}
+                onCommit={(v) => commit("background_darken", v)}
+              />
+              <NumberRow
+                label="Blur (px)"
+                hint="Softens the picture so its detail stops competing with the text."
+                value={options.background_blur}
+                onChange={(v) => update("background_blur", v)}
+                onCommit={(v) => commit("background_blur", v)}
+              />
+            </>
+          )}
+        </CardContent>
+      </Card>
+
+      <SaveStatus saving={saving} savedAt={savedAt} />
+    </PageShell>
+  );
+}

@@ -339,6 +339,24 @@ def test_the_drinks_screen_still_answers_before_the_machine_has_booted(client):
     assert body['max_dispense_ml'] > 0
 
 
+def test_the_machine_says_what_it_is_called(client, options):
+    """The heading on every screen, and the browser tab. A bar running two of
+    these has no other way to say which one it is looking at."""
+    options.machine_name = 'The Wet Bandit'
+
+    assert client.get('/ws/display-options').get_json()['machine_name'] \
+        == 'The Wet Bandit'
+
+
+def test_a_name_somebody_cleared_is_not_an_empty_heading(client, options):
+    """The fallback is here rather than in the browser, so the shipped name is
+    written down once -- and a blank heading reads as a broken screen."""
+    options.machine_name = '   '
+
+    assert client.get('/ws/display-options').get_json()['machine_name'] \
+        == 'Bender 9000'
+
+
 # --- is there a tequila plumbed in? --------------------------------------------
 
 def _load(dispenser_id, ingredient_id):

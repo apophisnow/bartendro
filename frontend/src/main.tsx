@@ -19,6 +19,7 @@ import Waiting from "./components/Waiting";
 const MenuPage = lazy(() => import("@/pages/admin/MenuPage"));
 const BatchPage = lazy(() => import("@/pages/admin/BatchPage"));
 const SettingsPage = lazy(() => import("@/pages/admin/SettingsPage"));
+const ExperiencePage = lazy(() => import("@/pages/admin/ExperiencePage"));
 const DispensersPage = lazy(() => import("@/pages/admin/DispensersPage"));
 const IngredientsPage = lazy(() => import("@/pages/admin/IngredientsPage"));
 const DrinksPage = lazy(() => import("@/pages/admin/DrinksPage"));
@@ -281,6 +282,14 @@ const router = createBrowserRouter([
             element: (
               <Suspense fallback={<Waiting />}>
                 <MenuPage />
+              </Suspense>
+            ),
+          },
+          {
+            path: "/admin/experience",
+            element: (
+              <Suspense fallback={<Waiting />}>
+                <ExperiencePage />
               </Suspense>
             ),
           },

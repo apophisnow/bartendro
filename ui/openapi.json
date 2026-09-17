@@ -907,6 +907,11 @@
             "title": "Guests May Add Glasses",
             "type": "boolean"
           },
+          "machine_name": {
+            "default": "Bender 9000",
+            "title": "Machine Name",
+            "type": "string"
+          },
           "max_dispense_ml": {
             "title": "Max Dispense Ml",
             "type": "integer"
@@ -1054,6 +1059,7 @@
           "drink_size",
           "guest_idle_seconds",
           "guests_may_add_glasses",
+          "machine_name",
           "max_dispense_ml",
           "max_ingredient_ml",
           "metric",
@@ -2749,6 +2755,11 @@
             "title": "Guests May Add Glasses",
             "type": "boolean"
           },
+          "machine_name": {
+            "default": "Bender 9000",
+            "title": "Machine Name",
+            "type": "string"
+          },
           "max_ingredient_ml": {
             "default": 120,
             "title": "Max Ingredient Ml",
@@ -4157,6 +4168,11 @@
             "title": "Guests May Add Glasses",
             "type": "boolean"
           },
+          "machine_name": {
+            "default": "Bender 9000",
+            "title": "Machine Name",
+            "type": "string"
+          },
           "max_ingredient_ml": {
             "default": 120,
             "title": "Max Ingredient Ml",
@@ -4337,6 +4353,7 @@
           "drink_size",
           "guest_idle_seconds",
           "guests_may_add_glasses",
+          "machine_name",
           "max_ingredient_ml",
           "metric",
           "must_login_to_dispense",

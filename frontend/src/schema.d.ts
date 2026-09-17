@@ -2418,6 +2418,11 @@ export interface components {
              * @default true
              */
             guests_may_add_glasses: boolean;
+            /**
+             * Machine Name
+             * @default Bender 9000
+             */
+            machine_name: string;
             /** Max Dispense Ml */
             max_dispense_ml: number;
             /**
@@ -3741,6 +3746,11 @@ export interface components {
              */
             guests_may_add_glasses?: boolean;
             /**
+             * Machine Name
+             * @default Bender 9000
+             */
+            machine_name?: string;
+            /**
              * Max Ingredient Ml
              * @default 120
              */
@@ -4775,6 +4785,11 @@ export interface components {
              * @default true
              */
             guests_may_add_glasses: boolean;
+            /**
+             * Machine Name
+             * @default Bender 9000
+             */
+            machine_name: string;
             /**
              * Max Ingredient Ml
              * @default 120

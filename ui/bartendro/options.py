@@ -16,6 +16,15 @@ bartendro_options = {
     # here, in plain text, which meant /ws/options handed the admin password to
     # the browser on every settings load.
     #
+    # What this machine is called: the heading on every screen and the name in
+    # the browser tab. It was the string "Bender 9000" typed into two files, so
+    # a bar running two of these had two machines with the same name over both
+    # of them and no way to say which was which but walking over to one.
+    #
+    # Blank is not the empty heading it looks like -- the screens fall back to
+    # this, because a bar with no name over the door reads as a broken screen.
+    'machine_name': "Bender 9000",
+    #
     # Ounces or millilitres, for everything anybody reads: menu, recipes,
     # reports, the lot. Volumes are stored in millilitres whatever this says
     # -- it changes how a number is shown and never what is written down. Off,

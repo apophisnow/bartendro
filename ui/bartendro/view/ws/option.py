@@ -31,6 +31,9 @@ DB_BACKUP_DIR = '.db-backups'
 # new option added later must not leak simply because nobody remembered to
 # exclude it.
 DISPLAY_OPTIONS = (
+    # The heading at the top of every screen, so the kiosk -- which is not
+    # logged in and cannot read /ws/options -- knows what to call itself.
+    'machine_name',
     'metric',
     'currency_symbol',
     'drink_size',
@@ -128,6 +131,13 @@ def ws_display_options():
     options = getattr(app, 'options', None)
     data = {key: getattr(options, key, bartendro_options.get(key))
             for key in DISPLAY_OPTIONS}
+
+    # A name somebody cleared is not an empty heading at the top of every
+    # screen. The fallback is here rather than in the browser so the shipped
+    # name is written down once: the settings field still shows the blank that
+    # was typed, and every screen shows something.
+    if not (data.get('machine_name') or '').strip():
+        data['machine_name'] = bartendro_options['machine_name']
 
     # Not an option: the absolute failsafe, which nothing may exceed even in a
     # batch. Sent so the screen can warn before the machine refuses.

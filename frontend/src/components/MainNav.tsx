@@ -57,7 +57,7 @@ export default function MainNav({ children }: { children?: ReactNode }) {
           className="shrink-0 cursor-pointer text-xl font-bold tracking-tight sm:text-2xl"
           onClick={() => navigate("/")}
         >
-          Bender 9000
+          {display.machine_name}
         </h1>
 
         {/* Second on a phone, in the middle everywhere else. */}

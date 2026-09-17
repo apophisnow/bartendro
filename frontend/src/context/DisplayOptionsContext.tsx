@@ -10,6 +10,11 @@ import { fetchDisplayOptions } from "@/api";
  * so switches like "show size option" were saved and then ignored.
  */
 const DEFAULTS: DisplayOptions = {
+  // What it calls itself. The shipped name, like every other default here: a
+  // browser that cannot reach the machine shows the name on the box rather
+  // than an empty heading. A machine that answers sends its own, and sends
+  // this one when somebody has cleared the setting.
+  machine_name: "Bender 9000",
   // Ounces, and dollars. Volumes are stored in millilitres whatever this
   // says; it decides how they are read, and nothing else.
   metric: false,

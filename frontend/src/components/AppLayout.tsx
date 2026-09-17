@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import MainNav from "./MainNav";
 import Background from "./Background";
@@ -35,6 +35,14 @@ export default function AppLayout() {
   // Here rather than on a page, because the clock has to survive moving
   // between screens -- a guest reading the menu is exactly who it counts.
   useGuestIdle();
+
+  // What the browser tab says. index.html ships the default name, which is
+  // what shows for the half-second before the machine answers; after that it
+  // is whatever this bar called itself. Worth doing for the operator with a
+  // tab open on each of two machines, which is the case the name exists for.
+  useEffect(() => {
+    document.title = display.machine_name;
+  }, [display.machine_name]);
 
   // The tabs are for operating the machine, so they only appear once you are
   // both allowed to and actually in the admin area. A guest at the drinks

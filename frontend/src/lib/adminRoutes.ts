@@ -4,6 +4,7 @@ import {
   Droplet,
   Nfc,
   Smartphone,
+  Sparkles,
   Stethoscope,
   Tablet,
   Users,
@@ -52,6 +53,16 @@ export interface Section {
  * while the drink tabs are worked in constantly during a party.
  */
 export const SECTIONS: Section[] = [
+  {
+    // First, because it is the one people come back to: everything the bar
+    // decides about whoever is standing in front of the machine. These were
+    // seven cards down the Settings page, between the level sensors and the
+    // restart button, with nothing saying they belonged together.
+    to: "/admin/experience",
+    icon: Sparkles,
+    title: "UI and Guest Experience",
+    detail: "What the machine is called, what it asks guests, and what it shows them.",
+  },
   {
     to: "/admin/people",
     icon: Users,

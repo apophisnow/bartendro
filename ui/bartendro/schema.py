@@ -339,6 +339,9 @@ class SystemOptions(BaseModel):
     simulate_hardware: bool = False
     use_liquid_level_sensors: bool = False
     must_login_to_dispense: bool = False
+    #: What this machine calls itself. Blank falls back to the shipped name
+    #: rather than leaving an empty heading at the top of every screen.
+    machine_name: str = "Bender 9000"
     #: Ounces or millilitres, for everything anybody reads. Volumes are stored
     #: in millilitres whatever this says.
     metric: bool = False
@@ -453,6 +456,8 @@ class DisplayOptions(BaseModel):
     nobody remembered to exclude it.
     """
 
+    #: What this machine calls itself, on every screen and in the browser tab.
+    machine_name: str = "Bender 9000"
     metric: bool = False
     currency_symbol: str = "$"
     drink_size: int = 150
