@@ -6,6 +6,7 @@ import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import { useUnits } from "@/hooks/useUnits";
 import { band } from "@/lib/bac";
 import { formatBac } from "@/lib/units";
+import { SEXES } from "@/types";
 import type { Role, Sex, UserAccount, UserBac } from "@/types";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -62,12 +63,6 @@ function since(stamp: number): string {
 function seenPhrase(stamp: number): string {
   return stamp ? `seen ${since(stamp)}` : "never seen";
 }
-
-const SEXES: { value: Sex; label: string }[] = [
-  { value: "male", label: "M" },
-  { value: "female", label: "F" },
-  { value: "", label: "--" },
-];
 
 interface Draft {
   id: number | null;

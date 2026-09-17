@@ -6,6 +6,7 @@ import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import { useSound } from "@/hooks/useSound";
 import { useIdle } from "@/hooks/useIdle";
 import { useScrollLock } from "@/hooks/useScrollLock";
+import { SEXES } from "@/types";
 import type { Glass, Sex } from "@/types";
 import { useUnits } from "@/hooks/useUnits";
 import { asking, shouldAskAgain, shouldShow } from "@/lib/welcome";
@@ -71,12 +72,6 @@ type Stage =
    *  the dispensers page where somebody knows which pump they are at. */
   | { at: "bottle"; what: string }
   | { at: "hello"; name: string };
-
-const SEXES: { value: Sex; label: string }[] = [
-  { value: "male", label: "Male" },
-  { value: "female", label: "Female" },
-  { value: "", label: "Rather not" },
-];
 
 export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
   const [stage, setStage] = useState<Stage>({ at: "waiting" });

@@ -143,6 +143,23 @@ export const UNIT_NAMES: UnitName[] = ["parts", "oz", "ml", "dash", "pcs"];
 export const NON_DISPENSABLE_UNITS: UnitName[] = ["dash", "pcs"];
 
 /**
+ * What somebody may say about themselves, and what each answer is called.
+ *
+ * Three screens ask this and each wrote its own list. Two agreed; the people
+ * page said "M", "F" and "--", which is not the same offer -- "--" reads as a
+ * field nobody filled in, where the answer being offered is a person declining
+ * to say. The estimate is built to take that answer, so it deserves words.
+ *
+ * The values come from the contract; only the labels are a choice, and there
+ * is one of them now.
+ */
+export const SEXES: { value: Sex; label: string }[] = [
+  { value: "male", label: "Male" },
+  { value: "female", label: "Female" },
+  { value: "", label: "Rather not" },
+];
+
+/**
  * What an ingredient tastes of, as the database numbers it.
  *
  * Read by the arithmetic that sizes a pour -- sweet and tart are the two the

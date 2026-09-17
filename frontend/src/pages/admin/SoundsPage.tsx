@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import HintButton from "@/components/HintButton";
 import Waiting from "@/components/Waiting";
 import PageShell from "@/components/PageShell";
+import { SaveStatus } from "@/components/OptionRows";
 
 /**
  * What the machine says, and when.
@@ -68,7 +69,7 @@ const MOMENTS = [
 type MomentKey = (typeof MOMENTS)[number]["key"];
 
 export default function SoundsPage() {
-  const { options, loading, commit } = useLiveOptions();
+  const { options, loading, saving, savedAt, commit } = useLiveOptions();
   // The menu reads these through the display options, which are fetched once.
   // Without this the kiosk in this same browser goes on playing the old clip.
   const { reload: reloadDisplay } = useDisplayOptions();
@@ -228,6 +229,11 @@ export default function SoundsPage() {
           </ul>
         </section>
       )}
+
+      {/* This writes the same options table as the menu, settings and tags
+          pages, all of which say so. Choosing a clip and getting no
+          acknowledgement is the one of the four that felt broken. */}
+      <SaveStatus saving={saving} savedAt={savedAt} />
     </PageShell>
   );
 }

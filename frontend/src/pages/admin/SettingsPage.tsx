@@ -9,118 +9,12 @@ import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { SwitchRow, NumberRow, VolumeRow, SaveStatus } from "@/components/OptionRows";
 import HintButton from "@/components/HintButton";
-import {
-  BarChart3,
-  ChevronRight,
-  Database,
-  Droplet,
-  Milk,
-  Image as ImageIcon,
-  Nfc,
-  Ruler,
-  Smartphone,
-  Stethoscope,
-  Tablet,
-  Users,
-  Volume2,
-  Wifi,
-} from "lucide-react";
+import { ChevronRight, Image as ImageIcon, Ruler, Users } from "lucide-react";
 import Waiting from "@/components/Waiting";
 import PageShell from "@/components/PageShell";
 import { FIELD_CLASS } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-
-/**
- * The machine, as opposed to the drinks.
- *
- * Kept out of the top bar on purpose: this is set up once and then left alone,
- * while the drink tabs are worked in constantly during a party.
- */
-const SECTIONS = [
-  {
-    to: "/admin/people",
-    icon: Users,
-    title: "People",
-    detail: "Who can log in, and what each of them may do.",
-  },
-  {
-    to: "/admin/nfc",
-    icon: Nfc,
-    title: "What a tag can be",
-    detail: "Whether the machine reads NFC, and whether a tag is a glass or a wristband.",
-  },
-  {
-    to: "/admin/devices",
-    icon: Tablet,
-    title: "Screens",
-    detail: "Which browsers are part of the bar, and whether that is asked for.",
-  },
-  {
-    to: "/admin/tags",
-    icon: Nfc,
-    title: "Tags",
-    detail: "Which numbers the bar answers to. Hand out a wristband, or retire one.",
-  },
-  {
-    to: "/admin/containers",
-    icon: Milk,
-    title: "Bottles",
-    detail: "The vessels that stand on the pumps, and what each one holds.",
-  },
-  {
-    to: "/admin/sounds",
-    icon: Volume2,
-    title: "Sounds",
-    detail: "What the machine says, and when. Upload your own, or turn a moment off.",
-  },
-  {
-    to: "/admin/network",
-    icon: Wifi,
-    title: "Network",
-    detail: "Run its own hotspot, or join your wifi.",
-  },
-  {
-    to: "/admin/levels",
-    icon: Droplet,
-    title: "Liquid levels",
-    detail: "Calibrate the bottle sensors.",
-  },
-  {
-    to: "/admin/backup",
-    icon: Database,
-    title: "Backup & restore",
-    detail: "Download everything, or put a backup back.",
-  },
-  {
-    to: "/admin/reports",
-    icon: BarChart3,
-    title: "Pours",
-    detail: "What has been poured, and what it went through.",
-  },
-  {
-    to: "/admin/debug",
-    icon: Stethoscope,
-    title: "Diagnostics",
-    detail: "Logs and the machine's own account of itself.",
-  },
-];
-
-/**
- * Reachable, but not in anybody's way.
- *
- * The glasses page reads tags with the phone that is looking at it, which is
- * what anybody entering glasses actually wants. This is the same reader
- * without the glasses list attached: useful for checking that a tag reads at
- * all, or for putting one on the stream while working on something else.
- */
-const ADVANCED = [
-  {
-    to: "/admin/scan",
-    icon: Smartphone,
-    title: "Tag reader",
-    detail: "Read tags with this phone and put them on the machine's scan stream.",
-  },
-];
+import { SECTIONS, ADVANCED } from "@/lib/adminRoutes";
 
 function SectionLink({
   to,

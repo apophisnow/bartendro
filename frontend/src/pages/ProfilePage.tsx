@@ -4,6 +4,7 @@ import { fetchMe, fetchMyPours, saveProfile, uploadMyPhoto } from "@/api";
 import { useAuth } from "@/context/AuthContext";
 import PinGate from "@/components/PinGate";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
+import { SEXES } from "@/types";
 import type { PourEntry, UserAccount } from "@/types";
 import PourList from "@/components/PourList";
 import Avatar from "@/components/Avatar";
@@ -28,12 +29,6 @@ import Waiting from "@/components/Waiting";
  * under and what staff log in with, and the role is the whole of the
  * authorisation model; both stay an administrator's job on the people page.
  */
-
-const SEXES: { value: Sex; label: string }[] = [
-  { value: "male", label: "Male" },
-  { value: "female", label: "Female" },
-  { value: "", label: "Rather not" },
-];
 
 export default function ProfilePage() {
   const [me, setMe] = useState<UserAccount | null>(null);
