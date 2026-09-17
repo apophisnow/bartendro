@@ -88,21 +88,23 @@ const FOUND = "border-emerald-500 bg-emerald-500/10 animate-pulse";
 //: wins the argument.
 const AVATAR = 40;
 
-/** A stable anchor per row, so a scan can light the one it found. */
+/** A stable anchor per row, so a scan can light and find the one it read. */
 const rowId = (id: number) => `glass-${id}`;
 
 /**
  * What the tag just tapped turned out to be, said in the middle of the screen.
  *
- * This was a toast in the bottom corner and a scroll that dragged the list to
- * the matching row. Both were wrong for the same reason: somebody doing this
- * is holding a glass and looking up, not reading the bottom of a tablet -- and
- * a shelf of two hundred glasses is a list nobody wants jumping about under
- * their thumb to show them a row they did not ask to see.
+ * This was a toast in the bottom corner. Somebody doing this is holding a
+ * glass and looking up, not reading the bottom of a tablet, so the answer
+ * comes to them -- large enough to read at arm's length. It does not take the
+ * pointer: it is an announcement rather than a question, and the next tap must
+ * land whether or not this one has faded.
  *
- * So the answer comes to them, in the middle, large enough to read at arm's
- * length. It does not take the pointer: it is an announcement rather than a
- * question, and the next tap must land whether or not this one has faded.
+ * It moves up out of the way when the glass is in somebody's hand, because
+ * then there is a row underneath worth looking at: the page scrolls that row
+ * to the centre, which is where this would otherwise be sitting. A glass on
+ * the shelf has no such row -- nothing is scrolled to, and this is the whole
+ * of the answer -- so it takes the middle.
  */
 function ScanAnnounce({
   glass,
@@ -114,7 +116,11 @@ function ScanAnnounce({
   onDismiss: () => void;
 }) {
   return (
-    <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div
+      className={`pointer-events-none fixed inset-0 z-50 flex justify-center p-4 ${
+        glass.held_by ? "items-start pt-[10vh]" : "items-center"
+      }`}
+    >
       <button
         type="button"
         onClick={onDismiss}
@@ -474,6 +480,23 @@ export default function GlassesPage() {
     setReading(false);
   };
 
+  /**
+   * Bring a glass somebody is holding into view.
+   *
+   * Only that one. A glass on the shelf is a row in a list of two hundred and
+   * there is nothing to do about it -- the announcement has already said which
+   * it is, and dragging the page to a line nobody asked to see is the list
+   * jumping about under a thumb. A glass in somebody's hand is different:
+   * whoever scanned it is about to do something with the row -- put it down,
+   * write it off, correct its shape -- and the tools for that are on the row.
+   */
+  useEffect(() => {
+    if (!recognised?.held_by) return;
+    document
+      .getElementById(rowId(recognised.id))
+      ?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [recognised]);
+
   // Leaving the page puts the radio down, or tags go on arriving at the bar
   // from a phone in somebody's pocket.
   useEffect(() => () => stopReading.current?.(), []);
@@ -592,9 +615,11 @@ export default function GlassesPage() {
             className={`h-8 w-8 ${reading ? "animate-pulse text-primary" : "text-muted-foreground"}`}
             aria-hidden
           />
-          <p className="text-sm font-medium">
-            {reading ? "Hold the phone against a glass" : "Tap a glass on the reader"}
-          </p>
+          {/* Only while the phone's own radio is on, which is a state
+              somebody has just switched into and wants confirmed. There was an
+              idle half of this saying "Tap a glass on the reader", which the
+              card above already says by asking what the next tap is for. */}
+          {reading && <p className="text-sm font-medium">Hold the phone against a glass</p>}
           <p className="text-xs text-muted-foreground">
             One it has not seen becomes a new glass to label. One it knows lights up below.
           </p>
