@@ -155,21 +155,33 @@ worth it if event numbers move about; permissions are not an issue, since the
 service runs as root for the I²C bus anyway.
 
 A tag may be a glass, a wristband or a bottle, and which one an unknown number
-becomes follows from the bar's switches at Settings -> What a tag can be. A band says
-who somebody is and nothing about what they are drinking out of: a guest taps
-one instead of typing their name again, and staff tap one and then a PIN, since
-the number on a tag is readable by any phone that gets near it. Staff bands are
-handed out at Settings -> Tags rather than claimed, because a tag must not be a
-way round a password. The same page retires one, which is how a band cut off at
-the end of a night stops being a way back in -- the number goes back into
-circulation and the drinks it was part of keep the name they were poured under.
+becomes follows from the bar's switches at Settings -> Tags, which is also the
+list of every number in use. A band identifies and never authorises: it says
+who, the same for a guest and for an administrator, and what follows from that
+belongs to the account. A guest taps one instead of typing their name again;
+staff tap one and then a PIN, since the number on a tag is readable by any
+phone that gets near it.
+
+Staff are given a band rather than claiming one -- claiming means typing a name
+at the welcome screen, and a name is not evidence -- so somebody already behind
+the bar hands it over at the Wristbands tab, which appears once wristbands are
+switched on. A staff account with no PIN yet is offered one there, by an
+administrator: setting somebody's PIN is granting a way into their account, and
+that is not a thing to hand out along with a wristband. Retiring a band is how
+one cut off at the end of a night stops being a way back in -- the number goes
+back into circulation and the drinks it was part of keep the name they were
+poured under.
+
+Tabs for tag features the bar has switched off are not shown at all: Glassware
+goes with glass tags, Wristbands with wristbands. The addresses still work, so
+an old link opens the page.
 
 A tag on a bottle is for the other side of the machine. Pick what the next tap
 is for on the dispensers page -- onto pump 5, or filled up -- and then tap,
 which is an act for somebody with a two-litre jug in one hand and no free
 finger for a list of fifteen pumps. A bottle the machine has not seen becomes
-one as it goes, holding whatever that pump holds; Settings -> Bottles is where
-its size and price get corrected. This is also the only way the machine can be
+one as it goes, holding whatever that pump holds; the Bottles tab is where its
+size and price get corrected. This is also the only way the machine can be
 told a bottle came back: `use_liquid_level_sensors` is off by default, and
 without a sensor nothing else ever puts an empty pump back into service.
 
@@ -202,6 +214,22 @@ None of it is required to pour. No reader, no `evdev`, or a device that will
 not open leaves the machine serving drinks exactly as before; guests just go
 unattributed.
 
+### An account made before its person arrives
+
+An administrator can add a staff member with no password and no PIN. The
+account waits: there is no way into it until the person it is for opens the
+login, picks "First time here?", and chooses their own. The alternative was
+inventing a password for somebody who has not arrived and then reading it out
+across a room, which is how a bar ends up with three people whose password is
+the name of the bar.
+
+What it costs is worth knowing before using it. Until the claim happens, the
+name is the whole of what stands between that account and whoever types it. The
+People page names every account sitting in that state and says so; the first
+claim ends it; and setting a password when the account is made is still the
+default. A PIN alone does not count as waiting -- that is somebody who has been
+handed a wristband, which is somebody who has arrived.
+
 ### What a guest becomes
 
 Tapping a glass makes an account. It is authenticated and not authorised: the
@@ -222,7 +250,7 @@ and admins keep a password too, because it is how they log in at all -- and
 because a wristband is only a login when there is a PIN behind it.
 
 A guest is forgotten again after half a minute of doing nothing (Settings ->
-Who may pour, 0 to never). Tapping a glass is both a question -- whose is this?
+UI and Guest Experience -> Who may pour, 0 to never). Tapping a glass is both a question -- whose is this?
 -- and a claim, and somebody who only wanted the question walks away still
 logged in, leaving the next person at the machine pouring on their tab. Staff
 and admins are exempt: they typed a password to get in.
@@ -235,11 +263,74 @@ whoever waved it away stops touching the machine. The server still refuses to
 pour for anybody not logged in, so dismissing it buys the menu and nothing
 else.
 
-What the welcome screen asks for is the bar's decision, at Settings -> Data
-collection. A name is always asked, because without one there is nobody to
+What the welcome screen asks for is the bar's decision, at Settings -> UI and
+Guest Experience -> Data collection. A name is always asked, because without one there is nobody to
 attribute a drink to; the photo, the address and the PIN are each switchable,
 and all three are asked rather than required -- somebody who skips a field
 still gets their drink.
+
+## What the bar looks like to whoever walks up
+
+Settings -> UI and Guest Experience is one page for everything the bar decides
+about the person standing in front of the machine: what it calls itself, the
+units and currency everything is read in, who may pour, what the welcome screen
+asks for, whether anybody is shown a blood-alcohol estimate, the picture behind
+the menu, and the joke button. These were seven cards scattered down the
+settings page between the liquid level sensors and the restart button.
+
+The name is the heading on every screen and the name in the browser tab. It was
+"Bender 9000" typed into two files, which meant a bar running two of these had
+two machines with the same name over both. Blank goes back to the shipped one:
+an empty heading reads as a broken screen rather than as a choice.
+
+The drinks themselves stay on the Menu tab -- serving sizes and what a guest may
+choose are worked during a party, and the rest of this is set before one.
+
+## The board on the wall
+
+`/dashboard` is public and hangs where the party can see it. `?hours=` sets the
+window; twenty-four rolling hours by default, because a party that runs past
+midnight is still one party.
+
+It leads with the count, then the single most popular drink of the night, then
+a live feed: "Bob ordered a Tequila Sunrise, just now", newest first, ten deep,
+sliding in as they land. A leaderboard of ten with bar charts is a thing to
+study and nobody studies a wall -- they glance at it, and what a glance carries
+is one fact and some movement.
+
+The feed carries names, which is the one thing the endpoint behind it used to
+refuse outright. A bar announcing who ordered what on a screen is doing what a
+bartender does out loud, to the same room. What stays out is what was never
+about the party: per-ingredient volumes, which say how the bar is stocked, and
+money -- and the feed is the newest few pours rather than a tally per person, so
+the wall never says how much anybody has had. That figure needs a login. A bar
+that does not want names on a wall does not hang the wall.
+
+## Email
+
+Settings -> Email, admin only. The machine cannot be a mail server: it sits
+behind a domestic router, often on its own access point with no route out, and
+mail from an address nobody can verify is mail nobody receives. So the bar
+supplies a server -- host, port, encryption, credentials, a from-address.
+
+The password is never sent back to the page, the same rule the wifi passwords
+follow: the page is told whether one is set, and a blank field means untouched.
+Send a test message before believing any of it. Four settings that are each
+plausible on their own and wrong together is the ordinary way this goes, and
+without a test the failure turns up three weeks later as a bar that never got
+the notice about the gin.
+
+Two things get sent. A **notice** goes to the address under "send notices to"
+when a bottle goes low or empty -- the one fact about a bar nobody sees, because
+nobody is standing there. Once, on the way down: a pump still low after the next
+pour is still low, and a bar told so after every drink stops reading any of
+them. A **guest** who gave an address can ask for their evening from their own
+page at `/me`, which is asked for rather than sent -- a machine that emails
+somebody because they tapped a glass is one nobody taps twice.
+
+Leave the host blank and none of it happens, which is how it ships. Nothing here
+can hold up a pour: messages go out on a thread, and a failure is a line in the
+log for whoever asks why the email never came.
 
 ## What has been poured
 
@@ -274,7 +365,7 @@ feature working on the silhouette.
 
 ## The picture behind the menu
 
-Settings -> Background, admin only. Uploaded like a drink photograph but kept
+Settings -> UI and Guest Experience -> Background, admin only. Uploaded like a drink photograph but kept
 larger, because it fills a screen rather than a card -- still bounded, since
 the machine serves it over its own access point.
 
