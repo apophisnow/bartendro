@@ -9,6 +9,8 @@ option simply reads back as whatever pydantic invents, or is stored and never
 shown. This is here so that mistake fails a build instead of a party.
 """
 
+import pytest
+
 from bartendro.options import bartendro_options
 from bartendro.schema import SystemOptions
 
@@ -404,3 +406,34 @@ def test_a_cycle_in_the_tree_does_not_hang_the_drinks_screen(tree):
     _load(1, 50)
 
     assert loaded_tequila_id() == 0
+
+
+# --- one row per setting ------------------------------------------------------
+
+def test_a_setting_cannot_exist_twice(client):
+    """It could, and a setting with two rows could not be changed.
+
+    `load_options` walks every row calling setattr, so the last one wins. A
+    save reaches for `filter_by(key=...).first()`, so the first one is what it
+    writes. Between them, pressing a switch reported success, wrote the copy
+    nothing reads, and changed nothing -- with no error anywhere to say so.
+    """
+    import sqlalchemy
+
+    from bartendro import db
+    from bartendro.model.option import Option
+
+    db.session.add(Option('turbo_mode', '1'))
+    db.session.commit()
+
+    db.session.add(Option('turbo_mode', '0'))
+    with pytest.raises(sqlalchemy.exc.IntegrityError):
+        db.session.commit()
+    db.session.rollback()
+
+
+def test_the_setting_that_is_there_still_saves(client):
+    """The rule is about copies, not about writing."""
+    assert save(client, turbo_mode=True).status_code == 200
+    assert save(client, turbo_mode=False).status_code == 200
+    assert client.get('/ws/options').get_json()['options']['turbo_mode'] is False
