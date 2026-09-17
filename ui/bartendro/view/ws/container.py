@@ -32,7 +32,8 @@ from bartendro.model.refill import Refill
 from bartendro.model.dispenser import Dispenser
 from bartendro.model.ingredient import Ingredient
 from bartendro.schema import (Container as ContainerOut, ContainerDraft,
-                              ContainerList, ContainerScan, Ok, ScanResult)
+                              ContainerFill, ContainerList, ContainerScan, Ok,
+                              ScanResult)
 from bartendro.spec import api
 from bartendro.view.ws.dispenser import show_dispenser_lights
 from bartendro.view.ws.glass import (normalise, _refuse_a_taken_tag,
@@ -384,23 +385,48 @@ def ws_container_save(vessel_id):
 
 @app.route('/ws/containers/<int:vessel_id>/refill', methods=['POST'])
 @staff_required
-@api.validate(resp=Spec(HTTP_200=ContainerOut))
+@api.validate(json=ContainerFill, resp=Spec(HTTP_200=ContainerOut))
 def ws_container_refill(vessel_id):
-    """Say a vessel is full, from the list rather than from a reader.
+    """Say what has gone into a vessel.
 
-    The same act as tapping it, for a bar whose reader is across the room or
-    whose sticker has stopped reading. It writes the same row, so nothing
-    downstream can tell the two apart.
+    Two acts, one row. A bottle put on a pump is full and cost what the
+    catalogue says, which is an empty body -- the same act as tapping it, for a
+    bar whose reader is across the room or whose sticker has stopped reading.
+
+    Three cartons of juice poured into a jug is the other one, and it is the
+    only thing the machine cannot work out for itself: how much went in and
+    what that much cost. The retail bottles those cartons were are not rows
+    anywhere -- they are the ingredient's `bottle_ml` and `bottle_cost`, and
+    three of them is a multiplication the screen does before it gets here.
     """
+    body = request.context.json
     container = db.session.get(Glass, vessel_id)
     if container is None:
         raise NotFound("No such bottle: %d" % vessel_id)
     if container.service == GONE:
         raise Conflict("That bottle was retired")
 
+    if body.volume_ml < 0 or body.cost < 0:
+        raise BadRequest("A fill is not a negative amount")
+    if body.ingredient_id:
+        if db.session.get(Ingredient, body.ingredient_id) is None:
+            raise BadRequest("No such ingredient")
+        container.ingredient_id = body.ingredient_id
+
+    went_in = body.volume_ml or None
+    paid = body.cost or None
+    if body.top_up:
+        # What is left plus what is going in, and the same for the money. A
+        # vessel nobody has filled has nothing to add to, so this reads as an
+        # ordinary fill rather than refusing.
+        left = float(container.remaining_ml or 0)
+        worth = left * (container.cost_per_ml or 0)
+        went_in = (went_in or float(container.capacity_ml or 0)) + left
+        paid = (paid or 0) + worth
+
     dispenser = (db.session.query(Dispenser)
                  .filter(Dispenser.glass_id == container.id).first())
-    _fill_up(container, dispenser, int(time()))
+    _fill_up(container, dispenser, int(time()), volume_ml=went_in, cost=paid)
     if dispenser is not None:
         dispenser.level_state = mixer.LEVEL_OK
     db.session.commit()

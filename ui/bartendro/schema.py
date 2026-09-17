@@ -861,6 +861,38 @@ class ContainerDraft(BaseModel):
     out_ml: float = 0
 
 
+class ContainerFill(BaseModel):
+    """What went into a vessel, and what it cost.
+
+    Everything optional, because the everyday act is a bottle put on a pump and
+    that needs no body at all: a bottle is full, and what it cost is what the
+    catalogue says. The fields are for the other act -- three cartons of juice
+    poured into a jug -- which the machine cannot work out on its own.
+
+    `volume_ml` is what actually went in, not what the vessel holds. Three
+    litres in a four-litre jug is a fill of 3000, and the cost is divided by
+    that; dividing by the capacity is what made a part-filled jug price a
+    quarter cheap.
+    """
+
+    #: What went in. 0 or absent fills it to its capacity.
+    volume_ml: float = 0
+    #: What that much cost. 0 or absent keeps what the vessel was last priced
+    #: at, which is right for the same bottle bought again and wrong for
+    #: anything else -- so the screen sends it.
+    cost: float = 0
+    #: True adds to what is in it rather than replacing: volume and cost are
+    #: both summed with what is left, which is a jug being topped up. The
+    #: blend is against a counted number rather than a measured one, so it
+    #: inherits whatever drift is in `remaining_ml` -- fine for a price, and
+    #: the screen shows the arithmetic rather than implying it.
+    top_up: bool = False
+    #: What it is being filled with, for a vessel being repurposed. 0 leaves
+    #: whatever it held, which is the ordinary case: a jug that is always
+    #: orange juice should not be asked every time.
+    ingredient_id: int = 0
+
+
 class ContainerScan(BaseModel):
     """A vessel held against the reader, and what that tap is for.
 
@@ -1446,12 +1478,18 @@ class Credentials(BaseModel):
 
 
 class GlassType(BaseModel):
-    """A shape of glass the bar keeps, and how many of them there are."""
+    """A shape of vessel the bar keeps, and how many of them there are."""
 
     id: int
     name: str = ""
-    #: Stamped onto a glass when one is entered, and not read again after.
+    #: Stamped onto a vessel when one is entered, and not read again after.
     capacity_ml: int = 0
+    #: Where a vessel of this shape reads as low and as empty, in ml. Stamped
+    #: on with the capacity, and only meaningful once it is on a pump. 0 for
+    #: the house rule, which is a fraction of the capacity and a small figure
+    #: for the dregs a tube cannot reach.
+    low_ml: float = 0
+    out_ml: float = 0
     #: How many of this shape are where. A glass in somebody's hand is in
     #: circulation but not available, which is the distinction a bar wondering
     #: whether it has enough actually cares about.
@@ -1459,7 +1497,9 @@ class GlassType(BaseModel):
     in_hand: int = 0
     washing: int = 0
     gone: int = 0
-    #: Every one the bar still has: the three above, less the broken ones.
+    #: Standing on a pump, which is neither on the shelf nor in a hand.
+    on_pump: int = 0
+    #: Every one the bar still has: the ones above, less the broken ones.
     total: int = 0
 
 
@@ -1468,6 +1508,9 @@ class GlassTypeDraft(BaseModel):
 
     name: str = ""
     capacity_ml: int = 0
+    #: Where one of these reads as low and as empty. 0 for the house rule.
+    low_ml: float = 0
+    out_ml: float = 0
 
 
 class GlassTypeList(BaseModel):

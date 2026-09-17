@@ -402,6 +402,33 @@
         "title": "ContainerDraft",
         "type": "object"
       },
+      "ContainerFill": {
+        "description": "What went into a vessel, and what it cost.\n\nEverything optional, because the everyday act is a bottle put on a pump and\nthat needs no body at all: a bottle is full, and what it cost is what the\ncatalogue says. The fields are for the other act -- three cartons of juice\npoured into a jug -- which the machine cannot work out on its own.\n\n`volume_ml` is what actually went in, not what the vessel holds. Three\nlitres in a four-litre jug is a fill of 3000, and the cost is divided by\nthat; dividing by the capacity is what made a part-filled jug price a\nquarter cheap.",
+        "properties": {
+          "cost": {
+            "default": 0,
+            "title": "Cost",
+            "type": "number"
+          },
+          "ingredient_id": {
+            "default": 0,
+            "title": "Ingredient Id",
+            "type": "integer"
+          },
+          "top_up": {
+            "default": false,
+            "title": "Top Up",
+            "type": "boolean"
+          },
+          "volume_ml": {
+            "default": 0,
+            "title": "Volume Ml",
+            "type": "number"
+          }
+        },
+        "title": "ContainerFill",
+        "type": "object"
+      },
       "ContainerList": {
         "properties": {
           "containers": {
@@ -1868,7 +1895,7 @@
         "type": "array"
       },
       "GlassType": {
-        "description": "A shape of glass the bar keeps, and how many of them there are.",
+        "description": "A shape of vessel the bar keeps, and how many of them there are.",
         "properties": {
           "capacity_ml": {
             "default": 0,
@@ -1889,15 +1916,30 @@
             "title": "In Hand",
             "type": "integer"
           },
+          "low_ml": {
+            "default": 0,
+            "title": "Low Ml",
+            "type": "number"
+          },
           "name": {
             "default": "",
             "title": "Name",
             "type": "string"
           },
+          "on_pump": {
+            "default": 0,
+            "title": "On Pump",
+            "type": "integer"
+          },
           "on_shelf": {
             "default": 0,
             "title": "On Shelf",
             "type": "integer"
+          },
+          "out_ml": {
+            "default": 0,
+            "title": "Out Ml",
+            "type": "number"
           },
           "total": {
             "default": 0,
@@ -1915,8 +1957,11 @@
           "gone",
           "id",
           "in_hand",
+          "low_ml",
           "name",
+          "on_pump",
           "on_shelf",
+          "out_ml",
           "total",
           "washing"
         ],
@@ -1931,10 +1976,20 @@
             "title": "Capacity Ml",
             "type": "integer"
           },
+          "low_ml": {
+            "default": 0,
+            "title": "Low Ml",
+            "type": "number"
+          },
           "name": {
             "default": "",
             "title": "Name",
             "type": "string"
+          },
+          "out_ml": {
+            "default": 0,
+            "title": "Out Ml",
+            "type": "number"
           }
         },
         "title": "GlassTypeDraft",
@@ -5672,7 +5727,7 @@
     },
     "/ws/containers/{vessel_id}/refill": {
       "post": {
-        "description": "The same act as tapping it, for a bar whose reader is across the room or whose sticker has stopped reading. It writes the same row, so nothing downstream can tell the two apart.",
+        "description": "Two acts, one row. A bottle put on a pump is full and cost what the catalogue says, which is an empty body -- the same act as tapping it, for a bar whose reader is across the room or whose sticker has stopped reading.\n\nThree cartons of juice poured into a jug is the other one, and it is the only thing the machine cannot work out for itself: how much went in and what that much cost. The retail bottles those cartons were are not rows anywhere -- they are the ingredient's `bottle_ml` and `bottle_cost`, and three of them is a multiplication the screen does before it gets here.",
         "operationId": "post__ws_containers_{vessel_id}_refill",
         "parameters": [
           {
@@ -5686,6 +5741,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContainerFill"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -5708,7 +5773,7 @@
             "description": "Unprocessable Content"
           }
         },
-        "summary": "Say a vessel is full, from the list rather than from a reader.",
+        "summary": "Say what has gone into a vessel.",
         "tags": []
       }
     },

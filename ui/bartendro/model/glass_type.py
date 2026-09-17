@@ -1,19 +1,21 @@
 # -*- coding: utf-8 -*-
 from bartendro import db
-from sqlalchemy import Column, Integer, UnicodeText
+from sqlalchemy import Column, Float, Integer, UnicodeText
 
 
 class GlassType(db.Model):
-    """A shape of glass the bar keeps: rocks, coupe, highball.
+    """A shape of vessel the bar keeps: rocks, coupe, 4 L Cambro.
 
     Exists to save typing. A bar entering a crate of tumblers should say
     "rocks, 300 ml" once and then tap forty tags, rather than filling in a
-    capacity forty times and getting one of them wrong.
+    capacity forty times and getting one of them wrong. The same is true of six
+    mason jars destined for the pumps, which is why there is one shapes table
+    rather than one per role -- see model/glass.py.
 
-    The capacity here is a default, stamped onto a glass when it is entered.
-    It is not read at pour time: a glass keeps its own figure, so an odd one
-    can be corrected without inventing a type for it, and changing this later
-    does not silently re-measure forty glasses already on the shelf.
+    Everything here is a default, stamped onto a vessel when it is entered, and
+    none of it is read again after. A vessel keeps its own figures, so an odd
+    one can be corrected without inventing a shape for it, and re-measuring a
+    shape later does not silently resize forty vessels already on the shelf.
     """
 
     __tablename__ = 'glass_type'
@@ -23,13 +25,26 @@ class GlassType(db.Model):
     name = Column(UnicodeText, nullable=False, unique=True)
     #: Filled to the brim, in ml. 0 means nobody has measured one.
     capacity_ml = Column(Integer, nullable=False, default=0)
+    # Where a vessel of this shape reads as low and as empty, in ml. Both 0 for
+    # the house rule -- see LOW_FRACTION and OUT_ML in levels.py.
+    #
+    # Only meaningful for one standing on a pump, and still a fact about the
+    # shape rather than about the role: what a tube leaves behind depends on
+    # the shape of the bottom and where the tube sits in it, which is the same
+    # for every Cambro the bar owns. Saying it once per shape beats saying it
+    # per jar, which is the whole argument for this table.
+    low_ml = Column(Float, nullable=False, default=0)
+    out_ml = Column(Float, nullable=False, default=0)
     created_at = Column(Integer, nullable=False, default=0)
 
     query = db.session.query_property()
 
-    def __init__(self, name='', capacity_ml=0, created_at=0):
+    def __init__(self, name='', capacity_ml=0, created_at=0, low_ml=0,
+                 out_ml=0):
         self.name = name
         self.capacity_ml = capacity_ml
+        self.low_ml = low_ml
+        self.out_ml = out_ml
         self.created_at = created_at
 
     def __repr__(self):

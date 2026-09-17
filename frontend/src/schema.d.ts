@@ -238,8 +238,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Say a vessel is full, from the list rather than from a reader.
-         * @description The same act as tapping it, for a bar whose reader is across the room or whose sticker has stopped reading. It writes the same row, so nothing downstream can tell the two apart.
+         * Say what has gone into a vessel.
+         * @description Two acts, one row. A bottle put on a pump is full and cost what the catalogue says, which is an empty body -- the same act as tapping it, for a bar whose reader is across the room or whose sticker has stopped reading.
+         *
+         *     Three cartons of juice poured into a jug is the other one, and it is the only thing the machine cannot work out for itself: how much went in and what that much cost. The retail bottles those cartons were are not rows anywhere -- they are the ingredient's `bottle_ml` and `bottle_cost`, and three of them is a multiplication the screen does before it gets here.
          */
         post: operations["post__ws_containers_{vessel_id}_refill"];
         delete?: never;
@@ -2177,6 +2179,42 @@ export interface components {
              */
             out_ml?: number;
         };
+        /**
+         * ContainerFill
+         * @description What went into a vessel, and what it cost.
+         *
+         *     Everything optional, because the everyday act is a bottle put on a pump and
+         *     that needs no body at all: a bottle is full, and what it cost is what the
+         *     catalogue says. The fields are for the other act -- three cartons of juice
+         *     poured into a jug -- which the machine cannot work out on its own.
+         *
+         *     `volume_ml` is what actually went in, not what the vessel holds. Three
+         *     litres in a four-litre jug is a fill of 3000, and the cost is divided by
+         *     that; dividing by the capacity is what made a part-filled jug price a
+         *     quarter cheap.
+         */
+        ContainerFill: {
+            /**
+             * Cost
+             * @default 0
+             */
+            cost?: number;
+            /**
+             * Ingredient Id
+             * @default 0
+             */
+            ingredient_id?: number;
+            /**
+             * Top Up
+             * @default false
+             */
+            top_up?: boolean;
+            /**
+             * Volume Ml
+             * @default 0
+             */
+            volume_ml?: number;
+        };
         /** ContainerList */
         ContainerList: {
             /** Containers */
@@ -3196,7 +3234,7 @@ export interface components {
         GlassList: components["schemas"]["Glass"][];
         /**
          * GlassType
-         * @description A shape of glass the bar keeps, and how many of them there are.
+         * @description A shape of vessel the bar keeps, and how many of them there are.
          */
         GlassType: {
             /**
@@ -3217,15 +3255,30 @@ export interface components {
              */
             in_hand: number;
             /**
+             * Low Ml
+             * @default 0
+             */
+            low_ml: number;
+            /**
              * Name
              * @default
              */
             name: string;
             /**
+             * On Pump
+             * @default 0
+             */
+            on_pump: number;
+            /**
              * On Shelf
              * @default 0
              */
             on_shelf: number;
+            /**
+             * Out Ml
+             * @default 0
+             */
+            out_ml: number;
             /**
              * Total
              * @default 0
@@ -3248,10 +3301,20 @@ export interface components {
              */
             capacity_ml?: number;
             /**
+             * Low Ml
+             * @default 0
+             */
+            low_ml?: number;
+            /**
              * Name
              * @default
              */
             name?: string;
+            /**
+             * Out Ml
+             * @default 0
+             */
+            out_ml?: number;
         };
         /** GlassTypeList */
         GlassTypeList: {
@@ -6086,7 +6149,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContainerFill"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

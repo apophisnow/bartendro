@@ -741,7 +741,13 @@ def ws_glass_create():
     capacity = draft.capacity_ml or (kind.capacity_ml if kind else 0)
 
     glass = Glass(uid, draft.label.strip(), capacity, int(time()),
-                  type_id=kind.id if kind else None)
+                  type_id=kind.id if kind else None,
+                  # Stamped on with the capacity, and for the same reason: they
+                  # are facts about the shape, and a vessel keeps its own copy
+                  # so re-measuring a shape later resizes nothing already
+                  # entered. Only ever read once it is standing on a pump.
+                  low_ml=(kind.low_ml if kind else 0),
+                  out_ml=(kind.out_ml if kind else 0))
     db.session.add(glass)
     db.session.commit()
     return _out(glass)
@@ -824,7 +830,9 @@ def ws_glass_service():
         if change.type_id and kind is None:
             raise BadRequest("No such glass type")
         glass = Glass(uid, '', kind.capacity_ml if kind else 0, int(time()),
-                      type_id=kind.id if kind else None)
+                      type_id=kind.id if kind else None,
+                      low_ml=(kind.low_ml if kind else 0),
+                      out_ml=(kind.out_ml if kind else 0))
         db.session.add(glass)
         db.session.flush()
 
@@ -839,41 +847,53 @@ def _type_out(kind, counts):
     tally = counts.get(kind.id, {})
     on_shelf = tally.get('shelf', 0)
     in_hand = tally.get('hand', 0)
+    on_pump = tally.get('pump', 0)
     washing = tally.get(WASHING, 0)
     return GlassTypeOut(
         id=kind.id,
         name=kind.name or '',
         capacity_ml=kind.capacity_ml or 0,
+        low_ml=kind.low_ml or 0,
+        out_ml=kind.out_ml or 0,
         on_shelf=on_shelf,
         in_hand=in_hand,
+        on_pump=on_pump,
         washing=washing,
         gone=tally.get(GONE, 0),
         # The broken ones are not stock. They are still rows, because the
         # drinks poured into them happened, but a bar counting whether it has
-        # enough glasses is not counting those.
-        total=on_shelf + in_hand + washing,
+        # enough vessels is not counting those.
+        total=on_shelf + in_hand + on_pump + washing,
     )
 
 
 def _counts_by_type():
     """How many of each shape are where, in one query rather than per row.
 
-    In circulation splits into on the shelf and in somebody's hand, under the
-    same staleness rule everything else uses: a claim nobody released is not
-    a glass anybody is holding, and counting it as one would have the bar
-    looking for glasses that are sitting in front of it.
+    In circulation splits three ways: standing on a pump, in somebody's hand,
+    or on the shelf. The first two are the derived roles -- a dispenser
+    pointing at it, and a claim -- under the same staleness rule everything
+    else uses: a claim nobody released is not a vessel anybody is holding, and
+    counting it as one would have the bar looking for glasses sitting in front
+    of it.
+
+    On a pump wins over in a hand where both somehow hold. They are meant to be
+    exclusive and the claim path enforces it, but a count is the wrong place to
+    discover that they are not.
     """
     now = int(time())
     held = db.and_(Glass.user_id.isnot(None),
                    Glass.claimed_at > now - CLAIM_SECONDS)
-    rows = (db.session.query(Glass.type_id, Glass.service, held,
+    stood = Glass.id.in_(db.session.query(Dispenser.glass_id)
+                         .filter(Dispenser.glass_id.isnot(None)))
+    rows = (db.session.query(Glass.type_id, Glass.service, held, stood,
                              db.func.count(Glass.id))
-            .group_by(Glass.type_id, Glass.service, held).all())
+            .group_by(Glass.type_id, Glass.service, held, stood).all())
 
     out = {}
-    for type_id, state, in_hand, n in rows:
+    for type_id, state, in_hand, on_pump, n in rows:
         if state == IN_SERVICE:
-            where = 'hand' if in_hand else 'shelf'
+            where = 'pump' if on_pump else 'hand' if in_hand else 'shelf'
         else:
             where = state
         by_place = out.setdefault(type_id, {})
@@ -901,7 +921,9 @@ def ws_glass_type_create():
     if db.session.query(GlassType).filter(GlassType.name == name).first():
         raise Conflict("There is already a %s" % name)
 
-    kind = GlassType(name, draft.capacity_ml, int(time()))
+    kind = GlassType(name, draft.capacity_ml, int(time()),
+                     low_ml=max(0, draft.low_ml or 0),
+                     out_ml=max(0, draft.out_ml or 0))
     db.session.add(kind)
     db.session.commit()
     return _type_out(kind, {})
@@ -935,6 +957,10 @@ def ws_glass_type_save(type_id):
         kind.name = name
     if 'capacity_ml' in sent:
         kind.capacity_ml = draft.capacity_ml
+    if 'low_ml' in sent:
+        kind.low_ml = max(0, draft.low_ml or 0)
+    if 'out_ml' in sent:
+        kind.out_ml = max(0, draft.out_ml or 0)
 
     db.session.commit()
     return _type_out(kind, _counts_by_type())

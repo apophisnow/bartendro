@@ -286,6 +286,119 @@ def test_a_refill_can_be_said_from_the_list_too(bar):
     assert db.session.query(Refill).count() == 2
 
 
+# --- pouring bottles into a jug -----------------------------------------------
+#
+# The retail bottles are not rows anywhere. This bar puts tags on its jugs and
+# not on its cartons, so what a carton is, is the ingredient's `bottle_ml` and
+# `bottle_cost` -- and three of them is a multiplication the screen does before
+# the machine hears about it. What arrives here is a volume and a price.
+
+def fill(bar, vessel_id, **body):
+    return bar.post('/ws/containers/%d/refill' % vessel_id, json=body)
+
+
+def a_jug(bar, capacity=4000):
+    """A four-litre jug on pump 1, with nothing in it yet."""
+    scan(bar, '04A1', dispenser_id=1)
+    [vessel] = vessels(bar)
+    bar.post('/ws/containers/%d' % vessel['id'],
+             json={'capacity_ml': capacity})
+    return vessel['id']
+
+
+def test_three_cartons_into_a_jug_cost_what_three_cartons_cost(bar):
+    """The case the whole thing is for. Three litres in a four-litre jug is a
+    fill of 3000, and pricing it against 4000 makes every drink out of it a
+    quarter too cheap."""
+    jug = a_jug(bar)
+
+    res = fill(bar, jug, volume_ml=3000, cost=7.20)
+    assert res.status_code == 200
+
+    body = res.get_json()
+    assert (body['remaining_ml'], body['filled_ml']) == (3000, 3000)
+    assert body['cost'] == pytest.approx(7.20)
+    assert db.session.get(Glass, jug).cost_per_ml == pytest.approx(7.20 / 3000)
+
+
+def test_a_fill_that_says_nothing_fills_it_to_the_top(bar):
+    """A bottle put on a pump is a full bottle, which is the everyday act and
+    should need no body at all."""
+    jug = a_jug(bar)
+    fill(bar, jug, volume_ml=3000, cost=7.20)
+
+    body = fill(bar, jug).get_json()
+    assert body['remaining_ml'] == 4000
+    assert body['filled_ml'] == 4000
+
+
+def test_topping_up_adds_to_what_is_in_it(bar):
+    """A jug with a litre left and another carton going in holds two litres
+    and is worth what both cost."""
+    jug = a_jug(bar)
+    fill(bar, jug, volume_ml=1000, cost=2.40)
+
+    body = fill(bar, jug, volume_ml=1000, cost=2.40, top_up=True).get_json()
+    assert body['remaining_ml'] == pytest.approx(2000)
+    assert body['cost'] == pytest.approx(4.80)
+    assert db.session.get(Glass, jug).cost_per_ml == pytest.approx(2.40 / 1000)
+
+
+def test_topping_up_blends_two_prices(bar):
+    """Cheap juice on top of dear juice is worth the sum, not either."""
+    jug = a_jug(bar)
+    fill(bar, jug, volume_ml=1000, cost=10.0)
+
+    body = fill(bar, jug, volume_ml=1000, cost=2.0, top_up=True).get_json()
+    assert body['cost'] == pytest.approx(12.0)
+    assert db.session.get(Glass, jug).cost_per_ml == pytest.approx(12.0 / 2000)
+
+
+def test_topping_up_an_empty_jug_is_just_a_fill(bar):
+    """Nothing to add to, so the arithmetic has nothing to say. A refusal here
+    would be a screen telling somebody the jug is too empty to fill."""
+    jug = a_jug(bar)
+    db.session.get(Glass, jug).remaining_ml = 0
+    db.session.commit()
+
+    body = fill(bar, jug, volume_ml=1000, cost=2.40, top_up=True).get_json()
+    assert body['remaining_ml'] == pytest.approx(1000)
+    assert body['cost'] == pytest.approx(2.40)
+
+
+def test_topping_up_counts_what_was_already_in_it(bar):
+    """Including what a bottle tapped onto the pump put there. The jug below
+    starts with the 750 ml the catalogue says a bottle of Eagle Rare is."""
+    jug = a_jug(bar)
+
+    body = fill(bar, jug, volume_ml=1000, cost=2.40, top_up=True).get_json()
+    assert body['remaining_ml'] == pytest.approx(1750)
+
+
+def test_a_fill_can_repurpose_a_jug(bar):
+    """Orange juice out, lemonade in. The vessel is the same vessel."""
+    jug = a_jug(bar)
+
+    body = fill(bar, jug, volume_ml=1000, cost=2.0, ingredient_id=11).get_json()
+    assert body['ingredient_id'] == 11
+    assert pump(1).ingredient_id == 3, "the pump is told separately, by a scan"
+
+
+def test_a_fill_keeps_what_it_held_unless_told(bar):
+    """A jug that is always orange juice should not be asked every time."""
+    jug = a_jug(bar)
+    before = vessels(bar)[0]['ingredient_id']
+
+    assert fill(bar, jug, volume_ml=500,
+                cost=1.0).get_json()['ingredient_id'] == before
+
+
+def test_a_negative_fill_is_refused(bar):
+    jug = a_jug(bar)
+    assert fill(bar, jug, volume_ml=-100, cost=1).status_code == 400
+    assert fill(bar, jug, volume_ml=100, cost=-1).status_code == 400
+
+
 def test_the_list_says_when_each_was_last_filled(bar):
     scan(bar, '04A1', dispenser_id=1)
     assert vessels(bar)[0]['filled_at'] > 0
