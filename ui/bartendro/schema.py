@@ -544,6 +544,12 @@ class UserAccount(BaseModel):
     #: The same, for a PIN. An administrator sets and clears one and can never
     #: read it back, which is the whole of what a hash is for.
     has_pin: bool = False
+    #: A staff account made ahead of the person it is for, with neither secret
+    #: set. Until they claim it there is no way into it -- and no secret
+    #: standing in the way of whoever claims it first, which is why the people
+    #: page says so out loud rather than leaving it to be inferred from two
+    #: false flags above.
+    awaiting_setup: bool = False
     #: Optional and unused: nobody logs in with it and nothing is sent to it.
     email: str = ""
     #: The same, for a telephone number.
@@ -615,6 +621,28 @@ class PourHistory(BaseModel):
 
 class UserAccounts(BaseModel):
     users: List[UserAccount] = Field(default_factory=list)
+
+
+class AccountClaim(BaseModel):
+    """Somebody finishing an account that was made for them.
+
+    An administrator can add a staff member to the rota before they arrive,
+    without inventing a password to read out across a room. What is left is an
+    account with no way into it, and this is how the person it belongs to
+    closes that: they say who they are and choose the secrets.
+
+    Honest about what it costs. Until it is claimed, the name is the whole of
+    what stands between an account and whoever types it -- so the window is as
+    short as the bar makes it, the people page says which accounts are in this
+    state, and the first claim ends it.
+    """
+
+    name: str = ""
+    password: str = ""
+    #: Optional here, unlike the password: a PIN is what makes a wristband a
+    #: login, and somebody who has not been handed one has nothing to set it
+    #: for yet. They can add one later on their own account page.
+    pin: str = ""
 
 
 # --- How drunk, roughly -----------------------------------------------------

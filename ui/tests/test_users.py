@@ -69,7 +69,7 @@ def test_a_password_never_comes_back(bar):
     assert set(everyone['karl']) == {'id', 'name', 'role', 'has_password',
                                      # Whether one is set, never what it is --
                                      # which is the whole of what a hash buys.
-                                     'has_pin',
+                                     'has_pin', 'awaiting_setup',
                                      'email', 'phone', 'weight_lb', 'sex',
                                      'photo', 'created_at', 'last_seen'}
     assert everyone['karl']['has_password'] is True
@@ -96,10 +96,12 @@ def test_two_people_cannot_share_a_name(bar):
     assert bar.post('/ws/users', json={'name': 'SAM', 'role': 'guest'}).status_code == 409
 
 
-def test_staff_without_a_password_is_refused(bar):
-    """The account could never be logged into, so making one is a mistake."""
-    assert as_admin(bar).post('/ws/users',
-                              json={'name': 'ada', 'role': 'staff'}).status_code == 400
+def test_staff_can_be_added_before_they_arrive(bar):
+    """An administrator putting somebody on the rota should not have to invent
+    a password for them and then read it out across a room."""
+    res = as_admin(bar).post('/ws/users', json={'name': 'ada', 'role': 'staff'})
+    assert res.status_code == 200
+    assert res.get_json()['awaiting_setup'] is True
 
 
 def test_a_guest_needs_no_password(bar):
@@ -107,6 +109,99 @@ def test_a_guest_needs_no_password(bar):
     res = as_admin(bar).post('/ws/users', json={'name': 'robin', 'role': 'guest'})
     assert res.status_code == 200
     assert res.get_json()['has_password'] is False
+    assert res.get_json()['awaiting_setup'] is False, \
+        "a guest with no password is the ordinary case, not an unfinished one"
+
+
+# --- claiming an account that was made for you --------------------------------
+
+def unclaimed(bar, name='ada', role=ROLE_STAFF):
+    as_admin(bar).post('/ws/users', json={'name': name, 'role': role})
+    bar.delete('/ws/session')
+    return bar
+
+
+def claim(bar, name, password, pin=None):
+    body = {'name': name, 'password': password}
+    if pin is not None:
+        body['pin'] = pin
+    return bar.post('/ws/users/claim', json=body)
+
+
+def test_the_first_person_to_turn_up_sets_their_own_password(bar):
+    unclaimed(bar)
+    assert claim(bar, 'ada', 'spanners').status_code == 200
+
+    bar.delete('/ws/session')
+    assert login(bar, 'ada', 'spanners').status_code == 200
+
+
+def test_claiming_logs_them_straight_in(bar):
+    """They typed a password they chose. Asking for it again immediately is
+    asking somebody to prove something they did a second ago."""
+    unclaimed(bar)
+    assert claim(bar, 'ada', 'spanners').get_json()['role'] == 'staff'
+
+
+def test_a_pin_can_be_set_at_the_same_time(bar):
+    unclaimed(bar)
+    assert claim(bar, 'ada', 'spanners', pin='4321').status_code == 200
+    assert db.session.query(User).filter_by(name='ada').one().check_pin('4321')
+
+
+def test_a_pin_is_not_required(bar):
+    """It is what makes a wristband a login, and somebody who has not been
+    handed one has nothing to set it for yet."""
+    unclaimed(bar)
+    assert claim(bar, 'ada', 'spanners').status_code == 200
+    assert not db.session.query(User).filter_by(name='ada').one().has_pin
+
+
+def test_an_account_can_only_be_claimed_once(bar):
+    unclaimed(bar)
+    claim(bar, 'ada', 'spanners')
+    bar.delete('/ws/session')
+
+    assert claim(bar, 'ada', 'something else').status_code == 403
+    assert login(bar, 'ada', 'spanners').status_code == 200, "and the first one stands"
+
+
+def test_an_account_that_already_has_a_password_is_not_claimable(bar):
+    assert claim(bar, 'karl', 'mine now').status_code == 403
+    bar.delete('/ws/session')
+    assert login(bar, 'karl', 'boozemeup').status_code == 200
+
+
+def test_a_staff_account_with_only_a_pin_is_not_claimable(bar):
+    """A PIN is somebody having been handed a wristband, which is somebody
+    having arrived. The claim is only for an account with no way in at all."""
+    as_admin(bar).post('/ws/users',
+                       json={'name': 'ada', 'role': 'staff', 'pin': '4321'})
+    bar.delete('/ws/session')
+
+    assert claim(bar, 'ada', 'spanners').status_code == 403
+
+
+def test_a_guest_is_never_claimable(bar):
+    """Every guest in the log has no password, and none of them is an
+    unfinished account waiting for somebody to take it."""
+    assert claim(bar, 'jo', 'hello').status_code == 403
+
+
+def test_a_name_nobody_has_answers_the_same_way(bar):
+    """Which of the two it was is not the asker's business, the same rule the
+    login next door follows."""
+    unclaimed(bar)
+    nobody = claim(bar, 'nobody at all', 'hello')
+    taken = claim(bar, 'jo', 'hello')
+
+    assert nobody.status_code == taken.status_code == 403
+
+
+def test_claiming_needs_a_password_to_claim_with(bar):
+    unclaimed(bar)
+    assert claim(bar, 'ada', '').status_code == 400
+    assert db.session.query(User).filter_by(name='ada').one().awaiting_setup
 
 
 # --- changing people ---------------------------------------------------------

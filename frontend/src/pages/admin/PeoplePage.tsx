@@ -131,9 +131,6 @@ export default function PeoplePage() {
     if (!draft) return;
     const name = draft.name.trim();
     if (!name) return toast.error("They need a name");
-    if (draft.role !== "guest" && !draft.password && !draft.hadPassword) {
-      return toast.error("Staff and admins need a password to log in with");
-    }
 
     setSaving(true);
     try {
@@ -187,6 +184,19 @@ export default function PeoplePage() {
         Add someone
       </Button>
 
+      {/* Said out loud rather than left to be worked out from an icon: until
+          somebody claims one of these, the name is the whole of what stands
+          between the account and whoever types it. That is the price of not
+          having to invent a password for somebody who has not arrived, and an
+          administrator should be able to see what it is costing them. */}
+      {people.some((p) => p.awaiting_setup) && (
+        <p className="bg-card rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
+          Some accounts are waiting to be set up. Whoever gets to the login first and types that
+          name chooses the password — so tell the person it is for, and give an account a password
+          here if it is going to be sitting unclaimed for a while.
+        </p>
+      )}
+
       {drunk.size > 0 && (
         <p className="bg-card rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
           The figures below are guesses from what this machine poured — not from what anybody drank,
@@ -219,12 +229,18 @@ export default function PeoplePage() {
                       )}
                     </span>
                     <span className="flex items-center gap-2 text-xs text-muted-foreground">
-                      {person.has_password ? (
+                      {person.awaiting_setup ? (
+                        <UserPlus className="h-3 w-3" />
+                      ) : person.has_password ? (
                         <KeyRound className="h-3 w-3" />
                       ) : (
                         <Wine className="h-3 w-3" />
                       )}
-                      {person.has_password ? "password set" : "known by their glass"}
+                      {person.awaiting_setup
+                        ? "waiting to be set up"
+                        : person.has_password
+                          ? "password set"
+                          : "known by their glass"}
                       {person.has_pin && " · PIN set"}
                       <span aria-hidden>·</span>
                       {/* "never seen", not "seen never" -- the word order has
@@ -375,7 +391,9 @@ export default function PeoplePage() {
                 <span className="block text-xs text-muted-foreground">
                   {draft.role === "guest"
                     ? "Optional, and not offered to guests any more — they use a PIN. Kept for anyone who already had one."
-                    : "Required. Left blank, whatever they have now is kept."}
+                    : draft.hadPassword
+                      ? "Left blank, whatever they have now is kept."
+                      : "Leave it blank to let them choose their own the first time they log in. Until they do, anybody who knows the name can."}
                 </span>
               </label>
 

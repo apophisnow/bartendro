@@ -14,7 +14,7 @@ from time import time
 from typing import List
 
 from flask import request
-from flask_login import current_user
+from flask_login import current_user, login_user
 from spectree import Response as Spec
 from werkzeug.exceptions import (BadRequest, Conflict, Forbidden, NotFound,
                                  Unauthorized)
@@ -22,9 +22,10 @@ from werkzeug.exceptions import (BadRequest, Conflict, Forbidden, NotFound,
 from bartendro import app, db, images, stepup
 from bartendro.auth import admin_required
 from bartendro.model.user import User, ROLE_ADMIN, ROLE_GUEST
-from bartendro.schema import (ImageSaved, Ok, ProfileUpdate, UserAccount,
-                              UserDraft)
+from bartendro.schema import (AccountClaim, ImageSaved, Ok, ProfileUpdate,
+                              Session, UserAccount, UserDraft)
 from bartendro.spec import api
+from bartendro.view.ws.misc import session_for
 
 
 def _out(user):
@@ -34,6 +35,7 @@ def _out(user):
         role=user.role or ROLE_GUEST,
         # Whether one is set. The hash itself never leaves the machine.
         has_password=user.has_password, has_pin=user.has_pin,
+        awaiting_setup=user.awaiting_setup,
         email=user.email or '',
         phone=user.phone or '',
         weight_lb=user.weight_lb or 0,
@@ -113,10 +115,12 @@ def ws_user_create():
         raise BadRequest("A person needs a name")
     if _named(name):
         raise Conflict("Somebody is already called %s" % name)
-    # A staff or admin account with no password cannot be logged into at all,
-    # so making one is a mistake worth catching rather than a state to allow.
-    if draft.role != ROLE_GUEST and not draft.password:
-        raise BadRequest("%s needs a password to log in with" % name)
+    # A staff or admin account with neither secret used to be refused here, on
+    # the grounds that it cannot be logged into at all. That is true and it was
+    # the wrong conclusion: an administrator putting somebody on the rota before
+    # they arrive should not have to invent a password for them and then read it
+    # out across a room. The account waits, and the person it is for finishes it
+    # -- see ws_user_claim below, which is the only way in until they do.
 
     now = int(time())
     user = User(name, draft.role, now)
@@ -204,6 +208,53 @@ def ws_user_delete(user_id):
     db.session.delete(user)
     db.session.commit()
     return Ok()
+
+
+@app.route('/ws/users/claim', methods=['POST'])
+@api.validate(json=AccountClaim, resp=Spec(HTTP_200=Session))
+def ws_user_claim():
+    """Finish an account that was made for you, and log in.
+
+    Open, like the login beside it, and for the same reason: somebody who
+    cannot get in yet is exactly who this is for. What it can reach is
+    deliberately one account in one state -- staff or admin, no password, no
+    PIN -- and claiming takes it out of that state for good.
+
+    **What this costs, said plainly.** Until the claim happens, the name is the
+    whole of what stands between the account and whoever types it. That is the
+    price of not having to invent a password for somebody who has not arrived,
+    and it is bounded in the three ways that matter: an administrator chooses
+    when to make the account, the people page shows which accounts are in this
+    state, and the first claim ends it. A bar that does not want the trade sets
+    a password when it makes the account, which is still what happens by
+    default.
+
+    A guest is never claimable. A guest with no password is not an unfinished
+    account -- it is the ordinary case, and every guest in the log would
+    otherwise be a staff-less name anybody could take.
+    """
+    body = request.context.json
+    name = (body.name or '').strip()
+    if not name:
+        raise BadRequest("Say who you are")
+    if not body.password:
+        raise BadRequest("Choose a password")
+
+    user = _named(name)
+    # One refusal for "no such person" and for "that account is already
+    # finished", because which of the two it was is not the asker's business --
+    # the same rule `authenticate` follows next door. Somebody genuinely stuck
+    # asks an administrator, who can see the answer on the people page.
+    if user is None or not user.awaiting_setup:
+        raise Forbidden("There is nothing to set up for %s" % name)
+
+    user.set_password(body.password)
+    if body.pin:
+        user.set_pin(body.pin)
+    user.last_seen = int(time())
+    login_user(user)
+    db.session.commit()
+    return session_for()
 
 
 # --- your own account -------------------------------------------------------

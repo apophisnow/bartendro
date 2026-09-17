@@ -1679,6 +1679,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ws/users/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish an account that was made for you, and log in.
+         * @description Open, like the login beside it, and for the same reason: somebody who cannot get in yet is exactly who this is for. What it can reach is deliberately one account in one state -- staff or admin, no password, no PIN -- and claiming takes it out of that state for good.
+         *
+         *     **What this costs, said plainly.** Until the claim happens, the name is the whole of what stands between the account and whoever types it. That is the price of not having to invent a password for somebody who has not arrived, and it is bounded in the three ways that matter: an administrator chooses when to make the account, the people page shows which accounts are in this state, and the first claim ends it. A bar that does not want the trade sets a password when it makes the account, which is still what happens by default.
+         *
+         *     A guest is never claimable. A guest with no password is not an unfinished account -- it is the ordinary case, and every guest in the log would otherwise be a staff-less name anybody could take.
+         */
+        post: operations["post__ws_users_claim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ws/users/me": {
         parameters: {
             query?: never;
@@ -1747,6 +1771,37 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AccountClaim
+         * @description Somebody finishing an account that was made for them.
+         *
+         *     An administrator can add a staff member to the rota before they arrive,
+         *     without inventing a password to read out across a room. What is left is an
+         *     account with no way into it, and this is how the person it belongs to
+         *     closes that: they say who they are and choose the secrets.
+         *
+         *     Honest about what it costs. Until it is claimed, the name is the whole of
+         *     what stands between an account and whoever types it -- so the window is as
+         *     short as the bar makes it, the people page says which accounts are in this
+         *     state, and the first claim ends it.
+         */
+        AccountClaim: {
+            /**
+             * Name
+             * @default
+             */
+            name?: string;
+            /**
+             * Password
+             * @default
+             */
+            password?: string;
+            /**
+             * Pin
+             * @default
+             */
+            pin?: string;
+        };
         /** Arranged */
         Arranged: {
             /** Arranged */
@@ -5085,6 +5140,11 @@ export interface components {
          *     password to the browser in plain text on every settings load.
          */
         UserAccount: {
+            /**
+             * Awaiting Setup
+             * @default false
+             */
+            awaiting_setup: boolean;
             /**
              * Created At
              * @default 0
@@ -8479,6 +8539,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserAccount"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    post__ws_users_claim: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountClaim"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
                 };
             };
             /** @description Unprocessable Content */

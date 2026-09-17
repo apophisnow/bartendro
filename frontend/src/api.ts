@@ -200,6 +200,24 @@ export async function login(name: string, password: string): Promise<Session> {
   return res.json();
 }
 
+/**
+ * Finish an account somebody made for you, and log in.
+ *
+ * Open, like the login above, and for the same reason: whoever cannot get in
+ * yet is exactly who it is for. The machine will only do this to one account
+ * in one state -- staff or admin, no password, no PIN -- and it stops being in
+ * that state the moment this succeeds.
+ */
+export async function claimAccount(name: string, password: string, pin = ""): Promise<Session> {
+  const res = await fetch(`${API_BASE}/ws/users/claim`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name, password, ...(pin ? { pin } : {}) }),
+  });
+  if (!res.ok) throw new Error(await explain(res, `Could not set it up: ${res.status}`));
+  return res.json();
+}
+
 export async function logout(): Promise<void> {
   await fetch(`${API_BASE}/ws/session`, { method: "DELETE" });
 }

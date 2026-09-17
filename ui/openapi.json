@@ -1,6 +1,28 @@
 {
   "components": {
     "schemas": {
+      "AccountClaim": {
+        "description": "Somebody finishing an account that was made for them.\n\nAn administrator can add a staff member to the rota before they arrive,\nwithout inventing a password to read out across a room. What is left is an\naccount with no way into it, and this is how the person it belongs to\ncloses that: they say who they are and choose the secrets.\n\nHonest about what it costs. Until it is claimed, the name is the whole of\nwhat stands between an account and whoever types it -- so the window is as\nshort as the bar makes it, the people page says which accounts are in this\nstate, and the first claim ends it.",
+        "properties": {
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
+          },
+          "password": {
+            "default": "",
+            "title": "Password",
+            "type": "string"
+          },
+          "pin": {
+            "default": "",
+            "title": "Pin",
+            "type": "string"
+          }
+        },
+        "title": "AccountClaim",
+        "type": "object"
+      },
       "Arranged": {
         "properties": {
           "arranged": {
@@ -4601,6 +4623,11 @@
       "UserAccount": {
         "description": "Someone the machine knows.\n\nNever carries a password, hashed or otherwise. The credentials used to be\ntwo rows of the options table, which meant /ws/options handed the admin\npassword to the browser in plain text on every settings load.",
         "properties": {
+          "awaiting_setup": {
+            "default": false,
+            "title": "Awaiting Setup",
+            "type": "boolean"
+          },
           "created_at": {
             "default": 0,
             "title": "Created At",
@@ -4672,6 +4699,7 @@
           }
         },
         "required": [
+          "awaiting_setup",
           "created_at",
           "email",
           "has_password",
@@ -8732,6 +8760,47 @@
           }
         },
         "summary": "ws_user_create <POST>",
+        "tags": []
+      }
+    },
+    "/ws/users/claim": {
+      "post": {
+        "description": "Open, like the login beside it, and for the same reason: somebody who cannot get in yet is exactly who this is for. What it can reach is deliberately one account in one state -- staff or admin, no password, no PIN -- and claiming takes it out of that state for good.\n\n**What this costs, said plainly.** Until the claim happens, the name is the whole of what stands between the account and whoever types it. That is the price of not having to invent a password for somebody who has not arrived, and it is bounded in the three ways that matter: an administrator chooses when to make the account, the people page shows which accounts are in this state, and the first claim ends it. A bar that does not want the trade sets a password when it makes the account, which is still what happens by default.\n\nA guest is never claimable. A guest with no password is not an unfinished account -- it is the ordinary case, and every guest in the log would otherwise be a staff-less name anybody could take.",
+        "operationId": "post__ws_users_claim",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountClaim"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Finish an account that was made for you, and log in.",
         "tags": []
       }
     },

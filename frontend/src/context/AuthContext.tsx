@@ -1,7 +1,12 @@
 import { createContext, useContext, useState, useEffect, useCallback } from "react";
 import type { ReactNode } from "react";
 import type { Role, Session } from "@/types";
-import { login as apiLogin, logout as apiLogout, checkAuth as apiCheckAuth } from "@/api";
+import {
+  login as apiLogin,
+  logout as apiLogout,
+  checkAuth as apiCheckAuth,
+  claimAccount as apiClaim,
+} from "@/api";
 
 /**
  * Who this browser is, and what that lets them do.
@@ -25,6 +30,8 @@ interface AuthContextType {
   role: Role;
   isLoading: boolean;
   login: (name: string, password: string) => Promise<Session>;
+  /** Finish an account somebody made for you, which also logs you in. */
+  claim: (name: string, password: string, pin?: string) => Promise<Session>;
   logout: () => Promise<void>;
   /** Re-read who we are. Swiping a glass logs you in without going through
    * `login`, so the screen has to be able to catch up. */
@@ -74,6 +81,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return who;
   }, []);
 
+  const claim = useCallback(async (name: string, password: string, pin = "") => {
+    const who = await apiClaim(name, password, pin);
+    setSession(who);
+    return who;
+  }, []);
+
   const logout = useCallback(async () => {
     await apiLogout();
     setSession(NOBODY);
@@ -93,6 +106,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         role: session.role,
         isLoading,
         login,
+        claim,
         logout,
         refresh,
       }}

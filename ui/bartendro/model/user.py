@@ -27,9 +27,10 @@ class User(UserMixin, db.Model):
 
     A guest is normally identified by the glass in their hand, so
     `password_hash` is null for almost all of them -- a password prompt at a
-    party is a thing nobody will do. Staff and admins must have one, which is
-    enforced where accounts are made rather than by the column, since the
-    column cannot tell why it is empty.
+    party is a thing nobody will do. Staff and admins end up with one, but not
+    necessarily from the moment the account exists: see `awaiting_setup`, which
+    is an account made ahead of the person it is for. The column could not
+    enforce it either way, since it cannot tell why it is empty.
 
     The screens no longer offer a guest a password; they offer a PIN, which is
     short enough that somebody will actually set one and guards the narrow
@@ -157,6 +158,25 @@ class User(UserMixin, db.Model):
     @property
     def has_pin(self):
         return bool(self.pin_hash)
+
+    @property
+    def awaiting_setup(self):
+        """A staff or admin account nobody has finished making yet.
+
+        An administrator adds somebody to the rota before they arrive, and does
+        not want to invent a password for them and then read it out across a
+        room. So the account can be made with neither secret, and the person it
+        is for sets both the first time they log in.
+
+        Neither secret, deliberately: with a password it is an ordinary
+        account, and with a PIN alone it is reachable by wristband, which is
+        somebody having already been handed one. It is only this state -- no
+        way in at all -- that the claim below opens, and claiming closes it.
+
+        Never true of a guest. A guest with no password is the ordinary case,
+        not an unfinished account: they are known by the glass in their hand.
+        """
+        return self.is_staff and not self.has_password and not self.has_pin
 
     # --- roles ---------------------------------------------------------------
 
