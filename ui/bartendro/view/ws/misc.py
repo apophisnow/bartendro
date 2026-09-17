@@ -193,17 +193,25 @@ def session_for():
     # would happen before the switch is turned on.
     here = pairing.this_device()
     device = here.role if here else ''
+    device_name = (here.name or '') if here else ''
     required = pairing.enforced()
+    # Whether the bar has said which screen is the machine's own. Asked of
+    # every session because every screen needs it to know whether the reader is
+    # anywhere near it, and it is one indexed row either way -- the same page
+    # load already costs several.
+    controlled = pairing.any_control()
 
     if not current_user.is_authenticated:
         return Session(authenticated=False, role=ROLE_GUEST,
                        setup_pending=pending, setup_taken=taken,
-                       device=device, devices_required=required)
+                       device=device, device_name=device_name,
+                       devices_required=required,
+                       control_paired=controlled)
 
     # Imported here rather than at the top, as the blood-alcohol views are:
     # that module imports this one for exactly this function, and the two
     # would otherwise have to be ordered by hand in bartendro/__init__.
-    from bartendro.view.ws.glass import held_glass
+    from bartendro.view.ws.glass import held_glass, pour_ceiling
 
     glass = held_glass(current_user)
     return Session(
@@ -217,11 +225,17 @@ def session_for():
         # Nobody's glass, or nobody's measurement, both read as 0: no ceiling,
         # which is what every machine did before glasses could say how big
         # they were.
-        glass_capacity_ml=int(glass.capacity_ml or 0) if glass else 0,
+        # What the glass will take rather than what it holds, so every screen
+        # that draws against this -- the menu, the shots page, the overfill
+        # offer -- gets the bar's ceiling without knowing the rule. See
+        # pour_ceiling in view/ws/glass.py.
+        glass_capacity_ml=pour_ceiling(glass.capacity_ml if glass else 0),
         setup_pending=pending,
         setup_taken=taken,
         device=device,
+        device_name=device_name,
         devices_required=required,
+        control_paired=controlled,
         has_pin=bool(current_user.has_pin),
         pin_verified=stepup.verified(),
     )

@@ -17,7 +17,7 @@ from bartendro.model.glass import Glass
 from bartendro.model.drink import Drink
 from bartendro.model.drink_ingredient import DrinkIngredient
 from bartendro.model.pour import Pour, PourIngredient
-from bartendro.view.ws.glass import held_glass
+from bartendro.view.ws.glass import held_glass, pour_ceiling
 from typing import List
 from spectree import Response as Spec
 from bartendro.spec import api
@@ -507,7 +507,9 @@ def _refuse_if_it_will_not_fit(total_ml, batch):
         return
 
     glass = held_glass(current_user)
-    capacity = int(glass.capacity_ml or 0) if glass else 0
+    # What the glass will take, which is a little under what it holds unless
+    # the bar has said its shapes are exact. See pour_ceiling.
+    capacity = pour_ceiling(glass.capacity_ml if glass else 0)
     if capacity <= 0 or total_ml <= capacity:
         return
 

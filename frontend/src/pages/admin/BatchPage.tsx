@@ -138,6 +138,12 @@ export default function BatchPage() {
       toast.error((err as Error).message);
     } finally {
       setPouring(false);
+      // The biggest pour the machine does, so the biggest change to what is
+      // left -- and this page lists what is makeable. Quietly: a refresh that
+      // fails should leave the list that is already on screen.
+      fetchDrinks({ all: true })
+        .then(setDrinks)
+        .catch(() => undefined);
     }
   };
 

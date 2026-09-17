@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { useState, useEffect, useMemo } from "react";
+import { useCallback, useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
 import { FlaskConical, Search, Sparkles, X } from "lucide-react";
 import type { BacEstimate, Drink } from "@/types";
@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { fetchDrinks, fetchMyBac, fetchTrending, pourDrink } from "@/api";
 import { pickLuckyOutcome } from "@/lib/lucky";
+import { useMayPour } from "@/hooks/useMayPour";
 import type { LuckyChoice } from "@/lib/lucky";
 import LuckyModal from "@/components/LuckyModal";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
@@ -59,6 +60,9 @@ const TRENDING_HOURS = 24 * 7;
 export default function HomePage() {
   const { options: display } = useDisplayOptions();
   const { session } = useAuth();
+  // Whether this screen may pour, and why not. The cards drop their buttons on
+  // the same answer; this page is where the reason gets said out loud.
+  const { may: mayPour, why: whyNot, refusal } = useMayPour();
   const navigate = useNavigate();
   const [drinks, setDrinks] = useState<Drink[]>([]);
   const [loading, setLoading] = useState(true);
@@ -78,17 +82,30 @@ export default function HomePage() {
   // they have said what to do about it.
   const [tooBig, setTooBig] = useState<{ drink: Drink; pours: Pour[] } | null>(null);
 
-  useEffect(() => {
+  /**
+   * The menu. Re-read after every pour, because pouring changes it.
+   *
+   * A drink is on the menu when everything in it is loaded and not empty, and
+   * the pour that empties a bottle takes every drink using it off -- see
+   * `state_of` in levels.py. Without reading back, the card that just emptied
+   * the gin stays pressable and the next press is a refusal nobody was warned
+   * about.
+   */
+  const load = useCallback((quietly = false) => {
     fetchDrinks()
       .then((data) => {
         setDrinks(data);
         setLoading(false);
       })
       .catch((err: Error) => {
-        setError(err.message);
+        // A refresh that fails leaves the menu that is already on screen. The
+        // first load has nothing to leave, so it says so.
+        if (!quietly) setError(err.message);
         setLoading(false);
       });
   }, []);
+
+  useEffect(() => load(), [load]);
 
   useEffect(() => {
     // What is going well this week, which is a different question from what
@@ -117,6 +134,8 @@ export default function HomePage() {
     try {
       await pourDrink(drink.id, pours);
       toast.success(`${drink.name} poured!`);
+      // What is left has moved, and with it what is still on the menu.
+      load(true);
     } catch (err) {
       // A refusal might be the bar's own limit rather than a fault, and that
       // deserves a better answer than a red toast. Asked rather than parsed
@@ -208,7 +227,9 @@ export default function HomePage() {
 
       {/* A drink nobody chose, poured on purpose. Owns the warning and the
           pour, so the surprise does not turn into an errand. */}
-      {lucky && <LuckyModal choice={lucky} onClose={() => setLucky(null)} />}
+      {lucky && (
+        <LuckyModal choice={lucky} onClose={() => setLucky(null)} onPoured={() => load(true)} />
+      )}
 
       {/* Bigger than the glass they are holding. Offers the same drink at a
           size that fits, which is the only answer that is still their drink. */}
@@ -280,7 +301,10 @@ export default function HomePage() {
             </Button>
           )}
 
-          {display.show_feeling_lucky && pourable.length > 0 && (
+          {/* Pours on the spot once somebody presses it, so it goes with the
+              pour buttons rather than offering a drink this screen cannot
+              make. */}
+          {mayPour && display.show_feeling_lucky && pourable.length > 0 && (
             <Button
               variant="outline"
               size="lg"
@@ -316,6 +340,15 @@ export default function HomePage() {
           </label>
         </div>
       </MainNav>
+
+      {/* Said once, at the top, rather than on every card: the cards have no
+          pour button at all, and a menu with nothing to press on it is a
+          puzzle until somebody says why. */}
+      {whyNot !== null && (
+        <div className="border-b bg-muted/50 px-4 py-2 text-center text-sm text-muted-foreground">
+          {refusal}
+        </div>
+      )}
 
       {/* Who the machine currently thinks is standing here. Without it a tap
           is a toast that fades, and nobody can tell whether their drinks are

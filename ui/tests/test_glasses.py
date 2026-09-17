@@ -107,11 +107,17 @@ def test_claiming_makes_a_guest_and_logs_them_in(bar):
     assert body['session'] == {'authenticated': True, 'user': 'Sam',
                                'user_id': body['glass']['held_by']['id'],
                                'role': 'guest', 'photo': '',
-                               # The glass they just picked up, so the menu can
-                               # say a drink will not fit before pouring it.
-                               'glass_capacity_ml': 350,
+                               # The glass they just picked up, so the menu
+                               # can say a drink will not fit before pouring
+                               # it. A tenth under the 350 it is entered as:
+                               # what it will take rather than what it holds,
+                               # since a shape is measured once and stamped
+                               # onto a crate. See pour_ceiling.
+                               'glass_capacity_ml': 315,
                                'setup_pending': False, 'setup_taken': False,
-                               'device': '', 'devices_required': False,
+                               'device': '', 'device_name': '',
+                               'devices_required': False,
+                               'control_paired': False,
                                # Sam set no PIN, so there is nothing to prove
                                # and nothing that will ever ask.
                                'has_pin': False, 'pin_verified': False}

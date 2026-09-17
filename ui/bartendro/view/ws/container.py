@@ -36,25 +36,34 @@ from bartendro.schema import (Container as ContainerOut, ContainerDraft,
                               ScanResult)
 from bartendro.spec import api
 from bartendro.view.ws.dispenser import show_dispenser_lights
-from bartendro.view.ws.glass import (normalise, _refuse_a_taken_tag,
+from bartendro.view.ws.glass import (normalise, standing_on_a_pump,
+                                     _refuse_a_taken_tag,
                                      _refuse_if_tags_are_off)
 from bartendro.view.ws.misc import session_for
 
 
 def containers_enabled():
-    """Whether this bar puts tags on its bottles.
+    """Whether this bar tags the vessels on its pumps.
+
+    The same switch as glasses, because they are the same thing: a vessel on a
+    pump is a `glass` row with a dispenser pointing at it -- see model/glass.py
+    -- and it is entered, tagged, shaped and retired through the machinery the
+    glassware page already uses. There was a third switch for bottles, from
+    when they were a table of their own with their own tags, their own shapes
+    and their own tab. Asking a bar to turn on two things to get one is asking
+    it to understand an implementation detail it should never see.
 
     Tolerating options not being loaded, as the pour path does: a startup
     failure should show as the startup error it is, rather than as a reader
     that has quietly stopped recognising bottles.
     """
-    return bool(getattr(getattr(app, 'options', None), 'nfc_containers', False))
+    return bool(getattr(getattr(app, 'options', None), 'nfc_glasses', False))
 
 
 def _refuse_if_containers_are_off():
     _refuse_if_tags_are_off()
     if not containers_enabled():
-        raise Forbidden("This bar does not tag its bottles")
+        raise Forbidden("This bar does not tag its glassware")
 
 
 def _on_which_pump(vessel_ids):
@@ -77,7 +86,14 @@ def _last_filled(vessel_ids):
         return {}
     rows = (db.session.query(Refill.glass_id,
                              db.func.max(Refill.at).label('at'))
-            .filter(Refill.glass_id.in_(vessel_ids))
+            .filter(Refill.glass_id.in_(vessel_ids),
+                    # When something went in, which is not the same as when
+                    # somebody pressed the button. Nothing writes a fill of
+                    # nothing any more -- see `_fill_up` -- but the rows one
+                    # used to write are still there, and a vessel that reads
+                    # "filled just now" with nothing in it is the sentence
+                    # this was all about.
+                    Refill.volume_ml > 0)
             .group_by(Refill.glass_id).all())
     return {vessel_id: at or 0 for vessel_id, at in rows}
 
@@ -146,6 +162,39 @@ def container_with_tag(uid):
 
 # --- the act ------------------------------------------------------------------
 
+def _what_that_much_costs(container, volume_ml):
+    """What that much of what this vessel holds is worth, or None.
+
+    Per millilitre, times what went in. A vessel is not a bottle: half a litre
+    out of a 750 ml bottle is two thirds of that bottle's price, and a jar that
+    holds more than the bottle does costs more than one. The old answer was the
+    bottle's price whatever went in, which was right only when the two happened
+    to be the same size -- and that case still gets the same number, since a
+    full bottle's worth at the per-millilitre price is the bottle price.
+
+    The rate is the catalogue's and nothing else's. There is no way to type a
+    price onto a vessel any more: one was there, and it was how a whole
+    bottle's price got attached to half a bottle's worth. Re-pricing an
+    ingredient is the one place a price is ever said.
+
+    What keeps an old fill from moving when that price changes is that this is
+    worked out once, at the moment of filling, and the answer is stamped onto
+    the vessel -- `cost` against `filled_ml`, which is the rate. A catalogue
+    re-price reaches the next fill and nothing already standing on a pump.
+
+    None rather than 0 where the catalogue has no price, for the reason
+    `Ingredient.cost_per_ml` gives: unpriced and free are different answers.
+    """
+    if not volume_ml:
+        return None
+    ingredient = (db.session.get(Ingredient, container.ingredient_id)
+                  if container.ingredient_id else None)
+    per_ml = ingredient.cost_per_ml if ingredient is not None else None
+    if per_ml is None:
+        return None
+    return float(volume_ml) * per_ml
+
+
 def _fill_up(container, dispenser, now, volume_ml=None, cost=None):
     """Say this vessel has been filled, and write down that somebody said so.
 
@@ -159,11 +208,28 @@ def _fill_up(container, dispenser, now, volume_ml=None, cost=None):
     follows for a pour.
     """
     went_in = container.capacity_ml or 0 if volume_ml is None else volume_ml
-    paid = container.cost or 0 if cost is None else cost
+
+    if cost is not None:
+        # Only ever a blend the caller has already worked out -- a top-up,
+        # where what is already in there keeps the rate it was stamped with.
+        paid = cost
+    else:
+        paid = _what_that_much_costs(container, went_in) or 0
 
     container.remaining_ml = went_in
     container.filled_ml = went_in
     container.cost = paid
+
+    if not went_in:
+        # Nothing measurable went in, so there is nothing to write down. This
+        # is a vessel nobody has measured and whose ingredient has no catalogue
+        # bottle either -- the machine knows neither how big it is nor how much
+        # of it there is, and a refill row claiming otherwise is what makes the
+        # screen say "filled just now" over a jug it cannot measure. The pump
+        # still goes back into service; that is the caller's business and does
+        # not depend on any of this.
+        return
+
     db.session.add(Refill(
         glass_id=container.id,
         dispenser_id=dispenser.id if dispenser is not None else None,
@@ -191,6 +257,21 @@ def _stand_on(container, dispenser):
         dispenser.ingredient_id = container.ingredient_id
     elif dispenser.ingredient_id:
         container.ingredient_id = dispenser.ingredient_id
+
+    # A vessel nobody has measured takes the catalogue bottle's size as it
+    # arrives, exactly as one entered by tapping it onto a pump does. One rule
+    # for how big the thing is, wherever it came from: without it a jar entered
+    # on the glassware page with no size stands on a pump holding nothing
+    # measurable, the fill below puts nothing in it, and the screen reads
+    # "0 of 828 ml, filled just now" over a jug somebody has just filled.
+    #
+    # A starting point rather than an answer, like every other use of these two
+    # -- the jug on the machine may be nothing like the bottle in the
+    # catalogue, and the dispensers page is where that gets corrected.
+    if not container.capacity_ml and container.ingredient_id:
+        catalogue = db.session.get(Ingredient, container.ingredient_id)
+        if catalogue is not None:
+            container.capacity_ml = catalogue.bottle_ml or 0
 
     # Nobody is drinking out of a vessel with a tube in it. On a pump, in a
     # hand, or on the shelf -- never two of those, which is the invariant the
@@ -252,6 +333,12 @@ def ws_container_scan():
     make this slower than the list it replaces, and every number is correctable
     on the containers page afterwards.
 
+    The one thing it will stop to ask is what is going on a pump nobody has
+    stocked yet, because then neither half knows: a pump set to nothing pours
+    nothing, and a vessel entered against it records nothing about what it
+    holds either. `ingredient_id` is the screen answering that, and being told
+    outright beats either inference, so it wins over both.
+
     Assigning fills up as well, because putting a bottle on a pump is what
     somebody does with a full one. A part-full vessel being moved is the
     exception, and the containers page is where its count gets corrected.
@@ -269,8 +356,21 @@ def ws_container_scan():
         if dispenser is None:
             raise NotFound("There is no dispenser %d" % body.dispenser_id)
 
+    going_on = None
+    if body.ingredient_id:
+        going_on = db.session.get(Ingredient, body.ingredient_id)
+        if going_on is None:
+            raise BadRequest("No such ingredient")
+
     now = int(time())
     container = container_with_tag(uid)
+
+    # Refused before anything is written rather than after: a vessel entered
+    # and then rejected would be a row somebody has to go and find.
+    if (dispenser is not None and going_on is None
+            and not dispenser.ingredient_id
+            and not (container is not None and container.ingredient_id)):
+        raise BadRequest("Say what is going on pump %d" % dispenser.id)
 
     if container is None:
         if dispenser is None:
@@ -278,11 +378,12 @@ def ws_container_scan():
         # A tag already meaning something else says so plainly rather than
         # failing on the uniqueness rule underneath.
         _refuse_a_taken_tag(uid)
-        ingredient = (db.session.get(Ingredient, dispenser.ingredient_id)
-                      if dispenser.ingredient_id else None)
+        ingredient = going_on or (db.session.get(Ingredient,
+                                                 dispenser.ingredient_id)
+                                  if dispenser.ingredient_id else None)
         container = Glass(
             uid, '',
-            ingredient_id=dispenser.ingredient_id or None,
+            ingredient_id=ingredient.id if ingredient else None,
             # What a full one holds, and what one costs, as the catalogue
             # records them. A starting point rather than an answer: the vessel
             # on the machine may be a decanted half of that bottle.
@@ -300,6 +401,10 @@ def ws_container_scan():
         if dispenser is None:
             raise BadRequest("That bottle is on no pump. Say which one.")
     else:
+        # Before standing it on, so the pump takes it from the vessel by the
+        # one route rather than by a second one written here.
+        if going_on is not None:
+            container.ingredient_id = going_on.id
         _stand_on(container, dispenser)
 
     _fill_up(container, dispenser, now)
@@ -321,9 +426,14 @@ def ws_container_scan():
 @staff_required
 @api.validate(resp=Spec(HTTP_200=ContainerList))
 def ws_containers_list():
-    """Every vessel the bar still uses, on a pump or on the shelf."""
+    """Every vessel standing on a pump.
+
+    The pumps' half of the vessel table and not the whole of it -- see
+    `standing_on_a_pump` in glass.py. A bar with forty tagged tumblers keeps
+    them on the glassware page, where there is something to be done with them.
+    """
     rows = (db.session.query(Glass)
-            .filter(Glass.service != GONE)
+            .filter(Glass.service != GONE, standing_on_a_pump())
             .order_by(Glass.label, Glass.id).all())
     ids = [row.id for row in rows]
     pumps = _on_which_pump(ids)
@@ -335,7 +445,7 @@ def ws_containers_list():
 @staff_required
 @api.validate(json=ContainerDraft, resp=Spec(HTTP_200=ContainerOut))
 def ws_container_save(vessel_id):
-    """Correct a vessel: its label, its size, its price, what it holds.
+    """Correct a vessel: its label, its size, what it holds.
 
     Changing the size does not change what is believed to be left. The two are
     different facts -- how big the jug is, and how much is in it -- and
@@ -372,8 +482,6 @@ def ws_container_save(vessel_id):
             pump.ingredient_id = container.ingredient_id
     if 'capacity_ml' in sent:
         container.capacity_ml = draft.capacity_ml or 0
-    if 'cost' in sent:
-        container.cost = draft.cost or 0
     # 0 puts either back to the house rule, which is the only way to say "no
     # opinion" once one has been given.
     if 'low_ml' in sent:
@@ -391,15 +499,19 @@ def ws_container_save(vessel_id):
 def ws_container_refill(vessel_id):
     """Say what has gone into a vessel.
 
-    Two acts, one row. A bottle put on a pump is full and cost what the
-    catalogue says, which is an empty body -- the same act as tapping it, for a
-    bar whose reader is across the room or whose sticker has stopped reading.
+    An empty body is the everyday act and the one the whole flow is built
+    around: a vessel is scanned because somebody has just filled it, so it is
+    full, at the catalogue's rate. The same act as tapping it, for a bar whose
+    reader is across the room or whose sticker has stopped reading.
 
-    Three cartons of juice poured into a jug is the other one, and it is the
-    only thing the machine cannot work out for itself: how much went in and
-    what that much cost. The retail bottles those cartons were are not rows
-    anywhere -- they are the ingredient's `bottle_ml` and `bottle_cost`, and
-    three of them is a multiplication the screen does before it gets here.
+    `volume_ml` is the exception -- two cartons of juice into a four-litre jug,
+    which ends up part full. It is the one thing the machine cannot work out
+    for itself; what that much cost it works out itself, per millilitre, and
+    stamps on.
+
+    Nothing may go in past the brim. A jug recorded as holding more than it
+    holds makes every figure drawn from it wrong -- what is left, how full it
+    reads, what a pour out of it costs -- and none of them say why.
     """
     body = request.context.json
     container = db.session.get(Glass, vessel_id)
@@ -408,27 +520,42 @@ def ws_container_refill(vessel_id):
     if container.service == GONE:
         raise Conflict("That bottle was retired")
 
-    if body.volume_ml < 0 or body.cost < 0:
+    if body.volume_ml < 0:
         raise BadRequest("A fill is not a negative amount")
     if body.ingredient_id:
         if db.session.get(Ingredient, body.ingredient_id) is None:
             raise BadRequest("No such ingredient")
         container.ingredient_id = body.ingredient_id
 
-    went_in = body.volume_ml or None
-    paid = body.cost or None
-    if body.top_up:
-        # What is left plus what is going in, and the same for the money. A
-        # vessel nobody has filled has nothing to add to, so this reads as an
-        # ordinary fill rather than refusing.
-        left = float(container.remaining_ml or 0)
-        worth = left * (container.cost_per_ml or 0)
-        went_in = (went_in or float(container.capacity_ml or 0)) + left
-        paid = (paid or 0) + worth
+    capacity = float(container.capacity_ml or 0)
+    asked = body.volume_ml or None
+
+    # What stays, and what it is worth. Only a top-up keeps anything; a plain
+    # fill replaces. The rate is the one stamped on when that liquid went in,
+    # so a catalogue re-price since does not rewrite it.
+    left = float(container.remaining_ml or 0) if body.top_up else 0.0
+    kept_worth = left * (container.cost_per_ml or 0)
+
+    # Absent means to the top, which is the capacity less whatever is staying
+    # in it -- not a capacity poured on top of it.
+    went_in = asked if asked is not None else max(0.0, capacity - left)
+
+    if capacity and went_in + left > capacity:
+        # The two numbers somebody can check against the thing in their hands,
+        # and what is already in it when that is what makes the difference.
+        raise BadRequest(
+            "That is %d ml into something that holds %d ml%s. Pour less, or "
+            "correct its size." % (
+                went_in, int(capacity),
+                " with %d ml already in it" % left if left else ""))
+
+    fresh_worth = _what_that_much_costs(container, went_in)
+    paid = (fresh_worth or 0) + kept_worth
 
     dispenser = (db.session.query(Dispenser)
                  .filter(Dispenser.glass_id == container.id).first())
-    _fill_up(container, dispenser, int(time()), volume_ml=went_in, cost=paid)
+    _fill_up(container, dispenser, int(time()),
+             volume_ml=went_in + left, cost=paid)
     if dispenser is not None:
         dispenser.level_state = mixer.LEVEL_OK
     db.session.commit()

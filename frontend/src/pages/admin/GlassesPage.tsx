@@ -241,8 +241,7 @@ export default function GlassesPage() {
   // question is what shape -- which still has to be asked, because a glass
   // entered without one has no capacity and nothing ever comes back to measure
   // it. When it can, the first question is what the thing even is.
-  const onlyGlasses =
-    Boolean(display.nfc_glasses) && !display.nfc_wristbands && !display.nfc_containers;
+  const onlyGlasses = Boolean(display.nfc_glasses) && !display.nfc_wristbands;
   const [glasses, setGlasses] = useState<Glass[] | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
@@ -702,10 +701,14 @@ export default function GlassesPage() {
             />
             <VolumeInput
               value={shape.capacity_ml}
-              aria-label="How much it holds"
-              className="w-24 text-right"
+              aria-label={`How much it holds, in ${units.unit}`}
+              className="w-20 text-right"
               onCommit={(ml) => setShape({ ...shape, capacity_ml: ml })}
             />
+            {/* The box is a bare number and the bar reads in whichever unit it
+                was set to, so a coupe entered as 6 is either a thimble or a
+                pint depending on an answer that was nowhere on screen. */}
+            <span className="text-muted-foreground text-xs">{units.unit}</span>
             <Button
               size="sm"
               disabled={!shape.name.trim()}

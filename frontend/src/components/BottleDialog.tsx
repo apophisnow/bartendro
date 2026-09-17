@@ -23,10 +23,11 @@ import {
  * the moment it happened. Buying the same gin cheaper next month is this
  * dialog, and what is already in the log keeps the price it was poured at.
  *
- * On a pump carrying a tagged vessel it is that vessel's price as well, and
- * the vessel goes back to full — a new bottle is a full one, and the pour log
- * prices from the vessel that served it. Without this the dialog would set a
- * number the pours on that pump no longer read.
+ * On a pump carrying a tagged vessel the vessel goes back to full at the price
+ * just typed — a new bottle is a full one, and the pour log prices from the
+ * vessel that served it. The vessel takes the price by being refilled rather
+ * than by being told: a rate times an amount, worked out once and stamped on,
+ * so re-pricing this again next month leaves tonight's bottle alone.
  *
  * The catalogue figures are written either way. They are the fallback for
  * every untagged pump, and what a vessel is stamped with when somebody taps a
@@ -60,7 +61,11 @@ export default function BottleDialog({
     try {
       await loadBottle(ingredient.id, { bottle_ml: ml || 0, bottle_cost: price || 0 });
       if (container) {
-        await saveContainer(container.id, { capacity_ml: ml || 0, cost: price || 0 });
+        // The catalogue first, then the fill, because the fill prices itself
+        // from the catalogue: there is no way to type a price onto a vessel
+        // and no need for one. Its size follows the bottle it is standing in
+        // for, and going back to full is what a new bottle means.
+        await saveContainer(container.id, { capacity_ml: ml || 0 });
         await refillContainer(container.id);
       }
       toast.success(

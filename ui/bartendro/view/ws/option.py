@@ -62,9 +62,12 @@ DISPLAY_OPTIONS = (
     'nfc_enabled',
     'nfc_glasses',
     'nfc_wristbands',
-    # Staff stock the machine from the dispensers page, which is a staff page
-    # rather than an admin one and so reads its settings from here.
-    'nfc_containers',
+    # The dispensers page is a staff page, so it reads its settings from here
+    # rather than from the admin-only options endpoint.
+    'manual_pump_control',
+    # The menu refuses an overfilling drink before it asks the pumps to pour
+    # one, so it has to know which ceiling the bar is using.
+    'exact_glass_sizes',
     # The kiosk is what makes the noises, so it needs to be told which.
     'sound_glass_claimed',
     'sound_glass_unassigned',

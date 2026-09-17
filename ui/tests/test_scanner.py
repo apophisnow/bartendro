@@ -9,7 +9,7 @@ the decoder needs no hardware and no root to test.
 import queue
 
 from bartendro.scanner import (Decoder, Hub, MAX_LENGTH, PARTIAL_SECONDS,
-                               find_device)
+                               attached, find_device)
 
 
 def type_out(decoder, keys, shifted=False):
@@ -245,3 +245,48 @@ def test_a_path_skips_the_search(monkeypatch):
                       FakeDevice('/dev/input/event0', 'nothing like a reader'))
     monkeypatch.setenv('BARTENDRO_SCANNER', '/dev/input/event0')
     assert find_device() is reader
+
+
+# --- saying what the machine is reading with ---------------------------------
+#
+# The usual failure is silent and the usual cause is a name: a reader is a
+# keyboard as far as the machine is concerned, and it is found among the input
+# devices by what it calls itself. Somebody whose tags do nothing has no way to
+# tell a reader that was never found from one that is found and silent, which
+# is what the settings page now answers.
+
+def test_nothing_attached_is_nothing_attached(monkeypatch):
+    plug_in(monkeypatch, FakeDevice('/dev/input/event0', 'Dell USB Keyboard'))
+    assert attached() == []
+
+
+def test_a_reader_is_listed_whether_or_not_it_is_being_read(monkeypatch):
+    """The state worth a sentence on screen: one is plugged in and this
+    machine is not reading it, because the device is opened at startup and
+    that was after."""
+    plug_in(monkeypatch,
+            FakeDevice('/dev/input/event0', 'Dell USB Keyboard'),
+            FakeDevice('/dev/input/event1', 'ARM CM0 USB HID Keyboard'))
+
+    assert [d['name'] for d in attached()] == ['ARM CM0 USB HID Keyboard']
+
+
+def test_listing_never_grabs_anything(monkeypatch):
+    """Taking the device away from whoever is using it would be an odd way to
+    answer a question about it."""
+    keyboard, reader = plug_in(
+        monkeypatch,
+        FakeDevice('/dev/input/event0', 'Dell USB Keyboard'),
+        FakeDevice('/dev/input/event1', 'Generic NFC Reader'))
+
+    attached()
+
+    assert not getattr(reader, 'grabbed', False)
+    assert keyboard.closed and reader.closed, "and closed again after looking"
+
+
+def test_no_evdev_is_an_empty_list_rather_than_an_error(monkeypatch):
+    """A laptop. The settings page still draws."""
+    import sys
+    monkeypatch.setitem(sys.modules, 'evdev', None)
+    assert attached() == []

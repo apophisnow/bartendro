@@ -22,10 +22,40 @@ export type Asking =
  * modal in front of the menu is just something in the way -- there it waits
  * for the machine to be left alone, which is its only clue that the person it
  * was talking to has gone and somebody new is standing there.
+ *
+ * `tappable` is whether a tap can happen at this screen at all, and it settles
+ * the question before either of those gets to: the modal is a picture of a tag
+ * and an instruction to hold one against a reader. Where there is no reader
+ * within reach there is nothing to hold it against, and a machine that will
+ * not pour without a name would otherwise show that instruction over the menu
+ * all evening with no way to obey it. Two things make it false -- the bar
+ * reads no tags, and this is not the screen the reader is next to. See
+ * `tapsHappenHere`.
  */
-export function asking(mustLogin: boolean, authenticated: boolean): Asking {
-  if (authenticated) return "never";
+export function asking(mustLogin: boolean, authenticated: boolean, tappable: boolean): Asking {
+  if (!tappable || authenticated) return "never";
   return mustLogin ? "now" : "when-idle";
+}
+
+/**
+ * Whether the reader is within reach of this screen.
+ *
+ * The reader is a USB device plugged into the machine, so the question it asks
+ * belongs to the screen standing beside it. Once the bar has said which screen
+ * that is -- by pairing one as a control -- every other browser is somebody's
+ * phone reading the menu from across the room, and asking them to hold a glass
+ * against a reader they cannot reach is noise over a menu they only wanted to
+ * read.
+ *
+ * A bar that has paired no control screen gets the question everywhere,
+ * because nothing has told the machine which screen is its own, and the tablet
+ * at the bar is still the tablet at the bar whether or not anybody paired it.
+ * Deliberately not tied to whether pairing is *enforced*: somebody who paired
+ * the bar tablet and left the switch off has still said which screen it is.
+ */
+export function tapsHappenHere(device: string, controlPaired: boolean): boolean {
+  if (!controlPaired) return true;
+  return device === "control";
 }
 
 /**

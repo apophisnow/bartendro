@@ -193,6 +193,22 @@ def dont_guess_the_type(response):
     tests.
     """
     response.headers.setdefault('X-Content-Type-Options', 'nosniff')
+
+    # And nothing under /ws is worth keeping. These answer questions about
+    # what is standing on the machine right now -- what is in each bottle, how
+    # full it is, who is logged in -- and every one of them is wrong the moment
+    # anybody touches the bar.
+    #
+    # None of them carry a Last-Modified or an ETag, so a browser has nothing
+    # to revalidate against and is left to guess how long an answer is good
+    # for. Guessing wrong looks exactly like a screen that has stopped working:
+    # the write goes through, the toast says so, and the row above it goes on
+    # showing what it showed before until somebody reloads the page -- a reload
+    # being the one thing that forces the cache to be skipped.
+    #
+    # setdefault, so the scan stream keeps the no-cache it sets for itself.
+    if request.path.startswith('/ws/'):
+        response.headers.setdefault('Cache-Control', 'no-store')
     return response
 
 

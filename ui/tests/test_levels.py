@@ -31,7 +31,7 @@ def bar(tree, options):
     """Three stocked pumps, no sensors, and nothing tagged yet."""
     options.use_liquid_level_sensors = False
     options.nfc_enabled = True
-    options.nfc_containers = True
+    options.nfc_glasses = True
     options.test_dispense_ml = 20
 
     for number, ingredient_id in ((1, EAGLE_RARE), (2, TITOS), (3, TITOS)):

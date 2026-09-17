@@ -9,6 +9,7 @@ import {
   Stethoscope,
   Tablet,
   Users,
+  Wrench,
   Volume2,
   Wifi,
 } from "lucide-react";
@@ -111,6 +112,16 @@ export const SECTIONS: Section[] = [
     icon: Droplet,
     title: "Liquid levels",
     detail: "Calibrate the bottle sensors.",
+  },
+  {
+    // Here rather than on the dispensers page, which is worked during a party.
+    // A row of buttons across the top of that page put "empty every pump into
+    // whatever is underneath" a thumb's width from "this bottle is full
+    // again".
+    to: "/admin/maintenance",
+    icon: Wrench,
+    title: "Maintenance",
+    detail: "Flush the lines, reset the pumps, make the machine look again.",
   },
   {
     to: "/admin/backup",

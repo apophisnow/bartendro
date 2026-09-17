@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { asking, shouldShow, shouldAskAgain } from "./welcome";
+import { asking, shouldShow, shouldAskAgain, tapsHappenHere } from "./welcome";
 
 describe("whether to ask who is pouring", () => {
   it("asks when the bar needs a name and nobody has given one", () => {
@@ -38,29 +38,37 @@ describe("whether waving it away still counts", () => {
 
 describe("how a machine asks", () => {
   it("asks at once when nothing pours without a name", () => {
-    expect(asking(true, false)).toBe("now");
+    expect(asking(true, false, true)).toBe("now");
   });
 
   it("waits for a quiet spell when anybody may pour", () => {
     // In front of a menu the machine will happily pour from, the question is
     // an invitation. Putting it up unprompted is just taking the menu away.
-    expect(asking(false, false)).toBe("when-idle");
+    expect(asking(false, false, true)).toBe("when-idle");
   });
 
   it("has nothing to ask somebody already logged in", () => {
-    expect(asking(true, true)).toBe("never");
-    expect(asking(false, true)).toBe("never");
+    expect(asking(true, true, true)).toBe("never");
+    expect(asking(false, true, true)).toBe("never");
+  });
+
+  it("does not ask a bar that reads no tags", () => {
+    // "Tap your glass" over a machine with the reader switched off is an
+    // instruction nobody can obey, and on a bar that will not pour without a
+    // name it is that in front of the menu all evening.
+    expect(asking(true, false, false)).toBe("never");
+    expect(asking(false, false, false)).toBe("never");
   });
 });
 
 /** The overlay's own state, driven the way the component drives it. */
-function machine(mustLogin: boolean) {
+function machine(mustLogin: boolean, reading = true) {
   let waved = false;
   let open = false;
   let inside = false;
 
-  const required = () => asking(mustLogin, inside) === "now";
-  const inviting = () => asking(mustLogin, inside) === "when-idle";
+  const required = () => asking(mustLogin, inside, reading) === "now";
+  const inviting = () => asking(mustLogin, inside, reading) === "when-idle";
   let asked = required();
 
   return {
@@ -136,5 +144,40 @@ describe("an evening at a machine that pours for anybody", () => {
 
     bar.goQuiet();
     expect(bar.showing()).toBe(true);
+  });
+});
+
+describe("a bar that reads no tags", () => {
+  it("never puts the overlay up, whatever the pouring rule is", () => {
+    // Not even on the machine that will not pour without a name: there it
+    // would sit over the menu all evening asking for a tap nothing can take.
+    const strict = machine(true, false);
+    expect(strict.showing()).toBe(false);
+    strict.goQuiet();
+    expect(strict.showing()).toBe(false);
+
+    const open = machine(false, false);
+    open.goQuiet();
+    expect(open.showing()).toBe(false);
+  });
+});
+
+describe("whether the reader is within reach of this screen", () => {
+  it("asks everywhere until the bar says which screen is its own", () => {
+    // A tablet nobody paired is still the tablet at the bar.
+    expect(tapsHappenHere("", false)).toBe(true);
+    expect(tapsHappenHere("control", false)).toBe(true);
+  });
+
+  it("asks only the control screen once one is paired", () => {
+    expect(tapsHappenHere("control", true)).toBe(true);
+    expect(tapsHappenHere("display", true)).toBe(false);
+  });
+
+  it("leaves a guest's phone alone", () => {
+    // Somebody reading the menu from across the room cannot reach a reader
+    // plugged into the machine, and a card telling them to tap a glass is
+    // noise over the only thing they wanted.
+    expect(tapsHappenHere("", true)).toBe(false);
   });
 });

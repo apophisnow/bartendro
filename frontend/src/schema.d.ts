@@ -168,7 +168,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every vessel the bar still uses, on a pump or on the shelf. */
+        /**
+         * Every vessel standing on a pump.
+         * @description The pumps' half of the vessel table and not the whole of it -- see `standing_on_a_pump` in glass.py. A bar with forty tagged tumblers keeps them on the glassware page, where there is something to be done with them.
+         */
         get: operations["get__ws_containers"];
         put?: never;
         post?: never;
@@ -195,6 +198,8 @@ export interface paths {
          *
          *     A tag the machine has never seen is entered as it goes, the way the glassware page enters a crate of tumblers: what it holds comes from the pump it is being put on, and what it holds a full measure of comes from what that ingredient's bottle is recorded as holding. Stopping to ask would make this slower than the list it replaces, and every number is correctable on the containers page afterwards.
          *
+         *     The one thing it will stop to ask is what is going on a pump nobody has stocked yet, because then neither half knows: a pump set to nothing pours nothing, and a vessel entered against it records nothing about what it holds either. `ingredient_id` is the screen answering that, and being told outright beats either inference, so it wins over both.
+         *
          *     Assigning fills up as well, because putting a bottle on a pump is what somebody does with a full one. A part-full vessel being moved is the exception, and the containers page is where its count gets corrected.
          */
         post: operations["post__ws_containers_scan"];
@@ -214,7 +219,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Correct a vessel: its label, its size, its price, what it holds.
+         * Correct a vessel: its label, its size, what it holds.
          * @description Changing the size does not change what is believed to be left. The two are different facts -- how big the jug is, and how much is in it -- and somebody correcting a capacity typo is not telling the machine a refill happened. Tapping it in is how that gets said.
          */
         post: operations["post__ws_containers_{vessel_id}"];
@@ -239,9 +244,11 @@ export interface paths {
         put?: never;
         /**
          * Say what has gone into a vessel.
-         * @description Two acts, one row. A bottle put on a pump is full and cost what the catalogue says, which is an empty body -- the same act as tapping it, for a bar whose reader is across the room or whose sticker has stopped reading.
+         * @description An empty body is the everyday act and the one the whole flow is built around: a vessel is scanned because somebody has just filled it, so it is full, at the catalogue's rate. The same act as tapping it, for a bar whose reader is across the room or whose sticker has stopped reading.
          *
-         *     Three cartons of juice poured into a jug is the other one, and it is the only thing the machine cannot work out for itself: how much went in and what that much cost. The retail bottles those cartons were are not rows anywhere -- they are the ingredient's `bottle_ml` and `bottle_cost`, and three of them is a multiplication the screen does before it gets here.
+         *     `volume_ml` is the exception -- two cartons of juice into a four-litre jug, which ends up part full. It is the one thing the machine cannot work out for itself; what that much cost it works out itself, per millilitre, and stamps on.
+         *
+         *     Nothing may go in past the brim. A jug recorded as holding more than it holds makes every figure drawn from it wrong -- what is left, how full it reads, what a pour out of it costs -- and none of them say why.
          */
         post: operations["post__ws_containers_{vessel_id}_refill"];
         delete?: never;
@@ -384,7 +391,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** ws_dispenser_off <POST> */
+        /**
+         * Stop a pump.
+         * @description Deliberately not behind `manual_pump_control`, unlike starting one. Turning the switch off while a pump is running would otherwise leave a pump running and no way to stop it, and there is no reading of that setting under which "you may not stop it" is what somebody meant.
+         */
         post: operations["post__ws_dispenser_{disp}_off"];
         delete?: never;
         options?: never;
@@ -1608,6 +1618,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ws/tags/reader": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the machine is reading tags with, if anything.
+         * @description A read and nothing else: it neither opens nor grabs anything, because the reading thread holds the device for the life of the process and taking it away to answer a question about it would be an odd way to answer.
+         *
+         *     `running` is about the device that was grabbed at startup, and `attached` is about what is plugged in now. They disagree exactly when somebody has plugged a reader in since -- which is the state worth a sentence on the screen, since nothing about it will work until the machine is restarted.
+         */
+        get: operations["get__ws_tags_reader"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ws/tags/{tag_id}": {
         parameters: {
             query?: never;
@@ -2159,11 +2191,6 @@ export interface components {
              */
             capacity_ml?: number;
             /**
-             * Cost
-             * @default 0
-             */
-            cost?: number;
-            /**
              * Ingredient Id
              * @default 0
              */
@@ -2191,24 +2218,23 @@ export interface components {
         };
         /**
          * ContainerFill
-         * @description What went into a vessel, and what it cost.
+         * @description What went into a vessel.
+         *
+         *     How much, and of what. Never what it cost: that is the ingredient's price
+         *     per millilitre times the amount, worked out at the moment of filling and
+         *     stamped onto the vessel, so re-pricing the gin next month does not rewrite
+         *     what is standing on pump 3 tonight. There was a `cost` here and it was the
+         *     way the whole bottle's price got attached to half a bottle's worth.
          *
          *     Everything optional, because the everyday act is a bottle put on a pump and
-         *     that needs no body at all: a bottle is full, and what it cost is what the
-         *     catalogue says. The fields are for the other act -- three cartons of juice
-         *     poured into a jug -- which the machine cannot work out on its own.
+         *     that needs no body at all: a bottle is full, at the catalogue's rate.
          *
          *     `volume_ml` is what actually went in, not what the vessel holds. Three
-         *     litres in a four-litre jug is a fill of 3000, and the cost is divided by
-         *     that; dividing by the capacity is what made a part-filled jug price a
-         *     quarter cheap.
+         *     litres in a four-litre jug is a fill of 3000, and the price is against
+         *     that; against the capacity is what made a part-filled jug price a quarter
+         *     cheap.
          */
         ContainerFill: {
-            /**
-             * Cost
-             * @default 0
-             */
-            cost?: number;
             /**
              * Ingredient Id
              * @default 0
@@ -2244,6 +2270,11 @@ export interface components {
              * @default 0
              */
             dispenser_id?: number;
+            /**
+             * Ingredient Id
+             * @default 0
+             */
+            ingredient_id?: number;
             /** Nfc Uid */
             nfc_uid: string;
         };
@@ -2574,6 +2605,11 @@ export interface components {
              */
             drink_size: number;
             /**
+             * Exact Glass Sizes
+             * @default false
+             */
+            exact_glass_sizes: boolean;
+            /**
              * Guest Idle Seconds
              * @default 30
              */
@@ -2588,6 +2624,11 @@ export interface components {
              * @default Bender 9000
              */
             machine_name: string;
+            /**
+             * Manual Pump Control
+             * @default false
+             */
+            manual_pump_control: boolean;
             /** Max Dispense Ml */
             max_dispense_ml: number;
             /**
@@ -2605,11 +2646,6 @@ export interface components {
              * @default false
              */
             must_login_to_dispense: boolean;
-            /**
-             * Nfc Containers
-             * @default false
-             */
-            nfc_containers: boolean;
             /**
              * Nfc Enabled
              * @default true
@@ -4025,6 +4061,11 @@ export interface components {
              */
             drink_size?: number;
             /**
+             * Exact Glass Sizes
+             * @default false
+             */
+            exact_glass_sizes?: boolean;
+            /**
              * Guest Idle Seconds
              * @default 30
              */
@@ -4040,6 +4081,11 @@ export interface components {
              */
             machine_name?: string;
             /**
+             * Manual Pump Control
+             * @default false
+             */
+            manual_pump_control?: boolean;
+            /**
              * Max Ingredient Ml
              * @default 120
              */
@@ -4054,11 +4100,6 @@ export interface components {
              * @default false
              */
             must_login_to_dispense?: boolean;
-            /**
-             * Nfc Containers
-             * @default false
-             */
-            nfc_containers?: boolean;
             /**
              * Nfc Enabled
              * @default true
@@ -4855,11 +4896,21 @@ export interface components {
             /** Authenticated */
             authenticated: boolean;
             /**
+             * Control Paired
+             * @default false
+             */
+            control_paired: boolean;
+            /**
              * Device
              * @default
              * @enum {string}
              */
             device: "" | "control" | "display";
+            /**
+             * Device Name
+             * @default
+             */
+            device_name: string;
             /**
              * Devices Required
              * @default false
@@ -5133,6 +5184,11 @@ export interface components {
              */
             drink_size: number;
             /**
+             * Exact Glass Sizes
+             * @default false
+             */
+            exact_glass_sizes: boolean;
+            /**
              * Guest Idle Seconds
              * @default 30
              */
@@ -5148,6 +5204,11 @@ export interface components {
              */
             machine_name: string;
             /**
+             * Manual Pump Control
+             * @default false
+             */
+            manual_pump_control: boolean;
+            /**
              * Max Ingredient Ml
              * @default 120
              */
@@ -5162,11 +5223,6 @@ export interface components {
              * @default false
              */
             must_login_to_dispense: boolean;
-            /**
-             * Nfc Containers
-             * @default false
-             */
-            nfc_containers: boolean;
             /**
              * Nfc Enabled
              * @default true
@@ -5391,6 +5447,64 @@ export interface components {
         TagList: {
             /** Tags */
             tags: components["schemas"]["Tag"][];
+        };
+        /**
+         * TagReader
+         * @description What this machine is reading tags with, if anything.
+         *
+         *     Worth a screen of its own because the usual failure is silent and the
+         *     usual cause is a name. A reader is a keyboard as far as the machine is
+         *     concerned and is found among the input devices by what it calls itself;
+         *     the one on the bar reports as "ARM CM0 USB HID Keyboard", which says
+         *     nothing about NFC. Somebody whose tags do nothing has no way to tell a
+         *     reader that was never found from one that is found and silent.
+         */
+        TagReader: {
+            /** Attached */
+            attached: components["schemas"]["TagReaderDevice"][];
+            /** Hints */
+            hints: string[];
+            /**
+             * Looked
+             * @default false
+             */
+            looked: boolean;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Path
+             * @default
+             */
+            path: string;
+            /**
+             * Running
+             * @default false
+             */
+            running: boolean;
+            /**
+             * Why
+             * @default
+             */
+            why: string;
+        };
+        /**
+         * TagReaderDevice
+         * @description One input device that looks like a tag reader, by name.
+         */
+        TagReaderDevice: {
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Path
+             * @default
+             */
+            path: string;
         };
         /** Tally */
         Tally: {
@@ -8712,6 +8826,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TagList"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    get__ws_tags_reader: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagReader"];
                 };
             };
             /** @description Unprocessable Content */

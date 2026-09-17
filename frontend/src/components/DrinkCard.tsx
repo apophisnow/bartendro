@@ -27,6 +27,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { AlertTriangle, Blend, Hand, CircleSlash } from "lucide-react";
+import { useMayPour } from "@/hooks/useMayPour";
 
 interface DrinkCardProps {
   drink: Drink;
@@ -37,6 +38,11 @@ interface DrinkCardProps {
 export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCardProps) {
   const { resolved: theme } = useTheme();
   const { options: display } = useDisplayOptions();
+  // Whether this screen may pour at all. Not a disabled button: a screen that
+  // was never going to be allowed should not offer one and then take it back,
+  // and the card is still worth reading -- a menu is a menu whether or not the
+  // television on the wall can pour from it. The page says why, once.
+  const { may: mayPour } = useMayPour();
   const units = useUnits();
   const [isExpanded, setIsExpanded] = useState(false);
   // One strength control or the other: a stepped ladder when the operator
@@ -436,27 +442,31 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
         </CollapsibleContent>
       </Collapsible>
 
-      <CardFooter className="justify-end">
-        <Button
-          className={`w-[160px] active:!translate-y-0${
-            pourState.phase === "pouring" ? " animate-pulse" : ""
-          }`}
-          variant={busy || pourState.phase === "finishing" ? "secondary" : "default"}
-          onMouseDown={pourState.phase === "idle" ? startPour : undefined}
-          onMouseUp={pourState.phase === "countdown" ? cancelPour : undefined}
-          onMouseLeave={pourState.phase === "countdown" ? cancelPour : undefined}
-          onTouchStart={pourState.phase === "idle" ? startPour : undefined}
-          onTouchEnd={pourState.phase === "countdown" ? cancelPour : undefined}
-          onClick={
-            pourState.phase === "finishing"
-              ? () => setPourState({ phase: "idle", delay: defaultDelay })
-              : undefined
-          }
-          disabled={!drink.available || nothingToPour || pourState.phase === "pouring"}
-        >
-          {buttonText}
-        </Button>
-      </CardFooter>
+      {/* The footer goes with the button rather than staying as an empty strip
+          of padding: a card nobody can pour from ends at its last line. */}
+      {mayPour && (
+        <CardFooter className="justify-end">
+          <Button
+            className={`w-[160px] active:!translate-y-0${
+              pourState.phase === "pouring" ? " animate-pulse" : ""
+            }`}
+            variant={busy || pourState.phase === "finishing" ? "secondary" : "default"}
+            onMouseDown={pourState.phase === "idle" ? startPour : undefined}
+            onMouseUp={pourState.phase === "countdown" ? cancelPour : undefined}
+            onMouseLeave={pourState.phase === "countdown" ? cancelPour : undefined}
+            onTouchStart={pourState.phase === "idle" ? startPour : undefined}
+            onTouchEnd={pourState.phase === "countdown" ? cancelPour : undefined}
+            onClick={
+              pourState.phase === "finishing"
+                ? () => setPourState({ phase: "idle", delay: defaultDelay })
+                : undefined
+            }
+            disabled={!drink.available || nothingToPour || pourState.phase === "pouring"}
+          >
+            {buttonText}
+          </Button>
+        </CardFooter>
+      )}
     </Card>
   );
 }

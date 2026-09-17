@@ -12,12 +12,87 @@
  * Counted rather than measured -- what went in, less what has been poured out
  * -- so it is an estimate, and the screens that show it round hard to say so.
  *
- * Null rather than 0 for a vessel with no size on it. "Nobody has measured
- * this jug" and "this jug is empty" are different facts, and a bar deciding
- * what to restock needs them apart -- the same argument `cost_per_ml` makes
- * for answering null rather than free.
+ * Null rather than 0 for a vessel nobody can answer for. "Nobody has said"
+ * and "this jug is empty" are different facts, and a bar deciding what to
+ * restock needs them apart -- the same argument `cost_per_ml` makes for
+ * answering null rather than free.
+ *
+ * Two ways nobody can answer. No size on it, so there is nothing to be a
+ * fraction of. Or nothing has ever gone into it -- a jug that was stood on a
+ * pump before anyone said how big it was has a size now and still no fill, and
+ * reporting that as 0% says the bar has run out of something it has never
+ * poured. Emptied by pouring is the other case entirely, and it keeps the
+ * fill it was measured from, so it still reads 0%.
  */
-export function percentFull(vessel: { capacity_ml: number; remaining_ml: number }): number | null {
-  if (!vessel.capacity_ml) return null;
+export function percentFull(vessel: {
+  capacity_ml: number;
+  remaining_ml: number;
+  filled_ml: number;
+}): number | null {
+  if (!vessel.capacity_ml || !vessel.filled_ml) return null;
   return Math.max(0, Math.min(100, Math.round((vessel.remaining_ml / vessel.capacity_ml) * 100)));
+}
+
+/**
+ * What to call a vessel, and what to call it second.
+ *
+ * The shape leads. Somebody standing at pump 5 wants to know it is the 1 L
+ * mason jar -- that is the thing they can see, count and go and fetch another
+ * of. The tag number is how the machine tells two identical jars apart and
+ * almost never how a person does, so it trails, and on this page it is close
+ * to useless: a jug is identified by the pump it is standing on.
+ *
+ * A label somebody wrote on the thing beats the number as the trailer, since
+ * it was written there to be read. It does not beat the shape, because "gin 2"
+ * says which one and the shape says what it is.
+ */
+export function vesselNames(vessel: { label: string; type_name: string; nfc_uid: string }): {
+  lead: string;
+  trail: string;
+} {
+  const mark = vessel.label || vessel.nfc_uid;
+  // A vessel nobody gave a shape has only the mark, and no shape to lead with.
+  if (!vessel.type_name) return { lead: mark, trail: "" };
+  return { lead: vessel.type_name, trail: mark };
+}
+
+/**
+ * What a millilitre of the ingredient going into a vessel costs, or null.
+ *
+ * The catalogue bottle and nothing else, which is what the server prices a
+ * fill at -- so the figure the dialog shows is the figure that gets recorded.
+ * There is no way to type a price onto a vessel, and the one place a price is
+ * ever said is the ingredient.
+ *
+ * The bug this replaces: the cost box started at the whole bottle's price and
+ * stayed there while the amount beside it was changed, so 500 ml out of a
+ * 750 ml bottle went in costing a whole bottle and every drink poured from it
+ * was half again too expensive.
+ *
+ * Not to be used for what is *already* in a vessel: that keeps the rate it was
+ * stamped with when it went in -- `cost` over `filled_ml` -- which is what
+ * makes a catalogue re-price leave tonight's jug alone. See `stampedRate`.
+ *
+ * Null rather than 0 where nobody has priced it, for the reason `percentFull`
+ * gives above: unpriced and free are different answers.
+ */
+export function pricePerMl(
+  bottle?: { bottle_ml?: number; bottle_cost?: number } | null
+): number | null {
+  const ml = bottle?.bottle_ml || 0;
+  const cost = bottle?.bottle_cost || 0;
+  if (ml > 0 && cost > 0) return cost / ml;
+  return null;
+}
+
+/**
+ * What a millilitre of what is already in this vessel cost, or null.
+ *
+ * The rate it was filled at, worked out once and written down as a total
+ * against an amount. A top-up is a blend of this and today's catalogue rate,
+ * and this half is the half that does not move when the catalogue does.
+ */
+export function stampedRate(vessel: { cost: number; filled_ml: number }): number | null {
+  if (vessel.filled_ml > 0 && vessel.cost > 0) return vessel.cost / vessel.filled_ml;
+  return null;
 }

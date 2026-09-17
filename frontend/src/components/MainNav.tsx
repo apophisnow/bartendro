@@ -26,6 +26,20 @@ import ThemeToggle from "./ThemeToggle";
  * hamburger nobody thinks to open. What is left is the way in for somebody
  * standing at the drinks menu, which is the one thing tabs cannot offer.
  *
+ * Pairing is the other thing that can only be offered here, and for the
+ * opposite reason. A tablet the bar has not been introduced to has no tabs and
+ * nobody logged in, and the page that takes the code was reachable only by
+ * typing /pair into a browser with no address bar. It asks for no login by
+ * design: being handed a code *is* the credential, and requiring somebody to
+ * log in on the screen they are setting up defeats the point of pairing it.
+ *
+ * Once it is paired that entry goes: pairing is a thing done once, and an
+ * option that can only tell you it has already happened is an option in the
+ * way. What is worth keeping is which screen this is, for staff standing in
+ * front of one of several -- so the name it was paired under sits in the
+ * corner of the menu, small and grey, as a label rather than as somewhere to
+ * go.
+ *
  * So the trigger is a face rather than three lines. It says who the machine
  * thinks is standing here -- which on a shared tablet is the thing most worth
  * saying -- and opening it is how you stop being them.
@@ -157,7 +171,38 @@ export default function MainNav({ children }: { children?: ReactNode }) {
                     Log in
                   </Button>
                 )}
+
+                {/* Whoever is standing at it, logged in or not: the tablet
+                    being set up is the one with nobody on it. Shown even where
+                    the bar is not asking screens to pair, because turning that
+                    on and then finding no way to pair anything is the corner
+                    this was missing from -- and only until it is done. */}
+                {!session.device && (
+                  <>
+                    <Separator className="my-2" />
+                    <Button variant="ghost" className="justify-start" onClick={() => go("/pair")}>
+                      Pair this screen
+                    </Button>
+                  </>
+                )}
               </nav>
+
+              {/* Which of the bar's screens this is. At the bottom because it
+                  is a label and not a control: staff looking for the tablet
+                  behind the bar among four identical ones need to read it, and
+                  nobody needs to press it.
+                  
+                  Pushed down with `mt-auto` rather than positioned. The panel
+                  is already `fixed` and a flex column, and giving it
+                  `relative` to hang something off collides with that -- both
+                  are position utilities, Tailwind emits `relative` second, and
+                  the panel loses the `fixed` that puts it against the edge of
+                  the window. */}
+              {session.device_name && (
+                <span className="text-muted-foreground mt-auto truncate pb-2 text-right text-xs">
+                  {session.device_name}
+                </span>
+              )}
             </SheetContent>
           </Sheet>
         </div>

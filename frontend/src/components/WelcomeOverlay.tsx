@@ -9,7 +9,7 @@ import { useScrollLock } from "@/hooks/useScrollLock";
 import { SEXES } from "@/types";
 import type { ClaimableKind, Glass, Sex } from "@/types";
 import { useUnits } from "@/hooks/useUnits";
-import { asking, shouldAskAgain, shouldShow } from "@/lib/welcome";
+import { asking, shouldAskAgain, shouldShow, tapsHappenHere } from "@/lib/welcome";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -104,10 +104,18 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
   // Which of the two the machine is doing right now. Nobody logged in is the
   // premise of both; the setting decides whether that is a problem or an
   // opportunity.
-  const mode = asking(mustLogin, session.authenticated);
+  const { options: display } = useDisplayOptions();
+  // Whether a tap can happen here at all: the bar reads tags, and this is the
+  // screen the reader is plugged in beside. Both have to hold, and where they
+  // do not this component is nothing at all -- it does not even listen, since
+  // the reader's scans are broadcast to every screen that asks and a guest's
+  // phone should not open a welcome card because somebody else tapped a glass
+  // at the machine.
+  const tappable =
+    Boolean(display.nfc_enabled) && tapsHappenHere(session.device, session.control_paired);
+  const mode = asking(mustLogin, session.authenticated, tappable);
   const required = mode === "now";
   const inviting = mode === "when-idle";
-  const { options: display } = useDisplayOptions();
   // Two moments, two clips, and the bar decides both. Which one plays is not
   // known until the server has said what the tag meant, so these fire on the
   // answer rather than on the tap -- a glass that logs somebody in and a glass
@@ -221,7 +229,10 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
     [close, guestsMayAdd, needsAName, openFor, refresh, welcomeBack]
   );
 
-  useEffect(() => watchScans(handleTap), [handleTap]);
+  useEffect(() => {
+    if (!tappable) return;
+    return watchScans(handleTap);
+  }, [handleTap, tappable]);
 
   const enterPin = async (uid: string) => {
     setBusy(true);
@@ -315,7 +326,9 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
     openFor({ at: "waiting" });
   });
 
-  const showing = shouldShow(open, required, waved);
+  // `tappable` again, because `open` wins outright inside shouldShow and a
+  // screen with no reader beside it has no business being opened by one.
+  const showing = tappable && shouldShow(open, required, waved);
   // Before the early return, because hooks cannot be called conditionally.
   useScrollLock(showing);
   if (!showing) return null;

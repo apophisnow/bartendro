@@ -11,7 +11,7 @@ import { useUnits } from "@/hooks/useUnits";
 import { percentFull } from "@/lib/vessels";
 
 /**
- * The vessels the bar puts on its pumps, by shape.
+ * The vessels standing on the pumps, by shape.
  *
  * Here rather than on a tab of its own because this is the page somebody is
  * standing at with a jug in their hand. There was a Bottles tab; it held a
@@ -79,14 +79,16 @@ export default function VesselShelf({
         <CardHeader className="pb-3">
           <CardTitle className="text-lg">Vessels</CardTitle>
           <p className="text-muted-foreground text-xs">
-            Everything with a tag on it that the pumps draw from. How full each one is, is counted
-            rather than measured — what went in, less what has been poured out.
+            What each pump is drawing from. How full one is, is counted rather than measured — what
+            went in, less what has been poured out. A tagged glass nobody has stood on a pump is on
+            the glassware page instead.
           </p>
         </CardHeader>
         <CardContent className="space-y-4">
           {vessels.length === 0 ? (
             <p className="text-muted-foreground text-sm">
-              None yet. Pick a pump under “What is the next tap for?” above and tap a tag.
+              Nothing on the pumps. Pick one under “What is the next tap for?” above and tap the tag
+              on the bottle going into it.
             </p>
           ) : (
             [...byShape.entries()].map(([typeId, group]) => (
@@ -103,18 +105,28 @@ export default function VesselShelf({
                     >
                       <Milk className="text-muted-foreground h-5 w-5 shrink-0" aria-hidden />
                       <span className="min-w-0 flex-1">
+                        {/* The pump leads, because the shape is the heading
+                            above and the pump is what tells two identical jars
+                            apart when you are standing in front of them. The
+                            tag number is how the machine does that, and it
+                            trails. */}
                         <span className="block truncate text-sm font-medium">
-                          {vessel.label || vessel.nfc_uid}
-                          {vessel.dispenser_id > 0 && (
-                            <span className="text-muted-foreground ml-2 text-xs font-normal">
-                              on pump {vessel.dispenser_id}
-                            </span>
-                          )}
+                          {vessel.dispenser_id > 0
+                            ? `Pump ${vessel.dispenser_id}`
+                            : "Off the pumps"}
+                          <span className="ml-2 text-xs font-normal opacity-60">
+                            {vessel.label || vessel.nfc_uid}
+                          </span>
                         </span>
                         <span className="text-muted-foreground block truncate text-xs">
                           {vessel.ingredient_name || "nothing named"}
+                          {/* Nothing to report as left until something has
+                              gone in: "0 of 828 ml" reads as empty rather
+                              than as unanswered. */}
                           {vessel.capacity_ml > 0 &&
-                            ` · ${units.volume(vessel.remaining_ml)} of ${units.volume(vessel.capacity_ml)}`}
+                            (full === null
+                              ? ` · holds ${units.volume(vessel.capacity_ml)}`
+                              : ` · ${units.volume(vessel.remaining_ml)} of ${units.volume(vessel.capacity_ml)}`)}
                         </span>
                         {/* The bar, because a number is a thing to read and a
                             bar is a thing to glance at -- and glancing is what
@@ -209,7 +221,7 @@ export default function VesselShelf({
               />
             </label>
             <label className="space-y-1">
-              <span className="block text-xs font-medium">Holds</span>
+              <span className="block text-xs font-medium">Holds ({units.unit})</span>
               <VolumeInput
                 value={draft.capacity_ml}
                 onCommit={(ml: number) => setDraft({ ...draft, capacity_ml: ml })}
@@ -217,7 +229,7 @@ export default function VesselShelf({
               />
             </label>
             <label className="space-y-1">
-              <span className="block text-xs font-medium">Low at</span>
+              <span className="block text-xs font-medium">Low at ({units.unit})</span>
               <VolumeInput
                 value={draft.low_ml}
                 onCommit={(ml: number) => setDraft({ ...draft, low_ml: ml })}

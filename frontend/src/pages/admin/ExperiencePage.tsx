@@ -158,6 +158,15 @@ export default function ExperiencePage() {
             checked={options.guests_may_add_glasses}
             onChange={(v) => commit("guests_may_add_glasses", v)}
           />
+          {/* The number a shape was entered as describes the shape well and
+              any particular glass of it only roughly, which is why the default
+              is to keep a little back. */}
+          <SwitchRow
+            label="Use exact glass sizes"
+            hint="Off, a drink is held to a tenth under the glass's stated size — a shape is measured once and stamped onto a whole crate, and a drink poured to its last millilitre goes on the bar. On, the number entered is the number used. Either way the jugs on the pumps are filled to their full size, which is what filling a jug means."
+            checked={options.exact_glass_sizes}
+            onChange={(v) => commit("exact_glass_sizes", v)}
+          />
         </CardContent>
       </Card>
 

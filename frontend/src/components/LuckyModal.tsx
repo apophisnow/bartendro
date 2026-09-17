@@ -37,9 +37,12 @@ type Phase = "asking" | "pouring" | "done";
 export default function LuckyModal({
   choice,
   onClose,
+  onPoured,
 }: {
   choice: LuckyChoice<Drink>;
   onClose: () => void;
+  /** Something was poured, so what is left has moved and so has the menu. */
+  onPoured?: () => void;
 }) {
   const [phase, setPhase] = useState<Phase>("asking");
   const { resolved: theme } = useTheme();
@@ -110,6 +113,9 @@ export default function LuckyModal({
       // celebrating nothing.
       (isMurray ? shotSound : luckySound)();
       setPhase("done");
+      // The pour that empties a bottle takes every drink using it off the
+      // menu, and the menu behind this modal is still showing the old one.
+      onPoured?.();
     } catch (err) {
       toast.error((err as Error).message);
       // Back to asking rather than closing: they still have a glass under the

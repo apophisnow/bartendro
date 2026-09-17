@@ -55,6 +55,8 @@ const NOBODY: Session = {
   // Which screen this is, as opposed to who is standing at it. Unpaired until
   // the machine says otherwise, and meaningless while devices_required is off.
   device: "",
+  device_name: "",
+  control_paired: false,
   devices_required: false,
   // Nothing to prove and nothing that will ask: a PIN is opt-in, and almost
   // nobody sets one.

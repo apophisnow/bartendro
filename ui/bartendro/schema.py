@@ -103,11 +103,17 @@ class Session(BaseModel):
     #: fetching the account behind it on every page. Blank if they have none,
     #: which is most people: the nav falls back to their initial.
     photo: str = ""
-    #: How much the glass in their hand holds, in ml, or 0 when nobody knows --
-    #: they are holding none, or holding one the bar has never measured. Sent
-    #: with the session so the menu can say a drink will not fit before it goes
-    #: anywhere near the pumps. The server refuses an overfilling pour whatever
-    #: the browser believed; this is so it rarely has to.
+    #: How much of a drink the glass in their hand will take, in ml, or 0 when
+    #: nobody knows -- they are holding none, or holding one the bar has never
+    #: measured. Sent with the session so the menu can say a drink will not fit
+    #: before it goes anywhere near the pumps. The server refuses an
+    #: overfilling pour whatever the browser believed; this is so it rarely
+    #: has to.
+    #:
+    #: What it will *take*, not what it holds: a tenth under the glass's stated
+    #: size unless the bar has turned `exact_glass_sizes` on. The rule is
+    #: applied here so every screen inherits it without knowing it -- see
+    #: `pour_ceiling` in view/ws/glass.py.
     glass_capacity_ml: int = 0
     #: Whether this machine still has no administrator with a password, which
     #: is what a fresh install is. Carried here because every screen already
@@ -121,9 +127,20 @@ class Session(BaseModel):
     #: `devices_required`. Nothing to do with the role above: that is who is
     #: standing here, this is which screen they are standing at.
     device: DeviceRole = ""
+    #: What that screen was called when it was paired -- "the bar tablet", "the
+    #: television". For staff standing in front of one of several, so they can
+    #: tell which of the rows on the Screens page this is. Blank on an unpaired
+    #: one, which is the same thing `device` says.
+    device_name: str = ""
     #: Whether the bar is asking screens to be paired at all. Off, `device`
     #: means nothing and every screen may do what it always could.
     devices_required: bool = False
+    #: Whether the bar has told the machine which screen is its own -- that is,
+    #: whether any control screen is paired at all. Separate from the two above
+    #: because it is about the bar rather than about this browser, and it is
+    #: what lets a screen work out whether the reader is within reach of it:
+    #: see `tapsHappenHere` in lib/welcome.ts.
+    control_paired: bool = False
     #: Whether this person has set a PIN. False for almost everybody, which is
     #: the point: a PIN is opt-in and buys privacy rather than access.
     has_pin: bool = False
@@ -399,9 +416,14 @@ class SystemOptions(BaseModel):
     nfc_enabled: bool = True
     nfc_glasses: bool = True
     nfc_wristbands: bool = False
-    #: A tag on the vessel standing on a pump, so staff can scan a bottle in
-    #: rather than find its pump in a list.
-    nfc_containers: bool = False
+    #: Whether the dispensers page offers Forward, Reverse and Stop. Off,
+    #: because a hand-run pump is the one pour nobody counts -- see
+    #: `manual_pump_control` in options.py.
+    manual_pump_control: bool = False
+    #: Whether a glass's stated size is the amount a drink may fill it to.
+    #: False holds a drink to a fraction under it, because a shape is measured
+    #: once and stamped onto a crate. Never applied to the vessels on pumps.
+    exact_glass_sizes: bool = False
     #: Whether a screen must be paired before it may pour, read tags, or
     #: see how the night is going. Only ever gates anonymous requests --
     #: staff and admins are asked for a password instead. Not a display
@@ -562,7 +584,8 @@ class DisplayOptions(BaseModel):
     nfc_enabled: bool = True
     nfc_glasses: bool = True
     nfc_wristbands: bool = False
-    nfc_containers: bool = False
+    manual_pump_control: bool = False
+    exact_glass_sizes: bool = False
     sound_glass_claimed: str = "/sounds/chime.mp3"
     sound_glass_unassigned: str = ""
     sound_glass_scanned: str = ""
@@ -859,37 +882,41 @@ class ContainerDraft(BaseModel):
     #: What it holds. 0 clears it.
     ingredient_id: int = 0
     capacity_ml: float = 0
-    cost: float = 0
     #: Where it reads low and where it reads empty, in ml. 0 for the house rule.
     low_ml: float = 0
     out_ml: float = 0
 
 
 class ContainerFill(BaseModel):
-    """What went into a vessel, and what it cost.
+    """What went into a vessel.
+
+    How much, and of what. Never what it cost: that is the ingredient's price
+    per millilitre times the amount, worked out at the moment of filling and
+    stamped onto the vessel, so re-pricing the gin next month does not rewrite
+    what is standing on pump 3 tonight. There was a `cost` here and it was the
+    way the whole bottle's price got attached to half a bottle's worth.
 
     Everything optional, because the everyday act is a bottle put on a pump and
-    that needs no body at all: a bottle is full, and what it cost is what the
-    catalogue says. The fields are for the other act -- three cartons of juice
-    poured into a jug -- which the machine cannot work out on its own.
+    that needs no body at all: a bottle is full, at the catalogue's rate.
 
     `volume_ml` is what actually went in, not what the vessel holds. Three
-    litres in a four-litre jug is a fill of 3000, and the cost is divided by
-    that; dividing by the capacity is what made a part-filled jug price a
-    quarter cheap.
+    litres in a four-litre jug is a fill of 3000, and the price is against
+    that; against the capacity is what made a part-filled jug price a quarter
+    cheap.
     """
 
-    #: What went in. 0 or absent fills it to its capacity.
+    #: What went in. 0 or absent fills it to the top, which is the everyday
+    #: act: a vessel is scanned because somebody has just filled it.
     volume_ml: float = 0
-    #: What that much cost. 0 or absent keeps what the vessel was last priced
-    #: at, which is right for the same bottle bought again and wrong for
-    #: anything else -- so the screen sends it.
-    cost: float = 0
-    #: True adds to what is in it rather than replacing: volume and cost are
-    #: both summed with what is left, which is a jug being topped up. The
-    #: blend is against a counted number rather than a measured one, so it
-    #: inherits whatever drift is in `remaining_ml` -- fine for a price, and
-    #: the screen shows the arithmetic rather than implying it.
+    #: True adds to what is in it rather than replacing, which is a jug being
+    #: topped up: an absent `volume_ml` then means "to the top" -- the capacity
+    #: less what is already in it -- rather than a capacity on top of it.
+    #:
+    #: What is already in there keeps the rate it was stamped with, and what is
+    #: going in gets the catalogue's rate now, so a top-up is genuinely a blend
+    #: of two prices. It is against a counted number rather than a measured
+    #: one, so it inherits whatever drift is in `remaining_ml`; fine for a
+    #: price, and the screen shows the arithmetic rather than implying it.
     top_up: bool = False
     #: What it is being filled with, for a vessel being repurposed. 0 leaves
     #: whatever it held, which is the ordinary case: a jug that is always
@@ -909,6 +936,10 @@ class ContainerScan(BaseModel):
     #: Which pump to stand it on. 0 fills it up where it already is, which is
     #: the everyday act -- a bottle runs out and the same vessel comes back.
     dispenser_id: int = 0
+    #: What is going on that pump, for one nobody has stocked yet. Asked for
+    #: only when neither the pump nor the vessel already says, and then it
+    #: wins over both: being told outright beats either inference.
+    ingredient_id: int = 0
 
 
 #: What a tag stands for. One number means one thing; see model/tag.py.
@@ -1503,7 +1534,9 @@ class GlassType(BaseModel):
     gone: int = 0
     #: Standing on a pump, which is neither on the shelf nor in a hand.
     on_pump: int = 0
-    #: Every one the bar still has: the ones above, less the broken ones.
+    #: Glasses somebody could drink out of: the three above, less the broken
+    #: ones. Not the ones standing on pumps, which a shape can also be used
+    #: for and which the dispensers page counts instead.
     total: int = 0
 
 
@@ -1575,6 +1608,43 @@ class Tag(BaseModel):
     #: holding its number, so the same sticker can be entered again.
     retired: bool = False
     created_at: int = 0
+
+
+class TagReaderDevice(BaseModel):
+    """One input device that looks like a tag reader, by name."""
+
+    name: str = ""
+    path: str = ""
+
+
+class TagReader(BaseModel):
+    """What this machine is reading tags with, if anything.
+
+    Worth a screen of its own because the usual failure is silent and the
+    usual cause is a name. A reader is a keyboard as far as the machine is
+    concerned and is found among the input devices by what it calls itself;
+    the one on the bar reports as "ARM CM0 USB HID Keyboard", which says
+    nothing about NFC. Somebody whose tags do nothing has no way to tell a
+    reader that was never found from one that is found and silent.
+    """
+
+    #: Whether the server has got as far as looking. False only in the moment
+    #: before startup finishes.
+    looked: bool = False
+    #: Whether one was found, opened and is being read.
+    running: bool = False
+    #: What it calls itself, and where it is.
+    name: str = ""
+    path: str = ""
+    #: Why there is none, in a sentence rather than a code.
+    why: str = ""
+    #: The name fragments searched for, so somebody can see why theirs was
+    #: missed and what to set BARTENDRO_SCANNER_NAME to.
+    hints: List[str] = Field(default_factory=list)
+    #: Readers attached right now, whether or not this machine is reading one.
+    #: A device here while `running` is false is the interesting case: it was
+    #: plugged in after the server started, and a restart is what picks it up.
+    attached: List[TagReaderDevice] = Field(default_factory=list)
 
 
 class TagList(BaseModel):

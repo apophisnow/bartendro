@@ -22,12 +22,21 @@ export function SwitchRow({
   hint,
   checked,
   onChange,
+  disabled,
+  because,
 }: {
   label: string;
   hint?: string;
   checked: boolean;
   onChange: (v: boolean) => void;
+  /** Greyed out, with `because` saying why. Never applied to a switch that is
+   *  already on: whatever the hardware is doing, turning something off has to
+   *  stay possible, or a reader unplugged mid-party locks the setting on. */
+  disabled?: boolean;
+  because?: string;
 }) {
+  const stuck = Boolean(disabled) && !checked;
+
   return (
     <div className="flex items-start justify-between gap-4">
       <div className="min-w-0">
@@ -35,8 +44,9 @@ export function SwitchRow({
           {label}
           {hint && <HintButton label={label} hint={hint} />}
         </span>
+        {stuck && because && <p className="text-muted-foreground text-xs">{because}</p>}
       </div>
-      <Switch checked={checked} onCheckedChange={onChange} className="shrink-0" />
+      <Switch checked={checked} onCheckedChange={onChange} disabled={stuck} className="shrink-0" />
     </div>
   );
 }

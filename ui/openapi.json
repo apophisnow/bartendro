@@ -380,11 +380,6 @@
             "title": "Capacity Ml",
             "type": "number"
           },
-          "cost": {
-            "default": 0,
-            "title": "Cost",
-            "type": "number"
-          },
           "ingredient_id": {
             "default": 0,
             "title": "Ingredient Id",
@@ -415,13 +410,8 @@
         "type": "object"
       },
       "ContainerFill": {
-        "description": "What went into a vessel, and what it cost.\n\nEverything optional, because the everyday act is a bottle put on a pump and\nthat needs no body at all: a bottle is full, and what it cost is what the\ncatalogue says. The fields are for the other act -- three cartons of juice\npoured into a jug -- which the machine cannot work out on its own.\n\n`volume_ml` is what actually went in, not what the vessel holds. Three\nlitres in a four-litre jug is a fill of 3000, and the cost is divided by\nthat; dividing by the capacity is what made a part-filled jug price a\nquarter cheap.",
+        "description": "What went into a vessel.\n\nHow much, and of what. Never what it cost: that is the ingredient's price\nper millilitre times the amount, worked out at the moment of filling and\nstamped onto the vessel, so re-pricing the gin next month does not rewrite\nwhat is standing on pump 3 tonight. There was a `cost` here and it was the\nway the whole bottle's price got attached to half a bottle's worth.\n\nEverything optional, because the everyday act is a bottle put on a pump and\nthat needs no body at all: a bottle is full, at the catalogue's rate.\n\n`volume_ml` is what actually went in, not what the vessel holds. Three\nlitres in a four-litre jug is a fill of 3000, and the price is against\nthat; against the capacity is what made a part-filled jug price a quarter\ncheap.",
         "properties": {
-          "cost": {
-            "default": 0,
-            "title": "Cost",
-            "type": "number"
-          },
           "ingredient_id": {
             "default": 0,
             "title": "Ingredient Id",
@@ -463,6 +453,11 @@
           "dispenser_id": {
             "default": 0,
             "title": "Dispenser Id",
+            "type": "integer"
+          },
+          "ingredient_id": {
+            "default": 0,
+            "title": "Ingredient Id",
             "type": "integer"
           },
           "nfc_uid": {
@@ -949,6 +944,11 @@
             "title": "Drink Size",
             "type": "integer"
           },
+          "exact_glass_sizes": {
+            "default": false,
+            "title": "Exact Glass Sizes",
+            "type": "boolean"
+          },
           "guest_idle_seconds": {
             "default": 30,
             "title": "Guest Idle Seconds",
@@ -963,6 +963,11 @@
             "default": "Bender 9000",
             "title": "Machine Name",
             "type": "string"
+          },
+          "manual_pump_control": {
+            "default": false,
+            "title": "Manual Pump Control",
+            "type": "boolean"
           },
           "max_dispense_ml": {
             "title": "Max Dispense Ml",
@@ -981,11 +986,6 @@
           "must_login_to_dispense": {
             "default": false,
             "title": "Must Login To Dispense",
-            "type": "boolean"
-          },
-          "nfc_containers": {
-            "default": false,
-            "title": "Nfc Containers",
             "type": "boolean"
           },
           "nfc_enabled": {
@@ -1109,14 +1109,15 @@
           "bill_murray_chance",
           "currency_symbol",
           "drink_size",
+          "exact_glass_sizes",
           "guest_idle_seconds",
           "guests_may_add_glasses",
           "machine_name",
+          "manual_pump_control",
           "max_dispense_ml",
           "max_ingredient_ml",
           "metric",
           "must_login_to_dispense",
-          "nfc_containers",
           "nfc_enabled",
           "nfc_glasses",
           "nfc_wristbands",
@@ -2939,6 +2940,11 @@
             "title": "Drink Size",
             "type": "integer"
           },
+          "exact_glass_sizes": {
+            "default": false,
+            "title": "Exact Glass Sizes",
+            "type": "boolean"
+          },
           "guest_idle_seconds": {
             "default": 30,
             "title": "Guest Idle Seconds",
@@ -2954,6 +2960,11 @@
             "title": "Machine Name",
             "type": "string"
           },
+          "manual_pump_control": {
+            "default": false,
+            "title": "Manual Pump Control",
+            "type": "boolean"
+          },
           "max_ingredient_ml": {
             "default": 120,
             "title": "Max Ingredient Ml",
@@ -2967,11 +2978,6 @@
           "must_login_to_dispense": {
             "default": false,
             "title": "Must Login To Dispense",
-            "type": "boolean"
-          },
-          "nfc_containers": {
-            "default": false,
-            "title": "Nfc Containers",
             "type": "boolean"
           },
           "nfc_enabled": {
@@ -4046,6 +4052,11 @@
             "title": "Authenticated",
             "type": "boolean"
           },
+          "control_paired": {
+            "default": false,
+            "title": "Control Paired",
+            "type": "boolean"
+          },
           "device": {
             "default": "",
             "enum": [
@@ -4054,6 +4065,11 @@
               "display"
             ],
             "title": "Device",
+            "type": "string"
+          },
+          "device_name": {
+            "default": "",
+            "title": "Device Name",
             "type": "string"
           },
           "devices_required": {
@@ -4114,7 +4130,9 @@
         },
         "required": [
           "authenticated",
+          "control_paired",
           "device",
+          "device_name",
           "devices_required",
           "glass_capacity_ml",
           "has_pin",
@@ -4417,6 +4435,11 @@
             "title": "Drink Size",
             "type": "integer"
           },
+          "exact_glass_sizes": {
+            "default": false,
+            "title": "Exact Glass Sizes",
+            "type": "boolean"
+          },
           "guest_idle_seconds": {
             "default": 30,
             "title": "Guest Idle Seconds",
@@ -4432,6 +4455,11 @@
             "title": "Machine Name",
             "type": "string"
           },
+          "manual_pump_control": {
+            "default": false,
+            "title": "Manual Pump Control",
+            "type": "boolean"
+          },
           "max_ingredient_ml": {
             "default": 120,
             "title": "Max Ingredient Ml",
@@ -4445,11 +4473,6 @@
           "must_login_to_dispense": {
             "default": false,
             "title": "Must Login To Dispense",
-            "type": "boolean"
-          },
-          "nfc_containers": {
-            "default": false,
-            "title": "Nfc Containers",
             "type": "boolean"
           },
           "nfc_enabled": {
@@ -4640,13 +4663,14 @@
           "currency_symbol",
           "devices_must_be_paired",
           "drink_size",
+          "exact_glass_sizes",
           "guest_idle_seconds",
           "guests_may_add_glasses",
           "machine_name",
+          "manual_pump_control",
           "max_ingredient_ml",
           "metric",
           "must_login_to_dispense",
-          "nfc_containers",
           "nfc_enabled",
           "nfc_glasses",
           "nfc_wristbands",
@@ -4765,6 +4789,82 @@
           "tags"
         ],
         "title": "TagList",
+        "type": "object"
+      },
+      "TagReader": {
+        "description": "What this machine is reading tags with, if anything.\n\nWorth a screen of its own because the usual failure is silent and the\nusual cause is a name. A reader is a keyboard as far as the machine is\nconcerned and is found among the input devices by what it calls itself;\nthe one on the bar reports as \"ARM CM0 USB HID Keyboard\", which says\nnothing about NFC. Somebody whose tags do nothing has no way to tell a\nreader that was never found from one that is found and silent.",
+        "properties": {
+          "attached": {
+            "items": {
+              "$ref": "#/components/schemas/TagReaderDevice"
+            },
+            "title": "Attached",
+            "type": "array"
+          },
+          "hints": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Hints",
+            "type": "array"
+          },
+          "looked": {
+            "default": false,
+            "title": "Looked",
+            "type": "boolean"
+          },
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
+          },
+          "path": {
+            "default": "",
+            "title": "Path",
+            "type": "string"
+          },
+          "running": {
+            "default": false,
+            "title": "Running",
+            "type": "boolean"
+          },
+          "why": {
+            "default": "",
+            "title": "Why",
+            "type": "string"
+          }
+        },
+        "required": [
+          "attached",
+          "hints",
+          "looked",
+          "name",
+          "path",
+          "running",
+          "why"
+        ],
+        "title": "TagReader",
+        "type": "object"
+      },
+      "TagReaderDevice": {
+        "description": "One input device that looks like a tag reader, by name.",
+        "properties": {
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
+          },
+          "path": {
+            "default": "",
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "path"
+        ],
+        "title": "TagReaderDevice",
         "type": "object"
       },
       "Tally": {
@@ -5575,7 +5675,7 @@
     },
     "/ws/containers": {
       "get": {
-        "description": "",
+        "description": "The pumps' half of the vessel table and not the whole of it -- see `standing_on_a_pump` in glass.py. A bar with forty tagged tumblers keeps them on the glassware page, where there is something to be done with them.",
         "operationId": "get__ws_containers",
         "parameters": [],
         "responses": {
@@ -5600,13 +5700,13 @@
             "description": "Unprocessable Content"
           }
         },
-        "summary": "Every vessel the bar still uses, on a pump or on the shelf.",
+        "summary": "Every vessel standing on a pump.",
         "tags": []
       }
     },
     "/ws/containers/scan": {
       "post": {
-        "description": "The whole point of doing it by tag: stocking the machine is a physical act with both hands full, and the alternative is finding a pump in a list while holding a two-litre jug.\n\nWith a pump given, the vessel goes on it. Without one, it is filled up wherever it already stands -- the everyday case, since the same jug comes back to the same pump all night.\n\nA tag the machine has never seen is entered as it goes, the way the glassware page enters a crate of tumblers: what it holds comes from the pump it is being put on, and what it holds a full measure of comes from what that ingredient's bottle is recorded as holding. Stopping to ask would make this slower than the list it replaces, and every number is correctable on the containers page afterwards.\n\nAssigning fills up as well, because putting a bottle on a pump is what somebody does with a full one. A part-full vessel being moved is the exception, and the containers page is where its count gets corrected.",
+        "description": "The whole point of doing it by tag: stocking the machine is a physical act with both hands full, and the alternative is finding a pump in a list while holding a two-litre jug.\n\nWith a pump given, the vessel goes on it. Without one, it is filled up wherever it already stands -- the everyday case, since the same jug comes back to the same pump all night.\n\nA tag the machine has never seen is entered as it goes, the way the glassware page enters a crate of tumblers: what it holds comes from the pump it is being put on, and what it holds a full measure of comes from what that ingredient's bottle is recorded as holding. Stopping to ask would make this slower than the list it replaces, and every number is correctable on the containers page afterwards.\n\nThe one thing it will stop to ask is what is going on a pump nobody has stocked yet, because then neither half knows: a pump set to nothing pours nothing, and a vessel entered against it records nothing about what it holds either. `ingredient_id` is the screen answering that, and being told outright beats either inference, so it wins over both.\n\nAssigning fills up as well, because putting a bottle on a pump is what somebody does with a full one. A part-full vessel being moved is the exception, and the containers page is where its count gets corrected.",
         "operationId": "post__ws_containers_scan",
         "parameters": [],
         "requestBody": {
@@ -5733,13 +5833,13 @@
             "description": "Unprocessable Content"
           }
         },
-        "summary": "Correct a vessel: its label, its size, its price, what it holds.",
+        "summary": "Correct a vessel: its label, its size, what it holds.",
         "tags": []
       }
     },
     "/ws/containers/{vessel_id}/refill": {
       "post": {
-        "description": "Two acts, one row. A bottle put on a pump is full and cost what the catalogue says, which is an empty body -- the same act as tapping it, for a bar whose reader is across the room or whose sticker has stopped reading.\n\nThree cartons of juice poured into a jug is the other one, and it is the only thing the machine cannot work out for itself: how much went in and what that much cost. The retail bottles those cartons were are not rows anywhere -- they are the ingredient's `bottle_ml` and `bottle_cost`, and three of them is a multiplication the screen does before it gets here.",
+        "description": "An empty body is the everyday act and the one the whole flow is built around: a vessel is scanned because somebody has just filled it, so it is full, at the catalogue's rate. The same act as tapping it, for a bar whose reader is across the room or whose sticker has stopped reading.\n\n`volume_ml` is the exception -- two cartons of juice into a four-litre jug, which ends up part full. It is the one thing the machine cannot work out for itself; what that much cost it works out itself, per millilitre, and stamps on.\n\nNothing may go in past the brim. A jug recorded as holding more than it holds makes every figure drawn from it wrong -- what is left, how full it reads, what a pour out of it costs -- and none of them say why.",
         "operationId": "post__ws_containers_{vessel_id}_refill",
         "parameters": [
           {
@@ -6008,7 +6108,7 @@
     },
     "/ws/dispenser/{disp}/off": {
       "post": {
-        "description": "",
+        "description": "Deliberately not behind `manual_pump_control`, unlike starting one. Turning the switch off while a pump is running would otherwise leave a pump running and no way to stop it, and there is no reading of that setting under which \"you may not stop it\" is what somebody meant.",
         "operationId": "post__ws_dispenser_{disp}_off",
         "parameters": [
           {
@@ -6044,7 +6144,7 @@
             "description": "Unprocessable Content"
           }
         },
-        "summary": "ws_dispenser_off <POST>",
+        "summary": "Stop a pump.",
         "tags": []
       }
     },
@@ -8857,6 +8957,37 @@
           }
         },
         "summary": "Every tag this bar still answers to, and what each one means.",
+        "tags": []
+      }
+    },
+    "/ws/tags/reader": {
+      "get": {
+        "description": "A read and nothing else: it neither opens nor grabs anything, because the reading thread holds the device for the life of the process and taking it away to answer a question about it would be an odd way to answer.\n\n`running` is about the device that was grabbed at startup, and `attached` is about what is plugged in now. They disagree exactly when somebody has plugged a reader in since -- which is the state worth a sentence on the screen, since nothing about it will work until the machine is restarted.",
+        "operationId": "get__ws_tags_reader",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagReader"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "What the machine is reading tags with, if anything.",
         "tags": []
       }
     },

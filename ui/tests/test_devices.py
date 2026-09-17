@@ -298,3 +298,48 @@ def test_the_wait_doubles_towards_a_ceiling():
 def test_the_alphabet_leaves_out_what_people_misread():
     for confusable in 'ILOU':
         assert confusable not in pairing.ALPHABET
+
+
+def test_the_session_says_which_screen_this_is(bar):
+    """For staff standing in front of one of four identical tablets. The menu
+    shows it in a corner rather than offering to pair a screen that already
+    is -- pairing is done once, and an option that can only say so is an
+    option in the way."""
+    login(bar)
+    _, offer = make_code(bar, name='Bar tablet')
+    bar.delete('/ws/session')
+
+    screen = app.test_client()
+    pair(screen, offer['code'])
+
+    said = screen.get('/ws/session').get_json()
+    assert (said['device'], said['device_name']) == ('control', 'Bar tablet')
+
+
+def test_an_unpaired_screen_has_no_name_to_show(bar):
+    said = bar.get('/ws/session').get_json()
+    assert said['device_name'] == ''
+
+
+def test_the_session_says_whether_the_bar_has_a_control_screen(bar):
+    """Which is how any screen works out whether the reader is within reach of
+    it: until one is paired, every screen might be the one at the machine."""
+    assert bar.get('/ws/session').get_json()['control_paired'] is False
+
+    login(bar)
+    _, offer = make_code(bar, name='Bar tablet', role='control')
+    bar.delete('/ws/session')
+    pair(app.test_client(), offer['code'])
+
+    assert bar.get('/ws/session').get_json()['control_paired'] is True
+
+
+def test_a_television_is_not_a_control_screen(bar):
+    """Pairing the dashboard on the wall says nothing about where the reader
+    is, so the question goes on being asked everywhere."""
+    login(bar)
+    _, offer = make_code(bar, name='The telly', role='display')
+    bar.delete('/ws/session')
+    pair(app.test_client(), offer['code'])
+
+    assert bar.get('/ws/session').get_json()['control_paired'] is False

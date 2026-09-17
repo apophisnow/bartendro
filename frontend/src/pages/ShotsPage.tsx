@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
 import { FlaskConical, Martini, Sparkles } from "lucide-react";
@@ -11,6 +11,7 @@ import { useTheme } from "@/context/ThemeContext";
 import { themedImage } from "@/formula";
 import { overflows } from "@/lib/fill";
 import { pickLucky } from "@/lib/lucky";
+import { useMayPour } from "@/hooks/useMayPour";
 import type { ShotOption } from "@/types";
 import { Button } from "@/components/ui/button";
 import MainNav from "@/components/MainNav";
@@ -44,19 +45,27 @@ export default function ShotsPage() {
   const { session } = useAuth();
   const navigate = useNavigate();
   const { options: display } = useDisplayOptions();
+  const { may: mayPour, why: whyNot, refusal } = useMayPour();
   const { resolved: theme } = useTheme();
   const units = useUnits();
   const shotSound = useSound(String(display.sound_shot ?? ""));
 
-  useEffect(() => {
+  /** What is plumbed in and how much a shot is. Re-read after every pour. */
+  const load = useCallback((quietly = false) => {
     fetchShots()
       .then((list) => {
         setShots(list.shots);
         setSize(list.shot_size_ml);
       })
-      .catch((err: Error) => toast.error(err.message))
+      .catch((err: Error) => {
+        // A refresh that fails is not worth a red box over a page that is
+        // already showing a list. The first load is, since there is nothing.
+        if (!quietly) toast.error(err.message);
+      })
       .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => load(), [load]);
 
   // A shot is small, so this almost never bites -- but a thimble is a glass
   // too, and the machine knows how big theirs is.
@@ -74,6 +83,10 @@ export default function ShotsPage() {
       toast.error((err as Error).message);
     } finally {
       setPouring(0);
+      // A shot comes off the count, and the one that empties a bottle takes
+      // it off the list. Without this the row stays pressable and the next
+      // press is a refusal nobody was warned about.
+      load(true);
     }
   };
 
@@ -103,7 +116,7 @@ export default function ShotsPage() {
           {/* Here too, meaning the same thing and pouring a bottle instead of a
             recipe. No modal: every other press on this page pours where it
             stands, and one button asking first would only look like a fault. */}
-          {display.show_feeling_lucky && pourable.length > 0 && (
+          {mayPour && display.show_feeling_lucky && pourable.length > 0 && (
             <Button
               variant="outline"
               size="lg"
@@ -136,7 +149,14 @@ export default function ShotsPage() {
           </p>
         )}
 
-        {loading ? (
+        {/* Every row on this page is a pour button -- there is no card to
+            read, no recipe, nothing but the press. So a screen that may not
+            pour gets the reason instead of a list of dead buttons. */}
+        {whyNot !== null && (
+          <p className="rounded-lg border bg-card p-3 text-sm text-muted-foreground">{refusal}</p>
+        )}
+
+        {!mayPour ? null : loading ? (
           <Waiting />
         ) : shots.length === 0 ? (
           <p className="py-8 text-center text-muted-foreground">

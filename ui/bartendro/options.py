@@ -127,11 +127,31 @@ bartendro_options = {
     # are drinking out of. Off, because a bar that has not bought wristbands
     # should not be asked which kind of tag it has just seen.
     'nfc_wristbands': False,
-    # A tag on the vessel standing on a pump. Staff scan a bottle in rather
-    # than finding its pump in a list, and the machine is told a refill
-    # happened -- which is the one thing it has never been able to know. Off,
-    # because it asks a bar to put stickers on its bottles first.
-    'nfc_containers': False,
+    # Whether the dispensers page offers Forward, Reverse and Stop: running a
+    # pump by hand, for as long as somebody holds the button.
+    #
+    # Off, because it is the only thing on that page that pours an amount
+    # nobody asked for and nobody counts -- `drew` ignores a hand-run pump,
+    # since the machine cannot know how long the button was held -- so a bottle
+    # emptied this way leaves a count saying it is full. Everything needed
+    # during service is measured instead: a shot, a test dispense, a fill.
+    #
+    # Worth having for the bar that is one person and a machine they built, and
+    # not worth a row of buttons beside the stocking controls in a busy one.
+    'manual_pump_control': False,
+    # Whether a glass's stated size is the amount a drink may fill it to.
+    #
+    # Off, and a drink is held to a fraction under it -- see POUR_HEADROOM in
+    # view/ws/glass.py. A shape is entered once, off a measuring jug or off the
+    # side of the box, and then stamped onto forty tumblers; a drink poured to
+    # the last millilitre of a number arrived at that way goes on the bar. The
+    # fraction is what nobody wants to think about while entering a crate.
+    #
+    # It has never applied to the vessels on the pumps and does not now: a jug
+    # is filled to its shape's capacity because that is what somebody does with
+    # a jug, and shorting every fill by a tenth would quietly overstate what a
+    # pour costs and understate what is left.
+    'exact_glass_sizes': False,
     # Whether a screen has to be paired before it may pour, read tags, or see
     # how the night is going. Off, because every machine that upgrades into
     # this already has screens it has never been introduced to, and turning it

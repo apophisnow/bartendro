@@ -79,6 +79,9 @@ export type Sound = S["Sound"];
 export type Session = S["Session"];
 export type Device = S["Device"];
 export type Tag = S["Tag"];
+
+/** What the machine is reading tags with, if anything. */
+export type TagReader = S["TagReader"];
 export type DeviceRole = Session["device"];
 export type PairingOffer = S["PairingOffer"];
 

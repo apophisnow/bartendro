@@ -64,6 +64,9 @@ READS = {
     '/ws/status',
     '/ws/styles',
     '/ws/tags',
+    # Says what the machine is reading tags with. Opens nothing and grabs
+    # nothing: the reading thread holds the device, and this only reports.
+    '/ws/tags/reader',
     '/ws/trending',
     '/ws/users',
     '/ws/users/me',
@@ -115,3 +118,28 @@ def test_a_link_cannot_work_the_machine(client, path):
     """Named one by one as well as swept above, because these are the ones it
     was actually possible to do by sending somebody a link."""
     assert client.get(path).status_code == 405
+
+
+def test_nothing_under_ws_is_worth_keeping(client):
+    """These answer questions about what is standing on the machine right now,
+    and every one of them is wrong the moment anybody touches the bar. Without
+    a header a browser has no Last-Modified or ETag to revalidate against and
+    is left to guess -- and guessing wrong looks like a screen that has stopped
+    working, since the write lands and the row above it does not move."""
+    for path in ('/ws/dispensers', '/ws/drinks', '/ws/session'):
+        said = client.get(path)
+        assert said.headers.get('Cache-Control') == 'no-store', path
+
+
+def test_a_stream_that_sets_its_own_keeps_it(client):
+    """setdefault, not assignment: the scan stream asks for no-cache because
+    an event stream has to stay open, and no-store would be a different
+    instruction than the one it chose."""
+    from bartendro import app
+
+    with app.test_request_context('/ws/scans'):
+        said = app.make_response('')
+        said.headers['Cache-Control'] = 'no-cache'
+        said = app.process_response(said)
+
+    assert said.headers['Cache-Control'] == 'no-cache'

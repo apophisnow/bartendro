@@ -141,7 +141,19 @@ BARTENDRO_SCANNER=/dev/input/event3  # or say exactly which, skipping the search
 
 Naming one is how a reader none of the defaults reach gets found; it replaces
 the defaults rather than joining them, so naming yours cannot pick up somebody
-else's. If a tap does nothing at all, the log says which of these happened:
+else's.
+
+Settings -> Tags says which of those happened without going near a terminal:
+the reader it opened and where, or why there is none and what names it looked
+for. It also lists anything reader-shaped that is plugged in *now*, because the
+device is opened once at startup and one plugged in since is not being read
+however plainly it is there -- that pair disagreeing is the state worth saying
+out loud, and it is fixed by a restart. While nothing is being read, the
+switches below it cannot be turned on: they would decide what a tap means on a
+machine where nothing taps. Turning one off is never blocked, so a reader
+unplugged mid-party cannot strand a setting.
+
+If a tap does nothing at all, the log says the same thing:
 
 ```sh
 journalctl -u bartendro -b | grep -i "tag reader"
@@ -154,8 +166,26 @@ lists what is plugged in. A udev rule giving the reader a stable symlink is
 worth it if event numbers move about; permissions are not an issue, since the
 service runs as root for the I²C bus anyway.
 
-A tag may be a glass, a wristband or a bottle, and which one an unknown number
-becomes follows from the bar's switches at Settings -> Tags, which is also the
+The "tap your glass" card over the menu belongs to whichever screen the reader
+is plugged in beside, and two things decide that. With tags off entirely it
+goes: it is a picture of a tag and an instruction to hold one against a reader,
+and on a bar that will not pour without a name it would otherwise sit over the
+menu all evening with no way to obey it. And once the bar has paired a screen
+as a control -- said, in other words, which screen is the machine's own -- only
+that screen shows it. Somebody reading the menu on their phone from across the
+room cannot reach the reader, and a card telling them to tap a glass is noise
+over the only thing they wanted. That screen also stops listening to the
+reader's scans entirely, so one guest tapping a glass at the machine does not
+open a welcome card in another guest's pocket.
+
+A bar that has paired no control screen still shows it everywhere, because
+nothing has told the machine which screen is its own and the tablet at the bar
+is still the tablet at the bar. Pairing one is enough on its own -- the
+"only paired screens may pour" switch is a separate question and need not be
+on.
+
+A tag may be a glass or a wristband, and which one an unknown number becomes
+follows from the bar's switches at Settings -> Tags, which is also the
 list of every number in use. A band identifies and never authorises: it says
 who, the same for a guest and for an administrator, and what follows from that
 belongs to the account. A guest taps one instead of typing their name again;
@@ -283,10 +313,46 @@ exclusive physically and the machine enforces it -- standing a glass on a pump
 takes it out of whoever's hand, and a vessel on a pump cannot be picked up by a
 guest tapping it.
 
+Which of the two pages a vessel is listed on follows from that and nothing
+else. On a pump it is on Dispensers; off one it is on Glassware. So a bar with
+forty tagged tumblers does not read past them to find which jug has run out,
+and the glassware page does not offer to send a reservoir to the sink while a
+pump is drawing from it. A jug lifted off pump 3 to be rinsed does go back to
+the glassware list while it is off, which is a fair description of a jug in the
+sink -- nothing is pouring out of it. The alternative was to remember what it
+last held and keep it beside the pumps, which is a second rule to hold in your
+head and an answer that depends on history rather than on where the thing is
+standing.
+
+The one thing a tap will stop and ask about is a pump nobody has stocked.
+Normally a vessel takes what the pump holds, or tells the pump what it holds if
+it is the half that knows; when neither can answer, the dispensers page asks
+before the tag goes past the reader. A pump set to nothing pours nothing, and a
+jug recorded as holding nothing is worse than no row at all.
+
 One list of shapes serves both: "1 L Mason, 1000 ml, low at 150" said once and
 then stamped onto six jars as their tags are tapped, exactly as "Rocks, 300 ml"
 is stamped onto forty tumblers. Stamped rather than looked up, so re-measuring
 a shape later resizes nothing already entered.
+
+### How much of a glass a drink gets
+
+A shape is measured once -- off a jug, or off the side of the box -- and then
+stamped onto forty tumblers, so the number describes the shape well and any
+particular glass of it only roughly. A drink poured to its last millilitre goes
+on the bar, and what did land in the glass is not the drink anybody chose. So a
+drink is held to a tenth under the stated size, and *Use exact glass sizes*
+under UI and Guest Experience turns that off for a bar that measured its
+glasses rather than its shapes.
+
+The rule is applied once, on the server, where the session is filled in -- so
+the menu, the shots page and the overfill offer all draw against the right
+ceiling without any of them knowing the rule exists.
+
+It has never applied to the vessels on the pumps and does not now. A jug is
+filled to its shape's capacity because that is what filling a jug means, and
+shorting every fill by a tenth would overstate what a pour costs and understate
+what is left.
 
 ### What a fill costs
 
@@ -294,14 +360,62 @@ The retail bottles are not rows anywhere. Price the *ingredient* once on the
 Ingredients page -- `bottle_ml` and `bottle_cost`, "a 1 L carton costs £2.40" --
 and that is the carton.
 
-Then "Filled it" on the pump asks what went in. Three cartons is `3 ×`, and the
-machine multiplies: 3000 ml at £7.20. Every pour out of that jug is costed
-against what went into it rather than against the catalogue, and the pour log
-keeps the snapshot, so re-pricing juice next month does not rewrite what
-tonight cost.
+Then "Fill it up" on the pump fills it, on the press. To the top, with whatever
+that pump holds, at that ingredient's rate -- there is nothing to ask. A vessel
+is filled because somebody has just filled it; what went in is what the pump
+holds; and what it cost is the catalogue's business, a rate per millilitre
+times the amount, worked out at that moment and written down. Every pour out of
+that jug is costed against what went into it rather than against the catalogue,
+and the pour log keeps the snapshot too.
+
+The two things that press does not decide are decided where they belong. What
+a jug holds is changed on the pump, and the vessel standing on it follows.
+What anything costs is changed on the ingredient.
+
+Re-pricing an ingredient is the one place a price is ever said, and it reaches
+the next fill and nothing already standing on a pump. That is what the stamp is
+for: the jug on pump 3 keeps the rate it was filled at until somebody fills it
+again.
+
+Scanning a vessel means the same thing as that button, which is the point of
+both: it has just been filled to the top.
+
+*Partial fill*, the button beside it, is for the jug that only got two of the
+three cartons it would hold. It asks one thing -- how much went in -- and adds
+that to what is already counted, because people know what they poured rather
+than what a jug now contains. Price is not asked there either.
+
+It earns its place because both of the alternatives misreport. Pressing the
+full one over a half-filled jug records two litres that are not there, and the
+low warning then comes two litres late -- that warning being the whole reason
+the machine counts, with the level sensors off. Pressing nothing leaves the
+count where it was, which after the jug ran dry is nearly zero, and a pump
+reading empty drops its ingredient off the menu while two litres of it stand on
+the machine.
+
+Nothing goes in past the brim. A vessel recorded as holding more than it holds
+makes every figure drawn from it wrong -- what is left, how full it reads, what
+a pour out of it costs -- and none of them say why.
 
 A bottle put straight on a pump needs none of that: it is full, at whatever it
 was last priced at, which is one press and nothing typed.
+
+What a fill costs is worked out per millilitre and never taken flat. Half a
+litre out of a 750 ml bottle is two thirds of that bottle's price; a jar that
+holds more than the bottle does costs more than one. Taking the total flat is
+what priced a part fill at a whole bottle and made every drink out of it too
+expensive.
+
+A top-up is the one blend: what is already in there keeps the rate it was
+stamped with, and what is going in gets today's.
+
+A jug nobody has measured takes the catalogue bottle's size as it arrives on
+the pump, the same as one entered by tapping -- one rule for how big the thing
+is, wherever it came from. Where the ingredient has no catalogue bottle either,
+the machine can size neither the jug nor what went into it, so it records no
+fill at all and says so. The pump still pours; a bar that never measures
+anything is the fallback the whole feature rests on. What it will not do is
+report a jug it cannot measure as empty.
 
 How much went in is its own number, and not the vessel's capacity. Three litres
 in a four-litre jug is a fill of 3000; pricing it against 4000 made every drink
@@ -323,6 +437,88 @@ an empty heading reads as a broken screen rather than as a choice.
 
 The drinks themselves stay on the Menu tab -- serving sizes and what a guest may
 choose are worked during a party, and the rest of this is set before one.
+
+### Screens that may not pour
+
+Two rules decide it, both enforced by the server: the screen has to be a
+control rather than a display where pairing is on, and somebody has to be
+logged in where `must_login_to_dispense` is. Staff are past the first of those
+outright -- a password outranks a cookie, and pairing is only ever about the
+screens nobody has logged into.
+
+They are independent, and neither has anything to say about the other: a
+properly paired control tablet with nobody logged in is refused by the second
+rule alone, so the pairing switch changes nothing about it either way.
+
+Where either refuses, the pour buttons are not drawn at all. A button that
+cannot pour is a promise the screen does not keep. The menu is still worth
+reading, so the cards stay and lose only their footer; on the shots page every
+row *is* a button, so that list is replaced by the reason. The reason is said
+once at the top rather than on every card, and it knows whether this bar has a
+tag reader -- telling somebody to tap their glass at a machine with no reader is
+the kind of wrong advice they will actually try.
+
+`frontend/src/lib/pouring.ts` holds the copy of the rule and says which server
+code each half of it mirrors -- if the two ever disagree, the server is right.
+
+### Pairing a tablet
+
+A screen the bar has not been introduced to may read the menu and log in, and
+that is all, once `devices_required` is on. Somebody behind the bar makes a code
+at Settings -> Screens and it is typed in on the tablet, from the menu behind
+the face in the top bar -- "Pair this screen", which asks for no login of its
+own. Being handed the code is the credential, and making somebody log in on the
+screen they are setting up would defeat what pairing is for: the tablet on the
+wall is the one with nobody on it.
+
+The entry is there whether or not the bar is asking screens to pair, because
+turning that on and then finding no way to pair anything is the corner this used
+to have. Once a screen is paired it goes: pairing happens once, and an option
+that can only tell you it has already happened is an option in the way. What
+takes its place is the name it was paired under, small and grey in the corner of
+that menu -- a label for staff standing in front of one of four identical
+tablets, not somewhere to go.
+
+### Running a pump by hand
+
+Forward, Reverse and Stop on each pump of the Dispensers page run the motor for
+as long as somebody holds the button. They are behind a switch at Settings ->
+Maintenance, off by default.
+
+That one pour is the only thing on the page nobody counts. `levels.drew`
+deliberately ignores a hand-run pump, because the machine cannot know how long
+the button was held -- so a bottle emptied this way leaves a count saying it is
+full, and the bar finds out mid-drink. Everything needed during service is
+measured instead: a shot, a test dispense, a fill.
+
+Whether that matters is a fact about the bar rather than about the person, so
+it is a setting rather than a role: the machine that is one person and the one
+they built wants the buttons, and six bartenders on a busy night do not want a
+row of them beside the stocking controls. The server refuses them with the
+switch off as well -- a button nobody can see is not a permission.
+
+*Stop* is never behind it. Turning the switch off while a pump is running would
+otherwise leave a pump running and no way to stop it.
+
+### Everything else, by hand
+
+Settings -> Maintenance: flush the lines, reset the pumps, re-read the levels,
+refresh the lights. These were a row across the top of the Dispensers page,
+which is the page somebody works *during* a party -- so "empty every pump into
+whatever is underneath" sat a thumb's width from "this bottle is full again".
+
+Flushing runs the pumps for ten seconds. That is one move, not a cleaning
+routine: moving the tubes, changing the water and drying the lines are still
+somebody's job, and a guided cycle that walks staff through the whole of it is
+a TODO on that page.
+
+What *Clean Left* and *Clean Right* pick out is an open question, recorded in
+the same TODO. `clean.py` splits the fifteen pumps into two fixed sets by index
+-- `[4..10]` and `[0..3, 11..14]` -- and runs both the same way, so the code
+reads as two groups of pumps; the machine's own naming is said to be about
+which way the motors turn. The index sets are not the halves a row of pumps
+would split into either. The buttons keep the names staff already know until
+somebody settles it against the hardware.
 
 ## The board on the wall
 

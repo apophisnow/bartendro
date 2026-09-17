@@ -35,6 +35,7 @@ import type {
   ContainerDraft,
   ScanResult,
   Tag,
+  TagReader,
   ShotList,
   Sound,
 } from "./types";
@@ -113,6 +114,8 @@ const NOBODY: Session = {
   setup_taken: false,
   // An unreachable machine is not one to claim a standing with.
   device: "",
+  device_name: "",
+  control_paired: false,
   devices_required: false,
   // Nothing to prove and nothing that will ask: a PIN is opt-in, and almost
   // nobody sets one.
@@ -373,6 +376,19 @@ export async function listTags(): Promise<Tag[]> {
 }
 
 /**
+ * What this machine is reading tags with, if anything.
+ *
+ * The usual failure is silent and the usual cause is a name: a reader is a
+ * keyboard as far as the machine is concerned, and it is found among the input
+ * devices by what it calls itself.
+ */
+export async function fetchTagReader(): Promise<TagReader> {
+  const res = await fetch(`${API_BASE}/ws/tags/reader`);
+  if (!res.ok) throw new Error(await explain(res, `Could not ask about the reader: ${res.status}`));
+  return res.json();
+}
+
+/**
  * Put a wristband on somebody, on their behalf.
  *
  * A band identifies and never authorises -- it says who, and what follows from
@@ -509,7 +525,7 @@ export async function setGlassService(
 
 // --- the vessels on the pumps ---
 
-/** Every vessel the bar still uses, on a pump or on the shelf. */
+/** Every vessel standing on a pump. The glassware page has the rest. */
 export async function listContainers(): Promise<Container[]> {
   const res = await fetch(`${API_BASE}/ws/containers`);
   if (!res.ok) throw new Error(await explain(res, `Could not read the bottles: ${res.status}`));
@@ -523,12 +539,19 @@ export async function listContainers(): Promise<Container[]> {
  * everyday act -- the same jug comes back to the same pump all night. A tag
  * the machine has never seen becomes a vessel holding whatever that pump
  * holds, so stocking is one tap rather than a form.
+ *
+ * `ingredient_id` is for the pump that holds nothing yet, where there is
+ * nothing to inherit and the machine would otherwise refuse the tap.
  */
-export async function scanContainer(nfc_uid: string, dispenser_id = 0): Promise<ScanResult> {
+export async function scanContainer(
+  nfc_uid: string,
+  dispenser_id = 0,
+  ingredient_id = 0
+): Promise<ScanResult> {
   const res = await fetch(`${API_BASE}/ws/containers/scan`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ nfc_uid, dispenser_id }),
+    body: JSON.stringify({ nfc_uid, dispenser_id, ingredient_id }),
   });
   if (!res.ok) throw new Error(await explain(res, `Could not stock it: ${res.status}`));
   return res.json();

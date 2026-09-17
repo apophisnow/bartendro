@@ -13,7 +13,7 @@ refill is written down, and the pump goes back into service.
 """
 import pytest
 
-from bartendro import app, db
+from bartendro import app, db, levels
 from bartendro.model.glass import Glass
 from bartendro.model.refill import Refill
 from bartendro.model.dispenser import Dispenser
@@ -28,7 +28,6 @@ def bar(tree, options):
     options.nfc_enabled = True
     options.nfc_glasses = True
     options.nfc_wristbands = False
-    options.nfc_containers = True
     options.guests_may_add_glasses = True
 
     for number, ingredient_id in ((1, 3), (2, 11), (3, 4)):
@@ -45,11 +44,25 @@ def bar(tree, options):
     return tree
 
 
-def scan(bar, uid, dispenser_id=0):
+def scan(bar, uid, dispenser_id=0, ingredient_id=0):
     body = {'nfc_uid': uid}
     if dispenser_id:
         body['dispenser_id'] = dispenser_id
+    if ingredient_id:
+        body['ingredient_id'] = ingredient_id
     return bar.post('/ws/containers/scan', json=body)
+
+
+def unstock(number):
+    """A pump nobody has said what to put on, which is how one leaves the
+    factory and how the machine in the corner of a new bar starts out.
+
+    Zero rather than null: the column is not nullable, and every reader of it
+    treats a falsy value the same way.
+    """
+    blank = pump(number)
+    blank.ingredient_id = 0
+    db.session.commit()
 
 
 def vessels(bar):
@@ -116,14 +129,82 @@ def test_a_refill_is_written_down(bar):
 
 
 def test_the_refill_keeps_what_was_true_at_the_time(bar):
-    """A bottle re-priced next month must not rewrite what this one cost."""
+    """A bottle re-priced next month must not rewrite what this one cost. The
+    rate is worked out at the moment of filling and written down, so the row
+    from before the re-price keeps the old one and the row after gets the
+    new."""
     scan(bar, '04A1', dispenser_id=1)
-    [vessel] = vessels(bar)
-    bar.post('/ws/containers/%d' % vessel['id'], json={'cost': 45})
+
+    db.session.get(Ingredient, 3).bottle_cost = 45
+    db.session.commit()
     scan(bar, '04A1')
 
     assert [r.cost for r in db.session.query(Refill).order_by(Refill.id)] \
         == [30, 45]
+
+
+# --- a pump nobody has stocked yet --------------------------------------------
+
+def test_standing_a_new_bottle_on_an_unstocked_pump_asks_what_is_in_it(bar):
+    """Neither half knows. Refused rather than recorded as a jug of nothing,
+    which would leave a pump that pours nothing and a row saying so."""
+    unstock(2)
+
+    refused = scan(bar, '04A1', dispenser_id=2)
+    assert refused.status_code == 400
+    assert 'pump 2' in refused.get_data(as_text=True)
+
+
+def test_and_nothing_is_written_on_the_way_to_refusing(bar):
+    """A vessel entered and then rejected is a row somebody has to go and
+    find, which is why the question is asked before anything is created."""
+    unstock(2)
+    scan(bar, '04A1', dispenser_id=2)
+
+    assert db.session.query(Glass).count() == 0
+
+
+def test_saying_what_is_going_on_it_stocks_the_pump(bar):
+    unstock(2)
+
+    res = scan(bar, '04A1', dispenser_id=2, ingredient_id=3)
+    assert res.status_code == 200, res.get_data(as_text=True)
+    assert pump(2).ingredient_id == 3
+    assert res.get_json()['container']['ingredient_name'] == 'Eagle Rare'
+
+
+def test_a_bottle_that_knows_what_it_holds_is_not_asked(bar):
+    """The vessel is what tells the pump. The question only arises when
+    neither side can answer it."""
+    scan(bar, '04A1', dispenser_id=1)
+    unstock(2)
+
+    assert scan(bar, '04A1', dispenser_id=2).status_code == 200
+    assert pump(2).ingredient_id == 3
+
+
+def test_being_told_outright_beats_what_the_bottle_last_held(bar):
+    """Somebody standing at the pump has just looked at the thing in their
+    hand, which is better evidence than a row written last week."""
+    scan(bar, '04A1', dispenser_id=1)
+    unstock(2)
+
+    scan(bar, '04A1', dispenser_id=2, ingredient_id=11)
+    assert pump(2).ingredient_id == 11
+    assert vessels(bar)[0]['ingredient_id'] == 11
+
+
+def test_an_ingredient_that_does_not_exist_is_refused(bar):
+    unstock(2)
+    assert scan(bar, '04A1', dispenser_id=2,
+                ingredient_id=9999).status_code == 400
+
+
+def test_filling_one_up_where_it_stands_never_asks(bar):
+    """Nothing is moving and nothing is being decided: the pump already holds
+    what it holds."""
+    scan(bar, '04A1', dispenser_id=1)
+    assert scan(bar, '04A1').status_code == 200
 
 
 # --- the everyday case: the same jug comes back -------------------------------
@@ -290,8 +371,10 @@ def test_a_refill_can_be_said_from_the_list_too(bar):
 #
 # The retail bottles are not rows anywhere. This bar puts tags on its jugs and
 # not on its cartons, so what a carton is, is the ingredient's `bottle_ml` and
-# `bottle_cost` -- and three of them is a multiplication the screen does before
-# the machine hears about it. What arrives here is a volume and a price.
+# `bottle_cost`. What arrives here is a volume and nothing else: the price is
+# that rate times that volume, worked out here and stamped on.
+#
+# Eagle Rare is 750 ml at 30 throughout, which is 0.04 a millilitre.
 
 def fill(bar, vessel_id, **body):
     return bar.post('/ws/containers/%d/refill' % vessel_id, json=body)
@@ -306,19 +389,20 @@ def a_jug(bar, capacity=4000):
     return vessel['id']
 
 
-def test_three_cartons_into_a_jug_cost_what_three_cartons_cost(bar):
+def test_a_part_fill_is_priced_by_what_went_in(bar):
     """The case the whole thing is for. Three litres in a four-litre jug is a
-    fill of 3000, and pricing it against 4000 makes every drink out of it a
-    quarter too cheap."""
+    fill of 3000, priced against 3000 -- against 4000 makes every drink out of
+    it a quarter too cheap, and against a bottle makes it wrong the other
+    way."""
     jug = a_jug(bar)
 
-    res = fill(bar, jug, volume_ml=3000, cost=7.20)
+    res = fill(bar, jug, volume_ml=3000)
     assert res.status_code == 200
 
     body = res.get_json()
     assert (body['remaining_ml'], body['filled_ml']) == (3000, 3000)
-    assert body['cost'] == pytest.approx(7.20)
-    assert db.session.get(Glass, jug).cost_per_ml == pytest.approx(7.20 / 3000)
+    assert body['cost'] == pytest.approx(120)
+    assert db.session.get(Glass, jug).cost_per_ml == pytest.approx(0.04)
 
 
 def test_a_fill_that_says_nothing_fills_it_to_the_top(bar):
@@ -330,28 +414,36 @@ def test_a_fill_that_says_nothing_fills_it_to_the_top(bar):
     body = fill(bar, jug).get_json()
     assert body['remaining_ml'] == 4000
     assert body['filled_ml'] == 4000
+    assert body['cost'] == pytest.approx(160)
 
 
 def test_topping_up_adds_to_what_is_in_it(bar):
     """A jug with a litre left and another carton going in holds two litres
     and is worth what both cost."""
     jug = a_jug(bar)
-    fill(bar, jug, volume_ml=1000, cost=2.40)
+    fill(bar, jug, volume_ml=1000)
 
-    body = fill(bar, jug, volume_ml=1000, cost=2.40, top_up=True).get_json()
+    body = fill(bar, jug, volume_ml=1000, top_up=True).get_json()
     assert body['remaining_ml'] == pytest.approx(2000)
-    assert body['cost'] == pytest.approx(4.80)
-    assert db.session.get(Glass, jug).cost_per_ml == pytest.approx(2.40 / 1000)
+    assert body['cost'] == pytest.approx(80)
+    assert db.session.get(Glass, jug).cost_per_ml == pytest.approx(0.04)
 
 
 def test_topping_up_blends_two_prices(bar):
-    """Cheap juice on top of dear juice is worth the sum, not either."""
+    """Dear juice on top of cheap juice is worth the sum, not either -- and the
+    only way the two differ now is the catalogue moving between the fills,
+    which is exactly what the stamped rate is there to survive."""
     jug = a_jug(bar)
-    fill(bar, jug, volume_ml=1000, cost=10.0)
+    fill(bar, jug, volume_ml=1000)
 
-    body = fill(bar, jug, volume_ml=1000, cost=2.0, top_up=True).get_json()
-    assert body['cost'] == pytest.approx(12.0)
-    assert db.session.get(Glass, jug).cost_per_ml == pytest.approx(12.0 / 2000)
+    db.session.get(Ingredient, 3).bottle_cost = 60
+    db.session.commit()
+
+    body = fill(bar, jug, volume_ml=1000, top_up=True).get_json()
+    # The litre already in it keeps the 0.04 it went in at; the new one is
+    # priced at today's 0.08.
+    assert body['cost'] == pytest.approx(120)
+    assert db.session.get(Glass, jug).cost_per_ml == pytest.approx(0.06)
 
 
 def test_topping_up_an_empty_jug_is_just_a_fill(bar):
@@ -361,9 +453,9 @@ def test_topping_up_an_empty_jug_is_just_a_fill(bar):
     db.session.get(Glass, jug).remaining_ml = 0
     db.session.commit()
 
-    body = fill(bar, jug, volume_ml=1000, cost=2.40, top_up=True).get_json()
+    body = fill(bar, jug, volume_ml=1000, top_up=True).get_json()
     assert body['remaining_ml'] == pytest.approx(1000)
-    assert body['cost'] == pytest.approx(2.40)
+    assert body['cost'] == pytest.approx(40)
 
 
 def test_topping_up_counts_what_was_already_in_it(bar):
@@ -371,15 +463,17 @@ def test_topping_up_counts_what_was_already_in_it(bar):
     starts with the 750 ml the catalogue says a bottle of Eagle Rare is."""
     jug = a_jug(bar)
 
-    body = fill(bar, jug, volume_ml=1000, cost=2.40, top_up=True).get_json()
+    body = fill(bar, jug, volume_ml=1000, top_up=True).get_json()
     assert body['remaining_ml'] == pytest.approx(1750)
+    # 750 at the rate it went in at, plus a litre at today's.
+    assert body['cost'] == pytest.approx(70)
 
 
 def test_a_fill_can_repurpose_a_jug(bar):
     """Orange juice out, lemonade in. The vessel is the same vessel."""
     jug = a_jug(bar)
 
-    body = fill(bar, jug, volume_ml=1000, cost=2.0, ingredient_id=11).get_json()
+    body = fill(bar, jug, volume_ml=1000, ingredient_id=11).get_json()
     assert body['ingredient_id'] == 11
     assert pump(1).ingredient_id == 3, "the pump is told separately, by a scan"
 
@@ -389,14 +483,62 @@ def test_a_fill_keeps_what_it_held_unless_told(bar):
     jug = a_jug(bar)
     before = vessels(bar)[0]['ingredient_id']
 
-    assert fill(bar, jug, volume_ml=500,
-                cost=1.0).get_json()['ingredient_id'] == before
+    assert fill(bar, jug, volume_ml=500).get_json()['ingredient_id'] == before
 
 
 def test_a_negative_fill_is_refused(bar):
     jug = a_jug(bar)
-    assert fill(bar, jug, volume_ml=-100, cost=1).status_code == 400
-    assert fill(bar, jug, volume_ml=100, cost=-1).status_code == 400
+    assert fill(bar, jug, volume_ml=-100).status_code == 400
+
+
+# --- nothing goes in past the brim -------------------------------------------
+#
+# A jug recorded as holding more than it holds makes every figure drawn from it
+# wrong -- what is left, how full it reads, what a pour out of it costs -- and
+# none of them say why.
+
+def test_more_than_it_holds_is_refused(bar):
+    jug = a_jug(bar)
+    refused = fill(bar, jug, volume_ml=5000)
+
+    assert refused.status_code == 400
+    said = refused.get_data(as_text=True)
+    assert '5000' in said and '4000' in said
+
+
+def test_exactly_what_it_holds_is_fine(bar):
+    """The brim is what the jug is for."""
+    jug = a_jug(bar)
+    assert fill(bar, jug, volume_ml=4000).status_code == 200
+
+
+def test_topping_up_past_the_brim_is_refused(bar):
+    """The jug already has the 750 a bottle of Eagle Rare put in it."""
+    jug = a_jug(bar)
+    refused = fill(bar, jug, volume_ml=3500, top_up=True)
+
+    assert refused.status_code == 400
+    assert '750' in refused.get_data(as_text=True), "what is already in it"
+
+
+def test_topping_up_without_saying_how_much_fills_the_room_left(bar):
+    """To the top, which is the capacity less what is in it -- not a capacity
+    poured on top of it."""
+    jug = a_jug(bar)
+
+    body = fill(bar, jug, top_up=True).get_json()
+    assert body['remaining_ml'] == pytest.approx(4000)
+    assert body['filled_ml'] == pytest.approx(4000)
+
+
+def test_a_vessel_nobody_measured_has_no_brim_to_pass(bar):
+    """Same fallback as everything else here: no size means no ceiling."""
+    db.session.add(Glass('04B9', 'unmeasured', 0, 0))
+    db.session.commit()
+    [row] = [g for g in db.session.query(Glass).all()
+             if g.label == 'unmeasured']
+
+    assert fill(bar, row.id, volume_ml=9000).status_code == 200
 
 
 def test_the_list_says_when_each_was_last_filled(bar):
@@ -437,8 +579,12 @@ def test_a_retired_bottle_is_not_a_bottle_at_the_reader(bar):
 
 # --- the switch ---------------------------------------------------------------
 
-def test_a_bar_that_does_not_tag_its_bottles_is_not_offered_this(bar, options):
-    options.nfc_containers = False
+def test_a_bar_that_does_not_tag_its_glassware_is_not_offered_this(bar, options):
+    """One switch, not two. A vessel on a pump is a glass with a tube in it,
+    entered and shaped through the machinery the glassware page already uses,
+    so asking a bar to turn on two things to get one was asking it to
+    understand the table layout."""
+    options.nfc_glasses = False
     assert scan(bar, '04A1', dispenser_id=1).status_code == 403
 
 
@@ -452,7 +598,7 @@ def test_a_bottle_already_entered_still_reads_as_one(bar, options):
     machine forgets what a number already means. Saying "unknown" would invite
     a guest at the menu to enter somebody's gin as a glass."""
     scan(bar, '04A1', dispenser_id=1)
-    options.nfc_containers = False
+    options.nfc_glasses = False
 
     assert bar.post('/ws/scan',
                     json={'nfc_uid': '04A1'}).get_json()['status'] == 'container'
@@ -519,3 +665,299 @@ def test_a_bar_that_tags_nothing_is_unchanged(bar):
     nullable: no vessels means no second query and nothing new on the wire."""
     assert [row['container'] for row in
             bar.get('/ws/dispensers').get_json()] == [None, None, None]
+
+
+# --- which of the two pages a vessel belongs on -------------------------------
+#
+# One table holds the glasses and the vessels both, so each page has to say
+# which half of it it means. Where the thing is standing is the whole of the
+# rule: on a pump it is the bar's, and off one it is a glass.
+
+def test_a_glass_nobody_has_stood_on_a_pump_is_not_listed_with_the_bottles(bar):
+    """A bar with forty tagged tumblers should not read past them to find
+    which jug has run out."""
+    db.session.add(Glass('04B0', 'seven', 300, 0))
+    db.session.commit()
+    scan(bar, '04A1', dispenser_id=1)
+
+    assert [v['nfc_uid'] for v in vessels(bar)] == ['04A1']
+
+
+def test_a_vessel_on_a_pump_is_not_listed_with_the_glasses(bar):
+    """And the other way, or the glassware page offers to send the jug of
+    orange juice to the sink while a pump is drawing from it."""
+    scan(bar, '04A1', dispenser_id=1)
+
+    assert bar.get('/ws/glasses').get_json() == []
+
+
+def test_a_jug_taken_off_its_pump_goes_back_to_the_glassware_page(bar):
+    """Where it is standing, not what it once held. A jug nothing is drawing
+    from is a vessel on a shelf, and the glassware page is the one with
+    somewhere to put it."""
+    scan(bar, '04A1', dispenser_id=1)
+    hold = pump(1)
+    hold.glass_id = None
+    db.session.commit()
+
+    assert vessels(bar) == []
+    assert [g['nfc_uid'] for g in bar.get('/ws/glasses').get_json()] == ['04A1']
+
+
+def test_a_shape_used_for_both_counts_its_halves_apart(bar):
+    """A mason jar is a glass when somebody drinks out of it. The glassware
+    page's total is what that page can show, so the one on pump 1 is not in
+    it -- otherwise the shape reads two and lists one."""
+    kind = bar.post('/ws/glass-types',
+                    json={'name': 'Mason', 'capacity_ml': 1000}).get_json()
+    db.session.add(Glass('04B0', 'one', 1000, 0, type_id=kind['id']))
+    db.session.add(Glass('04B1', 'two', 1000, 0, type_id=kind['id']))
+    db.session.commit()
+    scan(bar, '04B1', dispenser_id=1)
+
+    [shape] = bar.get('/ws/glass-types').get_json()['types']
+    assert (shape['on_shelf'], shape['on_pump'], shape['total']) == (1, 1, 1)
+
+
+# --- a jug nobody had measured yet --------------------------------------------
+#
+# The bug this section is about: a jar entered on the glassware page with no
+# size, stood on a pump, and given a shape afterwards. It read "0 of 828 ml,
+# filled just now" over a jug somebody had just filled to the top.
+
+def test_standing_an_unmeasured_vessel_on_a_pump_sizes_it(bar):
+    """One rule for how big the thing is, wherever it came from. The tap that
+    enters a new vessel takes the catalogue bottle's size; one that was already
+    a glass gets the same, or the fill below puts nothing into it."""
+    db.session.add(Glass('04B0', 'the jar', 0, 0))
+    db.session.commit()
+
+    scan(bar, '04B0', dispenser_id=1)
+
+    [vessel] = [v for v in vessels(bar) if v['label'] == 'the jar']
+    assert (vessel['capacity_ml'], vessel['remaining_ml']) == (750, 750)
+
+
+def test_and_prices_it_the_same_way(bar):
+    db.session.add(Glass('04B0', 'the jar', 0, 0))
+    db.session.commit()
+
+    scan(bar, '04B0', dispenser_id=1)
+
+    assert vessels(bar)[0]['cost'] == 30
+
+
+def test_a_vessel_that_has_a_size_keeps_it(bar):
+    """Somebody measured this one. The catalogue is a fallback, not an
+    opinion."""
+    db.session.add(Glass('04B0', 'the jar', 2000, 0))
+    db.session.commit()
+
+    scan(bar, '04B0', dispenser_id=1)
+
+    [vessel] = vessels(bar)
+    assert (vessel['capacity_ml'], vessel['remaining_ml']) == (2000, 2000)
+
+
+def test_nothing_measurable_going_in_is_not_written_down_as_a_fill(bar):
+    """A jug the machine can size neither from nor for. It goes on the pump
+    and the pump goes back into service, but nothing says a fill happened --
+    "filled just now" over a vessel holding an unknown amount of an unknown
+    size is the sentence that started all this."""
+    # Pump 2's ingredient has no catalogue bottle, so there is nothing to take
+    # a size from.
+    db.session.add(Glass('04B0', 'the jar', 0, 0))
+    db.session.commit()
+
+    assert scan(bar, '04B0', dispenser_id=2).status_code == 200
+
+    assert db.session.query(Refill).count() == 0
+    [vessel] = vessels(bar)
+    assert vessel['filled_at'] == 0
+    # And it is on the pump regardless: the bar goes on pouring from a bottle
+    # nobody has measured, which is the fallback the whole feature rests on.
+    assert vessel['dispenser_id'] == 2
+    assert pump(2).level_state == 1
+
+
+def test_an_ordinary_fill_is_still_written_down(bar):
+    scan(bar, '04A1', dispenser_id=1)
+    assert db.session.query(Refill).count() == 1
+
+
+def test_a_fill_of_nothing_written_before_the_fix_does_not_count(bar):
+    """The rows already in somebody's database. Not deleted -- a refill is
+    history and history is not rewritten -- but not read as a fill either."""
+    db.session.add(Glass('04B0', 'the jar', 0, 0))
+    db.session.commit()
+    [jar] = [g for g in db.session.query(Glass).all() if g.label == 'the jar']
+    db.session.add(Refill(glass_id=jar.id, dispenser_id=2, ingredient_id=None,
+                          volume_ml=0, capacity_ml=0, cost=0, at=1000,
+                          by_user_id=None))
+    db.session.commit()
+
+    scan(bar, '04B0', dispenser_id=2)
+
+    [vessel] = vessels(bar)
+    assert vessel['filled_at'] == 0
+
+
+def test_a_vessel_on_a_pump_is_filled_to_its_whole_size(bar, options):
+    """The headroom a drinking glass gets is not a thing a jug gets. Filling a
+    jug to its capacity is what filling a jug means, and shorting every fill by
+    a tenth would overstate what a pour costs and understate what is left."""
+    db.session.add(Glass('04B0', 'the jar', 1000, 0))
+    db.session.commit()
+
+    scan(bar, '04B0', dispenser_id=1)
+
+    [vessel] = [v for v in vessels(bar) if v['label'] == 'the jar']
+    assert (vessel['capacity_ml'], vessel['remaining_ml']) == (1000, 1000)
+    assert vessel['filled_ml'] == 1000
+
+
+# --- what a part fill costs ---------------------------------------------------
+#
+# A vessel is not a bottle. The price used to be taken flat -- the whole
+# bottle's, whatever went in -- which was right only when the jug and the
+# bottle happened to be the same size, and made every drink out of anything
+# else wrong in whichever direction the sizes differed.
+
+def test_half_a_bottle_costs_half_the_bottle(bar):
+    """Eagle Rare is 750 ml at 30. Pouring 375 of it into a jug is 15."""
+    scan(bar, '04A1', dispenser_id=1)
+    [vessel] = vessels(bar)
+
+    bar.post('/ws/containers/%d/refill' % vessel['id'],
+             json={'volume_ml': 375})
+
+    assert vessels(bar)[0]['cost'] == 15
+
+
+def test_a_jug_bigger_than_the_bottle_costs_more_than_one(bar):
+    """Two litres of a 750 ml bottle is two and two thirds of them."""
+    db.session.add(Glass('04B0', 'the jug', 2000, 0))
+    db.session.commit()
+    scan(bar, '04B0', dispenser_id=1)
+
+    [vessel] = [v for v in vessels(bar) if v['label'] == 'the jug']
+    assert vessel['capacity_ml'] == 2000
+    assert vessel['cost'] == pytest.approx(80)
+
+
+def test_a_full_bottle_still_costs_a_bottle(bar):
+    """The one case the flat price was right about, and it stays right."""
+    scan(bar, '04A1', dispenser_id=1)
+    assert vessels(bar)[0]['cost'] == 30
+
+
+def test_a_price_cannot_be_typed_onto_a_vessel(bar):
+    """One place a price is ever said, and it is the ingredient. A cost on the
+    vessel was how a whole bottle's price got attached to half a bottle's
+    worth, and there is no reading of it that a rate does not do better."""
+    scan(bar, '04A1', dispenser_id=1)
+    [vessel] = vessels(bar)
+
+    bar.post('/ws/containers/%d' % vessel['id'], json={'cost': 45})
+
+    assert vessels(bar)[0]['cost'] == 30
+
+
+def test_re_pricing_the_ingredient_reaches_the_next_fill_and_no_further(bar):
+    """The stamp is the whole mechanism: what is standing on a pump tonight
+    keeps the rate it was filled at."""
+    scan(bar, '04A1', dispenser_id=1)
+    [vessel] = vessels(bar)
+    assert vessel['cost'] == 30
+
+    db.session.get(Ingredient, 3).bottle_cost = 60
+    db.session.commit()
+
+    assert vessels(bar)[0]['cost'] == 30, "still what it was filled at"
+    scan(bar, '04A1')
+    assert vessels(bar)[0]['cost'] == 60, "and the next fill is today's"
+
+
+def test_an_unpriced_ingredient_still_fills_for_nothing(bar):
+    """Pump 2's ingredient has no catalogue bottle. Nothing to divide, so the
+    fill goes in unpriced rather than guessed at."""
+    db.session.add(Glass('04B0', 'the jug', 1000, 0))
+    db.session.commit()
+    scan(bar, '04B0', dispenser_id=2)
+
+    [vessel] = [v for v in vessels(bar) if v['label'] == 'the jug']
+    assert vessel['cost'] == 0
+
+
+def test_changing_what_a_pump_holds_changes_what_its_vessel_holds(bar):
+    """The jug is repurposed by saying so on the pump, which is the only place
+    it is said now. The two disagreeing would price the next fill at what the
+    jug used to hold and count the levels for the wrong thing."""
+    scan(bar, '04A1', dispenser_id=1)
+
+    bar.post('/ws/dispensers/save', json=[{'id': 1, 'ingredient_id': 11}])
+
+    assert vessels(bar)[0]['ingredient_id'] == 11
+
+
+def test_and_the_next_fill_is_priced_at_the_new_one(bar):
+    """Which is the point: Eagle Rare is 750 at 30, and pump 2's ingredient
+    has no catalogue bottle at all, so repurposing to it fills for nothing
+    rather than for Eagle Rare's money."""
+    scan(bar, '04A1', dispenser_id=1)
+    bar.post('/ws/dispensers/save', json=[{'id': 1, 'ingredient_id': 11}])
+
+    [vessel] = vessels(bar)
+    bar.post('/ws/containers/%d/refill' % vessel['id'], json={})
+
+    assert vessels(bar)[0]['cost'] == 0
+
+
+# --- the partial fill ---------------------------------------------------------
+#
+# The button beside the full one, for the time there was only two litres of
+# juice for a four-litre jug. What it sends is a volume and `top_up`, because
+# people know what they poured rather than what a jug now contains.
+
+def test_a_partial_fill_adds_to_what_is_counted(bar):
+    """The jug starts with the 750 a bottle of Eagle Rare put in it."""
+    jug = a_jug(bar)
+
+    body = fill(bar, jug, volume_ml=2000, top_up=True).get_json()
+
+    assert body['remaining_ml'] == pytest.approx(2750)
+    assert body['filled_ml'] == pytest.approx(2750)
+
+
+def test_and_leaves_the_pump_readable_rather_than_empty(bar, options):
+    """The case it exists for. A jug poured into and not declared reads as
+    whatever was left -- near nothing, once it has run dry -- and a pump
+    reading empty takes its ingredient off the menu while two litres of it are
+    standing on the machine.
+
+    Sensors off, which is the configuration the count exists for: with them on
+    the hardware is asked and none of this is consulted."""
+    options.use_liquid_level_sensors = False
+    jug = a_jug(bar)
+    db.session.get(Glass, jug).remaining_ml = 0
+    db.session.commit()
+    assert levels.state_of(pump(1)) == levels.LEVEL_OUT
+
+    fill(bar, jug, volume_ml=2000, top_up=True)
+
+    assert levels.state_of(pump(1)) == levels.LEVEL_OK
+
+
+def test_a_partial_fill_is_priced_as_a_part(bar):
+    """Not a bottle, and not a jugful. Two litres at Eagle Rare's 0.04, plus
+    the 750 already in it at the rate it went in at."""
+    jug = a_jug(bar)
+
+    body = fill(bar, jug, volume_ml=2000, top_up=True).get_json()
+
+    assert body['cost'] == pytest.approx(80 + 30)
+
+
+def test_a_partial_fill_cannot_go_past_the_brim(bar):
+    jug = a_jug(bar)
+    assert fill(bar, jug, volume_ml=3500, top_up=True).status_code == 400

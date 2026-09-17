@@ -66,3 +66,73 @@ def test_two_dispensers_may_hold_the_same_bottle(stocked):
     stocked.post('/ws/dispensers/save', json=[{"id": 1, "ingredient_id": 11}])
     assert loaded() == {1: 11, 2: 11, 3: 4}
     assert sorted(_dispenser_map()) == [4, 11]
+
+
+class HandStub:
+    """A driver that records what it was told and claims no hardware.
+
+    Only the three calls running a pump by hand makes. Enough to get past the
+    driver and see what the endpoint decided, which is the part under test.
+    """
+
+    def __init__(self):
+        self.said = []
+
+    def set_motor_direction(self, index, direction):
+        self.said.append(('direction', index, direction))
+        return True
+
+    def start(self, index):
+        self.said.append(('start', index))
+        return True
+
+    def stop(self, index):
+        self.said.append(('stop', index))
+        return True
+
+
+@pytest.fixture
+def hands(stocked, monkeypatch):
+    """The same bar with a driver that answers."""
+    from bartendro import app
+
+    monkeypatch.setattr(app, 'driver', HandStub(), raising=False)
+    return stocked
+
+
+# --- running a pump by hand ---------------------------------------------------
+#
+# The one pour on that page nobody counts: `drew` ignores a hand-run pump,
+# because the machine cannot know how long the button was held. So a bottle
+# emptied this way leaves a count saying it is full, and it is behind a switch.
+
+def test_running_a_pump_by_hand_is_off_by_default(stocked):
+    assert stocked.post('/ws/dispenser/1/on').status_code == 403
+    assert stocked.post('/ws/dispenser/1/on/reverse').status_code == 403
+
+
+def test_the_switch_is_what_opens_it(hands, options):
+    """Enforced here and not only hidden on the screen: a button nobody can
+    see is not a permission."""
+    options.manual_pump_control = True
+
+    assert hands.post('/ws/dispenser/1/on').status_code == 200
+    assert hands.post('/ws/dispenser/1/on/reverse').status_code == 200
+
+
+def test_stopping_one_is_never_refused(hands, options):
+    """Whatever the switch says. Turning it off while a pump is running would
+    otherwise leave a pump running and no way to stop it, and there is no
+    reading of the setting under which that is what somebody meant."""
+    options.manual_pump_control = True
+    hands.post('/ws/dispenser/1/on')
+    options.manual_pump_control = False
+
+    assert hands.post('/ws/dispenser/1/off').status_code == 200
+
+
+def test_the_measured_ones_are_not_behind_it(hands):
+    """A test dispense knows its millilitres, so it is counted -- and stays
+    available to whoever is working the bar. It is not refused with the switch
+    off, which is the whole distinction."""
+    assert hands.post('/ws/dispenser/1/test').status_code != 403

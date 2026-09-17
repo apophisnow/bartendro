@@ -110,19 +110,45 @@ def test_the_refusal_says_both_numbers(bar):
     message = pour(bar, eagle=200, titos=150).get_data(as_text=True)
 
     assert '350' in message, "what was asked for"
-    assert '250' in message, "what it would have gone into"
+    assert '225' in message, "what it would have gone into"
 
 
 def test_a_drink_that_fits_is_poured(bar):
     pick_up(bar, SMALL)
-    assert pour(bar, eagle=150, titos=100).status_code == 200
+    assert pour(bar, eagle=120, titos=80).status_code == 200
     assert len(bar.poured) == 1
 
 
-def test_filling_it_to_the_brim_is_not_overfilling_it(bar):
-    """250 into a 250 is exactly what the glass is for."""
+# --- how much of a glass a drink may have ------------------------------------
+#
+# A shape is measured once, off a jug or off the side of the box, and then
+# stamped onto forty tumblers. So the number describes the shape well and any
+# particular glass of it only roughly, and a drink poured to the last
+# millilitre of it goes on the bar. A tenth is held back unless the bar says
+# otherwise. Never on the pumps' own vessels: filling a jug to its capacity is
+# what filling a jug means.
+
+def test_a_glass_does_not_take_the_whole_of_what_it_holds(bar):
+    """250 into a 250 is what the glass is for and not what a drink is for."""
     pick_up(bar, SMALL)
+    assert pour(bar, eagle=150, titos=100).status_code == 400
+
+
+def test_unless_the_bar_says_its_sizes_are_exact(bar, options):
+    """Somebody who measured the glass rather than the shape gets the number
+    they typed."""
+    options.exact_glass_sizes = True
+    pick_up(bar, SMALL)
+
     assert pour(bar, eagle=150, titos=100).status_code == 200
+
+
+def test_the_ceiling_is_floored_rather_than_rounded(bar, options):
+    """Under the glass, never a millilitre over it: 225 of a 250, and the one
+    that is a millilitre more is refused."""
+    pick_up(bar, SMALL)
+    assert pour(bar, eagle=125, titos=100).status_code == 200
+    assert pour(bar, eagle=126, titos=100).status_code == 400
 
 
 # --- when there is no ceiling ------------------------------------------------
@@ -160,7 +186,16 @@ def test_the_session_carries_the_capacity(bar):
     pick_up(bar, SMALL)
     session = bar.client.get('/ws/session').get_json()
 
-    assert session['glass_capacity_ml'] == 250
+    # What it will take rather than what it holds, so every screen drawing
+    # against this inherits the rule without knowing it.
+    assert session['glass_capacity_ml'] == 225
+
+
+def test_the_session_says_the_whole_glass_where_sizes_are_exact(bar, options):
+    options.exact_glass_sizes = True
+    pick_up(bar, SMALL)
+
+    assert bar.client.get('/ws/session').get_json()['glass_capacity_ml'] == 250
 
 
 def test_an_unmeasured_glass_reads_as_no_ceiling(bar):

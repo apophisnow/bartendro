@@ -47,7 +47,8 @@ from bartendro.schema import (Ok, Glass as GlassOut, GlassClaim, GlassDraft,
                               PinLogin, BandEnrolment, Tag as TagOut, TagList,
                               ScanRequest, ScanResult, UserAccount,
                               GlassType as GlassTypeOut, GlassTypeDraft,
-                              GlassTypeList, ServiceScan)
+                              GlassTypeList, ServiceScan, TagReader,
+                              TagReaderDevice)
 from bartendro.spec import api
 from bartendro.view.ws.misc import session_for
 
@@ -161,6 +162,42 @@ def glass_with_tag(uid, in_service_only=False):
     return glass
 
 
+#: How much of a glass a drink may fill, where the bar has not said its shapes
+#: are exact.
+#:
+#: A shape is measured once -- off a jug, or off the side of the box -- and
+#: then stamped onto forty tumblers, so the number is a good description of the
+#: glass and a poor description of any particular one of them. A drink poured
+#: to the last millilitre of a number arrived at that way goes on the bar, and
+#: the part that lands in the glass is not the drink anybody chose.
+#:
+#: A tenth, because it is enough to cover the difference between a shape and
+#: the glass in somebody's hand and small enough that nobody re-enters their
+#: glassware to get a drink out of it. Somebody who did measure exactly turns
+#: `exact_glass_sizes` on and gets the number they typed.
+POUR_HEADROOM = 0.9
+
+
+def pour_ceiling(capacity_ml):
+    """The most a drink may be, given a glass that holds this much.
+
+    Only ever about a glass somebody is drinking out of. The vessels on the
+    pumps are filled to their capacity exactly -- that is what filling a jug
+    is -- and shorting every fill by a tenth here would quietly overstate what
+    a pour costs and understate what is left. See `_fill_up` in container.py.
+
+    0 in, 0 out: a glass nobody has measured, and nobody holding one, are both
+    the ceiling this machine has always had, which is none.
+    """
+    capacity = int(capacity_ml or 0)
+    if capacity <= 0:
+        return 0
+    if bool(getattr(getattr(app, 'options', None), 'exact_glass_sizes', False)):
+        return capacity
+    # Floored, so the answer is under the glass rather than a millilitre over.
+    return int(capacity * POUR_HEADROOM)
+
+
 def on_a_pump(glass_id):
     """The pump this vessel is standing on, or None.
 
@@ -172,6 +209,25 @@ def on_a_pump(glass_id):
         return None
     return (db.session.query(Dispenser)
             .filter(Dispenser.glass_id == glass_id).first())
+
+
+def standing_on_a_pump():
+    """The same question asked of every row at once, as a clause.
+
+    Which is also where the two pages that draw out of this table divide. One
+    table holds the lot -- see model/glass.py -- so the glassware page and the
+    dispensers page each have to say which half they mean, and a tagged
+    tumbler listed beside the pumps is a row nobody standing there can act on.
+
+    A pump pointing at it is the whole of the rule, deliberately. A jug lifted
+    off pump 3 goes back to the glassware page while it is off, which is a fair
+    description of a jug sitting in the sink: the bar is not pouring out of it.
+    The alternative was to ask what it holds as well and keep it on the
+    dispensers page, which is a second rule to hold in your head, and an answer
+    that depends on history rather than on where the thing is standing.
+    """
+    return Glass.id.in_(db.session.query(Dispenser.glass_id)
+                        .filter(Dispenser.glass_id.isnot(None)))
 
 
 def _refuse_a_taken_tag(uid, glass=None):
@@ -715,8 +771,11 @@ def ws_scan_simulate():
 @staff_required
 @api.validate(resp=Spec(HTTP_200=List[GlassOut]))
 def ws_glasses_list():
-    glasses = db.session.query(Glass).order_by(Glass.service, Glass.label,
-                                               Glass.id).all()
+    # Glasses, not everything in the table. The vessels on the pumps are rows
+    # here too, and the dispensers page is where somebody manages those.
+    glasses = (db.session.query(Glass)
+               .filter(db.not_(standing_on_a_pump()))
+               .order_by(Glass.service, Glass.label, Glass.id).all())
     poured = _last_drinks([g.id for g in glasses])
     return [_out(g, poured) for g in glasses]
 
@@ -860,10 +919,13 @@ def _type_out(kind, counts):
         on_pump=on_pump,
         washing=washing,
         gone=tally.get(GONE, 0),
-        # The broken ones are not stock. They are still rows, because the
-        # drinks poured into them happened, but a bar counting whether it has
-        # enough vessels is not counting those.
-        total=on_shelf + in_hand + on_pump + washing,
+        # Glasses only: the three above. The broken ones are not stock -- they
+        # are still rows, because the drinks poured into them happened, but a
+        # bar counting whether it has enough is not counting those -- and
+        # neither are the ones standing on pumps, which are counted beside the
+        # pumps instead. A shape used for both would otherwise report six to a
+        # page that can only show four of them.
+        total=on_shelf + in_hand + washing,
     )
 
 
@@ -884,8 +946,7 @@ def _counts_by_type():
     now = int(time())
     held = db.and_(Glass.user_id.isnot(None),
                    Glass.claimed_at > now - CLAIM_SECONDS)
-    stood = Glass.id.in_(db.session.query(Dispenser.glass_id)
-                         .filter(Dispenser.glass_id.isnot(None)))
+    stood = standing_on_a_pump()
     rows = (db.session.query(Glass.type_id, Glass.service, held, stood,
                              db.func.count(Glass.id))
             .group_by(Glass.type_id, Glass.service, held, stood).all())
@@ -1072,6 +1133,34 @@ def ws_tags_list():
     rows = (db.session.query(Tag).filter(Tag.retired == False)  # noqa: E712
             .order_by(Tag.created_at.desc(), Tag.id.desc()).all())
     return TagList(tags=[_tag_out(row) for row in rows])
+
+
+@app.route('/ws/tags/reader')
+@staff_required
+@api.validate(resp=Spec(HTTP_200=TagReader))
+def ws_tag_reader():
+    """What the machine is reading tags with, if anything.
+
+    A read and nothing else: it neither opens nor grabs anything, because the
+    reading thread holds the device for the life of the process and taking it
+    away to answer a question about it would be an odd way to answer.
+
+    `running` is about the device that was grabbed at startup, and `attached`
+    is about what is plugged in now. They disagree exactly when somebody has
+    plugged a reader in since -- which is the state worth a sentence on the
+    screen, since nothing about it will work until the machine is restarted.
+    """
+    found = scanner.reader
+    return TagReader(
+        looked=bool(found.get('looked')),
+        running=bool(found.get('running')),
+        name=found.get('name') or '',
+        path=found.get('path') or '',
+        why=found.get('why') or '',
+        hints=list(scanner.DEFAULT_NAME_HINTS),
+        attached=[TagReaderDevice(name=d['name'], path=d['path'])
+                  for d in scanner.attached()],
+    )
 
 
 @app.route('/ws/tags/<int:tag_id>', methods=['DELETE'])

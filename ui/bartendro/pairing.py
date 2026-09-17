@@ -93,6 +93,20 @@ def enforced():
                         'devices_must_be_paired', False))
 
 
+def any_control():
+    """Whether the bar has paired a screen as a control.
+
+    Which is how the machine knows that one of its screens is *the* screen --
+    the one standing next to the reader. Until somebody pairs one, nothing has
+    said, and every screen has to be treated as though it might be that one.
+
+    Nothing to do with `enforced` above: a bar can pair the tablet at the bar
+    and never turn the switch on, and the answer here is still yes.
+    """
+    return (db.session.query(Device.id)
+            .filter(Device.role == ROLE_CONTROL).first()) is not None
+
+
 def this_device():
     """The device this request came from, or None if it carries no token.
 

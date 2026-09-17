@@ -368,3 +368,37 @@ def test_the_tag_list_says_what_each_one_is(bar):
     tags = bar.get('/ws/tags').get_json()['tags']
     assert [(t['uid'], t['kind'], t['user_name']) for t in tags] == [
         ('DEADBEEF', 'band', 'Sam')]
+
+
+# --- what the machine is reading with ------------------------------------------
+#
+# A silent reader and an absent one look identical from a bar where tags do
+# nothing, and the usual cause is a name: readers are found among the input
+# devices by what they call themselves, and plenty never say "NFC" at all.
+
+def test_the_page_can_ask_what_the_reader_is(client):
+    body = client.get('/ws/tags/reader').get_json()
+    # A test process never starts the reader thread, which is the same answer
+    # a laptop gives: nothing is being read, and the page says so rather than
+    # showing switches that would do nothing.
+    assert body['running'] is False
+    assert body['hints'], "and says what it looked for, so a name can be fixed"
+
+
+def test_it_says_what_is_plugged_in_as_well(client, monkeypatch):
+    """The two disagree exactly when somebody has plugged a reader in since
+    the server started, which is the case worth a sentence: nothing about it
+    works until the machine is restarted."""
+    monkeypatch.setattr('bartendro.scanner.attached',
+                        lambda: [{'name': 'Generic NFC Reader',
+                                  'path': '/dev/input/event1'}])
+
+    body = client.get('/ws/tags/reader').get_json()
+
+    assert body['running'] is False
+    assert [d['name'] for d in body['attached']] == ['Generic NFC Reader']
+
+
+def test_asking_about_the_reader_is_not_a_guest_thing(bar):
+    """It names a device path, which is the machine's own business."""
+    assert bar.get('/ws/tags/reader').status_code in (401, 403)

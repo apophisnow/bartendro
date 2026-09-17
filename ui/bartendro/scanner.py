@@ -149,6 +149,65 @@ DEFAULT_NAME_HINTS = ('rfid', 'nfc', 'arm cm0')
 
 SHIFTS = ('KEY_LEFTSHIFT', 'KEY_RIGHTSHIFT')
 
+#: What happened when the machine went looking for a reader, so the settings
+#: page can say. Written once by `start` and read by /ws/tags/reader.
+#:
+#: Kept rather than looked up on demand because it is the *grabbed* device that
+#: matters: the thread holds it for the life of the process, and a reader
+#: plugged in afterwards is not being read however plainly `list_devices` can
+#: see it. Saying which of those two a bar is in is most of the value here --
+#: "there is a reader attached and this machine is not reading it" is the state
+#: somebody needs told, and it is exactly the one a live probe would hide.
+reader = {
+    #: Whether `start` got as far as looking. False before the server has.
+    'looked': False,
+    #: Whether one was found, opened and handed to the reading thread.
+    'running': False,
+    #: What it calls itself, which is frequently nothing to do with NFC -- see
+    #: DEFAULT_NAME_HINTS.
+    'name': '',
+    'path': '',
+    #: Why there is none, in a sentence for somebody standing at the machine.
+    'why': '',
+}
+
+
+def _found(device):
+    reader.update(looked=True, running=True, why='',
+                  name=device.name or '', path=device.path or '')
+
+
+def _missing(why):
+    reader.update(looked=True, running=False, why=why, name='', path='')
+
+
+def attached():
+    """Every input device that looks like a reader, by name, right now.
+
+    Only for the settings page, and only to answer "is there one plugged in
+    that this machine is not reading". Nothing is grabbed and nothing is read:
+    that would take the device away from whoever is using it.
+    """
+    try:
+        from evdev import InputDevice, list_devices
+    except ImportError:
+        return []
+
+    out = []
+    try:
+        for candidate in list_devices():
+            try:
+                device = InputDevice(candidate)
+            except Exception:  # noqa: BLE001 -- one unreadable node is not
+                continue      # a reason to answer nothing about the rest
+            name = (device.name or '').lower()
+            if any(hint in name for hint in DEFAULT_NAME_HINTS):
+                out.append({'name': device.name or '', 'path': device.path or ''})
+            device.close()
+    except Exception as err:  # noqa: BLE001
+        log.warning("Could not list input devices: %s", err)
+    return out
+
 
 def find_device(name_hint=None):
     """The reader, by path or by name. None when there is nothing plugged in.
@@ -225,16 +284,22 @@ def start(app):
         device = find_device()
     except ImportError:
         log.info("No evdev; tag reader disabled. Tags can still be typed in.")
+        _missing("This machine has no evdev, so it cannot open a reader at "
+                 "all. That is the ordinary state of a laptop.")
         return None
     except Exception as err:
         log.warning("Could not look for a tag reader: %s", err)
+        _missing("Looking for a reader failed: %s" % err)
         return None
 
     if device is None:
         log.info("No tag reader found. Tags can still be typed in.")
+        _missing("Nothing plugged in calls itself any of %s."
+                 % ', '.join(DEFAULT_NAME_HINTS))
         return None
 
     log.info("Tag reader: %s on %s", device.name, device.path)
+    _found(device)
 
     def run():
         try:

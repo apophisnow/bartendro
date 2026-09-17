@@ -5,13 +5,14 @@ import threading
 from typing import List
 from time import sleep
 from werkzeug.exceptions import (ServiceUnavailable, InternalServerError,
-                                 BadRequest, Unauthorized)
+                                 BadRequest, Forbidden, Unauthorized)
 from bartendro import app, db, levels, mixer, naming
 from flask import Flask, request
 from flask_login import current_user
 from bartendro.model.drink import Drink
 from bartendro.model.ingredient import Ingredient
 from bartendro.model.dispenser import Dispenser
+from bartendro.model.glass import Glass
 from bartendro import fsm
 from bartendro.error import BartendroBusyError, BartendroBrokenError, BartendroCantPourError, BartendroCurrentSenseError
 from bartendro.router import driver
@@ -87,6 +88,16 @@ def ws_dispensers_save():
         sent = item.model_fields_set
         if 'ingredient_id' in sent:
             d.ingredient_id = item.ingredient_id
+            # The vessel standing on it follows. Changing what a pump holds is
+            # how a jug gets repurposed -- orange juice out, lemonade in -- and
+            # the two disagreeing is a jug that goes on being priced at what it
+            # used to hold and a pump the levels are counted for wrongly. The
+            # reverse direction is `_stand_on` in container.py; this is the
+            # same rule from the other end.
+            if d.glass_id:
+                vessel = db.session.get(Glass, d.glass_id)
+                if vessel is not None:
+                    vessel.ingredient_id = item.ingredient_id or None
     db.session.commit()
 
     try:
@@ -103,11 +114,23 @@ def ws_dispensers_save():
 
 
 # Running a pump by hand, stopping it, reading its ticks: bar-side maintenance
-# rather than serving a drink, so these want a staff login. They used to be
-# governed by must_login_to_dispense -- which is about whether a *customer*
-# must say who they are before being served -- and `off`, `test` and `ticks`
-# were not governed by anything at all, so anyone on the machine's own wifi
-# could run a bottle dry.
+# rather than serving a drink, so none of these is governed by
+# must_login_to_dispense, which is about whether a *customer* must say who they
+# are before being served. `off`, `test` and `ticks` were governed by nothing at
+# all, so anyone on the machine's own wifi could run a bottle dry.
+#
+# Running one by hand is behind a switch, off by default. It is the only thing
+# here that pours an amount nobody asked for and nobody counts: `drew`
+# deliberately ignores a hand-run pump, because the machine cannot know how long
+# somebody held the button -- so a bottle emptied this way leaves a count saying
+# it is full and a bar that finds out mid-drink. Everything needed during
+# service is measured instead: a shot, a test dispense, a fill.
+#
+# A switch rather than an admin-only rule, because which it is depends on the
+# bar. Somewhere with one person who built the machine wants the buttons; a
+# busy bar with six bartenders does not want a row of them beside the stocking
+# controls. Enforced here and not only hidden on the screen: a button nobody
+# can see is not a permission.
 
 @app.route('/ws/dispenser/<int:disp>/on', methods=['POST'])
 @staff_required
@@ -122,7 +145,15 @@ def ws_dispenser_on(disp):
 def ws_dispenser_reverse(disp):
     return run_dispenser(disp, False)
 
+def _refuse_if_hand_running_is_off():
+    """The switch, tolerating options not being loaded as the pour path does."""
+    if not bool(getattr(getattr(app, 'options', None),
+                        'manual_pump_control', False)):
+        raise Forbidden("This bar does not run its pumps by hand")
+
+
 def run_dispenser(disp, forward):
+    _refuse_if_hand_running_is_off()
     if forward:
         app.driver.set_motor_direction(disp - 1, MOTOR_DIRECTION_FORWARD)
     else:
@@ -139,6 +170,13 @@ def run_dispenser(disp, forward):
 @staff_required
 @api.validate(resp=Spec(HTTP_200=Outcome))
 def ws_dispenser_off(disp):
+    """Stop a pump.
+
+    Deliberately not behind `manual_pump_control`, unlike starting one. Turning
+    the switch off while a pump is running would otherwise leave a pump running
+    and no way to stop it, and there is no reading of that setting under which
+    "you may not stop it" is what somebody meant.
+    """
     if app.options.must_login_to_dispense and not current_user.is_authenticated:
         raise Unauthorized("Log in to use the pumps")
 

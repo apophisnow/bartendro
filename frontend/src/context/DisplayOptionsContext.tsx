@@ -54,7 +54,14 @@ const DEFAULTS: DisplayOptions = {
   nfc_enabled: true,
   nfc_glasses: true,
   nfc_wristbands: false,
-  nfc_containers: false,
+  // Forward, Reverse and Stop on each pump. Off, because a hand-run pump is
+  // the one pour nobody counts.
+  manual_pump_control: false,
+  // A drink is held a little under the glass's stated size unless the bar has
+  // measured its glasses rather than its shapes. See pour_ceiling on the
+  // server -- the session already carries the answer, and this is only the
+  // value the switch on the settings page draws against.
+  exact_glass_sizes: false,
   sound_glass_claimed: "",
   sound_glass_unassigned: "",
   sound_glass_scanned: "",
