@@ -1631,6 +1631,10 @@
           },
           "kind": {
             "default": "glass",
+            "enum": [
+              "glass",
+              "band"
+            ],
             "title": "Kind",
             "type": "string"
           },
@@ -3678,6 +3682,10 @@
           },
           "kinds": {
             "items": {
+              "enum": [
+                "glass",
+                "band"
+              ],
               "type": "string"
             },
             "title": "Kinds",

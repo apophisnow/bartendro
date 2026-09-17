@@ -767,6 +767,14 @@ class ContainerScan(BaseModel):
     dispenser_id: int = 0
 
 
+#: What a tag stands for. One number means one thing; see model/tag.py.
+TagKind = Literal["glass", "band", "container"]
+
+#: What a *guest* may turn an unknown tag into, which is not the same list. A
+#: bottle is entered by somebody behind the bar who knows which pump they are
+#: standing at, so it is never offered at the welcome screen.
+ClaimableKind = Literal["glass", "band"]
+
 ScanStatus = Literal["unknown", "unclaimed", "claimed", "person", "needs_pin",
                      "container"]
 
@@ -804,7 +812,7 @@ class ScanResult(BaseModel):
     #: What this bar would let an unknown tag become: "glass", "band", both,
     #: or neither. With one, the screen assumes it; with both it has to ask,
     #: because only the person holding it knows which they are holding.
-    kinds: List[str] = Field(default_factory=list)
+    kinds: List[ClaimableKind] = Field(default_factory=list)
     #: Who this browser now is. Nobody, unless a glass or a band said so.
     session: Session = Field(default_factory=lambda: Session(authenticated=False))
 
@@ -1361,10 +1369,6 @@ class GlassDraft(BaseModel):
     service: str = "in"
 
 
-#: What a tag stands for. One number means one thing; see model/tag.py.
-TagKind = Literal["glass", "band", "container"]
-
-
 class Tag(BaseModel):
     """One tag, and the one thing it means to this bar."""
 
@@ -1428,10 +1432,11 @@ class GlassClaim(BaseModel):
     #: The glass they are holding, as it was read. A tag the machine has never
     #: seen becomes a glass, if the bar allows that.
     nfc_uid: str
-    #: What the tag is stuck to: "glass" or "band". Asked of the guest only
-    #: when the bar has both kinds switched on and the machine has never seen
-    #: this tag -- with one kind on there is nothing to ask.
-    kind: str = "glass"
+    #: What the tag is stuck to. Asked of the guest only when the bar has both
+    #: kinds switched on and the machine has never seen this tag -- with one
+    #: kind on there is nothing to ask. A bottle is not among them: those are
+    #: entered by somebody who knows which pump they are standing at.
+    kind: ClaimableKind = "glass"
     name: str
     #: Taken at the tablet. A URL under the uploads directory, as drink and
     #: ingredient pictures are.

@@ -85,7 +85,18 @@ def held_glass(user, now=None):
 
     Newest claim first. Somebody who picked up a second glass is drinking out
     of that one, and the machine should be measuring against what is in their
-    hand rather than against whatever they put down an hour ago.
+    hand rather than against whatever they put down an hour ago -- which is
+    also the glass a pour should be stamped with.
+
+    There was a second one of these, `in_hand`, answering the same question for
+    the pour log while this one answered it for the overfill check. It filtered
+    no service state and did the staleness test in Python rather than in SQL,
+    so the two could disagree about a glass in the sink -- and the only reason
+    they never did is that taking a glass out of circulation clears its claim.
+    Two answers to one question is one too many whether or not they agree.
+
+    Takes whoever is logged in rather than an id, so an anonymous browser is a
+    person holding no glass instead of something the caller has to check for.
     """
     if user is None or not getattr(user, 'id', None):
         return None
@@ -253,21 +264,6 @@ def _out(glass, last_drinks=None):
         # claim that has quietly lapsed.
         claimed_at=glass.claimed_at or 0 if holder else 0,
     )
-
-
-def in_hand(user_id):
-    """The glass this person is drinking from, for stamping onto a pour.
-
-    The most recently claimed, if they are somehow holding two. Nothing asks
-    them which: a person with two glasses has one they are drinking out of and
-    one they put down, and the recent one is the better guess.
-    """
-    if not user_id:
-        return None
-    glass = (db.session.query(Glass)
-             .filter(Glass.user_id == user_id)
-             .order_by(Glass.claimed_at.desc()).first())
-    return glass if glass is not None and _held_by(glass) else None
 
 
 # --- swiping ----------------------------------------------------------------

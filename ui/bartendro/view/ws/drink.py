@@ -17,7 +17,7 @@ from bartendro.model.dispenser import Dispenser
 from bartendro.model.drink import Drink
 from bartendro.model.drink_ingredient import DrinkIngredient
 from bartendro.model.pour import Pour, PourIngredient
-from bartendro.view.ws.glass import in_hand
+from bartendro.view.ws.glass import held_glass
 from typing import List
 from spectree import Response as Spec
 from bartendro.spec import api
@@ -194,7 +194,7 @@ def _record_pour(drink, recipe, size_ml, served_by=None, when=None):
     """
 
     poured_for = current_user.id if current_user.is_authenticated else None
-    glass = in_hand(poured_for)
+    glass = held_glass(current_user)
 
     pour = Pour(
         time=int(time()) if when is None else when,
@@ -515,8 +515,6 @@ def _refuse_if_it_will_not_fit(total_ml, batch):
     """
     if batch or total_ml <= 0:
         return
-
-    from bartendro.view.ws.glass import held_glass
 
     glass = held_glass(current_user)
     capacity = int(glass.capacity_ml or 0) if glass else 0

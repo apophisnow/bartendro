@@ -7,7 +7,7 @@ import { useSound } from "@/hooks/useSound";
 import { useIdle } from "@/hooks/useIdle";
 import { useScrollLock } from "@/hooks/useScrollLock";
 import { SEXES } from "@/types";
-import type { Glass, Sex } from "@/types";
+import type { ClaimableKind, Glass, Sex } from "@/types";
 import { useUnits } from "@/hooks/useUnits";
 import { asking, shouldAskAgain, shouldShow } from "@/lib/welcome";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -55,6 +55,13 @@ import { Camera, Nfc } from "lucide-react";
  * be asked who they are rather than inheriting a screen somebody else cleared.
  */
 
+/** What a guest may say an unknown tag is. Never a bottle: those are entered
+ *  behind the bar, by somebody who knows which pump they are standing at. */
+const CLAIMABLE: { value: ClaimableKind; label: string }[] = [
+  { value: "glass", label: "A glass" },
+  { value: "band", label: "My wristband" },
+];
+
 type Stage =
   | { at: "waiting" }
   | { at: "unknown"; uid: string }
@@ -89,7 +96,7 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
   const [sex, setSex] = useState<Sex>("");
   const [photo, setPhoto] = useState<File | null>(null);
   //: Which the guest says they are holding, when the bar has both kinds on.
-  const [kind, setKind] = useState("glass");
+  const [kind, setKind] = useState<ClaimableKind>("glass");
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
   const camera = useRef<HTMLInputElement>(null);
@@ -387,10 +394,7 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
                 <div className="space-y-1">
                   <span className="text-sm font-medium">What did you just tap?</span>
                   <div className="grid grid-cols-2 gap-2">
-                    {[
-                      { value: "glass", label: "A glass" },
-                      { value: "band", label: "My wristband" },
-                    ].map((choice) => (
+                    {CLAIMABLE.map((choice) => (
                       <Button
                         key={choice.value}
                         type="button"

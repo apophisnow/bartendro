@@ -105,6 +105,10 @@ export type ScanResult = S["ScanResult"];
 /** unknown: nobody entered that tag. unclaimed: ask who this is. claimed: they are logged in. */
 export type ScanStatus = ScanResult["status"];
 
+/** What a guest may turn an unknown tag into. Not the same list as TagKind: a
+ *  bottle is entered behind the bar, never offered at the welcome screen. */
+export type ClaimableKind = ScanResult["kinds"][number];
+
 /** Whether the machine can pour right now, and why not if it cannot. */
 export type HardwareStatus = S["Status"];
 

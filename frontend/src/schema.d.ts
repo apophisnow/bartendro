@@ -2886,8 +2886,9 @@ export interface components {
             /**
              * Kind
              * @default glass
+             * @enum {string}
              */
-            kind?: string;
+            kind?: "glass" | "band";
             /** Name */
             name: string;
             /** Nfc Uid */
@@ -4426,7 +4427,7 @@ export interface components {
             /** @default null */
             glass: components["schemas"]["Glass"] | null;
             /** Kinds */
-            kinds: string[];
+            kinds: ("glass" | "band")[];
             /**
              * Nfc Uid
              * @default
