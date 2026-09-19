@@ -13,6 +13,7 @@ has gone, what any of it cost, or how much anybody has had. The way that is
 kept true is that the public board is its own endpoint with its own list of
 fields, rather than the report with some keys deleted.
 """
+import json
 import time
 
 import pytest
@@ -27,7 +28,7 @@ HOUR = 3600
 
 
 @pytest.fixture
-def party(client):
+def party(client, options):
     """An evening: three people, a priced gin, and a few hours of pouring."""
     was_disabled = app.config.get('LOGIN_DISABLED')
     app.config['LOGIN_DISABLED'] = False
@@ -143,16 +144,51 @@ def test_the_feed_says_who_ordered_what(party):
     client, _ = party
     feed = board(client)['recent']
 
-    assert [(r['name'], r['drink']) for r in feed[:2]] == [
-        ('', 'Martini'), ('sam', 'Negroni')], "newest first"
+    assert [(r['name'], r['drink']) for r in feed[:3]] == [
+        ('', 'Martini'), ('robin', 'shot of Gin'), ('sam', 'Negroni')], "newest first"
 
 
-def test_the_feed_is_drinks_rather_than_every_pour(party):
-    """A shot poured while stocking is not an order, and the totals already
-    split them the same way."""
+def test_a_shot_is_an_order_and_reaches_the_feed(party):
+    """It used to be dropped. The filter was `drink_name != ''`, on the
+    grounds that a nameless pour was somebody stocking the machine -- but a
+    test dispense has never been written to this table at all, so the only
+    thing that filter removed was guests ordering shots.
+
+    Named for the bottle, because with no recipe behind it that is the only
+    thing there is to call it.
+    """
     client, _ = party
-    assert all(r['drink'] for r in board(client)['recent'])
-    assert len(board(client)['recent']) == 5
+    feed = board(client)['recent']
+
+    assert len(feed) == 6, "five drinks and the shot"
+    assert 'shot of Gin' in [r['drink'] for r in feed]
+    assert all(r['drink'] for r in feed), "everything on the wall is named"
+
+
+def test_the_feed_carries_a_face_to_go_with_the_name(party):
+    """A room recognises a photograph well before it reads a word, which is the
+    whole reason to put one on a wall. It goes out on the same terms the name
+    does -- the guest took it, on the tablet, to be recognised by."""
+    client, people = party
+    db.session.get(User, people['sam']).photo = '/static/images/people/sam.jpg'
+    db.session.commit()
+
+    feed = board(client)['recent']
+    sams = [r for r in feed if r['name'] == 'sam']
+    assert sams and all(r['photo'] == '/static/images/people/sam.jpg' for r in sams)
+
+
+def test_a_face_is_not_a_second_way_to_leak_a_name(party):
+    """Most people have none -- staff are made on the people page and never sit
+    in front of the camera -- and a pour nobody swiped for has nobody to have
+    one. Empty rather than absent, so the screen has one thing to check."""
+    client, _ = party
+    feed = board(client)['recent']
+
+    assert all('photo' in r for r in feed)
+    assert all(r['photo'] == '' for r in feed), "nobody in the fixture has one"
+    # The pour nobody claimed carries neither.
+    assert (feed[0]['name'], feed[0]['photo']) == ('', '')
 
 
 def test_a_pour_nobody_swiped_for_carries_no_name(party):
@@ -176,10 +212,17 @@ def test_the_feed_is_capped(party):
 
 def test_the_feed_says_nothing_about_how_much_anybody_has_had(party):
     """The newest few pours, not a tally per person -- so the wall cannot be
-    read as a running count of who is drunk. That number needs a login."""
+    read as a running count of who is drunk. That number needs a login.
+
+    The whole set rather than the absence of particular keys, so a field added
+    later has to be argued for here before it can reach a public screen. `photo`
+    was argued for and added: it says the same thing the name already says, to
+    the same room, about somebody who took the picture to be recognised by. A
+    tally would not pass this line, and that is the point of it.
+    """
     client, _ = party
     for row in board(client)['recent']:
-        assert set(row) == {'name', 'drink', 'at'}
+        assert set(row) == {'name', 'photo', 'drink', 'at'}
 
 
 def test_no_money_reaches_the_wall(party):
@@ -189,15 +232,32 @@ def test_no_money_reaches_the_wall(party):
     assert not any('cost' in key for key in body)
 
 
-def test_no_ingredient_is_named_on_the_wall(party):
+def test_no_ingredient_breakdown_reaches_the_wall(party):
     """Per-ingredient volumes say how the bar is stocked, which is the
-    operator's business and not the room's."""
+    operator's business and not the room's.
+
+    Checked against the body with the feed taken out, the same way names are.
+    A bottle can be named inside the feed -- "Robin ordered a shot of Gin" is
+    one order, said the way a bartender would say it, and /ws/shots already
+    lists every bottle on the machine to anybody who asks. What must not appear
+    is the tally underneath: how much Gin has gone, which is a fact about the
+    stock rather than about a drink.
+    """
     import json
 
     client, _ = party
-    body = json.dumps(board(client))
-    assert 'Gin' not in body
-    assert 'ingredient' not in body.lower()
+    body = board(client)
+    body.pop('recent')
+    rest = json.dumps(body)
+    assert 'Gin' not in rest
+    assert 'ingredient' not in rest.lower()
+
+
+def test_the_feed_names_a_bottle_but_never_a_volume(party):
+    """The line between the two, on the side that does reach the room."""
+    client, _ = party
+    for row in board(client)['recent']:
+        assert set(row) == {'name', 'photo', 'drink', 'at'}, "no ml, no count"
 
 
 def test_the_public_fields_are_a_fixed_list(party):
@@ -261,3 +321,101 @@ def test_a_pour_nobody_swiped_for_belongs_to_nobody(party):
     body = client.get('/ws/reports/pours?hours=12').get_json()
     assert sum(u['count'] for u in body['top_users']) == 5
     assert body['people'] == 2
+
+
+# --- staying off the wall ----------------------------------------------------
+
+def test_a_guest_can_keep_their_name_off_the_wall(party):
+    """Theirs to decide. The board says who ordered what, which is a bartender
+    saying it out loud -- and a thing somebody can reasonably not want."""
+    client, people = party
+    sam = db.session.get(User, people['sam'])
+    sam.photo = '/static/images/people/sam.jpg'
+    sam.hide_on_wall = True
+    db.session.commit()
+
+    feed = board(client)['recent']
+
+    assert 'sam' not in [r['name'] for r in feed]
+    assert all(r['photo'] == '' for r in feed), "the face goes with the name"
+    # The drinks are still there. The room can see the machine working; it just
+    # does not learn whose round it was.
+    assert [r['drink'] for r in feed].count('Negroni') == 3
+
+
+def test_hiding_a_name_does_not_hide_anybody_else(party):
+    client, people = party
+    db.session.get(User, people['sam']).hide_on_wall = True
+    db.session.commit()
+
+    assert 'robin' in [r['name'] for r in board(client)['recent']]
+
+
+def test_it_is_off_until_somebody_asks_for_it(party):
+    """A feed of anonymous drinks is not a feed, so the default is the board
+    the machine has always shown."""
+    client, _ = party
+    assert 'sam' in [r['name'] for r in board(client)['recent']]
+
+
+def test_the_staff_report_still_says_who_poured_what(party):
+    """Only the wall. The reports behind a login are the machine's record of
+    its own night, and opting out of a display is not opting out of service."""
+    client, people = party
+    db.session.get(User, people['sam']).hide_on_wall = True
+    db.session.commit()
+    login(client, 'karl')
+
+    res = client.get('/ws/reports/pours?hours=12')
+    assert res.status_code == 200
+    assert 'sam' in json.dumps(res.get_json()), "staff still see it"
+
+
+def test_the_bar_can_turn_names_off_for_the_whole_room(party, options):
+    """One answer for everybody, for a room where announcing the round is not
+    wanted at all -- a venue, a shared space, a party people did not choose to
+    be at."""
+    client, _ = party
+    db.session.get(User, _['sam']).photo = '/static/images/people/sam.jpg'
+    db.session.commit()
+    options.wall_shows_names = False
+
+    feed = board(client)['recent']
+
+    assert all(r['name'] == '' for r in feed)
+    assert all(r['photo'] == '' for r in feed)
+    # The drinks are still there. The room can see the machine working.
+    assert len(feed) == 6
+    assert 'shot of Gin' in [r['drink'] for r in feed]
+
+
+def test_names_are_on_until_the_bar_says_otherwise(party, options):
+    """A feed of anonymous drinks is barely a feed, and announcing the round is
+    most of what the board is for."""
+    client, _ = party
+    assert options.wall_shows_names is True
+    assert 'sam' in [r['name'] for r in board(client)['recent']]
+
+
+def test_either_switch_being_no_is_no(party, options):
+    """The bar's answer and the guest's own are not a precedence question."""
+    client, people = party
+    db.session.get(User, people['sam']).hide_on_wall = True
+    db.session.commit()
+
+    options.wall_shows_names = True
+    assert 'sam' not in [r['name'] for r in board(client)['recent']], "their own no stands"
+
+    options.wall_shows_names = False
+    assert 'robin' not in [r['name'] for r in board(client)['recent']], "and so does the bar's"
+
+
+def test_turning_names_off_does_not_touch_the_staff_report(party, options):
+    """Only the wall. The reports behind a login are the machine's record of
+    its own night."""
+    client, _ = party
+    options.wall_shows_names = False
+    login(client, 'karl')
+
+    body = client.get('/ws/reports/pours?hours=12').get_json()
+    assert 'sam' in json.dumps(body)

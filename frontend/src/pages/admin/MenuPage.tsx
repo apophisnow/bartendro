@@ -1,6 +1,13 @@
 import { useLiveOptions } from "@/hooks/useLiveOptions";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
-import { SwitchRow, NumberRow, PresetMlRow, VolumeRow, SaveStatus } from "@/components/OptionRows";
+import {
+  SwitchRow,
+  NumberRow,
+  ChoiceRow,
+  PresetMlRow,
+  VolumeRow,
+  SaveStatus,
+} from "@/components/OptionRows";
 import Waiting from "@/components/Waiting";
 import PageShell from "@/components/PageShell";
 
@@ -27,33 +34,33 @@ export default function MenuPage() {
         <CardContent className="space-y-4">
           <VolumeRow
             label="Default size for parts recipes"
-            hint={
-              "Used by recipes written in parts, which are a ratio and have no " +
-              "size of their own. A recipe written in ml or oz already says how " +
-              "big it is and ignores this."
-            }
+            hint="A recipe written in ml or oz says its own size and ignores this."
             value={options.drink_size}
             onCommit={(v) => commit("drink_size", v)}
           />
           <PresetMlRow
             label="Standard pour"
-            hint="How much of a drink's base spirit goes in, whatever the recipe says. Mixers are untouched, so raising this makes drinks stronger and lowering it makes them longer. Applies to drinks built on a single spirit; equal-parts drinks like a Negroni keep the balance their recipe sets. A guest's Double applies on top."
+            hint="The base spirit in a drink, whatever the recipe says. Mixers and equal-parts drinks are untouched."
             value={options.standard_pour_ml}
             presets={options.metric ? [30, 45, 60] : [30, 44, 59]}
             onCommit={(v) => commit("standard_pour_ml", v)}
           />
           <PresetMlRow
             label="Shot"
-            hint="A spirit poured on its own, which need not match the standard pour. This is what the Shot button on the Dispensers page delivers."
+            hint="Need not match the standard pour."
             value={options.shot_size}
             presets={options.metric ? [30, 45, 60] : [30, 44, 59]}
             onCommit={(v) => commit("shot_size", v)}
           />
-          <VolumeRow
-            label="Taster"
-            hint="A quarter-size pour, when the size choices offer one."
-            value={options.taster_size}
-            onCommit={(v) => commit("taster_size", v)}
+          {/* Here rather than under "who may pour", where it was filed as a
+              permission. It is a tolerance: the number a shape was entered as
+              describes the shape well and any particular glass of it only
+              roughly, which is why the default is to keep a little back. */}
+          <SwitchRow
+            label="Use exact glass sizes"
+            hint="Off, a drink is held to a tenth under the glass's stated size. On, the number entered is the number used."
+            checked={options.exact_glass_sizes}
+            onChange={(v) => commit("exact_glass_sizes", v)}
           />
         </CardContent>
       </Card>
@@ -65,35 +72,52 @@ export default function MenuPage() {
         <CardContent className="space-y-4">
           <SwitchRow
             label="Size"
-            hint="Lets people pick a smaller or larger pour."
             checked={options.show_size}
             onChange={(v) => commit("show_size", v)}
           />
-          <SwitchRow
-            label="Double"
-            hint="A single switch offering twice the standard pour of the drink's base spirit. Mixers are unchanged."
-            checked={options.show_double}
-            onChange={(v) => commit("show_double", v)}
+          {/* One answer rather than two switches and a rule about which of
+              them wins. The two options behind it are still two booleans --
+              the card reads them, and a database that already has both on
+              still works -- but there is no longer a way to set that state
+              from here, so the rule has nothing left to arbitrate. */}
+          <ChoiceRow
+            label="Strength"
+            hint="Mixers are unchanged either way."
+            value={options.show_strength ? "slider" : options.show_double ? "double" : "none"}
+            choices={[
+              { value: "none", label: "Fixed" },
+              { value: "double", label: "Double" },
+              { value: "slider", label: "Slider" },
+            ]}
+            onChange={(v) => {
+              commit("show_strength", v === "slider");
+              commit("show_double", v === "double");
+            }}
           />
-          <SwitchRow
-            label="Strength choices"
-            hint="A slider from half strength up to a double, instead of the plain Double switch. Takes precedence when both are on."
-            checked={options.show_strength}
-            onChange={(v) => commit("show_strength", v)}
-          />
-          <NumberRow
-            label="Strength steps"
-            hint="Choices either side of normal on that slider. Two gives half, 0.75x, normal, 1.5x, double."
-            value={options.strength_steps}
-            onChange={(v) => update("strength_steps", v)}
-            onCommit={(v) => commit("strength_steps", v)}
-          />
+          {options.show_strength && (
+            <NumberRow
+              label="Strength steps"
+              hint="Choices either side of normal on that slider. Two gives half, 0.75x, normal, 1.5x, double."
+              value={options.strength_steps}
+              onChange={(v) => update("strength_steps", v)}
+              onCommit={(v) => commit("strength_steps", v)}
+            />
+          )}
           <SwitchRow
             label="Taster"
-            hint="Adds a quarter-size pour to the size choices."
             checked={options.show_taster}
             onChange={(v) => commit("show_taster", v)}
           />
+          {/* Next to the switch that turns it on rather than up among the
+              serving sizes, where it was the same word twice on one page and
+              a volume that meant nothing while the switch was off. */}
+          {options.show_taster && (
+            <VolumeRow
+              label="Taster size"
+              value={options.taster_size}
+              onCommit={(v) => commit("taster_size", v)}
+            />
+          )}
         </CardContent>
       </Card>
 

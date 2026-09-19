@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { asking, shouldShow, shouldAskAgain, tapsHappenHere } from "./welcome";
+import { asking, shouldShow, shouldAskAgain, tapsHappenHere, tapsHappenOn } from "./welcome";
 
 describe("whether to ask who is pouring", () => {
   it("asks when the bar needs a name and nobody has given one", () => {
@@ -179,5 +179,25 @@ describe("whether the reader is within reach of this screen", () => {
     // plugged into the machine, and a card telling them to tap a glass is
     // noise over the only thing they wanted.
     expect(tapsHappenHere("", true)).toBe(false);
+  });
+});
+
+describe("which screen a tap belongs on", () => {
+  it("asks at both screens somebody pours from", () => {
+    // The shots page is the one this was written for: the idle clock logs a
+    // guest out wherever they are standing, and until the overlay was mounted
+    // above both screens, being logged out on this one left a page of
+    // refusals with nothing listening for the glass that would undo it.
+    expect(tapsHappenOn("/")).toBe(true);
+    expect(tapsHappenOn("/shots")).toBe(true);
+  });
+
+  it("leaves the screens nobody pours at alone", () => {
+    // A dashboard on a wall, and the two screens whose whole job is a form
+    // somebody is typing into.
+    expect(tapsHappenOn("/dashboard")).toBe(false);
+    expect(tapsHappenOn("/login")).toBe(false);
+    expect(tapsHappenOn("/pair")).toBe(false);
+    expect(tapsHappenOn("/admin/dispensers")).toBe(false);
   });
 });

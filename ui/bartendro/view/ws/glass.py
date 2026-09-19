@@ -1049,13 +1049,38 @@ def ws_glass_type_delete(type_id):
 def ws_glass_delete(glass_id):
     """Forget a glass entirely.
 
-    Scanning it out as gone is usually what is wanted: a deleted glass leaves
-    its pours pointing at nothing, while one marked gone stays out of
-    circulation and keeps them. This is for a tag entered by mistake.
+    Scanning it out as gone is usually what is wanted: a glass marked gone
+    stays out of circulation and keeps its history, where a deleted one is
+    gone from the record as well. This is for a tag entered by mistake.
+
+    Its pours are kept and stop naming a glass, the pump it stood on is left
+    empty, and its tag goes with it.
     """
     glass = db.session.get(Glass, glass_id)
     if glass is None:
         raise NotFound("No such glass: %d" % glass_id)
+
+    # Let go of here rather than by the engine. `pour.glass_id` and
+    # `dispenser.glass_id` are both declared ON DELETE SET NULL, but SQLite
+    # honours that only under PRAGMA foreign_keys ON, which this database does
+    # not set -- and cannot, while `dispenser.ingredient_id` uses 0 to mean
+    # "nothing loaded" and there is no ingredient 0 for it to point at. Same
+    # arrangement as `_delete_drink`: the declaration says the intent, this
+    # does the work. Seven pours on the bar machine are what it did not do for
+    # a while.
+    #
+    # The tag is deleted rather than cleared, because a tag row must point at
+    # exactly one thing -- `tag_is_one_thing` enforces it -- so a tag with its
+    # glass taken away is not a tag any more.
+
+    # The pour happened; only what it went into is gone.
+    (db.session.query(Pour).filter(Pour.glass_id == glass.id)
+     .update({'glass_id': None}, synchronize_session=False))
+    # And the pump it was standing on is empty rather than holding a ghost.
+    (db.session.query(Dispenser).filter(Dispenser.glass_id == glass.id)
+     .update({'glass_id': None}, synchronize_session=False))
+    for tag in db.session.query(Tag).filter(Tag.glass_id == glass.id).all():
+        db.session.delete(tag)
 
     db.session.delete(glass)
     db.session.commit()

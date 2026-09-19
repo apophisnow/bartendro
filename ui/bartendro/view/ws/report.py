@@ -41,6 +41,30 @@ DEFAULT_TRENDING_HOURS = 24
 FEED_LENGTH = 10
 
 
+def _what_it_was(row):
+    """What to call this pour, in the sentence the wall reads out.
+
+    Three things end up in that table and only one of them arrives named.
+
+      a drink    poured to a recipe, and the name was copied onto the row when
+                 it happened so a rename since cannot rewrite it.
+      a shot     one bottle, one measure, no recipe -- so the bottle is the
+                 only thing there is to call it, and "a shot of Tequila" is
+                 what the person pouring it would have said.
+      a mix      several bottles and no recipe. Named for what it is rather
+                 than listed, because a feed read across a room has time for a
+                 phrase and not for an inventory.
+
+    `naming.full` for the bottle, so it is called what the shots screen calls
+    it rather than what it is filed under.
+    """
+    if row.drink:
+        return row.drink
+    if int(row.lines or 0) == 1 and row.bottle:
+        return 'shot of %s' % naming.full(row.bottle)
+    return 'custom drink'
+
+
 def _window():
     """The period a report covers, from either shape of request.
 
@@ -383,7 +407,7 @@ def ws_public_dashboard():
     **`recent` carries names, and that is a deliberate change.** The rule was
     "no names at all", which is the right default and was the wrong answer for
     the one thing a room wants off a wall: what is being poured, for whom, as
-    it happens. A bar announcing "Bob ordered a Tequila Sunrise" on a screen is
+    it happens. A bar announcing "Bob poured a Tequila Sunrise" on a screen is
     doing what a bartender does out loud, to the same audience.
 
     It is bounded to the newest few pours rather than a tally per person, so
@@ -418,16 +442,54 @@ def ws_public_dashboard():
 
     # Newest first, which is the order it is read in and saves the screen
     # reversing a list it was handed backwards.
+    # The photo rides along with the name and on the same terms: this board
+    # says who poured what, and a face is how a room recognises somebody far
+    # quicker than a word. Joined from the user rather than stored on the pour,
+    # so somebody who changes their picture changes it everywhere at once --
+    # including on a drink they poured an hour ago.
+    #
+    # Every pour, not only the ones with a recipe behind them. This used to
+    # filter on `drink_name != ''`, on the grounds that a nameless pour was
+    # somebody stocking the machine -- but a test dispense has never been
+    # written to this table at all (see ws/dispenser.py, which pours without
+    # recording anything). So the only nameless pours in here are shots and
+    # custom mixes, both of which are somebody ordering a drink, and the feed
+    # was quietly dropping them.
+    #
+    # The bottle comes along so they can be named: a shot has exactly one line
+    # against it, and its ingredient is the only thing there is to call it.
+    #
+    # Two switches, and either being off is off. `wall_shows_names` is the
+    # bar's answer for the room; `hide_on_wall` is one person's about
+    # themselves. Both blank the name and the face together, in the query
+    # rather than on the way out, so there is one place they can be got wrong. The pour
+    # still appears -- the room can see the machine working, which is what the
+    # board is for -- it just belongs to "somebody", which is how the screen
+    # already words a drink nobody swiped for. Only this board: the reports
+    # behind a staff login are the machine's record of its own night and say
+    # who poured what.
     feed = _rows("""
-        SELECT p.drink_name AS drink, COALESCE(u.name, '') AS who,
-               p.time AS at
+        SELECT p.drink_name AS drink,
+               CASE WHEN :named AND NOT u.hide_on_wall
+                    THEN COALESCE(u.name, '') ELSE '' END AS who,
+               CASE WHEN :named AND NOT u.hide_on_wall
+                    THEN COALESCE(u.photo, '') ELSE '' END AS photo,
+               p.time AS at,
+               (SELECT i.name
+                  FROM pour_ingredient pi
+                  JOIN ingredient i ON i.id = pi.ingredient_id
+                 WHERE pi.pour_id = p.id
+              ORDER BY pi.ml DESC, pi.id
+                 LIMIT 1) AS bottle,
+               (SELECT COUNT(*) FROM pour_ingredient pi2
+                 WHERE pi2.pour_id = p.id) AS lines
           FROM pour p
           LEFT JOIN "user" u ON u.id = p.user_id
-         WHERE p.drink_name != ''
-           AND p.time >= :begin AND p.time <= :end
+         WHERE p.time >= :begin AND p.time <= :end
       ORDER BY p.time DESC, p.id DESC
          LIMIT :limit
-    """, begin=begin, end=end, limit=FEED_LENGTH)
+    """, begin=begin, end=end, limit=FEED_LENGTH,
+                 named=bool(app.options.wall_shows_names))
 
     bucket, span, series = _series(begin, end)
 
@@ -441,7 +503,8 @@ def ws_public_dashboard():
         people=int(totals.people),
         top_drinks=[TrendingDrink(drink_id=r.id, name=r.name, count=r.n)
                     for r in top],
-        recent=[RecentPour(name=r.who or '', drink=r.drink or '', at=int(r.at))
+        recent=[RecentPour(name=r.who or '', photo=r.photo or '',
+                           drink=_what_it_was(r), at=int(r.at))
                 for r in feed],
         series=series,
         bucket=bucket,

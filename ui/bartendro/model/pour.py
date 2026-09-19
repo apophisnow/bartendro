@@ -41,7 +41,13 @@ class Pour(db.Model):
 
     #: Which glass it went into, and whose it was at the time. Both null when
     #: nobody swiped -- an unattributed pour is a normal thing, not a gap.
-    glass_id = Column(Integer, ForeignKey('glass.id'))
+    #:
+    #: SET NULL for the same reason `drink_id` has it: the history stays and
+    #: stops pointing at something that is gone. Declared rather than relied
+    #: on -- SQLite honours it only under PRAGMA foreign_keys ON, which this
+    #: database does not set -- so the delete endpoint does the clearing and
+    #: this says what it is doing.
+    glass_id = Column(Integer, ForeignKey('glass.id', ondelete='SET NULL'))
     user_id = Column(Integer, ForeignKey('user.id'))
 
     query = db.session.query_property()

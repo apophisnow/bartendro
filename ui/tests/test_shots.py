@@ -16,6 +16,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from conftest import FakeDriver
+
 from bartendro import app, db
 from bartendro.model.dispenser import Dispenser
 from bartendro.model.glass import Glass
@@ -123,6 +125,36 @@ def test_one_empty_bottle_does_not_hide_the_full_one(bar):
 
     by_id = {s['ingredient_id']: s for s in listed(bar)['shots']}
     assert by_id[EAGLE_RARE]['available'] is True
+
+
+def test_an_unplugged_pump_takes_its_own_bottle_off_the_list(bar, monkeypatch):
+    """And not its neighbour's.
+
+    `has_dispenser` is asked about a place in the chain, counted from zero,
+    where a dispenser's id is counted from one. Asking with the id answered for
+    the pump one along, which is wrong in both directions at once: a bottle on
+    a dead pump was offered because the next pump was fine.
+
+    Feeling lucky is where that showed: a person reads "Empty" and presses
+    something else, and the button that presses for them cannot read.
+    """
+    monkeypatch.setattr(app, 'driver', FakeDriver(2, missing={0}),
+                        raising=False)
+
+    by_id = {s['ingredient_id']: s for s in listed(bar)['shots']}
+    assert by_id[EAGLE_RARE]['available'] is False, "its own pump is dead"
+    assert by_id[TITOS]['available'] is True
+
+
+def test_the_last_pump_in_the_chain_is_still_a_pump(bar, monkeypatch):
+    """The other direction of the same mistake. The bottle at the end of the
+    chain asked about a position one past the end, nothing answered there, and
+    a full bottle on a working pump was greyed out all evening."""
+    monkeypatch.setattr(app, 'driver', FakeDriver(2), raising=False)
+
+    by_id = {s['ingredient_id']: s for s in listed(bar)['shots']}
+    assert by_id[EAGLE_RARE]['available'] is True
+    assert by_id[TITOS]['available'] is True
 
 
 def test_bitters_are_not_a_shot(bar):

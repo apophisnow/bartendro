@@ -114,6 +114,29 @@ bartendro_options = {
     # not a wallpaper.
     'background_darken': 45,
     'background_blur': 3,
+    # How much of what is behind a card shows through it, as a percentage of
+    # opaque. 100 is the plain card the machine has always drawn; lower lets
+    # the picture through. Its own setting rather than part of the background,
+    # because a bar can want translucent cards over a plain colour too -- and
+    # because it is the one appearance knob that changes every screen rather
+    # than just the menu.
+    'card_opacity': 100,
+    # The bar's own colour, as `#rrggbb`. Blank leaves the theme as shipped.
+    # One colour and not a palette: everything else that has to agree with it
+    # -- the text on a button, the five shades of the chart -- is worked out
+    # from it, because asking somebody running a party to also pick a readable
+    # foreground is a question about contrast dressed up as one about taste.
+    'primary_color': "",
+    # Whether the board on the wall says who poured what.
+    #
+    # On, because a feed of anonymous drinks is barely a feed and announcing
+    # the round is most of what the board is for. Off is for a room where that
+    # is not wanted -- a venue, a shared space, a party with people who did not
+    # choose to be at it -- and it settles the question for everybody at once.
+    #
+    # The guest's own `hide_on_wall` is the other half and the finer one. This
+    # is the bar's answer; that is each person's, and either being no is no.
+    'wall_shows_names': True,
     # Tags, and what the bar lets them mean.
     #
     # Off entirely for a machine with no reader, or one whose bar would rather

@@ -1,6 +1,7 @@
 import { CupSoda } from "lucide-react";
 import { useUnits } from "@/hooks/useUnits";
 import { totalMl, type Pour } from "@/lib/fill";
+import ModalShell from "@/components/ModalShell";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 
@@ -43,13 +44,8 @@ export default function OverfillModal({
   const smaller = fits ? totalMl(fits) : 0;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 p-4 backdrop-blur-md"
-      role="dialog"
-      aria-modal="true"
-      aria-label="That drink is bigger than your glass"
-    >
-      <Card className="w-full max-w-sm">
+    <ModalShell label="That drink is bigger than your glass">
+      <Card>
         <CardContent className="space-y-5 text-center">
           <CupSoda className="mx-auto h-14 w-14 text-primary" aria-hidden />
 
@@ -92,6 +88,6 @@ export default function OverfillModal({
           )}
         </CardContent>
       </Card>
-    </div>
+    </ModalShell>
   );
 }

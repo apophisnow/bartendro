@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 from flask_login import UserMixin
-from sqlalchemy import Column, Float, Integer, UnicodeText
+from sqlalchemy import Boolean, Column, Float, Integer, UnicodeText
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from bartendro import db
@@ -88,6 +88,18 @@ class User(UserMixin, db.Model):
     #: '', 'male' or 'female'. Asked because the two have different average
     #: body-water fractions, which is the whole of its use here.
     sex = Column(UnicodeText, nullable=False, default='')
+    #: Keep my name off the wall.
+    #:
+    #: The board in the room says who ordered what, which is a bartender saying
+    #: it out loud and is most of the fun of having one. It is also a thing
+    #: somebody can reasonably not want, and the only person who can judge that
+    #: is them -- so it is theirs to set, on their own account, and it is off
+    #: by default because a feed of anonymous drinks is not a feed.
+    #:
+    #: Only the public board. The reports behind a staff login still say who
+    #: poured what: that is the machine's record of its own night, and a guest
+    #: opting out of a wall display is not opting out of being served.
+    hide_on_wall = Column(Boolean, nullable=False, default=False)
     created_at = Column(Integer, nullable=False, default=0)
     #: Last swipe or login, and 0 for somebody who has never turned up at all.
     #: What a "clear the guests from last night" action sorts on -- deleting
@@ -105,6 +117,7 @@ class User(UserMixin, db.Model):
         self.photo = ''
         self.weight_lb = 0
         self.sex = ''
+        self.hide_on_wall = False
         self.created_at = created_at
         # Not `created_at`. Being entered on the people page is not being seen,
         # and an account an administrator made this morning for somebody who

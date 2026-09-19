@@ -4,10 +4,13 @@ import MainNav from "./MainNav";
 import Background from "./Background";
 import AdminTabs from "./AdminTabs";
 import SettingsBar from "./SettingsBar";
+import WelcomeOverlay from "./WelcomeOverlay";
 import { isSettingsRoute } from "@/lib/adminRoutes";
+import { tapsHappenOn } from "@/lib/welcome";
 import { useAuth } from "@/context/AuthContext";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import { useGuestIdle } from "@/hooks/useGuestIdle";
+import { useThemeVariables } from "@/hooks/useThemeVariables";
 
 /**
  * Pages that render the top bar themselves, because they have controls that
@@ -35,6 +38,10 @@ export default function AppLayout() {
   // Here rather than on a page, because the clock has to survive moving
   // between screens -- a guest reading the menu is exactly who it counts.
   useGuestIdle();
+
+  // And here for the same reason: what the bar has said the machine should
+  // look like belongs on the document, not on whichever screen is up.
+  useThemeVariables();
 
   // What the browser tab says. index.html ships the default name, which is
   // what shows for the half-second before the machine answers; after that it
@@ -83,6 +90,18 @@ export default function AppLayout() {
         {inAdmin && <AdminTabs />}
         {inSettingsSubPage && <SettingsBar />}
         <Outlet />
+
+        {/* Beside the idle clock above, because the two answer each other: that
+            one logs a guest out wherever they were standing, and this is what
+            asks the next person who they are. Mounted at the layout for the
+            same reason -- it has to survive moving between the menu and the
+            shots page, which are one machine and not a page and a detour off
+            it. With "log in to dispense" on it is up from the start, because a
+            menu you can browse but not pour from is a worse answer than being
+            asked for a name. */}
+        {tapsHappenOn(pathname) && (
+          <WelcomeOverlay mustLogin={Boolean(display.must_login_to_dispense)} />
+        )}
       </div>
     </div>
   );

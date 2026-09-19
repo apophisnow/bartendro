@@ -95,20 +95,32 @@ export default function BottleDialog({
           </p>
           <div className="flex gap-3">
             <label className="block flex-1 space-y-1">
-              <span className="text-sm font-medium">Bottle ({units.unit})</span>
-              <VolumeInput min={0} value={ml} onCommit={(next) => setSize(String(next))} />
+              <span className="text-sm font-medium">Bottle</span>
+              <div className="flex items-center gap-2">
+                <VolumeInput
+                  min={0}
+                  value={ml}
+                  aria-label={`Bottle, in ${units.unit}`}
+                  onCommit={(next) => setSize(String(next))}
+                />
+                <span className="text-xs text-muted-foreground">{units.unit}</span>
+              </div>
             </label>
             <label className="block flex-1 space-y-1">
-              <span className="text-sm font-medium">Cost ({units.currency})</span>
-              <Input
-                type="number"
-                inputMode="decimal"
-                min={0}
-                step="0.01"
-                value={cost}
-                placeholder="not priced"
-                onChange={(e) => setCost(e.target.value)}
-              />
+              <span className="text-sm font-medium">Cost</span>
+              <div className="flex items-center gap-2">
+                <Input
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  step="0.01"
+                  value={cost}
+                  placeholder="not priced"
+                  aria-label={`Cost, in ${units.currency}`}
+                  onChange={(e) => setCost(e.target.value)}
+                />
+                <span className="text-xs text-muted-foreground">{units.currency}</span>
+              </div>
             </label>
           </div>
           {/* The figure anybody actually wants out of the two above. A price

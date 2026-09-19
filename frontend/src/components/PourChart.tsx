@@ -73,7 +73,13 @@ export default function PourChart({
                 count. */}
             {b.count > 0 && (
               <div
-                className="w-full rounded-t-sm bg-emerald-500 transition-all group-hover:bg-emerald-400"
+                /* The theme's first chart shade rather than a hardcoded
+                   emerald, which is what this was and which no longer had
+                   anything to do with the rest of the machine once the bar
+                   could choose a colour. `chart-2` on hover is the next step
+                   up the same ramp, so hovering lightens rather than changing
+                   the subject. */
+                className="w-full rounded-t-sm bg-chart-1 transition-all group-hover:bg-chart-2"
                 style={{ height: `${height(b.count, most)}%`, minHeight: MIN_BAR_PX }}
               />
             )}

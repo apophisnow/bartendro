@@ -5,11 +5,11 @@ import { useAuth } from "@/context/AuthContext";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import { useSound } from "@/hooks/useSound";
 import { useIdle } from "@/hooks/useIdle";
-import { useScrollLock } from "@/hooks/useScrollLock";
 import { SEXES } from "@/types";
 import type { ClaimableKind, Glass, Sex } from "@/types";
 import { useUnits } from "@/hooks/useUnits";
 import { asking, shouldAskAgain, shouldShow, tapsHappenHere } from "@/lib/welcome";
+import ModalShell from "@/components/ModalShell";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -329,277 +329,266 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
   // `tappable` again, because `open` wins outright inside shouldShow and a
   // screen with no reader beside it has no business being opened by one.
   const showing = tappable && shouldShow(open, required, waved);
-  // Before the early return, because hooks cannot be called conditionally.
-  useScrollLock(showing);
   if (!showing) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 p-4 backdrop-blur-md"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Who is pouring"
-    >
-      <div className="w-full max-w-sm">
-        {stage.at === "waiting" && (
-          <div className="flex flex-col items-center gap-3 text-center">
-            <Nfc
-              className={`h-16 w-16 text-muted-foreground ${busy ? "animate-pulse" : ""}`}
-              aria-hidden
-            />
-            <h2 className="text-2xl font-bold">Tap your glass</h2>
-            <p className="text-sm text-muted-foreground">
-              Hold it against the reader and the machine will know whose drinks are whose.
-            </p>
-            {/* Always, now that the machine can put this up by itself: an
+    <ModalShell label="Who is pouring">
+      {stage.at === "waiting" && (
+        <div className="flex flex-col items-center gap-3 text-center">
+          <Nfc
+            className={`h-16 w-16 text-muted-foreground ${busy ? "animate-pulse" : ""}`}
+            aria-hidden
+          />
+          <h2 className="text-2xl font-bold">Tap your glass</h2>
+          <p className="text-sm text-muted-foreground">
+            Hold it against the reader and the machine will know whose drinks are whose.
+          </p>
+          {/* Always, now that the machine can put this up by itself: an
                 invitation nobody can decline is an obstruction, and this is
                 also the only way back to the menu and to the button staff log
                 in with. */}
-            <Button variant="ghost" size="sm" className="mt-1" onClick={close}>
-              Just looking
+          <Button variant="ghost" size="sm" className="mt-1" onClick={close}>
+            Just looking
+          </Button>
+        </div>
+      )}
+
+      {stage.at === "unknown" && (
+        <Card>
+          <CardHeader>
+            <CardTitle>That glass is not on the list</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4 text-sm text-muted-foreground">
+            <p>
+              Nothing here carries the tag <code className="font-mono">{stage.uid}</code>. Somebody
+              behind the bar can add it.
+            </p>
+            <Button variant="secondary" className="w-full" onClick={reset}>
+              Try another glass
             </Button>
-          </div>
-        )}
+          </CardContent>
+        </Card>
+      )}
 
-        {stage.at === "unknown" && (
-          <Card>
-            <CardHeader>
-              <CardTitle>That glass is not on the list</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4 text-sm text-muted-foreground">
-              <p>
-                Nothing here carries the tag <code className="font-mono">{stage.uid}</code>.
-                Somebody behind the bar can add it.
-              </p>
-              <Button variant="secondary" className="w-full" onClick={reset}>
-                Try another glass
-              </Button>
-            </CardContent>
-          </Card>
-        )}
+      {stage.at === "bottle" && (
+        <Card>
+          <CardHeader>
+            <CardTitle>{stage.what ? `That is the ${stage.what}` : "That is a bottle"}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4 text-sm text-muted-foreground">
+            <p>Tap the glass you are drinking out of instead.</p>
+            <Button variant="secondary" className="w-full" onClick={reset}>
+              Try again
+            </Button>
+          </CardContent>
+        </Card>
+      )}
 
-        {stage.at === "bottle" && (
-          <Card>
-            <CardHeader>
-              <CardTitle>{stage.what ? `That is the ${stage.what}` : "That is a bottle"}</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4 text-sm text-muted-foreground">
-              <p>Tap the glass you are drinking out of instead.</p>
-              <Button variant="secondary" className="w-full" onClick={reset}>
-                Try again
-              </Button>
-            </CardContent>
-          </Card>
-        )}
-
-        {stage.at === "welcome" && (
-          <Card>
-            <CardHeader>
-              <CardTitle>
-                Welcome{stage.glass?.label ? ` — glass ${stage.glass.label}` : ""}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-5">
-              {/* Only when the bar has both kinds on and the machine has never
+      {stage.at === "welcome" && (
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              Welcome{stage.glass?.label ? ` — glass ${stage.glass.label}` : ""}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            {/* Only when the bar has both kinds on and the machine has never
                   seen this tag. With one kind there is nothing to ask, and
                   asking anyway is a question with one answer. */}
-              {(stage.kinds?.length ?? 0) > 1 && (
-                <div className="space-y-1">
-                  <span className="text-sm font-medium">What did you just tap?</span>
-                  <div className="grid grid-cols-2 gap-2">
-                    {CLAIMABLE.map((choice) => (
+            {(stage.kinds?.length ?? 0) > 1 && (
+              <div className="space-y-1">
+                <span className="text-sm font-medium">What did you just tap?</span>
+                <div className="grid grid-cols-2 gap-2">
+                  {CLAIMABLE.map((choice) => (
+                    <Button
+                      key={choice.value}
+                      type="button"
+                      variant={kind === choice.value ? "default" : "secondary"}
+                      onClick={() => setKind(choice.value)}
+                    >
+                      {choice.label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <label className="block space-y-1">
+              <span className="text-sm font-medium">What should we call you?</span>
+              <Input
+                value={name}
+                autoFocus
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Sam"
+              />
+              <span className="block text-xs text-muted-foreground">
+                Been here before? Use the same name and you get your evening back.
+              </span>
+            </label>
+
+            {askPhoto && (
+              <div className="space-y-1">
+                <span className="text-sm font-medium">Photo</span>
+                <input
+                  ref={camera}
+                  type="file"
+                  accept="image/*"
+                  capture="user"
+                  className="hidden"
+                  onChange={(e) => setPhoto(e.target.files?.[0] ?? null)}
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="w-full"
+                  onClick={() => camera.current?.click()}
+                >
+                  <Camera className="mr-2 h-4 w-4" />
+                  {photo ? "Retake" : "Take a photo"}
+                </Button>
+                {photo && <span className="block text-xs text-muted-foreground">{photo.name}</span>}
+              </div>
+            )}
+
+            {askEmail && (
+              <label className="block space-y-1">
+                <span className="text-sm font-medium">Email (optional)</span>
+                <Input
+                  type="email"
+                  autoComplete="email"
+                  value={email}
+                  placeholder="sam@example.com"
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </label>
+            )}
+
+            {askPhone && (
+              <label className="block space-y-1">
+                <span className="text-sm font-medium">Phone (optional)</span>
+                <Input
+                  type="tel"
+                  autoComplete="tel"
+                  value={phone}
+                  placeholder="555 0100"
+                  onChange={(e) => setPhone(e.target.value)}
+                />
+              </label>
+            )}
+
+            {(askWeight || askSex) && (
+              <div className="space-y-2">
+                <span className="text-sm font-medium">Optional</span>
+                <p className="text-xs text-muted-foreground">
+                  Only used to guess your blood alcohol later, which is for fun. Skip them and it
+                  assumes an average build.
+                </p>
+                {askWeight && (
+                  <Input
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    value={weight}
+                    placeholder={`Weight in ${units.weightUnit}`}
+                    onChange={(e) => setWeight(e.target.value)}
+                  />
+                )}
+                {askSex && (
+                  <div className="grid grid-cols-3 gap-2">
+                    {SEXES.map((option) => (
                       <Button
-                        key={choice.value}
+                        key={option.value}
                         type="button"
-                        variant={kind === choice.value ? "default" : "secondary"}
-                        onClick={() => setKind(choice.value)}
+                        variant={sex === option.value ? "default" : "secondary"}
+                        onClick={() => setSex(option.value)}
                       >
-                        {choice.label}
+                        {option.label}
                       </Button>
                     ))}
                   </div>
-                </div>
-              )}
+                )}
+              </div>
+            )}
 
+            {askPin && (
               <label className="block space-y-1">
-                <span className="text-sm font-medium">What should we call you?</span>
+                <span className="text-sm font-medium">PIN (optional)</span>
                 <Input
-                  value={name}
-                  autoFocus
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Sam"
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={ownPin}
+                  onChange={(e) => setOwnPin(e.target.value)}
                 />
                 <span className="block text-xs text-muted-foreground">
-                  Been here before? Use the same name and you get your evening back.
+                  Only if you want your drinks and your details kept to yourself. Pouring never asks
+                  for it.
                 </span>
               </label>
+            )}
 
-              {askPhoto && (
-                <div className="space-y-1">
-                  <span className="text-sm font-medium">Photo</span>
-                  <input
-                    ref={camera}
-                    type="file"
-                    accept="image/*"
-                    capture="user"
-                    className="hidden"
-                    onChange={(e) => setPhoto(e.target.files?.[0] ?? null)}
-                  />
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    className="w-full"
-                    onClick={() => camera.current?.click()}
-                  >
-                    <Camera className="mr-2 h-4 w-4" />
-                    {photo ? "Retake" : "Take a photo"}
-                  </Button>
-                  {photo && (
-                    <span className="block text-xs text-muted-foreground">{photo.name}</span>
-                  )}
-                </div>
-              )}
-
-              {askEmail && (
-                <label className="block space-y-1">
-                  <span className="text-sm font-medium">Email (optional)</span>
-                  <Input
-                    type="email"
-                    autoComplete="email"
-                    value={email}
-                    placeholder="sam@example.com"
-                    onChange={(e) => setEmail(e.target.value)}
-                  />
-                </label>
-              )}
-
-              {askPhone && (
-                <label className="block space-y-1">
-                  <span className="text-sm font-medium">Phone (optional)</span>
-                  <Input
-                    type="tel"
-                    autoComplete="tel"
-                    value={phone}
-                    placeholder="555 0100"
-                    onChange={(e) => setPhone(e.target.value)}
-                  />
-                </label>
-              )}
-
-              {(askWeight || askSex) && (
-                <div className="space-y-2">
-                  <span className="text-sm font-medium">Optional</span>
-                  <p className="text-xs text-muted-foreground">
-                    Only used to guess your blood alcohol later, which is for fun. Skip them and it
-                    assumes an average build.
-                  </p>
-                  {askWeight && (
-                    <Input
-                      type="number"
-                      inputMode="decimal"
-                      min={0}
-                      value={weight}
-                      placeholder={`Weight in ${units.weightUnit}`}
-                      onChange={(e) => setWeight(e.target.value)}
-                    />
-                  )}
-                  {askSex && (
-                    <div className="grid grid-cols-3 gap-2">
-                      {SEXES.map((option) => (
-                        <Button
-                          key={option.value}
-                          type="button"
-                          variant={sex === option.value ? "default" : "secondary"}
-                          onClick={() => setSex(option.value)}
-                        >
-                          {option.label}
-                        </Button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {askPin && (
-                <label className="block space-y-1">
-                  <span className="text-sm font-medium">PIN (optional)</span>
-                  <Input
-                    type="password"
-                    inputMode="numeric"
-                    autoComplete="off"
-                    value={ownPin}
-                    onChange={(e) => setOwnPin(e.target.value)}
-                  />
-                  <span className="block text-xs text-muted-foreground">
-                    Only if you want your drinks and your details kept to yourself. Pouring never
-                    asks for it.
-                  </span>
-                </label>
-              )}
-
-              <div className="flex gap-2">
-                {/* Goes back to waiting rather than closing: they are holding
+            <div className="flex gap-2">
+              {/* Goes back to waiting rather than closing: they are holding
                     a glass the machine has just read, so the useful next step
                     is another tap, not an empty menu. */}
-                <Button variant="secondary" className="flex-1" onClick={reset} disabled={busy}>
-                  Not me
-                </Button>
-                <Button
-                  className="flex-1"
-                  disabled={busy || !name.trim()}
-                  onClick={() => claim(stage.uid)}
-                >
-                  {busy ? "..." : "That's me"}
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        )}
+              <Button variant="secondary" className="flex-1" onClick={reset} disabled={busy}>
+                Not me
+              </Button>
+              <Button
+                className="flex-1"
+                disabled={busy || !name.trim()}
+                onClick={() => claim(stage.uid)}
+              >
+                {busy ? "..." : "That's me"}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
-        {/* A staff wristband. The band is the username and this is the
+      {/* A staff wristband. The band is the username and this is the
             password: a tag's number is readable by any phone that gets near
             it, so on its own it says who and proves nothing. Wrong PINs slow
             down on the server, per person. */}
-        {stage.at === "pin" && (
-          <Card>
-            <CardHeader>
-              <CardTitle>Hello, {stage.name}</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <p className="text-sm text-muted-foreground">Your PIN, and you are in.</p>
-              <Input
-                type="password"
-                inputMode="numeric"
-                autoComplete="off"
-                autoFocus
-                value={pin}
-                aria-label="PIN"
-                onChange={(e) => setPin(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && void enterPin(stage.uid)}
-              />
-              <div className="flex gap-2">
-                <Button variant="secondary" className="flex-1" onClick={close} disabled={busy}>
-                  Not now
-                </Button>
-                <Button
-                  className="flex-1"
-                  disabled={busy || !pin}
-                  onClick={() => void enterPin(stage.uid)}
-                >
-                  {busy ? "..." : "Log in"}
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        )}
+      {stage.at === "pin" && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Hello, {stage.name}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <p className="text-sm text-muted-foreground">Your PIN, and you are in.</p>
+            <Input
+              type="password"
+              inputMode="numeric"
+              autoComplete="off"
+              autoFocus
+              value={pin}
+              aria-label="PIN"
+              onChange={(e) => setPin(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && void enterPin(stage.uid)}
+            />
+            <div className="flex gap-2">
+              <Button variant="secondary" className="flex-1" onClick={close} disabled={busy}>
+                Not now
+              </Button>
+              <Button
+                className="flex-1"
+                disabled={busy || !pin}
+                onClick={() => void enterPin(stage.uid)}
+              >
+                {busy ? "..." : "Log in"}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
-        {stage.at === "hello" && (
-          <div className="flex flex-col items-center gap-2 text-center">
-            <h2 className="text-3xl font-bold">Hello, {stage.name}</h2>
-            <p className="text-sm text-muted-foreground">Pour something.</p>
-          </div>
-        )}
-      </div>
-    </div>
+      {stage.at === "hello" && (
+        <div className="flex flex-col items-center gap-2 text-center">
+          <h2 className="text-3xl font-bold">Hello, {stage.name}</h2>
+          <p className="text-sm text-muted-foreground">Pour something.</p>
+        </div>
+      )}
+    </ModalShell>
   );
 }

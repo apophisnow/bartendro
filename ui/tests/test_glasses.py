@@ -14,6 +14,8 @@ import time
 import pytest
 
 from bartendro import app, db
+from bartendro.model.dispenser import Dispenser
+from bartendro.model.ingredient import Ingredient
 from bartendro.model.glass import Glass
 from bartendro.model.tag import Tag
 from bartendro.model.pour import Pour
@@ -455,3 +457,52 @@ def test_entering_a_glass_this_way_does_not_need_a_login(bar):
 
 def test_a_claim_still_needs_a_tag(bar):
     assert bar.post('/ws/glasses/claim', json={'nfc_uid': '  ', 'name': 'Robin'}).status_code == 400
+
+
+def test_deleting_a_glass_lets_go_of_what_pointed_at_it(bar):
+    """A deleted glass used to leave its pours holding an id resolving to
+    nothing -- seven of them on the bar machine by the time anybody looked.
+
+    The declaration alone cannot fix it: `pour.glass_id` is ON DELETE SET NULL
+    and SQLite honours that only under PRAGMA foreign_keys ON, which this
+    database does not set. So the endpoint does the clearing, and this is what
+    says it still does.
+    """
+    assert bar.post('/ws/session',
+                    json={'name': 'karl', 'password': 'boozemeup'}).status_code == 200
+    gid = glass_id('04A224B1')
+
+    db.session.add(Pour(time=1, drink_name='Cosmopolitan', size_ml=100, glass_id=gid))
+    # A pump with the glass standing on it, which is the other thing that was
+    # left holding an id after the delete.
+    dispenser = Dispenser(db.session.get(Ingredient, 3))
+    dispenser.glass_id = gid
+    db.session.add(dispenser)
+    db.session.commit()
+
+    assert bar.delete('/ws/glasses/%d' % gid).status_code == 200
+
+    kept = db.session.query(Pour).filter_by(drink_name='Cosmopolitan').one()
+    assert kept.glass_id is None, "the pour stays, pointing at nothing rather than at a ghost"
+    db.session.refresh(dispenser)
+    assert dispenser.glass_id is None, "the pump is empty, not holding a glass that is gone"
+    # A tag has to point at exactly one thing -- tag_is_one_thing enforces it
+    # -- so a tag whose glass is gone is not a tag any more.
+    assert db.session.query(Tag).filter_by(glass_id=gid).first() is None
+    assert db.session.get(Glass, gid) is None
+
+
+def test_nothing_dangles_after_a_glass_is_deleted(bar):
+    """The check the seven rows would have failed."""
+    assert bar.post('/ws/session',
+                    json={'name': 'karl', 'password': 'boozemeup'}).status_code == 200
+    gid = glass_id('04A224B2')
+    db.session.add(Pour(time=1, drink_name='Old Fashioned', size_ml=100, glass_id=gid))
+    db.session.commit()
+
+    assert bar.delete('/ws/glasses/%d' % gid).status_code == 200
+
+    dangling = db.session.execute(
+        db.text("SELECT COUNT(*) FROM pour WHERE glass_id IS NOT NULL "
+                "AND glass_id NOT IN (SELECT id FROM glass)")).scalar()
+    assert dangling == 0

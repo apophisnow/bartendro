@@ -42,6 +42,7 @@ def _out(user):
         phone=user.phone or '',
         weight_lb=user.weight_lb or 0,
         sex=user.sex if user.sex in ('male', 'female') else '',
+        hide_on_wall=bool(user.hide_on_wall),
         photo=user.photo or '',
         created_at=user.created_at or 0,
         last_seen=user.last_seen or 0,
@@ -305,6 +306,14 @@ def ws_me_save():
     sent = body.model_fields_set
 
     _apply_details(current_user, body, sent)
+
+    # Not one of DETAILS, deliberately. That list is shared with the people
+    # page, where an administrator fills in somebody else's account -- and
+    # whether a guest wants their name on a wall in the room is not a thing
+    # for somebody else to decide on their behalf. It is settable here, on
+    # your own account, and nowhere else.
+    if 'hide_on_wall' in sent:
+        current_user.hide_on_wall = bool(body.hide_on_wall)
 
     if body.password:
         # Whoever is holding the glass is already logged in as its owner, so

@@ -1,20 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { emailMyEvening, fetchMe, fetchMyPours, saveProfile, uploadMyPhoto } from "@/api";
+import { fetchMe, saveProfile, uploadMyPhoto } from "@/api";
 import { useAuth } from "@/context/AuthContext";
 import PinGate from "@/components/PinGate";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import { SEXES } from "@/types";
-import type { PourEntry, UserAccount } from "@/types";
-import PourList from "@/components/PourList";
+import type { UserAccount } from "@/types";
 import Avatar from "@/components/Avatar";
 import BacPanel from "@/components/BacPanel";
 import { useUnits } from "@/hooks/useUnits";
 import type { Sex } from "@/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Camera, Mail } from "lucide-react";
+import { Camera } from "lucide-react";
 import Waiting from "@/components/Waiting";
 
 /**
@@ -28,11 +28,15 @@ import Waiting from "@/components/Waiting";
  * No name and no role here. The name is what every pour of theirs is filed
  * under and what staff log in with, and the role is the whole of the
  * authorisation model; both stay an administrator's job on the people page.
+ *
+ * And no list of what they have drunk. That was a card at the bottom of this
+ * page and it has its own screen now: fifty rows on a good night, below the
+ * settings, which made everything actually settable here sit above a scroll
+ * nobody reaches. See MyDrinksPage.
  */
 
 export default function ProfilePage() {
   const [me, setMe] = useState<UserAccount | null>(null);
-  const [drinks, setDrinks] = useState<PourEntry[] | null>(null);
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   // Held in whatever unit is being shown; converted once on save, because the
@@ -47,7 +51,6 @@ export default function ProfilePage() {
   const [pin, setPin] = useState("");
   const [pinAgain, setPinAgain] = useState("");
   const [busy, setBusy] = useState(false);
-  const [posting, setPosting] = useState(false);
   const camera = useRef<HTMLInputElement>(null);
   const { refresh } = useAuth();
   const { options: display } = useDisplayOptions();
@@ -90,15 +93,6 @@ export default function ProfilePage() {
 
   useEffect(load, [load]);
 
-  // Most of what being known by your glass buys you: seeing what you have had.
-  // Failing quietly, because an account page that will not load because the
-  // history did is a worse page than one with a gap in it.
-  useEffect(() => {
-    fetchMyPours(50)
-      .then((history) => setDrinks(history.pours))
-      .catch(() => setDrinks([]));
-  }, []);
-
   const takePhoto = async (file: File) => {
     setBusy(true);
     try {
@@ -108,6 +102,27 @@ export default function ProfilePage() {
       // face in the corner stays whatever it was until the next page load.
       await refresh();
       toast.success("Photo saved");
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /**
+   * The wall in the room, on or off.
+   *
+   * Saved on the press rather than behind a Save button, unlike the fields
+   * above it: those are things somebody is part-way through typing, and this
+   * is a decision that is complete the moment it is made. Somebody turning
+   * their name off a screen across the room should not then have to find a
+   * button to confirm it -- least of all while it is still up there.
+   */
+  const saveWall = async (hide: boolean) => {
+    setBusy(true);
+    try {
+      setMe(await saveProfile({ hide_on_wall: hide }));
+      toast.success(hide ? "Your name is off the board" : "Your name is back on the board");
     } catch (err) {
       toast.error((err as Error).message);
     } finally {
@@ -234,47 +249,27 @@ export default function ProfilePage() {
 
         {showBac && <BacPanel />}
 
+        {/* Not behind a display option, unlike the fields around it. Those
+            are things the bar decides to ask for; this is the answer to a
+            question the bar has already made public by putting a board on the
+            wall, and it would be a strange setting to be able to switch off on
+            somebody's behalf. */}
         <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">Your drinks</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {drinks === null ? (
-              <p className="py-4 text-center text-sm text-muted-foreground">Looking...</p>
-            ) : (
-              <PourList
-                pours={drinks}
-                empty="Nothing yet. Tap your glass at the machine and the next one is yours."
-              />
-            )}
-            {/* Only when the bar has a mail server and this person has given
-                an address. Asked for rather than sent: a machine that emails
-                somebody because they tapped a glass is one nobody taps twice.
-                The refusal, when the machine has been set up since this page
-                loaded, comes back as a sentence rather than an error. */}
-            {me.email && drinks !== null && drinks.length > 0 && (
-              <Button
-                variant="secondary"
-                size="sm"
-                className="mt-3 w-full"
-                disabled={posting}
-                onClick={async () => {
-                  setPosting(true);
-                  try {
-                    const said = await emailMyEvening();
-                    if (said.ok) toast.success(said.message);
-                    else toast.error(said.message);
-                  } catch (err) {
-                    toast.error((err as Error).message);
-                  } finally {
-                    setPosting(false);
-                  }
-                }}
-              >
-                <Mail className="mr-2 h-4 w-4" />
-                {posting ? "Sending..." : `Email this to ${me.email}`}
-              </Button>
-            )}
+          <CardContent className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-sm font-medium">Show my name on the board</p>
+              <p className="pt-0.5 text-xs text-muted-foreground">
+                The screen in the room says who poured what. Turn this off and your drinks still
+                appear there, as somebody else&rsquo;s would — just without your name or your photo.
+                Staff can still see whose they were.
+              </p>
+            </div>
+            <Switch
+              checked={!me.hide_on_wall}
+              disabled={busy}
+              aria-label="Show my name on the board"
+              onCheckedChange={(on: boolean) => void saveWall(!on)}
+            />
           </CardContent>
         </Card>
 
@@ -326,15 +321,19 @@ export default function ProfilePage() {
             <CardContent className="space-y-3">
               {showWeight && (
                 <label className="block space-y-1">
-                  <span className="text-sm font-medium">Weight ({units.weightUnit})</span>
-                  <Input
-                    type="number"
-                    inputMode="decimal"
-                    min={0}
-                    value={weight}
-                    placeholder={units.metric ? "64" : "140"}
-                    onChange={(e) => setWeight(e.target.value)}
-                  />
+                  <span className="text-sm font-medium">Weight</span>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      value={weight}
+                      placeholder={units.metric ? "64" : "140"}
+                      aria-label={`Weight, in ${units.weightUnit}`}
+                      onChange={(e) => setWeight(e.target.value)}
+                    />
+                    <span className="text-xs text-muted-foreground">{units.weightUnit}</span>
+                  </div>
                 </label>
               )}
               {showSex && (

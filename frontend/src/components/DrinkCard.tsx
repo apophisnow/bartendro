@@ -12,14 +12,8 @@ import {
   themedImage,
   STD_DRINK_ML,
 } from "@/formula";
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-  CardContent,
-  CardFooter,
-} from "@/components/ui/card";
+import FinishingSteps from "@/components/FinishingSteps";
+import { Card, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
@@ -31,7 +25,17 @@ import { useMayPour } from "@/hooks/useMayPour";
 
 interface DrinkCardProps {
   drink: Drink;
-  onPour: (drink: Drink, pours: { ingredient_id: number; ml: number }[]) => void;
+  /**
+   * `byHand` travels with the pour because only the card knows it: it falls
+   * out of the size and strength somebody set here, and the page that finds
+   * out whether the pour actually happened has no way to work it out
+   * afterwards.
+   */
+  onPour: (
+    drink: Drink,
+    pours: { ingredient_id: number; ml: number }[],
+    byHand: (DrinkIngredient & { scaledMl: number })[]
+  ) => void;
   defaultDelay?: number;
 }
 
@@ -55,7 +59,7 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
   const strengthRung = rung < 0 || rung >= ladder.length ? normalRung : rung;
   const strength = display.show_strength ? ladder[strengthRung].multiplier : isDouble ? 2 : 1;
   const [pourState, setPourState] = useState<{
-    phase: "idle" | "countdown" | "pouring" | "finishing";
+    phase: "idle" | "countdown" | "pouring";
     delay: number;
   }>({ phase: "idle", delay: defaultDelay });
 
@@ -165,6 +169,10 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
 
   // A recipe the machine cannot contribute anything to is not a pour.
   const nothingToPour = plan.pours.length === 0;
+  // Whether this one ends with a person doing something. The garnish counts:
+  // it is derived rather than written down, but a wedge of lime still has to
+  // be cut and put on the glass by somebody.
+  const toFinish = plan.byHand.length > 0 || drink.steps.length > 0 || Boolean(garnish);
 
   useEffect(() => {
     if (pourState.phase !== "countdown") return;
@@ -180,15 +188,14 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
     if (pourState.phase !== "pouring") return;
     let cancelled = false;
     (async () => {
-      const pours = plan.pours;
-      await onPour(drink, pours);
+      await onPour(drink, plan.pours, plan.byHand);
       if (cancelled) return;
-      // Anything left for a person to do is worth showing before resetting.
-      setPourState(
-        plan.byHand.length || drink.steps.length
-          ? { phase: "finishing", delay: 0 }
-          : { phase: "idle", delay: defaultDelay }
-      );
+      // Straight back to ready. This used to stop on a "Done" the guest had to
+      // press, which was how the card said there was still something to do --
+      // a word on a button, on the face of a card whose other side held the
+      // instructions. The page puts that in front of them now, so stopping
+      // here as well would be a second thing to dismiss saying less.
+      setPourState({ phase: "idle", delay: defaultDelay });
     })();
     return () => {
       cancelled = true;
@@ -214,40 +221,81 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
         ? String(pourState.delay)
         : pourState.phase === "pouring"
           ? `Pouring…${batchSuffix}`
-          : pourState.phase === "finishing"
-            ? "Done"
-            : `Hold to pour${batchSuffix}`;
+          : `Hold to pour${batchSuffix}`;
 
   const busy = pourState.phase === "countdown" || pourState.phase === "pouring";
-  const imgSrc = themedImage(
-    drink.image_light,
-    drink.image_dark,
-    theme,
-    "/images/drinks/default.svg"
-  );
+  // Kept apart from the fallback, because the two want opposite treatment. A
+  // photograph fills the card and is cropped to do it, which is the whole
+  // point -- the drink should be the card. The shipped glass is a drawing on
+  // nothing, and cropping it to the same shape cuts the rim off a martini
+  // glass, so it sits inside the space instead.
+  const photo = themedImage(drink.image_light, drink.image_dark, theme);
+  const imgSrc = photo || "/images/drinks/default.svg";
 
   return (
-    <Card className={`w-[350px] shrink-0${drink.available ? "" : " opacity-60"}`}>
+    <Card
+      className={`w-40 shrink-0 gap-0 py-0 sm:w-[200px]${drink.available ? "" : " opacity-60"}`}
+    >
       <Collapsible open={isExpanded} onOpenChange={busy ? undefined : setIsExpanded}>
+        {/* The picture is the card, and the name sits on it rather than under
+            it. What was there before was a 200px stamp centred in 350px of
+            padding: three quarters of the card was margin, and the thing
+            somebody is choosing between was the smallest part of it.
+
+            The band is a translucent pane rather than a gradient, because the
+            text over it has to stay readable against a photograph nobody
+            vetted -- a dark wash is no help over a dark photo. Blurred, and in
+            the card's own colour, so it reads as part of the card in either
+            theme instead of as a black bar in one of them.
+
+            The blur is what carries the legibility, which is what lets the
+            tint stay light enough to see the picture through: an opaque strip
+            takes the bottom of every photograph away, and the bottom of a
+            photograph of a drink is usually the glass. Which is also why the
+            light tint is behind `supports-[backdrop-filter]`, as the top bar's
+            is: with no blur to do the work, 45% of anything is not a
+            background, and the name would be sitting on the photograph. */}
         <CollapsibleTrigger
           render={<div />}
           nativeButton={false}
-          className="w-full cursor-pointer text-left"
+          className="relative block w-full cursor-pointer text-left"
         >
-          <CardHeader>
-            <img src={imgSrc} alt={drink.name} className="mx-auto w-[200px] rounded-lg" />
-            <CardTitle className="pt-2 text-xl">{drink.name}</CardTitle>
+          <img
+            src={imgSrc}
+            alt={drink.name}
+            className={`aspect-square w-full ${photo ? "object-cover" : "object-contain p-4"}`}
+          />
+          {/* Said on the face of the card, because the card's face is all most
+              people ever see of it: the pour button is on the front and the
+              method is on the back, so a drink that needs shaking looked
+              exactly like one that does not. The modal after the pour is the
+              safety net; this is the part that lets somebody choose. */}
+          {toFinish && (
+            <span
+              className="absolute top-2 left-2 flex items-center rounded-full bg-card-solid/75 p-1.5 backdrop-blur-md supports-[backdrop-filter]:bg-card-solid/55"
+              title="You finish this one yourself"
+            >
+              <Hand className="h-3.5 w-3.5" aria-hidden />
+              <span className="sr-only">You finish this one yourself</span>
+            </span>
+          )}
+          <div className="absolute inset-x-0 bottom-0 bg-card-solid/75 px-3 py-2 backdrop-blur-md supports-[backdrop-filter]:bg-card-solid/45">
+            <CardTitle className="text-lg leading-tight text-balance">{drink.name}</CardTitle>
             {plan.missing.length > 0 && (
-              <p className="flex items-start gap-1.5 pt-1 text-sm text-destructive">
-                <CircleSlash className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                <span>Out of {plan.missing.map((i) => i.name).join(", ")}</span>
+              <p className="flex items-start gap-1 pt-0.5 text-xs text-destructive">
+                <CircleSlash className="mt-0.5 h-3 w-3 shrink-0" />
+                {/* Clamped: the band is over the picture, and a card missing
+                    four bottles would otherwise grow up over the whole of it. */}
+                <span className="line-clamp-2">
+                  Out of {plan.missing.map((i) => i.name).join(", ")}
+                </span>
               </p>
             )}
-          </CardHeader>
+          </div>
         </CollapsibleTrigger>
 
         <CollapsibleContent>
-          <CardContent className="space-y-3">
+          <CardContent className="space-y-3 py-4">
             <CardDescription>{drink.desc}</CardDescription>
 
             <div className="flex flex-wrap gap-1">
@@ -411,31 +459,13 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
               </div>
             ) : null}
 
-            {(plan.byHand.length > 0 || drink.steps.length > 0 || garnish) && (
+            {toFinish && (
               <div className="rounded-md border bg-muted/40 p-3">
                 <p className="mb-2 flex items-center gap-1.5 text-sm font-medium">
                   <Hand className="h-3.5 w-3.5" />
                   You finish it
                 </p>
-                {drink.steps.length > 0 ? (
-                  <ol className="ml-4 list-decimal space-y-1 text-sm text-muted-foreground">
-                    {drink.steps.map((s) => (
-                      <li key={s.id}>{s.text}</li>
-                    ))}
-                    {garnish && <li>{garnish}</li>}
-                  </ol>
-                ) : (
-                  <ul className="ml-4 list-disc space-y-1 text-sm text-muted-foreground">
-                    {plan.byHand
-                      .filter((i) => i.type !== "garnish")
-                      .map((i) => (
-                        <li key={i.ingredient_id}>
-                          Add {measurableAmount(i, i.scaledMl, units.metric)} {i.name}
-                        </li>
-                      ))}
-                    {garnish && <li>{garnish}</li>}
-                  </ul>
-                )}
+                <FinishingSteps steps={drink.steps} byHand={plan.byHand} garnish={garnish} />
               </div>
             )}
           </CardContent>
@@ -447,20 +477,15 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
       {mayPour && (
         <CardFooter className="justify-end">
           <Button
-            className={`w-[160px] active:!translate-y-0${
+            className={`w-full active:!translate-y-0${
               pourState.phase === "pouring" ? " animate-pulse" : ""
             }`}
-            variant={busy || pourState.phase === "finishing" ? "secondary" : "default"}
+            variant={busy ? "secondary" : "default"}
             onMouseDown={pourState.phase === "idle" ? startPour : undefined}
             onMouseUp={pourState.phase === "countdown" ? cancelPour : undefined}
             onMouseLeave={pourState.phase === "countdown" ? cancelPour : undefined}
             onTouchStart={pourState.phase === "idle" ? startPour : undefined}
             onTouchEnd={pourState.phase === "countdown" ? cancelPour : undefined}
-            onClick={
-              pourState.phase === "finishing"
-                ? () => setPourState({ phase: "idle", delay: defaultDelay })
-                : undefined
-            }
             disabled={!drink.available || nothingToPour || pourState.phase === "pouring"}
           >
             {buttonText}

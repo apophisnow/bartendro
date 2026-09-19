@@ -1,18 +1,19 @@
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { pourDrink } from "@/api";
-import { planPour, sizeLadder, themedImage } from "@/formula";
+import { garnishStep, planPour, sizeLadder, themedImage } from "@/formula";
 import { useTheme } from "@/context/ThemeContext";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
-import { useScrollLock } from "@/hooks/useScrollLock";
 import { useAuth } from "@/context/AuthContext";
 import { useUnits } from "@/hooks/useUnits";
 import { overflows, scaledToFit, totalMl, type Pour } from "@/lib/fill";
 import { useSound } from "@/hooks/useSound";
 import type { Drink } from "@/types";
 import type { LuckyChoice } from "@/lib/lucky";
+import ModalShell from "@/components/ModalShell";
+import FinishingSteps from "@/components/FinishingSteps";
 import { Button } from "@/components/ui/button";
-import { GlassWater, Sparkles } from "lucide-react";
+import { GlassWater, Hand, Sparkles } from "lucide-react";
 
 /**
  * A drink you did not choose, poured on purpose.
@@ -50,8 +51,6 @@ export default function LuckyModal({
   const { session } = useAuth();
   const units = useUnits();
   const isMurray = choice.kind === "tequila";
-  // This one is only ever rendered while it is showing, so it always locks.
-  useScrollLock(true);
   const drink = choice.drink;
 
   // A standard serving at recipe strength. Feeling lucky is not the place to
@@ -67,6 +66,17 @@ export default function LuckyModal({
       standardPourMl: display.standard_pour_ml,
     });
   }, [drink, display.standard_pour_ml]);
+
+  // What is left for a person to do. Worth more here than anywhere: feeling
+  // lucky is the one pour where nobody read anything about the drink first, so
+  // this is the only place it can be said at all.
+  const garnish = useMemo(
+    () => (drink ? garnishStep(drink.ingredients, drink.steps) : null),
+    [drink]
+  );
+  const toFinish = Boolean(
+    drink && ((plan?.byHand.length ?? 0) > 0 || drink.steps.length > 0 || garnish)
+  );
 
   const title = isMurray ? "Tequila" : (drink?.name ?? "A drink");
   const image = drink
@@ -125,13 +135,11 @@ export default function LuckyModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-md"
-      role="dialog"
-      aria-modal="true"
-      aria-label={isMurray ? "A shot of tequila" : `Pour ${title}`}
+    <ModalShell
+      label={isMurray ? "A shot of tequila" : `Pour ${title}`}
+      className="bg-background/80"
     >
-      <div className="w-full max-w-sm rounded-xl border bg-card p-6 text-center shadow-lg">
+      <div className="rounded-xl border bg-card p-6 text-center shadow-lg">
         {phase === "asking" && (
           <>
             <GlassWater className="mx-auto h-12 w-12 text-muted-foreground" aria-hidden />
@@ -194,13 +202,28 @@ export default function LuckyModal({
                 Hold still
               </div>
             ) : (
-              <Button className="mt-5 w-full" onClick={onClose}>
-                Thanks
-              </Button>
+              <>
+                {toFinish && drink && (
+                  <div className="mt-4 rounded-md border bg-muted/40 p-3 text-left">
+                    <p className="mb-2 flex items-center gap-1.5 text-sm font-medium">
+                      <Hand className="h-3.5 w-3.5" />
+                      You finish it
+                    </p>
+                    <FinishingSteps
+                      steps={drink.steps}
+                      byHand={plan?.byHand ?? []}
+                      garnish={garnish}
+                    />
+                  </div>
+                )}
+                <Button className="mt-5 w-full" onClick={onClose}>
+                  Thanks
+                </Button>
+              </>
             )}
           </>
         )}
       </div>
-    </div>
+    </ModalShell>
   );
 }

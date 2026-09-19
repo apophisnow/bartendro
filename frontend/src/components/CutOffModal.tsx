@@ -1,6 +1,7 @@
 import { band, hoursUntilUnder } from "@/lib/bac";
 import { formatBac, formatSoberIn } from "@/lib/units";
 import type { BacEstimate } from "@/types";
+import ModalShell from "@/components/ModalShell";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { GlassWater } from "lucide-react";
@@ -29,13 +30,8 @@ export default function CutOffModal({
   const tone = band(estimate.bac);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 p-4 backdrop-blur-md"
-      role="dialog"
-      aria-modal="true"
-      aria-label="The bar has stopped serving you"
-    >
-      <Card className="w-full max-w-sm">
+    <ModalShell label="The bar has stopped serving you">
+      <Card>
         <CardContent className="space-y-5 text-center">
           <GlassWater className="mx-auto h-14 w-14 text-primary" aria-hidden />
 
@@ -65,6 +61,6 @@ export default function CutOffModal({
           </Button>
         </CardContent>
       </Card>
-    </div>
+    </ModalShell>
   );
 }

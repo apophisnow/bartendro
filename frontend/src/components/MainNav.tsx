@@ -154,6 +154,17 @@ export default function MainNav({ children }: { children?: ReactNode }) {
                     <Button variant="ghost" className="justify-start" onClick={() => go("/me")}>
                       Your account
                     </Button>
+                    {/* Its own entry because it is its own screen. It used to
+                      be the long card at the bottom of the account page, which
+                      is neither where anybody would look for it nor a thing
+                      the settings above it wanted to sit on top of. */}
+                    <Button
+                      variant="ghost"
+                      className="justify-start"
+                      onClick={() => go("/me/drinks")}
+                    >
+                      Your drinks
+                    </Button>
                     {/* The same page, named for the thing on it. Somebody
                       wondering how they are doing is not going to look for it
                       under "your account", and it is the first card there. */}

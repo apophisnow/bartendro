@@ -657,7 +657,16 @@ def ws_shots_list():
     # since the mixer picks the pump.
     rows = []
     seen = {}
-    for dispenser in db.session.query(Dispenser).order_by(Dispenser.id).all():
+    # `position` and not `dispenser.id`: `has_dispenser` is asked about a place
+    # in the chain, counted from zero, and every other caller converts before
+    # asking -- the mixer enumerates, the ticks endpoint subtracts one. Passing
+    # the primary key asked about the pump one along, so every bottle reported
+    # its neighbour's presence and the last one asked about a position that
+    # does not exist and came back unavailable. Counted over the whole ordered
+    # list, before any of the filtering below, because the position is where a
+    # pump sits and not where it sits among the ones this list happens to show.
+    rows_by_id = db.session.query(Dispenser).order_by(Dispenser.id).all()
+    for position, dispenser in enumerate(rows_by_id):
         if not dispenser.ingredient_id:
             continue
         ingredient = db.session.get(Ingredient, dispenser.ingredient_id)
@@ -677,7 +686,7 @@ def ws_shots_list():
         # bitters, and then whatever the bar has said about the rest.
         if ingredient.exclude_from_shots:
             continue
-        ready = _pourable(dispenser) and _has_pump(dispenser.id)
+        ready = _pourable(dispenser) and _has_pump(position)
         already = seen.get(ingredient.id)
         if already is not None:
             already.available = already.available or ready

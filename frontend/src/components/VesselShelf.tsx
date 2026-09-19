@@ -221,20 +221,28 @@ export default function VesselShelf({
               />
             </label>
             <label className="space-y-1">
-              <span className="block text-xs font-medium">Holds ({units.unit})</span>
-              <VolumeInput
-                value={draft.capacity_ml}
-                onCommit={(ml: number) => setDraft({ ...draft, capacity_ml: ml })}
-                className="w-24"
-              />
+              <span className="block text-xs font-medium">Holds</span>
+              <div className="flex items-center gap-2">
+                <VolumeInput
+                  value={draft.capacity_ml}
+                  aria-label={`Holds, in ${units.unit}`}
+                  onCommit={(ml: number) => setDraft({ ...draft, capacity_ml: ml })}
+                  className="w-24"
+                />
+                <span className="text-xs text-muted-foreground">{units.unit}</span>
+              </div>
             </label>
             <label className="space-y-1">
-              <span className="block text-xs font-medium">Low at ({units.unit})</span>
-              <VolumeInput
-                value={draft.low_ml}
-                onCommit={(ml: number) => setDraft({ ...draft, low_ml: ml })}
-                className="w-24"
-              />
+              <span className="block text-xs font-medium">Low at</span>
+              <div className="flex items-center gap-2">
+                <VolumeInput
+                  value={draft.low_ml}
+                  aria-label={`Low at, in ${units.unit}`}
+                  onCommit={(ml: number) => setDraft({ ...draft, low_ml: ml })}
+                  className="w-24"
+                />
+                <span className="text-xs text-muted-foreground">{units.unit}</span>
+              </div>
             </label>
             <Button size="sm" disabled={busy} onClick={() => void add()}>
               Add

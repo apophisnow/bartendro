@@ -91,6 +91,7 @@ def options(monkeypatch):
     values = SimpleNamespace(
         use_liquid_level_sensors=True,
         must_login_to_dispense=False,
+        wall_shows_names=True,
         max_ingredient_ml=0,
         drink_size=120,
         shot_size=44,

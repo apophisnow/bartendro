@@ -7,9 +7,22 @@
 
 :root {
   color-scheme: light dark;
+
+  /* How opaque a card is, set from the bar's `card_opacity` option by
+     `lib/theme.ts`. Declared here so the stylesheet has a working value
+     before any of that runs, and so a screen that never loads the options
+     still draws solid cards rather than invisible ones.
+
+     It lives on the card colour rather than on the Card component, because
+     `bg-card` is used in forty places and an operator setting that only
+     reached some of them would read as a bug. The cost is that `bg-card/70`
+     compounds -- 70% of something already translucent -- which is why
+     anything whose job is legibility uses `--card-solid` instead. */
+  --card-alpha: 1;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
+  --card: oklch(1 0 0 / var(--card-alpha));
+  --card-solid: oklch(1 0 0);
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
@@ -59,7 +72,8 @@
   :root:not(.light) {
     --background: oklch(0.145 0 0);
     --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
+    --card: oklch(0.205 0 0 / var(--card-alpha));
+    --card-solid: oklch(0.205 0 0);
     --card-foreground: oklch(0.985 0 0);
     --popover: oklch(0.205 0 0);
     --popover-foreground: oklch(0.985 0 0);
@@ -94,7 +108,8 @@
 :root.dark {
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
+  --card: oklch(0.205 0 0 / var(--card-alpha));
+  --card-solid: oklch(0.205 0 0);
   --card-foreground: oklch(0.985 0 0);
   --popover: oklch(0.205 0 0);
   --popover-foreground: oklch(0.985 0 0);
@@ -156,6 +171,8 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  /* The card colour with its opacity pinned, for text laid over a picture. */
+  --color-card-solid: var(--card-solid);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
   --radius-sm: calc(var(--radius) * 0.6);
@@ -176,5 +193,103 @@
   }
   html {
     @apply font-sans;
+  }
+}
+
+/* What the machine chose for you, when you asked it to choose.
+ *
+ * A shot poured by "feeling lucky" arrives with no ceremony -- one press and
+ * it is already pouring -- so without this the only sign of which bottle it
+ * picked is a toast that fades while you are still looking at the shelf. The
+ * glow answers "which one?" by pointing at it.
+ *
+ * Built on `--primary`, so it is the bar's colour rather than a second opinion
+ * about what the machine looks like. The outer halo is mixed down because a
+ * spread shadow at full chroma stops reading as light and starts reading as a
+ * thick border.
+ */
+@keyframes lucky-glow {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 1px var(--primary),
+      0 0 14px -2px color-mix(in oklab, var(--primary) 55%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 0 0 2px var(--primary),
+      0 0 30px 2px color-mix(in oklab, var(--primary) 45%, transparent);
+  }
+}
+
+.lucky-glow {
+  animation: lucky-glow 1.6s ease-in-out infinite;
+}
+
+/* Somebody who has asked for less movement still needs to know which bottle it
+ * picked, so the halo stays and only the pulsing goes. */
+@media (prefers-reduced-motion: reduce) {
+  .lucky-glow {
+    animation: none;
+    box-shadow:
+      0 0 0 2px var(--primary),
+      0 0 22px 0 color-mix(in oklab, var(--primary) 50%, transparent);
+  }
+}
+
+/* A drink arriving on the wall.
+ *
+ * Two animations, because an arrival at the top of a feed is two things
+ * happening: a space opens, and something moves into it. The newest drink was
+ * already going in at the top -- what it did not do was push. The cards below
+ * jumped down the instant it mounted while it flew up past them from the foot
+ * of the column, which reads as a drink arriving from the bottom, because that
+ * is what it looks like.
+ *
+ * `make-room` is the push. A row of `0fr` growing to `1fr` is a height
+ * animation that needs no height to be measured first, so the cards below move
+ * down smoothly and the list stays exactly as tall as what is in it. The item
+ * carries its own spacing inside the part that grows -- rather than a `gap` on
+ * the list -- or the space would appear at full size before the card that is
+ * meant to be in it.
+ *
+ * `arrive` is the drink itself, rising the last little way into the space that
+ * opened for it. Short, and in its own units rather than the height of the
+ * screen: the gesture is joining the top of a list, not crossing the room.
+ */
+@keyframes make-room {
+  from {
+    grid-template-rows: 0fr;
+  }
+  to {
+    grid-template-rows: 1fr;
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(1.5rem) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.arriving {
+  animation: make-room 450ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.arriving > * {
+  animation: arrive 700ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* The board is a wall display and nobody asked it for anything, so somebody
+ * who has asked for less movement gets the drink and not the journey. */
+@media (prefers-reduced-motion: reduce) {
+  .arriving,
+  .arriving > * {
+    animation: none;
   }
 }

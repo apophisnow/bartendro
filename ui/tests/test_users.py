@@ -71,6 +71,7 @@ def test_a_password_never_comes_back(bar):
                                      # which is the whole of what a hash buys.
                                      'has_pin', 'awaiting_setup',
                                      'email', 'phone', 'weight_lb', 'sex',
+                                     'hide_on_wall',
                                      'photo', 'created_at', 'last_seen'}
     assert everyone['karl']['has_password'] is True
     assert everyone['jo']['has_password'] is False
@@ -333,3 +334,54 @@ def test_a_guest_who_taps_a_glass_has_been_seen(bar):
 
     as_admin(bar)
     assert users(bar)['Robin']['last_seen'] > 0
+
+
+# --- keeping your name off the wall -------------------------------------------
+
+def test_you_can_take_your_own_name_off_the_wall(bar):
+    login(bar, 'karl', 'boozemeup')
+    res = bar.post('/ws/users/me', json={'hide_on_wall': True})
+
+    assert res.status_code == 200
+    assert res.get_json()['hide_on_wall'] is True
+    assert db.session.get(User, uid('karl')).hide_on_wall is True
+
+
+def test_and_put_it_back(bar):
+    """False has to be sayable, which is why it is a plain boolean rather than
+    the blank-means-unset dance the secrets go through."""
+    login(bar, 'karl', 'boozemeup')
+    bar.post('/ws/users/me', json={'hide_on_wall': True})
+    bar.post('/ws/users/me', json={'hide_on_wall': False})
+
+    assert db.session.get(User, uid('karl')).hide_on_wall is False
+
+
+def test_saving_something_else_leaves_it_alone(bar):
+    """An absent field is left alone -- saving an email must not quietly put
+    somebody back on a screen they took themselves off."""
+    login(bar, 'karl', 'boozemeup')
+    bar.post('/ws/users/me', json={'hide_on_wall': True})
+    bar.post('/ws/users/me', json={'email': 'karl@example.com'})
+
+    assert db.session.get(User, uid('karl')).hide_on_wall is True
+
+
+def test_it_is_not_an_administrators_to_set(bar):
+    """Whether somebody wants their name on a wall in the room is not a thing
+    for anybody else to decide for them, so the people page cannot touch it.
+
+    Ignored rather than refused -- UserDraft simply has no such field, and the
+    people page has always dropped what it does not know. What matters is the
+    flag afterwards, which is what this asserts.
+    """
+    as_admin(bar)
+    bar.post('/ws/users/%d' % uid('jo'), json={'hide_on_wall': True})
+
+    assert db.session.get(User, uid('jo')).hide_on_wall is False
+
+
+def test_it_starts_off(bar):
+    """A board of anonymous drinks is not a board. The people who want it will
+    go and find it."""
+    assert db.session.get(User, uid('jo')).hide_on_wall is False

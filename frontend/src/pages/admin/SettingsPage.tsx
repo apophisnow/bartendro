@@ -93,7 +93,7 @@ export default function SettingsPage() {
               that appears to do nothing. */}
           <SwitchRow
             label="Simulate the hardware"
-            hint="Run with no router board attached, pretending every pour worked. Takes effect when the server restarts."
+            hint="Takes effect when the server restarts."
             checked={options.simulate_hardware}
             onChange={(v) => commit("simulate_hardware", v)}
           />
@@ -133,19 +133,19 @@ export default function SettingsPage() {
             )}
           <SwitchRow
             label="Turbo mode"
-            hint="Run the pumps at full speed for anything over 20 ml. Faster, and a little less exact. Small amounts stay slow either way."
+            hint="Full speed over 20 ml. Faster, a little less exact."
             checked={options.turbo_mode}
             onChange={(v) => commit("turbo_mode", v)}
           />
           <SwitchRow
             label="Shotbot mode"
-            hint="For a single-dispenser machine that pours shots rather than mixed drinks. Forced on when only one dispenser is found."
+            hint="Forced on when only one dispenser is found."
             checked={options.use_shotbot_ui}
             onChange={(v) => commit("use_shotbot_ui", v)}
           />
           <VolumeRow
             label="Max per ingredient in a drink"
-            hint="Sanity check on an ordinary pour, so a mistyped recipe cannot empty a bottle. Batch pours ignore it."
+            hint="Batch pours ignore it."
             value={options.max_ingredient_ml}
             onCommit={(v) => commit("max_ingredient_ml", v)}
           />
@@ -165,7 +165,7 @@ export default function SettingsPage() {
         <CardContent className="space-y-4">
           <SwitchRow
             label="Show advanced tools"
-            hint="Extra pages for setting a machine up or working out why one is misbehaving. Nothing here is needed to run a bar."
+            hint="Setup and diagnosis. None of it is needed to run a bar."
             checked={options.show_advanced_tools}
             onChange={(v) => commit("show_advanced_tools", v)}
           />

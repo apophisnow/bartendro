@@ -59,6 +59,32 @@ export function tapsHappenHere(device: string, controlPaired: boolean): boolean 
 }
 
 /**
+ * The screens a tap belongs on.
+ *
+ * `tapsHappenHere` settles which browser the reader is beside; this settles
+ * which of its screens is standing in front of somebody holding a glass. Both
+ * have to hold, and the second used to be decided by where the overlay happened
+ * to be mounted -- which was the menu, and only the menu.
+ *
+ * That left the shots page with the machinery to pour and none of the machinery
+ * to say who is pouring. The idle clock runs at the layout, so a guest who
+ * ordered a shot and walked off was logged out wherever they were standing; on
+ * the shots page the list then turned into a one-line refusal with nothing
+ * listening for the tap that would undo it. Tapping the glass did nothing at
+ * all, because the thing subscribed to the reader was on another screen.
+ *
+ * An allowlist rather than "anywhere that is not admin", because most of the
+ * rest actively want to be left alone: the wall dashboard is a dashboard, and
+ * a login and a pairing screen are two places where covering the page with a
+ * picture of a glass is exactly wrong.
+ */
+const POURED_AT = ["/", "/shots"];
+
+export function tapsHappenOn(pathname: string): boolean {
+  return POURED_AT.includes(pathname);
+}
+
+/**
  * Whether the overlay belongs on screen.
  *
  * `open` is a tap being answered, and it wins outright: somebody holding a

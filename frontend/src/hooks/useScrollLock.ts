@@ -12,6 +12,10 @@ import { useEffect } from "react";
  * arriving while the lucky modal is open does exactly that -- and whichever
  * unmounted first would otherwise hand scrolling back while the other is still
  * covering the screen.
+ *
+ * `ModalShell` is the only caller, and calling it from anywhere else is worth a
+ * second thought: an overlay that locks the page is also an overlay that has to
+ * scroll its own contents, and that is the shell's other half.
  */
 let locks = 0;
 let restore = "";
