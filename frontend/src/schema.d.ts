@@ -60,6 +60,8 @@ export interface paths {
          * @description Stored larger than a drink photograph, because it fills a screen rather than a card -- but still bounded, since the machine serves it over its own access point.
          *
          *     Kept as an option rather than a row of its own: there is exactly one, and a table with one row in it is a table somebody has to remember exists.
+         *
+         *     Either a file or an address to fetch it from, as the drink and ingredient pictures take. More use here than there, in fact: a background is the one picture nobody has already got on the tablet they are standing at.
          */
         post: operations["post__ws_background"];
         /** Back to the plain background. The file goes with it. */
@@ -270,7 +272,7 @@ export interface paths {
          *
          *     So this is its own endpoint rather than a filtered copy of that one. A field added to the report later must not appear on a wall because nobody remembered to exclude it -- the same reasoning that made the drinks screen's options an allowlist.
          *
-         *     **`recent` carries names, and that is a deliberate change.** The rule was "no names at all", which is the right default and was the wrong answer for the one thing a room wants off a wall: what is being poured, for whom, as it happens. A bar announcing "Bob ordered a Tequila Sunrise" on a screen is doing what a bartender does out loud, to the same audience.
+         *     **`recent` carries names, and that is a deliberate change.** The rule was "no names at all", which is the right default and was the wrong answer for the one thing a room wants off a wall: what is being poured, for whom, as it happens. A bar announcing "Bob poured a Tequila Sunrise" on a screen is doing what a bartender does out loud, to the same audience.
          *
          *     It is bounded to the newest few pours rather than a tally per person, so the wall says what just happened and never how much anybody has had. See `bac.py` and the People page for the figures that do say that, both of which need a login.
          */
@@ -807,7 +809,9 @@ export interface paths {
         post: operations["post__ws_glasses_{glass_id}"];
         /**
          * Forget a glass entirely.
-         * @description Scanning it out as gone is usually what is wanted: a deleted glass leaves its pours pointing at nothing, while one marked gone stays out of circulation and keeps them. This is for a tag entered by mistake.
+         * @description Scanning it out as gone is usually what is wanted: a glass marked gone stays out of circulation and keeps its history, where a deleted one is gone from the record as well. This is for a tag entered by mistake.
+         *
+         *     Its pours are kept and stop naming a glass, the pump it stood on is left empty, and its tag goes with it.
          */
         delete: operations["delete__ws_glasses_{glass_id}"];
         options?: never;
@@ -2595,6 +2599,11 @@ export interface components {
              */
             bill_murray_chance: number;
             /**
+             * Card Opacity
+             * @default 100
+             */
+            card_opacity: number;
+            /**
              * Currency Symbol
              * @default $
              */
@@ -2661,6 +2670,11 @@ export interface components {
              * @default false
              */
             nfc_wristbands: boolean;
+            /**
+             * Primary Color
+             * @default
+             */
+            primary_color: string;
             /**
              * Shot Size
              * @default 30
@@ -4046,6 +4060,11 @@ export interface components {
              */
             bill_murray_chance?: number;
             /**
+             * Card Opacity
+             * @default 100
+             */
+            card_opacity?: number;
+            /**
              * Currency Symbol
              * @default $
              */
@@ -4115,6 +4134,11 @@ export interface components {
              * @default false
              */
             nfc_wristbands?: boolean;
+            /**
+             * Primary Color
+             * @default
+             */
+            primary_color?: string;
             /**
              * Shot Size
              * @default 30
@@ -4255,6 +4279,11 @@ export interface components {
              * @default false
              */
             use_shotbot_ui?: boolean;
+            /**
+             * Wall Shows Names
+             * @default true
+             */
+            wall_shows_names?: boolean;
             /**
              * Wifi Hidden
              * @default false
@@ -4602,6 +4631,11 @@ export interface components {
              */
             email?: string;
             /**
+             * Hide On Wall
+             * @default false
+             */
+            hide_on_wall?: boolean;
+            /**
              * Password
              * @default
              */
@@ -4709,6 +4743,11 @@ export interface components {
              * @default
              */
             name: string;
+            /**
+             * Photo
+             * @default
+             */
+            photo: string;
         };
         /** RecipeBulkDelete */
         RecipeBulkDelete: {
@@ -5055,6 +5094,11 @@ export interface components {
             /** Ok */
             ok: boolean;
             /**
+             * Revision
+             * @default 0
+             */
+            revision: number;
+            /**
              * Simulate Forced
              * @default false
              */
@@ -5169,6 +5213,11 @@ export interface components {
              */
             bill_murray_chance: number;
             /**
+             * Card Opacity
+             * @default 100
+             */
+            card_opacity: number;
+            /**
              * Currency Symbol
              * @default $
              */
@@ -5238,6 +5287,11 @@ export interface components {
              * @default false
              */
             nfc_wristbands: boolean;
+            /**
+             * Primary Color
+             * @default
+             */
+            primary_color: string;
             /**
              * Shot Size
              * @default 30
@@ -5378,6 +5432,11 @@ export interface components {
              * @default false
              */
             use_shotbot_ui: boolean;
+            /**
+             * Wall Shows Names
+             * @default true
+             */
+            wall_shows_names: boolean;
             /**
              * Wifi Hidden
              * @default false
@@ -5601,6 +5660,11 @@ export interface components {
              * @default false
              */
             has_pin: boolean;
+            /**
+             * Hide On Wall
+             * @default false
+             */
+            hide_on_wall: boolean;
             /** Id */
             id: number;
             /**

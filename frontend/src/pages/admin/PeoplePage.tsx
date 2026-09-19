@@ -25,6 +25,7 @@ import {
 import { KeyRound, Pencil, Trash2, UserPlus, Wine } from "lucide-react";
 import Waiting from "@/components/Waiting";
 import PageShell from "@/components/PageShell";
+import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 
 /**
  * Who can log in, and what each of them may do.
@@ -106,6 +107,10 @@ export default function PeoplePage() {
   }, []);
 
   useEffect(load, [load]);
+
+  // Not while a row is being edited -- that is a form, and a form somebody is
+  // typing into is theirs until they save it.
+  useLiveRefresh(load, !draft && !removing);
 
   /**
    * How drunk the machine thinks each of them is.
@@ -347,15 +352,19 @@ export default function PeoplePage() {
 
               <div className="flex gap-3">
                 <label className="block flex-1 space-y-1">
-                  <span className="text-sm font-medium">Weight ({units.weightUnit})</span>
-                  <Input
-                    type="number"
-                    inputMode="decimal"
-                    min={0}
-                    value={draft.weight}
-                    placeholder="not given"
-                    onChange={(e) => setDraft({ ...draft, weight: e.target.value })}
-                  />
+                  <span className="text-sm font-medium">Weight</span>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      value={draft.weight}
+                      placeholder="not given"
+                      aria-label={`Weight, in ${units.weightUnit}`}
+                      onChange={(e) => setDraft({ ...draft, weight: e.target.value })}
+                    />
+                    <span className="text-xs text-muted-foreground">{units.weightUnit}</span>
+                  </div>
                 </label>
                 <fieldset className="flex-1 space-y-1">
                   <legend className="text-sm font-medium">Sex</legend>

@@ -35,6 +35,10 @@ READS = {
     '/ws/bac/me',
     '/ws/containers',
     '/ws/dashboard',
+    # Holds a stream open and says how many times the machine has been written
+    # to, so a screen knows to read its own data again. Counts nothing and
+    # changes nothing -- see bartendro/changes.py.
+    '/ws/changes',
     '/ws/debug',
     '/ws/devices',
     '/ws/dispensers',

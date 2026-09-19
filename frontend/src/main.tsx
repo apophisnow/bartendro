@@ -6,6 +6,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider } from "@/context/AuthContext";
 import { ThemeProvider } from "@/context/ThemeContext";
 import { StatusProvider } from "@/context/StatusContext";
+import { ChangesProvider } from "@/context/ChangesContext";
 import { DisplayOptionsProvider } from "@/context/DisplayOptionsContext";
 import AppLayout from "@/components/AppLayout";
 import ProtectedRoute from "@/components/ProtectedRoute";
@@ -39,6 +40,7 @@ const PairPage = lazy(() => import("@/pages/PairPage"));
 const ShotsPage = lazy(() => import("./pages/ShotsPage"));
 const OrdersPage = lazy(() => import("@/pages/admin/OrdersPage"));
 const ProfilePage = lazy(() => import("@/pages/ProfilePage"));
+const MyDrinksPage = lazy(() => import("@/pages/MyDrinksPage"));
 // Both boards are chunks of their own: the wall display is loaded by one
 // browser in the building and the admin one by nobody during service.
 const DashboardPage = lazy(() => import("@/pages/DashboardPage"));
@@ -94,6 +96,16 @@ const router = createBrowserRouter([
             element: (
               <Suspense fallback={<Waiting />}>
                 <ProfilePage />
+              </Suspense>
+            ),
+          },
+          {
+            // What you have had, which is a screen rather than a card at the
+            // bottom of the settings: an evening is fifty rows on a good night.
+            path: "/me/drinks",
+            element: (
+              <Suspense fallback={<Waiting />}>
+                <MyDrinksPage />
               </Suspense>
             ),
           },
@@ -328,12 +340,17 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ThemeProvider>
       <StatusProvider>
-        <DisplayOptionsProvider>
-          <AuthProvider>
-            <RouterProvider router={router} />
-            <Toaster />
-          </AuthProvider>
-        </DisplayOptionsProvider>
+        {/* Inside the status provider, whose poll is the fallback delivery for
+            the same count, and outside everything that holds fetched state --
+            which is all of it, the display options included. */}
+        <ChangesProvider>
+          <DisplayOptionsProvider>
+            <AuthProvider>
+              <RouterProvider router={router} />
+              <Toaster />
+            </AuthProvider>
+          </DisplayOptionsProvider>
+        </ChangesProvider>
       </StatusProvider>
     </ThemeProvider>
   </StrictMode>

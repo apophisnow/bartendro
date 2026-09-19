@@ -66,6 +66,12 @@ class Status(BaseModel):
     #: Simulation forced by BARTENDRO_SOFTWARE_ONLY in the environment, which
     #: the setting cannot override. Worth saying, or the toggle looks broken.
     simulate_forced: bool = False
+    #: How many times anything on the machine has been written. Nothing to do
+    #: with the hardware, and here because this is the one request every screen
+    #: already makes on a timer: a screen watching this number learns that
+    #: somebody changed something even if the /ws/changes stream never reached
+    #: it. See bartendro/changes.py.
+    revision: int = 0
 
 
 #: What someone may do. A guest is authenticated without being authorised:
@@ -441,6 +447,17 @@ class SystemOptions(BaseModel):
     #: full contrast behind a menu is unreadable.
     background_darken: int = 45
     background_blur: int = 3
+    #: How opaque a card is, as a percentage. 100 is solid; below that whatever
+    #: is behind it shows through, which is what makes a background picture
+    #: part of the screen rather than a border round it.
+    card_opacity: int = 100
+    #: The bar's own colour as `#rrggbb`, or blank for the shipped theme. What
+    #: it touches -- buttons, the focus ring, the chart -- is decided on the
+    #: screen; this is only where the choice is kept.
+    primary_color: str = ""
+    #: Whether the board on the wall says who poured what. The bar's answer; a
+    #: guest's own `hide_on_wall` is the other half, and either being no is no.
+    wall_shows_names: bool = True
     #: A shot of tequila nobody asked for, occasionally, when feeling lucky.
     bill_murray: bool = False
     #: Percent of lucky presses that go that way, when it is on at all.
@@ -595,6 +612,8 @@ class DisplayOptions(BaseModel):
     background_image: str = ""
     background_darken: int = 45
     background_blur: int = 3
+    card_opacity: int = 100
+    primary_color: str = ""
     bill_murray: bool = False
     bill_murray_chance: int = 10
     max_ingredient_ml: int = 120
@@ -646,6 +665,9 @@ class UserAccount(BaseModel):
     #: estimate reads either of these.
     weight_lb: float = 0
     sex: Sex = ""
+    #: Their own answer about the board on the wall. The bar's is
+    #: `wall_shows_names`, and either being no is no.
+    hide_on_wall: bool = False
     created_at: int = 0
     #: Last login or swipe. What "clear out last night's guests" sorts on.
     last_seen: int = 0
@@ -1113,6 +1135,11 @@ class RecentPour(BaseModel):
     #: Whoever it was poured for, or "" for a pour nobody claimed a glass for.
     #: The screen says "somebody" for those, which is what actually happened.
     name: str = ""
+    #: Their picture, on the same terms as the name and blank whenever the name
+    #: is: a face is how a room recognises somebody quicker than a word. Joined
+    #: from the account rather than stored on the pour, so changing it changes
+    #: it on an hour-old drink too -- see the query in report.py.
+    photo: str = ""
     drink: str = ""
     #: Seconds since the epoch.
     at: int = 0
@@ -1746,6 +1773,9 @@ class ProfileUpdate(BaseModel):
     #: is how somebody takes the figure back out once they have given it.
     weight_lb: float = 0
     sex: Sex = ""
+    #: Keep their name and face off the board on the wall. Theirs to set,
+    #: unlike the bar's own `wall_shows_names`.
+    hide_on_wall: bool = False
     #: The new password. Blank is not "remove it" -- see `clear_password` on
     #: UserDraft for why an empty string cannot mean that.
     password: str = ""

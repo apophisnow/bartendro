@@ -2,6 +2,7 @@
 
 import os
 from flask import Flask, jsonify, request
+from werkzeug.exceptions import HTTPException
 from flask_sqlalchemy import SQLAlchemy
 from flask_login import LoginManager
 from sqlalchemy.orm import relationship, backref
@@ -31,6 +32,12 @@ app.config.from_object(__name__)
 # with the repo could mint one. See bartendro/secrets_file.py.
 from bartendro import secrets_file  # noqa: E402
 app.config['SECRET_KEY'] = secrets_file.load_or_create(app.instance_path)
+
+# Counts writes, so every screen can tell that one happened. Imported up here
+# with the rest of the plain modules: it knows nothing about the app, the
+# database or a request, which is what lets the response hook at the bottom of
+# this file call it without an import cycle.
+from bartendro import changes  # noqa: E402
 
 # The login cookie, which is the whole of the authorisation check: whoever
 # holds it is whoever it says. The device and setup-claim cookies are set by
@@ -210,6 +217,60 @@ def dont_guess_the_type(response):
     if request.path.startswith('/ws/'):
         response.headers.setdefault('Cache-Control', 'no-store')
     return response
+
+
+#: Methods that can have changed something. A GET that changes anything is a
+#: bug -- see READS in tests/test_verbs.py, which is the allowlist enforcing
+#: exactly that -- so this can be read as "everything that writes".
+WRITING_METHODS = ('POST', 'PUT', 'PATCH', 'DELETE')
+
+
+@app.after_request
+def say_that_something_changed(response):
+    """Move the revision on, for every screen that is not this one.
+
+    Here rather than in the endpoints because there are a hundred and forty of
+    them and this must not depend on each one remembering. Every write to the
+    machine comes through this hook whatever it touched, so a setting added
+    next year propagates without anybody thinking about it -- which is the
+    whole point, and the reason this is not a topic per kind of thing.
+
+    Successful writes only. A refusal changed nothing, and telling five screens
+    to re-read because somebody typed a bad password is noise.
+    """
+    if (request.method in WRITING_METHODS
+            and request.path.startswith('/ws/')
+            and response.status_code < 400):
+        changes.bump()
+    return response
+
+
+@app.errorhandler(HTTPException)
+def ws_refusals_are_json(err):
+    """Answer the API in the API's language.
+
+    Everything under /ws is talked to by fetch and read as JSON, but a refusal
+    came back as werkzeug's HTML error page -- a title, a heading and the
+    sentence, in that order. The browser had nothing to do with that but strip
+    the tags, which glues the three together and leaves the entities behind, so
+    a bar that could not pour was told:
+
+        500 Internal Server Error Internal Server Error &#39;Bartendro is
+        unable to pour drinks right now. Sorry.&#39;
+
+    The quotes were `error.py` and are fixed there. This is the rest of it: the
+    sentence on its own, in a shape the caller already knows how to read.
+
+    Only under /ws. Anything else is a person with a browser, and werkzeug's
+    page is the right answer for them.
+
+    `str()` on the description because the endpoints hand these exceptions
+    rather than strings -- `raise InternalServerError(err)` -- and jsonify has
+    no idea what to do with one.
+    """
+    if not request.path.startswith('/ws/'):
+        return err
+    return jsonify(message=str(err.description), code=err.code), err.code
 
 
 @app.before_request

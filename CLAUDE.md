@@ -83,13 +83,30 @@ inside a batch. Name them --
 
 Reflection also cannot see CHECK constraints or a partial index's `WHERE`
 clause, so a `copy_from` describing the table by hand is what carries those
-through the copy. Migrations 0024 and 0029 both do this for `tag`.
+through the copy. `tag` has both -- `tag_is_one_thing` and
+`tag_uid_live_undx` -- and is the table to look at for the shape of it.
 
 Drop an index *before* the column it covers, or the copy rebuilds it against a
 column on its way out.
 
-Verify with `.schema` afterwards, and round-trip the downgrade against a
-populated database rather than an empty schema.
+Verify with `.schema` afterwards against a populated database rather than an
+empty schema.
+
+### There is one migration, and it consumes what it reads
+
+`0001` takes the 2013 schema to this one, or writes this one out when it finds
+an empty database. `bartendro.db.default` is still at the old schema -- its
+`alembic_version` is deliberately **empty**, which is what makes a legacy
+database read as un-migrated so the migration picks it up. Stamping it would
+skip the very thing it is for.
+
+It has no downgrade and nothing to chain onto, so the way to check a change to
+it is to run it against a copy of the seed database and compare the result with
+what the machine already has. That is what caught every mistake in writing it:
+a missing `type` classification, two option rows, four constraint spellings and
+an index on the wrong columns -- none of which any test would have failed on,
+because the tests build their schema from the models with `create_all` and
+never touch a migration at all.
 
 ## A write that changes the screen has to be read back
 
@@ -124,6 +141,42 @@ not: everything under `/ws/` sets `Cache-Control: no-store` in the
 an ETag or a Last-Modified, so without it a browser is left guessing how long
 an answer is good for, and guessing wrong looks exactly the same as not
 refreshing at all.
+
+### The other screens read back on their own
+
+Both habits above are still the rule, and they only ever fixed the screen the
+write came from. The five that did not -- the menu on the counter, the board on
+the wall, the tablet on the shelf -- went on drawing the old machine until
+somebody walked over to each one.
+
+`bartendro/changes.py` counts writes: one number, bumped by an `after_request`
+hook for every successful non-GET under `/ws/`, so an endpoint added later is
+carried without anybody remembering this exists. Screens hear it over
+`/ws/changes` (server-sent events) and on the `/ws/status` poll they already
+make, which is the fallback for a browser that cannot hold a stream. A screen
+subscribes with one line:
+
+```ts
+useLiveRefresh(() => load(true));
+```
+
+Three things to know before touching it:
+
+- **What changed is deliberately not said.** A topic per kind of thing means a
+  decision at every write about which topics it touches, and that is the
+  decision somebody eventually gets wrong. A screen re-reading what it already
+  knows how to read costs one request and cannot be wrong.
+- **Pass the guard on any page with an editor.** `useLiveRefresh(load, !draft)`
+  -- a list refetching itself is harmless, a list refetching under somebody
+  typing into a row of it is not. The deferred refresh fires when the dialog
+  closes. The drinks, ingredients, glassware, people and dispensers pages all
+  pass one; the option pages (Settings, Experience, Menu, Maintenance) are left
+  out entirely, because a half-typed number in a `NumberRow` is exactly the
+  state a refetch would throw away.
+- **Different, not larger.** The count is in the server's memory, so a machine
+  that restarts counts from zero. Anything comparing revisions with `>` leaves
+  every screen in the building waiting for a number that is never coming --
+  see `lib/changes.ts`, which is where that rule and its tests live.
 
 ## Helpers do not live in component files
 
@@ -160,3 +213,53 @@ Commit subjects are a short poetic line, and the body is prose explaining
 *why*, not what changed -- `git log` is the reference. Comments follow the same
 rule: they say what a reader could not work out from the code, which is usually
 the alternative that was rejected and the reason.
+
+### Copy on screen is the opposite of a comment
+
+The same instinct that makes a good comment makes a bad tooltip. A comment
+explains itself to somebody reading the code; an operator is reading a switch,
+already knows what a bar is, and did not ask.
+
+**A label says what the setting does. A hint only earns its place if the label
+leaves a real question** -- a default, a gotcha, or an interaction with
+something else on the page. "Skipped, it assumes 140 lb" earns it. "Guests say
+who they are before the machine will pour", under a switch called *Require
+login to dispense*, does not. Ten of the fifty-five hints on the admin pages
+were the label said again; they are gone, and most of the rest lost a sentence.
+
+Grep for both spellings when auditing these: `hint="..."` and `hint={...}`. The
+longest one in the place was in the second form and survived a whole pass
+because it was written as concatenated strings rather than a literal.
+
+Two habits produce the bloat, and both are worth catching in review:
+
+- **The setup sentence.** These arrive as "explanation, then the point" --
+  "Sanity check on an ordinary pour, so a mistyped recipe cannot empty a bottle.
+  Batch pours ignore it." Only the last clause was unguessable. Cut the setup;
+  keep the fact. Most of the trims were exactly this.
+- **The rationale that already exists.** If the tooltip argues for the design,
+  the argument almost certainly appears verbatim in the comment above it. It
+  belongs there, once.
+
+Around 120 characters is where a tooltip stops being read. Anything longer is a
+sign the option is named badly, not that it needs more words.
+
+A fact two rows share belongs to the card, not to both of them -- "nothing is
+sent to it" was in the email hint and the phone hint before it became one clause
+in the card's subtitle. And where a card heading supplies the verb, the labels
+under it can be bare nouns: *What a tag can be* -> "Glassware", "Wristbands"
+reads fine, and a row that breaks the pattern is the one to fix.
+
+Same rule for a setting's shape. Two booleans and a sentence about which wins
+is three states pretending to be four; the sentence goes away when the control
+can only be in one of them. See `ChoiceRow`.
+
+A unit is not part of the label either. *Serving size (oz)* names the setting
+and then describes the box under it; the box is already a box. The label stays
+a name, the unit sits beside the input in muted text, and the `aria-label`
+carries it -- `aria-label={`${label}, in ${units.unit}`}` -- because a screen
+reader loses it otherwise. `NumberRow` takes a `unit` prop for this; the
+hand-rolled inputs on the drinks, people, glasses and profile pages, in
+`VesselShelf` and in `BottleDialog` all spell it out the same way. The one
+place `({units.unit})` still belongs is inside a value -- "Standard (5 oz)" on
+a drink card is not a field.

@@ -63,6 +63,7 @@ import { Separator } from "@/components/ui/separator";
 import Waiting from "@/components/Waiting";
 import PageShell from "@/components/PageShell";
 import { cn } from "@/lib/utils";
+import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 
 const COLLAPSED_KEY = "barbot.ingredientTree.collapsed";
 
@@ -126,6 +127,10 @@ export default function IngredientsPage() {
   };
 
   useEffect(load, []);
+
+  // Not while a row is being edited, and not mid-drag: the tree reordering
+  // itself under a dragged row would drop it somewhere nobody chose.
+  useLiveRefresh(load, !editing && activeId === null);
 
   useEffect(() => {
     try {
@@ -740,8 +745,8 @@ function Editor({
       )}
 
       <SwitchRow
-        label="Keep off the shots list"
-        hint="The list already drops anything with no alcohol in it and anything the shelf files under bitters. This is for the rest -- the syrup that happens to be 20%, the liqueur that belongs in a drink and nowhere near a glass on its own. It changes nothing about the recipes that call for it."
+        label="Never offer as a shot"
+        hint="For a bottle no rule catches. Recipes are unaffected."
         checked={editing.exclude_from_shots === true}
         onChange={(v) => setEditing({ ...editing, exclude_from_shots: v })}
       />
@@ -1076,7 +1081,7 @@ function IngredientFields({
           writes down the answer at the moment it pours, so buying the next
           bottle at a different price is simply typing the new one here. */}
       <div className="flex gap-4">
-        <Field label={`Bottle (${units.unit})`}>
+        <Field label="Bottle" unit={units.unit}>
           <VolumeInput
             min={0}
             value={editing.bottle_ml ?? 0}
@@ -1084,7 +1089,7 @@ function IngredientFields({
             className="w-24"
           />
         </Field>
-        <Field label={`Bottle cost (${units.currency})`}>
+        <Field label="Bottle cost" unit={units.currency}>
           <NumberInput
             min={0}
             value={editing.bottle_cost ?? 0}
@@ -1101,7 +1106,7 @@ function IngredientFields({
       </div>
 
       <div className="flex gap-4">
-        <Field label="ABV %">
+        <Field label="ABV" unit="%">
           <NumberInput
             min={0}
             max={100}
@@ -1171,7 +1176,7 @@ function IngredientFields({
       ) : (
         <SwitchRow
           label="Added by hand"
-          hint="Nobody pumps this. It is left out of every pour and never makes a drink unavailable, but it still counts towards the drink's balance and strength."
+          hint="Never pumped, but still counts towards the drink's balance and strength."
           checked={Boolean(editing.external)}
           onChange={(external) => set({ external })}
         />
@@ -1180,11 +1185,29 @@ function IngredientFields({
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({
+  label,
+  unit,
+  children,
+}: {
+  label: string;
+  /** What the number is counted in. Beside the box rather than in the label,
+   *  which is the same rule the settings rows follow: the label names the
+   *  thing, the unit describes what you are about to type. */
+  unit?: string;
+  children: React.ReactNode;
+}) {
   return (
     <div className="space-y-1">
       <label className="text-sm font-medium">{label}</label>
-      {children}
+      {unit ? (
+        <div className="flex items-center gap-2">
+          {children}
+          <span className="text-xs text-muted-foreground">{unit}</span>
+        </div>
+      ) : (
+        children
+      )}
     </div>
   );
 }

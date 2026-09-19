@@ -934,6 +934,11 @@
             "title": "Bill Murray Chance",
             "type": "integer"
           },
+          "card_opacity": {
+            "default": 100,
+            "title": "Card Opacity",
+            "type": "integer"
+          },
           "currency_symbol": {
             "default": "$",
             "title": "Currency Symbol",
@@ -1002,6 +1007,11 @@
             "default": false,
             "title": "Nfc Wristbands",
             "type": "boolean"
+          },
+          "primary_color": {
+            "default": "",
+            "title": "Primary Color",
+            "type": "string"
           },
           "shot_size": {
             "default": 30,
@@ -1107,6 +1117,7 @@
           "background_image",
           "bill_murray",
           "bill_murray_chance",
+          "card_opacity",
           "currency_symbol",
           "drink_size",
           "exact_glass_sizes",
@@ -1121,6 +1132,7 @@
           "nfc_enabled",
           "nfc_glasses",
           "nfc_wristbands",
+          "primary_color",
           "shot_size",
           "show_bac",
           "show_double",
@@ -2925,6 +2937,11 @@
             "title": "Bill Murray Chance",
             "type": "integer"
           },
+          "card_opacity": {
+            "default": 100,
+            "title": "Card Opacity",
+            "type": "integer"
+          },
           "currency_symbol": {
             "default": "$",
             "title": "Currency Symbol",
@@ -2994,6 +3011,11 @@
             "default": false,
             "title": "Nfc Wristbands",
             "type": "boolean"
+          },
+          "primary_color": {
+            "default": "",
+            "title": "Primary Color",
+            "type": "string"
           },
           "shot_size": {
             "default": 30,
@@ -3133,6 +3155,11 @@
           "use_shotbot_ui": {
             "default": false,
             "title": "Use Shotbot Ui",
+            "type": "boolean"
+          },
+          "wall_shows_names": {
+            "default": true,
+            "title": "Wall Shows Names",
             "type": "boolean"
           },
           "wifi_hidden": {
@@ -3626,6 +3653,11 @@
             "title": "Email",
             "type": "string"
           },
+          "hide_on_wall": {
+            "default": false,
+            "title": "Hide On Wall",
+            "type": "boolean"
+          },
           "password": {
             "default": "",
             "title": "Password",
@@ -3754,12 +3786,18 @@
             "default": "",
             "title": "Name",
             "type": "string"
+          },
+          "photo": {
+            "default": "",
+            "title": "Photo",
+            "type": "string"
           }
         },
         "required": [
           "at",
           "drink",
-          "name"
+          "name",
+          "photo"
         ],
         "title": "RecentPour",
         "type": "object"
@@ -4284,6 +4322,11 @@
             "title": "Ok",
             "type": "boolean"
           },
+          "revision": {
+            "default": 0,
+            "title": "Revision",
+            "type": "integer"
+          },
           "simulate_forced": {
             "default": false,
             "title": "Simulate Forced",
@@ -4313,6 +4356,7 @@
           "dispensers",
           "message",
           "ok",
+          "revision",
           "simulate_forced",
           "software_only",
           "state"
@@ -4420,6 +4464,11 @@
             "title": "Bill Murray Chance",
             "type": "integer"
           },
+          "card_opacity": {
+            "default": 100,
+            "title": "Card Opacity",
+            "type": "integer"
+          },
           "currency_symbol": {
             "default": "$",
             "title": "Currency Symbol",
@@ -4489,6 +4538,11 @@
             "default": false,
             "title": "Nfc Wristbands",
             "type": "boolean"
+          },
+          "primary_color": {
+            "default": "",
+            "title": "Primary Color",
+            "type": "string"
           },
           "shot_size": {
             "default": 30,
@@ -4630,6 +4684,11 @@
             "title": "Use Shotbot Ui",
             "type": "boolean"
           },
+          "wall_shows_names": {
+            "default": true,
+            "title": "Wall Shows Names",
+            "type": "boolean"
+          },
           "wifi_hidden": {
             "default": false,
             "title": "Wifi Hidden",
@@ -4660,6 +4719,7 @@
           "background_image",
           "bill_murray",
           "bill_murray_chance",
+          "card_opacity",
           "currency_symbol",
           "devices_must_be_paired",
           "drink_size",
@@ -4674,6 +4734,7 @@
           "nfc_enabled",
           "nfc_glasses",
           "nfc_wristbands",
+          "primary_color",
           "shot_size",
           "show_advanced_tools",
           "show_bac",
@@ -4702,6 +4763,7 @@
           "turbo_mode",
           "use_liquid_level_sensors",
           "use_shotbot_ui",
+          "wall_shows_names",
           "wifi_hidden",
           "wifi_mode",
           "wifi_ssid"
@@ -5008,6 +5070,11 @@
             "title": "Has Pin",
             "type": "boolean"
           },
+          "hide_on_wall": {
+            "default": false,
+            "title": "Hide On Wall",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -5064,6 +5131,7 @@
           "email",
           "has_password",
           "has_pin",
+          "hide_on_wall",
           "id",
           "last_seen",
           "name",
@@ -5479,7 +5547,7 @@
         "tags": []
       },
       "post": {
-        "description": "Stored larger than a drink photograph, because it fills a screen rather than a card -- but still bounded, since the machine serves it over its own access point.\n\nKept as an option rather than a row of its own: there is exactly one, and a table with one row in it is a table somebody has to remember exists.",
+        "description": "Stored larger than a drink photograph, because it fills a screen rather than a card -- but still bounded, since the machine serves it over its own access point.\n\nKept as an option rather than a row of its own: there is exactly one, and a table with one row in it is a table somebody has to remember exists.\n\nEither a file or an address to fetch it from, as the drink and ingredient pictures take. More use here than there, in fact: a background is the one picture nobody has already got on the tablet they are standing at.",
         "operationId": "post__ws_background",
         "parameters": [],
         "responses": {
@@ -5891,7 +5959,7 @@
     },
     "/ws/dashboard": {
       "get": {
-        "description": "Public on purpose, and narrow on purpose. A guest may see what the bar is pouring and how the night is going; they may not see how much of which bottle has gone, or what any of it cost. The report next door answers both and needs a login for exactly that reason.\n\nSo this is its own endpoint rather than a filtered copy of that one. A field added to the report later must not appear on a wall because nobody remembered to exclude it -- the same reasoning that made the drinks screen's options an allowlist.\n\n**`recent` carries names, and that is a deliberate change.** The rule was \"no names at all\", which is the right default and was the wrong answer for the one thing a room wants off a wall: what is being poured, for whom, as it happens. A bar announcing \"Bob ordered a Tequila Sunrise\" on a screen is doing what a bartender does out loud, to the same audience.\n\nIt is bounded to the newest few pours rather than a tally per person, so the wall says what just happened and never how much anybody has had. See `bac.py` and the People page for the figures that do say that, both of which need a login.",
+        "description": "Public on purpose, and narrow on purpose. A guest may see what the bar is pouring and how the night is going; they may not see how much of which bottle has gone, or what any of it cost. The report next door answers both and needs a login for exactly that reason.\n\nSo this is its own endpoint rather than a filtered copy of that one. A field added to the report later must not appear on a wall because nobody remembered to exclude it -- the same reasoning that made the drinks screen's options an allowlist.\n\n**`recent` carries names, and that is a deliberate change.** The rule was \"no names at all\", which is the right default and was the wrong answer for the one thing a room wants off a wall: what is being poured, for whom, as it happens. A bar announcing \"Bob poured a Tequila Sunrise\" on a screen is doing what a bartender does out loud, to the same audience.\n\nIt is bounded to the newest few pours rather than a tally per person, so the wall says what just happened and never how much anybody has had. See `bac.py` and the People page for the figures that do say that, both of which need a login.",
         "operationId": "get__ws_dashboard",
         "parameters": [],
         "responses": {
@@ -7115,7 +7183,7 @@
     },
     "/ws/glasses/{glass_id}": {
       "delete": {
-        "description": "Scanning it out as gone is usually what is wanted: a deleted glass leaves its pours pointing at nothing, while one marked gone stays out of circulation and keeps them. This is for a tag entered by mistake.",
+        "description": "Scanning it out as gone is usually what is wanted: a glass marked gone stays out of circulation and keeps its history, where a deleted one is gone from the record as well. This is for a tag entered by mistake.\n\nIts pours are kept and stop naming a glass, the pump it stood on is left empty, and its tag goes with it.",
         "operationId": "delete__ws_glasses_{glass_id}",
         "parameters": [
           {

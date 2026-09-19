@@ -176,8 +176,13 @@ def fetch_url(url):
     return data, ext
 
 
-def save_from_url(subdir, key, mode, url):
-    """Store a picture fetched from the web, exactly as an upload would be."""
+def save_from_url(subdir, key, mode, url, max_edge=None):
+    """Store a picture fetched from the web, exactly as an upload would be.
+
+    `max_edge` included for the same reason `save_upload` takes it: a fetched
+    background is the same picture as an uploaded one and wants the same size,
+    and a default here would quietly store it at card size instead.
+    """
 
     if mode not in MODES:
         raise BadRequest("mode must be one of: %s" % ", ".join(MODES))
@@ -188,7 +193,7 @@ def save_from_url(subdir, key, mode, url):
     holder = io.BytesIO(data)
     # _shrink reads .filename when reporting what it could not process.
     holder.filename = "%d_%s.%s" % (key, mode, ext)
-    return _store(subdir, key, mode, holder, ext)
+    return _store(subdir, key, mode, holder, ext, max_edge)
 
 
 def _remove_other_variants(directory, key, mode, keep):

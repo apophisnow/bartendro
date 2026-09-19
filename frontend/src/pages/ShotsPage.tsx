@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
-import { FlaskConical, Martini, Sparkles } from "lucide-react";
+import { Martini, Sparkles } from "lucide-react";
 import { fetchShots, pourShot } from "@/api";
 import { useAuth } from "@/context/AuthContext";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
@@ -16,6 +16,7 @@ import type { ShotOption } from "@/types";
 import { Button } from "@/components/ui/button";
 import MainNav from "@/components/MainNav";
 import Waiting from "@/components/Waiting";
+import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 
 /**
  * A shot, poured by whoever is standing at the machine.
@@ -34,6 +35,9 @@ import Waiting from "@/components/Waiting";
  * An empty bottle stays on the list, greyed out. "We have that and it has run
  * out" is an answer; a bottle vanishing looks like the machine forgetting it.
  */
+/** How long the machine goes on pointing at the bottle it picked. */
+const GLOW_SECONDS = 8;
+
 export default function ShotsPage() {
   const [shots, setShots] = useState<ShotOption[]>([]);
   const [size, setSize] = useState(0);
@@ -42,6 +46,10 @@ export default function ShotsPage() {
   // So feeling lucky twice running does not hand back the same bottle, which
   // reads as the button having done nothing.
   const [lastPoured, setLastPoured] = useState(0);
+  //: Which bottle the machine picked for itself, and is still pointing at.
+  //: Only ever set by the lucky button: a shot somebody chose needs no telling
+  //: which one they chose.
+  const [lucky, setLucky] = useState(0);
   const { session } = useAuth();
   const navigate = useNavigate();
   const { options: display } = useDisplayOptions();
@@ -67,12 +75,15 @@ export default function ShotsPage() {
 
   useEffect(() => load(), [load]);
 
+  useLiveRefresh(() => load(true));
+
   // A shot is small, so this almost never bites -- but a thimble is a glass
   // too, and the machine knows how big theirs is.
   const tooBig = overflows(size, session.glass_capacity_ml);
   const pourable = shots.filter((shot) => shot.available);
 
-  const pour = async (shot: ShotOption) => {
+  const pour = async (shot: ShotOption, chosenByTheMachine = false) => {
+    if (!chosenByTheMachine) setLucky(0);
     setPouring(shot.ingredient_id);
     try {
       await pourShot(shot.ingredient_id);
@@ -96,8 +107,22 @@ export default function ShotsPage() {
   const surprise = () => {
     const pool = pourable.map((shot) => ({ ...shot, id: shot.ingredient_id }));
     const pick = pickLucky(pool, pool.find((s) => s.id === lastPoured) ?? null);
-    if (pick) void pour(pick);
+    if (!pick) return;
+    // Set before the pour rather than after it: the press and the answer
+    // should not be separated by a round trip to the machine.
+    setLucky(pick.ingredient_id);
+    void pour(pick, true);
   };
+
+  // The glow is an answer to "which one did it pick?", and that question stops
+  // being live once somebody has done something else. It goes on the next
+  // press -- which is the guest choosing for themselves, so there is nothing
+  // left to point at -- and otherwise after long enough to have read it.
+  useEffect(() => {
+    if (!lucky) return;
+    const forget = window.setTimeout(() => setLucky(0), GLOW_SECONDS * 1000);
+    return () => window.clearTimeout(forget);
+  }, [lucky]);
 
   // Its own top bar, and so on AppLayout's OWN_TOP_BAR list: these two
   // belong in the bar's slot, in the row the menu keeps them in.
@@ -132,7 +157,7 @@ export default function ShotsPage() {
         </div>
       </MainNav>
 
-      <div className="mx-auto max-w-2xl space-y-4 p-4">
+      <div className="mx-auto max-w-5xl space-y-4 p-4">
         <section className="space-y-1">
           <h1 className="text-2xl font-bold">Shots</h1>
           <p className="text-sm text-muted-foreground">
@@ -163,40 +188,74 @@ export default function ShotsPage() {
             Nothing is plumbed in yet. Somebody behind the bar can load a bottle.
           </p>
         ) : (
-          <ul className="grid gap-2 sm:grid-cols-2">
-            {shots.map((shot) => (
-              <li key={shot.ingredient_id}>
-                <Button
-                  variant="secondary"
-                  className="h-auto min-h-16 w-full justify-start gap-3 px-3 py-3 text-left"
-                  disabled={!shot.available || tooBig || pouring !== 0}
-                  onClick={() => void pour(shot)}
-                >
-                  {/* The bottle, when the catalogue has a picture of it. A
-                      shelf is recognised by its labels long before its words,
-                      and the drawn glass stands in where there is none. */}
-                  {themedImage(shot.image_light, shot.image_dark, theme) ? (
-                    <img
-                      src={themedImage(shot.image_light, shot.image_dark, theme)}
-                      alt=""
-                      className="h-10 w-10 shrink-0 rounded object-cover"
-                    />
-                  ) : (
-                    <FlaskConical className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
-                  )}
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-base font-medium">{shot.name}</span>
-                    <span className="block text-xs text-muted-foreground">
+          /* Laid out like the menu, because it is the same machine and the
+             same gesture. A row of text was a list of things the bar has; a
+             wall of bottles is a shelf, which is what somebody deciding on a
+             shot is actually looking at. */
+          <ul className="flex flex-wrap justify-center gap-4">
+            {shots.map((shot) => {
+              const bottle = themedImage(shot.image_light, shot.image_dark, theme);
+              return (
+                <li key={shot.ingredient_id}>
+                  {/* A drink card, in the one shape a bottle needs: the picture
+                      edge to edge, the name on a pane across the foot of it,
+                      and a footer strip under that. The chrome is the Card's
+                      own -- its background, its ring, its rounding -- written
+                      out here because the whole tile is the press, and a Card
+                      with a Button wrapped round it is two things claiming the
+                      same rectangle.
+
+                      What it replaces was a secondary button with the picture
+                      inset by its padding, which read as a bottle in a frame
+                      on a page of frames rather than as a shelf. */}
+                  <Button
+                    variant="secondary"
+                    className={`h-auto w-40 flex-col items-stretch gap-0 overflow-hidden rounded-xl bg-card p-0 text-card-foreground ring-1 ring-foreground/10 whitespace-normal hover:bg-card sm:w-[200px] ${
+                      shot.ingredient_id === lucky ? "lucky-glow" : ""
+                    }`}
+                    disabled={!shot.available || tooBig || pouring !== 0}
+                    onClick={() => void pour(shot)}
+                  >
+                    <span className="relative block w-full">
+                      {bottle ? (
+                        <>
+                          {/* Filled and cropped, as the menu does it: at arm's
+                              length across a bar the label is all anybody
+                              reads, and a picture held off the edges by a
+                              margin is a picture of a margin. */}
+                          <img src={bottle} alt="" className="aspect-square w-full object-cover" />
+                          <span className="absolute inset-x-0 bottom-0 block bg-card-solid/75 px-3 py-2 text-lg leading-tight font-semibold text-balance backdrop-blur-md supports-[backdrop-filter]:bg-card-solid/45">
+                            {shot.name}
+                          </span>
+                        </>
+                      ) : (
+                        /* No picture, so the word is what somebody recognises
+                           it by and the tile is made of that instead. A grid of
+                           identical martini glasses would be a picture of
+                           nothing, said fifteen times. */
+                        <span className="flex aspect-square w-full items-center justify-center px-3">
+                          <span className="line-clamp-4 text-center text-lg leading-tight font-semibold text-balance">
+                            {shot.name}
+                          </span>
+                        </span>
+                      )}
+                    </span>
+                    {/* The menu's footer, holding what this screen has instead
+                        of a pour button: on a page where the tile is the press,
+                        the line that says so belongs where the press would be. */}
+                    <span className="w-full border-t bg-muted/50 px-3 py-2.5 text-center text-sm text-muted-foreground">
                       {pouring === shot.ingredient_id
                         ? "Pouring — hold still"
-                        : shot.available
-                          ? "Tap to pour"
-                          : "Empty"}
+                        : shot.ingredient_id === lucky
+                          ? "The machine picked this"
+                          : shot.available
+                            ? "Tap to pour"
+                            : "Empty"}
                     </span>
-                  </span>
-                </Button>
-              </li>
-            ))}
+                  </Button>
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>

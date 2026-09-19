@@ -38,6 +38,7 @@ import { nfcSupport, explainNfcFailure, ignoreRepeats, readTags } from "@/lib/we
 import Avatar from "@/components/Avatar";
 import Waiting from "@/components/Waiting";
 import PageShell from "@/components/PageShell";
+import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 
 /**
  * The glasses, and whose hand each one is in.
@@ -298,6 +299,12 @@ export default function GlassesPage() {
   }, []);
 
   useEffect(load, [load]);
+
+  // Held while a shape is being entered or a stranger answered for: the list
+  // reloading underneath a question is the one case where a live refresh
+  // would take work away rather than add it. The refresh it missed lands as
+  // soon as the dialog closes.
+  useLiveRefresh(load, !draft && !reshaping && !stranger);
 
   /** The one place the mode moves, so the ref and the tally move with it. */
   const pick = (next: Mode) => {
@@ -885,12 +892,16 @@ export default function GlassesPage() {
                 />
               </label>
               <label className="block space-y-1">
-                <span className="text-sm font-medium">Capacity ({units.unit})</span>
-                <VolumeInput
-                  min={0}
-                  value={Number(draft.capacity_ml) || 0}
-                  onCommit={(ml) => setDraft({ ...draft, capacity_ml: String(ml) })}
-                />
+                <span className="text-sm font-medium">Capacity</span>
+                <div className="flex items-center gap-2">
+                  <VolumeInput
+                    min={0}
+                    value={Number(draft.capacity_ml) || 0}
+                    aria-label={`Capacity, in ${units.unit}`}
+                    onCommit={(ml) => setDraft({ ...draft, capacity_ml: String(ml) })}
+                  />
+                  <span className="text-xs text-muted-foreground">{units.unit}</span>
+                </div>
                 <span className="block text-xs text-muted-foreground">
                   Filled to the brim. What a pour can be measured against.
                 </span>

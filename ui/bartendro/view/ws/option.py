@@ -78,6 +78,8 @@ DISPLAY_OPTIONS = (
     'background_image',
     'background_darken',
     'background_blur',
+    'card_opacity',
+    'primary_color',
     'bill_murray',
     'bill_murray_chance',
     'max_ingredient_ml',
@@ -375,13 +377,27 @@ def ws_background_save():
 
     Kept as an option rather than a row of its own: there is exactly one, and a
     table with one row in it is a table somebody has to remember exists.
+
+    Either a file or an address to fetch it from, as the drink and ingredient
+    pictures take. More use here than there, in fact: a background is the one
+    picture nobody has already got on the tablet they are standing at.
     """
-    url = images.save_upload('background', 0, 'light',
-                             request.files.get('file'),
-                             max_edge=images.BACKGROUND_EDGE)
+    source_url = request.form.get('url')
+    if source_url:
+        url = images.save_from_url('background', 0, 'light', source_url,
+                                   max_edge=images.BACKGROUND_EDGE)
+    else:
+        url = images.save_upload('background', 0, 'light',
+                                 request.files.get('file'),
+                                 max_edge=images.BACKGROUND_EDGE)
     previous = (Option.query.filter_by(key='background_image').first() or None)
     old = previous.value if previous else ''
-    if old and old != url:
+    # Compared without the ?v= fingerprint, which is the whole point of it:
+    # every background is stored under the one name, so a replacement of the
+    # same format lands at the same path and differs only in that. Comparing
+    # the addresses as stored made them look like two files and deleted the
+    # one just written, leaving the option pointing at nothing.
+    if old and old.split('?', 1)[0] != url.split('?', 1)[0]:
         images.remove_upload(old)
     _set_option('background_image', url)
     return ImageSaved(url=url)

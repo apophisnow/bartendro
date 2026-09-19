@@ -18,6 +18,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import PageShell from "@/components/PageShell";
+import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 
 /**
  * Handing out wristbands, and taking them back.
@@ -61,6 +62,8 @@ export default function WristbandsPage() {
   }, []);
 
   useEffect(load, [load]);
+
+  useLiveRefresh(load);
 
   // A tag held against the reader fills the box, so nobody types a number off
   // the side of a wristband.

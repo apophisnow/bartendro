@@ -11,7 +11,6 @@ import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { SwitchRow, SaveStatus } from "@/components/OptionRows";
 import { useLiveOptions } from "@/hooks/useLiveOptions";
-import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import PageShell from "@/components/PageShell";
 
 /**
@@ -57,10 +56,6 @@ import PageShell from "@/components/PageShell";
  */
 export default function MaintenancePage() {
   const { options, saving, savedAt, commit } = useLiveOptions();
-  // The dispensers page reads this through the display options, which are
-  // fetched once. Without reloading them it goes on offering -- or not
-  // offering -- the buttons until somebody reloads the page.
-  const { reload: reloadDisplay } = useDisplayOptions();
 
   const run = async (label: string, action: () => Promise<unknown>) => {
     try {
@@ -144,13 +139,10 @@ export default function MaintenancePage() {
         </CardHeader>
         <CardContent>
           <SwitchRow
-            label="Offer Forward, Reverse and Stop"
-            hint="Off by default, because it is the one pour the machine does not count — it cannot know how long the button was held, so a bottle emptied this way leaves a count saying it is full and a bar that finds out mid-drink. Everything needed during service is measured instead: a shot, a test dispense, a fill. Worth having where the bar is one person and a machine they built."
+            label="Manual pump controls"
+            hint="The one pour the machine cannot count, so it leaves the levels wrong."
             checked={Boolean(options?.manual_pump_control)}
-            onChange={async (v) => {
-              await commit("manual_pump_control", v);
-              await reloadDisplay();
-            }}
+            onChange={(v) => commit("manual_pump_control", v)}
           />
         </CardContent>
       </Card>

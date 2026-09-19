@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
+import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import type { LiquidLevelState } from "@/types";
 import {
   fetchLiquidLevels,
@@ -46,6 +47,15 @@ export default function LiquidLevelPage() {
       .catch((err) => toast.error((err as Error).message))
       .finally(() => setLoading(false));
   }, [read, apply]);
+
+  // Quietly, unlike the first read above: a table already on screen is better
+  // than a toast about a refresh nobody asked for.
+  useLiveRefresh(
+    () =>
+      void read()
+        .then(apply)
+        .catch(() => undefined)
+  );
 
   /** Every calibration action ends by re-reading, so the table never lies. */
   const run = async (key: string, message: string, fn: () => Promise<unknown>) => {

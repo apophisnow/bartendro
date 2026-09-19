@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { toast } from "sonner";
+import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { Plus, Trash2, Search, ArrowUp, ArrowDown, ArrowUpDown, List, PenLine } from "lucide-react";
 import type {
   Drink,
@@ -156,6 +157,11 @@ export default function DrinksPage() {
   useEffect(() => {
     load();
   }, []);
+
+  // Never while a recipe is open. A drink somebody is halfway through
+  // building is the clearest case of state that is not the machine's to
+  // replace -- see the `when` argument on the hook.
+  useLiveRefresh(load, !draft);
 
   const abvById = useMemo(() => new Map(catalogue.map((i) => [i.id, i.abv])), [catalogue]);
   const nameById = useMemo(() => new Map(catalogue.map((i) => [i.id, i.name])), [catalogue]);
@@ -533,30 +539,37 @@ export default function DrinksPage() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="r-size">Serving size ({units.unit})</Label>
+                  <Label htmlFor="r-size">Serving size</Label>
                   {serving.derived ? (
                     // The amounts already add up to a size; an editable field
                     // here would only let the two disagree.
                     <>
-                      <Input
-                        id="r-size"
-                        type="text"
-                        value={units.volume(serving.ml)}
-                        disabled
-                        readOnly
-                      />
+                      <div className="flex items-center gap-2">
+                        <Input
+                          id="r-size"
+                          type="text"
+                          value={units.volume(serving.ml)}
+                          disabled
+                          readOnly
+                        />
+                        <span className="text-xs text-muted-foreground">{units.unit}</span>
+                      </div>
                       <p className="text-xs text-muted-foreground">
                         Added up from the amounts below.
                       </p>
                     </>
                   ) : (
                     <>
-                      <VolumeInput
-                        id="r-size"
-                        min={0}
-                        value={draft.sugg_size}
-                        onCommit={(ml) => patch({ sugg_size: ml })}
-                      />
+                      <div className="flex items-center gap-2">
+                        <VolumeInput
+                          id="r-size"
+                          min={0}
+                          value={draft.sugg_size}
+                          aria-label={`Serving size, in ${units.unit}`}
+                          onCommit={(ml) => patch({ sugg_size: ml })}
+                        />
+                        <span className="text-xs text-muted-foreground">{units.unit}</span>
+                      </div>
                       <p className="text-xs text-muted-foreground">
                         Parts are a ratio, so this recipe needs a size of its own.
                       </p>

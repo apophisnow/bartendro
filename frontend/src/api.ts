@@ -1,3 +1,4 @@
+import { sentenceFrom } from "@/lib/errors";
 import type {
   PourReport,
   PublicDashboard,
@@ -67,8 +68,12 @@ const API_BASE = "";
  * What went wrong, in a sentence worth showing someone.
  *
  * The machine explains its refusals -- over the limit, not loaded, no such
- * section -- and that sentence is far more use than the status code. Flask
- * wraps it in an HTML error page, hence the tag stripping.
+ * section -- and that sentence is far more use than the status code.
+ *
+ * Everything under /ws answers `{message}` now, so that is the first thing
+ * looked for. The HTML branch below is what this used to do to every refusal,
+ * kept for anything that answers before the app does: a proxy, a dev server, a
+ * request that never reached Flask.
  *
  * A 422 is the one body that is not a sentence: it means the request was not
  * the shape the contract describes, and spectree answers with pydantic's own
@@ -77,6 +82,7 @@ const API_BASE = "";
  */
 async function explain(res: Response, fallback: string): Promise<string> {
   const body = await res.text().catch(() => "");
+
   if (res.status === 422) {
     try {
       const [first] = JSON.parse(body) as { loc?: (string | number)[]; msg?: string }[];
@@ -88,7 +94,8 @@ async function explain(res: Response, fallback: string): Promise<string> {
       // Not the body we expected either; fall through and show what came back.
     }
   }
-  return body.replace(/<[^>]*>/g, "").trim() || fallback;
+
+  return sentenceFrom(body) || fallback;
 }
 
 // --- Auth ---
@@ -330,6 +337,51 @@ export function watchScans(onScan: (nfcUid: string) => void): () => void {
       // next tap will send another.
     }
   });
+  return () => source.close();
+}
+
+/**
+ * Everything the machine has been written to, as a count.
+ *
+ * Every screen reads what it shows once and then holds it, so a write made on
+ * one screen was invisible on all the others -- see bartendro/changes.py. This
+ * is how a screen hears that there is something to read again; what to read is
+ * still its own business, exactly as on a first load.
+ *
+ * `since` is the count the screen's data goes with, so a change made between
+ * the fetch and this connection is not missed. After that EventSource does the
+ * remembering itself: it reconnects on its own and sends back the id of the
+ * last frame it saw.
+ *
+ * Returns the function that stops listening.
+ */
+export function watchChanges(
+  onChange: (revision: number) => void,
+  { since, onLive }: { since?: number; onLive?: (live: boolean) => void } = {}
+): () => void {
+  const from = since === undefined ? "" : `?since=${since}`;
+  const source = new EventSource(`${API_BASE}/ws/changes${from}`);
+  const read = (event: Event) => {
+    try {
+      const { revision } = JSON.parse((event as MessageEvent).data) as { revision?: number };
+      if (typeof revision === "number") onChange(revision);
+    } catch {
+      // A frame we cannot read is not a reason to tear the stream down.
+    }
+  };
+  // "ready" carries the count as it stands, which is what a screen that
+  // connected without saying `since` is waiting to hear.
+  source.addEventListener("ready", read);
+  source.addEventListener("change", read);
+  // Whether this is working at all, which the caller needs in order to know
+  // whether to trust it: a stream that never connected, or one a sleeping tab
+  // lost, must hand the job back to the status poll rather than sit there
+  // holding a number that stopped moving. EventSource retries on its own, and
+  // says so here when it succeeds.
+  if (onLive) {
+    source.addEventListener("open", () => onLive(true));
+    source.addEventListener("error", () => onLive(false));
+  }
   return () => source.close();
 }
 
@@ -674,6 +726,19 @@ export async function uploadBackground(file: File): Promise<{ url: string }> {
   formData.append("file", file);
   const res = await fetch(`${API_BASE}/ws/background`, { method: "POST", body: formData });
   if (!res.ok) throw new Error(await explain(res, `Could not save that picture: ${res.status}`));
+  return res.json();
+}
+
+/**
+ * Hand the machine an address and let it fetch the picture itself, as the
+ * drink and ingredient pictures do. The tablet at the bar is the one place
+ * with nothing on it to upload, so this is how a background usually arrives.
+ */
+export async function backgroundFromUrl(url: string): Promise<{ url: string }> {
+  const formData = new FormData();
+  formData.append("url", url);
+  const res = await fetch(`${API_BASE}/ws/background`, { method: "POST", body: formData });
+  if (!res.ok) throw new Error(await explain(res, `Could not fetch that picture: ${res.status}`));
   return res.json();
 }
 

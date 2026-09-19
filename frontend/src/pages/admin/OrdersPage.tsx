@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { RefreshCw } from "lucide-react";
 import Waiting from "@/components/Waiting";
 import PageShell from "@/components/PageShell";
+import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 
 /**
  * What the machine has poured, in the order it poured it.
@@ -60,6 +61,9 @@ export default function OrdersPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // The queue is written by whoever is pouring, which is never this screen.
+  useLiveRefresh(load);
 
   const refresh = () => {
     setBusy(true);

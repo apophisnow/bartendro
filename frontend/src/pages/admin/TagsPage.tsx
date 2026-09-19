@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SwitchRow, SaveStatus } from "@/components/OptionRows";
 import { useLiveOptions } from "@/hooks/useLiveOptions";
-import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -20,6 +19,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import Waiting from "@/components/Waiting";
 import PageShell from "@/components/PageShell";
+import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 
 /** Said on every switch that is being held down, so it is said once here. */
 const NO_READER = "Nothing is reading tags, so this would do nothing.";
@@ -45,11 +45,6 @@ const NO_READER = "Nothing is reading tags, so this would do nothing.";
  */
 export default function TagsPage() {
   const { options, loading, saving, savedAt, commit } = useLiveOptions();
-  // Every screen reads these through the display options, which are fetched
-  // once: the welcome overlay to know what question a tag is, the layout to
-  // know which tabs to offer. Without this they go on believing the old answer
-  // until somebody reloads.
-  const { reload: reloadDisplay } = useDisplayOptions();
   const [tags, setTags] = useState<Tag[]>([]);
   const [losing, setLosing] = useState<Tag | null>(null);
   //: What the machine is reading tags with. "asking" until it answers and
@@ -62,11 +57,6 @@ export default function TagsPage() {
   // listed, and says so, but it is not being read.
   const reading = found ? found.running : true;
 
-  const set = async (key: "nfc_enabled" | "nfc_glasses" | "nfc_wristbands", on: boolean) => {
-    await commit(key, on);
-    await reloadDisplay();
-  };
-
   const load = useCallback(() => {
     listTags()
       .then(setTags)
@@ -74,6 +64,9 @@ export default function TagsPage() {
   }, []);
 
   useEffect(load, [load]);
+
+  // Glassware is tagged at the crate, on a different screen from this one.
+  useLiveRefresh(load);
 
   useEffect(() => {
     fetchTagReader()
@@ -166,9 +159,9 @@ export default function TagsPage() {
         <CardContent className="space-y-4">
           <SwitchRow
             label="Read NFC tags"
-            hint="Off for a machine with no reader, or a bar that would rather people just pressed the buttons. The reader is opened when the server starts, so turning this on takes a restart."
+            hint="Turning this on takes a server restart."
             checked={options.nfc_enabled}
-            onChange={(v) => void set("nfc_enabled", v)}
+            onChange={(v) => void commit("nfc_enabled", v)}
             disabled={!reading}
             because="No reader is being read, so nothing would tap."
           />
@@ -197,17 +190,17 @@ export default function TagsPage() {
             <CardContent className="space-y-4">
               <SwitchRow
                 label="Glassware"
-                hint="Tapping a glass says which one it is and who is drinking out of it; tapping the jug on a pump says that pump has been refilled. One switch, because they are one thing — a vessel on a pump is a glass with a tube in it. Off, the Glassware tab goes with it."
+                hint="Covers the jug on a pump too. Off, the Glassware tab goes with it."
                 checked={options.nfc_glasses}
-                onChange={(v) => void set("nfc_glasses", v)}
+                onChange={(v) => void commit("nfc_glasses", v)}
                 disabled={!reading}
                 because={NO_READER}
               />
               <SwitchRow
                 label="Wristbands"
-                hint="A guest taps one instead of typing their name again. Staff tap one and then a PIN. On, staff get a Wristbands tab for handing them out."
+                hint="Staff tap one and then a PIN."
                 checked={options.nfc_wristbands}
-                onChange={(v) => void set("nfc_wristbands", v)}
+                onChange={(v) => void commit("nfc_wristbands", v)}
                 disabled={!reading}
                 because={NO_READER}
               />

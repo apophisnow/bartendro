@@ -7,8 +7,9 @@ import subprocess
 import logging
 from werkzeug.exceptions import (ServiceUnavailable, InternalServerError,
                                  BadRequest, Unauthorized)
-from bartendro import app, db, stepup, SQLALCHEMY_DATABASE_FILE, fsm, STATIC_FOLDER
-from flask import Flask, request, Response
+from bartendro import (app, db, changes, stepup, SQLALCHEMY_DATABASE_FILE,
+                       fsm, STATIC_FOLDER)
+from flask import Flask, request, Response, stream_with_context
 from spectree import Response as Spec
 from bartendro.spec import api
 from bartendro.auth import admin_required, staff_required
@@ -143,6 +144,7 @@ def ws_status():
             message=startup_err,
             dispensers=0,
             software_only=bool(getattr(app, 'software_only', 0)),
+            revision=changes.revision(),
         )
 
     try:
@@ -165,11 +167,72 @@ def ws_status():
         message=STATE_MESSAGES.get(state, ''),
         dispensers=count,
         software_only=bool(getattr(app, 'software_only', 0)),
+        revision=changes.revision(),
         # Set in the environment rather than chosen in the settings. Worth
         # saying, or the toggle looks broken: it can ask for hardware all it
         # likes while a file in /etc/default insists otherwise.
         simulate_forced=bool(int(os.environ.get('BARTENDRO_SOFTWARE_ONLY') or 0)),
     )
+
+
+@app.route('/ws/changes')
+def ws_change_stream():
+    """Tell every screen when something on the machine has changed.
+
+    The number and nothing else -- see changes.py for why it is one number and
+    not a topic per kind of thing. A screen reads its own data again when the
+    number moves; what that data is remains the screen's business, exactly as
+    it is on a first load.
+
+    Server-sent events, for the same three reasons the scan stream gives: the
+    traffic is one way, EventSource reconnects by itself when the machine
+    restarts mid-party, and nothing in the stack has to learn an upgrade.
+
+    Public, like /ws/status beside it. It carries a count of writes, which
+    tells a listener that the bar is busy and nothing whatever about what
+    anybody poured or who is logged in. An unpaired screen showing the menu is
+    exactly the screen this exists for.
+
+    `id:` on each frame, so a browser that drops the connection sends the
+    number back as Last-Event-ID and is answered immediately if it missed
+    something -- which is the case this has to get right, a tablet whose wifi
+    came and went during a change nobody is going to make again.
+    """
+
+    # Last-Event-ID is the reconnect; ?since= is the first connection, where
+    # the screen already has data and knows which revision it goes with.
+    resume = request.headers.get('Last-Event-ID') or request.args.get('since')
+    try:
+        seen = int(resume)
+    except (TypeError, ValueError):
+        seen = changes.revision()
+
+    @stream_with_context
+    def stream():
+        nonlocal seen
+        # Said up front so a browser knows it is connected, and carrying the
+        # number so a screen that asked for no particular one still learns
+        # where the count stands.
+        yield "event: ready\ndata: %s\n\n" % json.dumps(
+            {"revision": changes.revision()})
+        while True:
+            now = changes.wait(seen)
+            if now == seen:
+                # A comment. Keeps the connection open, and is how a write to
+                # a browser that has gone away finally fails.
+                yield ": .\n\n"
+                continue
+            seen = now
+            yield "id: %d\nevent: change\ndata: %s\n\n" % (
+                now, json.dumps({"revision": now}))
+
+    return Response(stream(), mimetype='text/event-stream', headers={
+        'Cache-Control': 'no-cache',
+        # Means nothing to Caddy, which flushes this as it is written, and
+        # everything to nginx, which would otherwise hold each frame until a
+        # buffer filled. Same reasoning as the scan stream.
+        'X-Accel-Buffering': 'no',
+    })
 
 
 def session_for():

@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
+import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import type { Drink } from "@/types";
 import { fetchDrinks, pourDrink } from "@/api";
 import { planPour, ozToMl } from "@/formula";
@@ -61,6 +62,12 @@ export default function BatchPage() {
       .catch((err) => toast.error((err as Error).message))
       .finally(() => setLoading(false));
   }, []);
+
+  useLiveRefresh(() => {
+    fetchDrinks({ all: true })
+      .then(setDrinks)
+      .catch(() => undefined);
+  });
 
   const unit = units.unit;
   // A pitcher, roughly: a quart in ounces, a litre in millilitres.

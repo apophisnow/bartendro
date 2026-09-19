@@ -41,6 +41,37 @@ describes, 503 busy, 500 broken); something that can fail without being an
 error, like a pump that will not answer a ping, comes back as
 `{ok: false, message}` at 200.
 
+## Every screen keeps up on its own
+
+A bar runs more than one screen: the tablet people walk up to, a board on the
+wall, whatever the operator is holding. There is no store and no query cache
+behind them -- each page fetches what it shows on mount and holds it -- so a
+change made on one of them used to be invisible on the others until somebody
+walked over and reloaded each one.
+
+The machine therefore counts writes. One number, bumped by a response hook for
+every successful write under `/ws/`, so nothing has to remember to announce
+itself:
+
+```
+POST /ws/background      ->   revision 41
+GET  /ws/changes         <-   event: change  {"revision": 41}   (server-sent events)
+GET  /ws/status          <-   {..., "revision": 41}             (the fallback poll)
+```
+
+A screen that sees a number it was not holding reads its own data again.
+*What* changed is deliberately not sent: a topic per kind of thing would mean
+deciding, at every write, which topics it touches -- and that is the decision
+that eventually gets forgotten. Re-reading a menu costs one request and cannot
+be wrong.
+
+Which means a background uploaded on the laptop appears on the counter, a price
+set at the till reaches the wall, and a bottle marked empty takes the drinks
+that use it off every menu in the room, all without anybody touching those
+screens. The one deliberate exception is a page with an editor open: a list
+refetching itself is harmless, a list refetching under somebody typing into it
+is not, so those wait until the dialog closes.
+
 ## Quick start
 
 ```sh
@@ -56,8 +87,20 @@ Pass `--hardware` to talk to a router board wired to this machine instead.
 `ui/bartendro.db` is your own copy and is never committed. The schema it holds
 has to match the branch you are on, so run the upgrade above whenever a branch
 adds one -- otherwise the first request that touches the new tables is where
-you find out. To go back to a branch that predates a migration, downgrade
-first: `cd ui && uv run alembic downgrade 0007`.
+you find out.
+
+There is one migration, `0001`, and it goes from the schema this project
+shipped in 2013 to the one it runs on now. `bartendro.db.default` is still at
+that old schema, which is why a fresh install copies it and then upgrades. The
+same migration writes the schema straight out when it finds an empty database,
+so either starting point lands in the same place.
+
+It does not downgrade. Stepping back off the end of a single migration lands on
+a decade-old schema with everything since missing, which would not be a
+rollback -- so to go back to a branch that predates a change, restore a copy of
+the database rather than reversing anything. Keep one before upgrading; that is
+the only honest undo for a migration that reads a machine's history and
+rewrites it.
 
 To work on a throwaway copy instead of your real one, set the database for both
 the migrations and the server:
@@ -602,6 +645,12 @@ feature working on the silhouette.
 Settings -> UI and Guest Experience -> Background, admin only. Uploaded like a drink photograph but kept
 larger, because it fills a screen rather than a card -- still bounded, since
 the machine serves it over its own access point.
+
+Either a file or a web address, as the drink and ingredient pictures take. The
+address is the one that gets used: the tablet at the bar has no camera roll to
+upload from, and the machine fetching a picture itself saves downloading it on
+a phone and sending it back. Whichever way it arrives it is re-encoded on the
+way in, so nothing a browser might run is ever written to the card.
 
 It comes with a darken and a blur, both defaulting to something rather than
 nothing. A photograph at full contrast behind a list of drinks is unreadable,

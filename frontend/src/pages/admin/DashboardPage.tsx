@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { ExternalLink, RefreshCw } from "lucide-react";
 import Waiting from "@/components/Waiting";
 import PageShell from "@/components/PageShell";
+import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 
 /**
  * The bar, from behind it.
@@ -68,6 +69,8 @@ export default function DashboardPage() {
     const timer = setInterval(load, REFRESH_MS);
     return () => clearInterval(timer);
   }, [load]);
+
+  useLiveRefresh(load);
 
   const refresh = () => {
     setBusy(true);

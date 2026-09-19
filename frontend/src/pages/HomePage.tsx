@@ -2,7 +2,7 @@ import { useNavigate } from "react-router-dom";
 import { useCallback, useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
 import { FlaskConical, Search, Sparkles, X } from "lucide-react";
-import type { BacEstimate, Drink } from "@/types";
+import type { BacEstimate, Drink, DrinkIngredient } from "@/types";
 import DrinkCard from "@/components/DrinkCard";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -14,14 +14,16 @@ import { useMayPour } from "@/hooks/useMayPour";
 import type { LuckyChoice } from "@/lib/lucky";
 import LuckyModal from "@/components/LuckyModal";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
-import WelcomeOverlay from "@/components/WelcomeOverlay";
 import MainNav from "@/components/MainNav";
 import CutOffModal from "@/components/CutOffModal";
 import OverfillModal from "@/components/OverfillModal";
+import FinishModal from "@/components/FinishModal";
 import { useSound } from "@/hooks/useSound";
+import { garnishStep } from "@/formula";
 import { overflows, scaledToFit, totalMl, type Pour } from "@/lib/fill";
 import { useAuth } from "@/context/AuthContext";
 import Waiting from "@/components/Waiting";
+import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 
 const POPULAR_COUNT = 5;
 
@@ -79,8 +81,19 @@ export default function HomePage() {
   const cutOffSound = useSound(String(display.sound_bac_cutoff ?? ""));
   const [lucky, setLucky] = useState<LuckyChoice<Drink> | null>(null);
   // A drink that is bigger than the glass in somebody's hand, held back until
-  // they have said what to do about it.
-  const [tooBig, setTooBig] = useState<{ drink: Drink; pours: Pour[] } | null>(null);
+  // they have said what to do about it. `byHand` rides along untouched: the
+  // question is how much the machine pours, and a smaller drink still needs
+  // the same shake.
+  type ByHand = (DrinkIngredient & { scaledMl: number })[];
+  const [tooBig, setTooBig] = useState<{ drink: Drink; pours: Pour[]; byHand: ByHand } | null>(
+    null
+  );
+  // A drink that has just poured and is not finished. Held here rather than on
+  // the card because the card cannot tell: `onPour` resolves the same way for
+  // a drink that poured and for one the glass was too small for, and the
+  // resized pour is sent from this page and never goes back through the card
+  // at all.
+  const [finish, setFinish] = useState<{ drink: Drink; byHand: ByHand } | null>(null);
 
   /**
    * The menu. Re-read after every pour, because pouring changes it.
@@ -107,6 +120,10 @@ export default function HomePage() {
 
   useEffect(() => load(), [load]);
 
+  // A drink edited, a bottle changed, a price set: all of it happens on a
+  // tablet that is not this one, and nobody is standing here to reload.
+  useLiveRefresh(() => load(true));
+
   useEffect(() => {
     // What is going well this week, which is a different question from what
     // has been poured most since the machine was built. Nothing depends on it
@@ -117,23 +134,33 @@ export default function HomePage() {
       .catch(() => undefined);
   }, []);
 
-  const handlePour = async (drink: Drink, pours: Pour[]) => {
+  const handlePour = async (drink: Drink, pours: Pour[], byHand: ByHand) => {
     // Asked before pouring rather than after being refused: the machine has
     // known how big the glass is since it learned whose it is, and a guest
     // should meet this as a question about their drink rather than as a pour
     // that failed. The server refuses it too, for the browser that did not
     // ask.
     if (overflows(totalMl(pours), session.glass_capacity_ml)) {
-      setTooBig({ drink, pours });
+      setTooBig({ drink, pours, byHand });
       return;
     }
-    await sendPour(drink, pours);
+    await sendPour(drink, pours, byHand);
   };
 
-  const sendPour = async (drink: Drink, pours: Pour[]) => {
+  const sendPour = async (drink: Drink, pours: Pour[], byHand: ByHand) => {
     try {
       await pourDrink(drink.id, pours);
       toast.success(`${drink.name} poured!`);
+      // Only once something is actually in the glass, and only when there is
+      // something left to do with it. A drink the machine finishes by itself
+      // gets nothing: a modal that says "nothing to do" is how people learn to
+      // dismiss the one that matters.
+      if (
+        byHand.length > 0 ||
+        drink.steps.length > 0 ||
+        garnishStep(drink.ingredients, drink.steps)
+      )
+        setFinish({ drink, byHand });
       // What is left has moved, and with it what is still on the menu.
       load(true);
     } catch (err) {
@@ -209,8 +236,12 @@ export default function HomePage() {
     return rank !== 0 ? rank : a.localeCompare(b, undefined, { sensitivity: "base" });
   });
 
+  // `items-start`, or a flex row stretches every card to the height of the
+  // tallest. One card expanded left its whole row standing that tall with
+  // nothing in the extra -- four empty columns, which reads as four cards that
+  // failed to load rather than as one card that opened.
   const renderCards = (list: Drink[]) => (
-    <div className="flex flex-wrap justify-center gap-4">
+    <div className="flex flex-wrap items-start justify-center gap-4">
       {list.map((d) => (
         <DrinkCard key={d.id} drink={d} onPour={handlePour} />
       ))}
@@ -219,12 +250,6 @@ export default function HomePage() {
 
   return (
     <>
-      {/* A guest taps a glass at the menu, not at a screen they had to go and
-          find. The overlay owns every tap; with "log in to dispense" on it is
-          up from the start, because a menu you can browse but not pour from is
-          a worse answer than being asked for a name. */}
-      <WelcomeOverlay mustLogin={Boolean(display.must_login_to_dispense)} />
-
       {/* A drink nobody chose, poured on purpose. Owns the warning and the
           pour, so the surprise does not turn into an errand. */}
       {lucky && (
@@ -241,9 +266,22 @@ export default function HomePage() {
           fits={scaledToFit(tooBig.pours, session.glass_capacity_ml)}
           onPour={(pours) => {
             setTooBig(null);
-            void sendPour(tooBig.drink, pours);
+            void sendPour(tooBig.drink, pours, tooBig.byHand);
           }}
           onClose={() => setTooBig(null)}
+        />
+      )}
+
+      {/* The half of the drink the machine cannot make, said at the one moment
+          it is about the glass in somebody's hand. The card carries the same
+          instructions, but behind a tap nobody has to make to pour. */}
+      {finish && (
+        <FinishModal
+          drinkName={finish.drink.name}
+          steps={finish.drink.steps}
+          byHand={finish.byHand}
+          garnish={garnishStep(finish.drink.ingredients, finish.drink.steps)}
+          onClose={() => setFinish(null)}
         />
       )}
 

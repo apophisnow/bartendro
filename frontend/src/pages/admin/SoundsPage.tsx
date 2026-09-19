@@ -10,6 +10,7 @@ import HintButton from "@/components/HintButton";
 import Waiting from "@/components/Waiting";
 import PageShell from "@/components/PageShell";
 import { SaveStatus } from "@/components/OptionRows";
+import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 
 /**
  * What the machine says, and when.
@@ -65,8 +66,8 @@ const MOMENTS = [
   },
 ] as const;
 
-/** The option keys above, so assigning one is checked against the real list. */
-type MomentKey = (typeof MOMENTS)[number]["key"];
+// A moment's key being a real option key is checked by `commit`, which is
+// generic over the options table -- so the alias that used to say so is gone.
 
 export default function SoundsPage() {
   const { options, loading, saving, savedAt, commit } = useLiveOptions();
@@ -88,10 +89,9 @@ export default function SoundsPage() {
     void load();
   }, []);
 
-  const assign = async (key: MomentKey, url: string) => {
-    await commit(key, url);
-    await reloadDisplay();
-  };
+  // Which is true of this page's own writes, and not of a clip uploaded from
+  // the tablet at the bar while this page is open on the laptop.
+  useLiveRefresh(() => void load());
 
   /** Played straight, not through useSound: the click is the gesture. */
   const preview = (url: string) => {
@@ -168,7 +168,7 @@ export default function SoundsPage() {
                 <select
                   className="h-11 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm"
                   value={chosen}
-                  onChange={(e) => void assign(moment.key, e.target.value)}
+                  onChange={(e) => void commit(moment.key, e.target.value)}
                   aria-label={moment.title}
                 >
                   <option value="">Silent</option>

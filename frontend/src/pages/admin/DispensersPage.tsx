@@ -31,6 +31,7 @@ import { reparentOrphans } from "@/lib/ingredientTree";
 import { percentFull, vesselNames } from "@/lib/vessels";
 import Waiting from "@/components/Waiting";
 import PageShell from "@/components/PageShell";
+import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 
 const STATUS_LABELS: Record<number, string> = {
   0: "Out",
@@ -164,6 +165,10 @@ export default function DispensersPage() {
   }, []);
 
   useEffect(load, [load]);
+
+  // Every pour comes off these, and the pour is happening on the tablet at
+  // the bar. Held while a price or a part fill is being typed.
+  useLiveRefresh(load, pricing === null && partial === null);
 
   /** The one place the mode moves, so the ref and the tally move with it. */
   const pick = (next: Mode) => {

@@ -2,10 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Monitor, Tablet, Trash2 } from "lucide-react";
 import { listDevices, makePairingCode, revokeDevice } from "@/api";
-import { useLiveOptions } from "@/hooks/useLiveOptions";
 import { useAuth } from "@/context/AuthContext";
 import type { Device, DeviceRole, PairingOffer } from "@/types";
-import { SwitchRow, SaveStatus } from "@/components/OptionRows";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -19,8 +17,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import Waiting from "@/components/Waiting";
 import PageShell from "@/components/PageShell";
+import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 
 /**
  * Which screens are part of the bar.
@@ -58,7 +56,6 @@ function seen(at: number) {
 }
 
 export default function DevicesPage() {
-  const { options, loading, saving, savedAt, commit } = useLiveOptions();
   const { refresh } = useAuth();
   const [devices, setDevices] = useState<Device[]>([]);
   const [name, setName] = useState("");
@@ -76,6 +73,10 @@ export default function DevicesPage() {
   }, []);
 
   useEffect(load, [load]);
+
+  // A screen pairs itself on the tablet in somebody's hand, and this is the
+  // list that is supposed to show it.
+  useLiveRefresh(load);
 
   const offerCode = async () => {
     if (!name.trim()) return toast.error("Give the screen a name");
@@ -102,25 +103,8 @@ export default function DevicesPage() {
     }
   };
 
-  if (loading || !options) {
-    return <Waiting />;
-  }
-
   return (
     <PageShell title="Screens" wide>
-      <Card>
-        <CardContent className="space-y-4">
-          <SwitchRow
-            label="Only paired screens may pour"
-            hint="Off, any browser that can reach the machine can pour and watch the tag reader, which is how it has always worked. On, a screen has to be introduced first — but staff and admins still reach everything from anywhere, so this cannot lock you out."
-            checked={options.devices_must_be_paired}
-            onChange={(v) => {
-              void commit("devices_must_be_paired", v);
-            }}
-          />
-        </CardContent>
-      </Card>
-
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">Pair a screen</CardTitle>
@@ -217,8 +201,6 @@ export default function DevicesPage() {
           )}
         </CardContent>
       </Card>
-
-      <SaveStatus saving={saving} savedAt={savedAt} />
 
       <AlertDialog open={losing !== null} onOpenChange={(open) => !open && setLosing(null)}>
         <AlertDialogContent>

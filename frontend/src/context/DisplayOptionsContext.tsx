@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, useCallback } from "rea
 import type { ReactNode } from "react";
 import type { DisplayOptions } from "@/types";
 import { fetchDisplayOptions } from "@/api";
+import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 
 /**
  * What the drinks screen is allowed to show.
@@ -47,7 +48,7 @@ const DEFAULTS: DisplayOptions = {
   show_bac: true,
   // Matching the machine. A screen that cannot reach it assumes the bar does
   // cut people off, which fails towards refusing rather than towards serving.
-  bac_cutoff: 0.2,
+  bac_cutoff: 0.15,
   // Silence until the machine says otherwise. These fall back to the shipped
   // clips on any real machine; a browser that cannot reach the options at all
   // should be quiet rather than guessing.
@@ -76,6 +77,8 @@ const DEFAULTS: DisplayOptions = {
   // reach it shows the plain background rather than a broken image.
   background_image: "",
   background_darken: 45,
+  card_opacity: 100,
+  primary_color: "",
   background_blur: 3,
   bill_murray: false,
   bill_murray_chance: 10,
@@ -115,6 +118,11 @@ export function DisplayOptionsProvider({ children }: { children: ReactNode }) {
       .then(setOptions)
       .catch(() => undefined);
   }, [read]);
+
+  // Every screen draws with these -- the background, the bar's colour, how
+  // solid a card is, what the machine is called -- and none of them is the
+  // screen the setting was changed on.
+  useLiveRefresh(reload);
 
   return (
     <DisplayOptionsContext.Provider value={{ options, reload }}>
