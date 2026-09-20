@@ -1,9 +1,10 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Sun, Moon, Upload, X, Link2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import ImageCropper from "@/components/ImageCropper";
 
 type Mode = "light" | "dark";
 
@@ -69,7 +70,37 @@ function Slot({ mode, url, disabled, onUpload, onFromUrl, onRemove, onChange }: 
   const [busy, setBusy] = useState(false);
   const [showUrl, setShowUrl] = useState(false);
   const [urlValue, setUrlValue] = useState("");
+  /** The picture waiting to be positioned. `held` marks an object URL. */
+  const [crop, setCrop] = useState<{ src: string; name: string; held: boolean } | null>(null);
 
+  // A picked file is read through an object URL, which is a reference into
+  // this document and has to be let go of or the file stays in memory for as
+  // long as the page is open.
+  useEffect(() => {
+    if (!crop?.held) return;
+    const url = crop.src;
+    return () => URL.revokeObjectURL(url);
+  }, [crop]);
+
+  const store = async (file: File) => {
+    setBusy(true);
+    try {
+      const { url: next } = await onUpload(file, mode);
+      onChange(mode, next);
+      setCrop(null);
+      toast.success(`${mode === "dark" ? "Dark" : "Light"} picture saved`);
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Fetched first and positioned second, because the machine does the
+  // downloading -- the browser never sees the address and could not read the
+  // pixels off another site's server if it tried. So the picture is stored as
+  // it arrives and the frame opens over the stored copy; cancelling out of it
+  // keeps what was fetched.
   const fetchFromUrl = async () => {
     if (!onFromUrl || !urlValue.trim()) return;
     setBusy(true);
@@ -78,7 +109,7 @@ function Slot({ mode, url, disabled, onUpload, onFromUrl, onRemove, onChange }: 
       onChange(mode, next);
       setUrlValue("");
       setShowUrl(false);
-      toast.success(`${mode === "dark" ? "Dark" : "Light"} picture fetched`);
+      setCrop({ src: next, name: "picture", held: false });
     } catch (err) {
       toast.error((err as Error).message);
     } finally {
@@ -86,19 +117,10 @@ function Slot({ mode, url, disabled, onUpload, onFromUrl, onRemove, onChange }: 
     }
   };
 
-  const pick = async (file?: File) => {
+  const pick = (file?: File) => {
+    if (input.current) input.current.value = "";
     if (!file) return;
-    setBusy(true);
-    try {
-      const { url: next } = await onUpload(file, mode);
-      onChange(mode, next);
-      toast.success(`${mode === "dark" ? "Dark" : "Light"} picture uploaded`);
-    } catch (err) {
-      toast.error((err as Error).message);
-    } finally {
-      setBusy(false);
-      if (input.current) input.current.value = "";
-    }
+    setCrop({ src: URL.createObjectURL(file), name: file.name, held: true });
   };
 
   const clear = async () => {
@@ -194,6 +216,16 @@ function Slot({ mode, url, disabled, onUpload, onFromUrl, onRemove, onChange }: 
             {busy ? "..." : "Fetch"}
           </Button>
         </div>
+      )}
+
+      {crop && (
+        <ImageCropper
+          src={crop.src}
+          name={crop.name}
+          title={mode === "dark" ? "Dark picture" : "Light picture"}
+          onCancel={() => setCrop(null)}
+          onDone={store}
+        />
       )}
     </div>
   );

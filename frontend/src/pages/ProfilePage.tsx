@@ -7,6 +7,7 @@ import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import { SEXES } from "@/types";
 import type { UserAccount } from "@/types";
 import Avatar from "@/components/Avatar";
+import ImageCropper from "@/components/ImageCropper";
 import BacPanel from "@/components/BacPanel";
 import { useUnits } from "@/hooks/useUnits";
 import type { Sex } from "@/types";
@@ -51,6 +52,8 @@ export default function ProfilePage() {
   const [pin, setPin] = useState("");
   const [pinAgain, setPinAgain] = useState("");
   const [busy, setBusy] = useState(false);
+  /** The photo just taken, waiting to be positioned in its circle. */
+  const [crop, setCrop] = useState<{ src: string; name: string } | null>(null);
   const camera = useRef<HTMLInputElement>(null);
   const { refresh } = useAuth();
   const { options: display } = useDisplayOptions();
@@ -93,10 +96,18 @@ export default function ProfilePage() {
 
   useEffect(load, [load]);
 
+  // The object URL is a reference into this document, so it is let go of
+  // whichever way the dialog leaves rather than only when the photo is kept.
+  const closeCrop = () => {
+    if (crop) URL.revokeObjectURL(crop.src);
+    setCrop(null);
+  };
+
   const takePhoto = async (file: File) => {
     setBusy(true);
     try {
       await uploadMyPhoto(file);
+      closeCrop();
       load();
       // The session carries the photo so the nav can show it; without this the
       // face in the corner stays whatever it was until the next page load.
@@ -232,7 +243,7 @@ export default function ProfilePage() {
             className="hidden"
             onChange={(e) => {
               const file = e.target.files?.[0];
-              if (file) takePhoto(file);
+              if (file) setCrop({ src: URL.createObjectURL(file), name: file.name });
               e.target.value = "";
             }}
           />
@@ -245,6 +256,20 @@ export default function ProfilePage() {
             <Camera className="mr-2 h-4 w-4" />
             {me.photo ? "Retake photo" : "Take a photo"}
           </Button>
+
+          {/* A phone selfie is a tall rectangle and the avatar is a circle, so
+              something is always being thrown away. This is where somebody
+              says what. */}
+          {crop && (
+            <ImageCropper
+              src={crop.src}
+              name={crop.name}
+              round
+              title="Your photo"
+              onCancel={closeCrop}
+              onDone={takePhoto}
+            />
+          )}
         </div>
 
         {showBac && <BacPanel />}

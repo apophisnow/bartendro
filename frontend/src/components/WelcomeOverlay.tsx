@@ -10,6 +10,7 @@ import type { ClaimableKind, Glass, Sex } from "@/types";
 import { useUnits } from "@/hooks/useUnits";
 import { asking, shouldAskAgain, shouldShow, tapsHappenHere } from "@/lib/welcome";
 import ModalShell from "@/components/ModalShell";
+import ImageCropper from "@/components/ImageCropper";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -95,6 +96,9 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
   const [weight, setWeight] = useState("");
   const [sex, setSex] = useState<Sex>("");
   const [photo, setPhoto] = useState<File | null>(null);
+  //: The shot just taken, until it has been placed in its circle. The claim is
+  //: what creates the guest, so the picture waits here either way.
+  const [crop, setCrop] = useState<{ src: string; name: string } | null>(null);
   //: Which the guest says they are holding, when the bar has both kinds on.
   const [kind, setKind] = useState<ClaimableKind>("glass");
   const [pin, setPin] = useState("");
@@ -252,6 +256,13 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
     } finally {
       setBusy(false);
     }
+  };
+
+  // The object URL is a reference into this document, so it is let go of
+  // whichever way the dialog leaves rather than only when the photo is kept.
+  const closeCrop = () => {
+    if (crop) URL.revokeObjectURL(crop.src);
+    setCrop(null);
   };
 
   const claim = async (uid: string) => {
@@ -435,7 +446,11 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
                   accept="image/*"
                   capture="user"
                   className="hidden"
-                  onChange={(e) => setPhoto(e.target.files?.[0] ?? null)}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (file) setCrop({ src: URL.createObjectURL(file), name: file.name });
+                  }}
                 />
                 <Button
                   type="button"
@@ -447,6 +462,23 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
                   {photo ? "Retake" : "Take a photo"}
                 </Button>
                 {photo && <span className="block text-xs text-muted-foreground">{photo.name}</span>}
+
+                {/* A phone selfie is a tall rectangle and the avatar is a
+                    circle. Placed here rather than left to the circle, because
+                    the crop a circle takes on its own is the chin. */}
+                {crop && (
+                  <ImageCropper
+                    src={crop.src}
+                    name={crop.name}
+                    round
+                    title="Your photo"
+                    onCancel={closeCrop}
+                    onDone={(file) => {
+                      setPhoto(file);
+                      closeCrop();
+                    }}
+                  />
+                )}
               </div>
             )}
 
