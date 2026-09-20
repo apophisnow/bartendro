@@ -187,7 +187,10 @@ export default function HomePage() {
       if (
         method.afterByHand.length > 0 ||
         method.after.length > 0 ||
-        garnishStep(drink.ingredients, method.after)
+        // The whole method here, not this half: a garnish line is only ever
+        // offered to a recipe that wrote no instructions at all, and one whose
+        // instructions are all setup has still written some.
+        garnishStep(drink.ingredients, drink.steps)
       )
         setFinish({ drink, byHand });
       // What is left has moved, and with it what is still on the menu.

@@ -439,19 +439,31 @@ export interface GarnishLine {
 /**
  * The closing instruction a recipe's garnishes imply, or null.
  *
- * Derived every time it is shown rather than written into the method, so it
- * cannot drift from the ingredients it describes: change the garnish and the
- * sentence changes with it, with nothing stale left behind.
+ * For a recipe with no method of its own. Derived every time it is shown
+ * rather than written into the method, so it cannot drift from the ingredients
+ * it describes: change the garnish and the sentence changes with it, with
+ * nothing stale left behind.
  *
- * Suppressed when the method already talks about garnishing, since an author
- * who wrote their own instruction meant it -- a muddled sprig and a perched
- * one are not interchangeable, and two sentences saying different things about
- * the same leaf is worse than neither.
+ * A written method wins outright, which is the same rule `FinishingSteps`
+ * follows for by-hand ingredients and for the same reason. An author who wrote
+ * the steps down has accounted for the garnish -- a muddled sprig and a
+ * perched one are not interchangeable -- and if they left it out, they left it
+ * out on purpose.
+ *
+ * Any step at all, not a step that happens to say "garnish". That was the test
+ * before, and it made the rule depend on a word: a method reading "...and
+ * finish with the mint" got a second sentence bolted on underneath telling the
+ * guest to garnish with mint, while one that used the word got none. The
+ * question is whether the recipe has instructions, and a regex over their
+ * wording is not that question.
+ *
+ * Wants the whole method, both sides of the pour. A recipe that garnishes
+ * during its setup has still said so.
  */
 export function garnishStep(ingredients: GarnishLine[], steps: { text: string }[]): string | null {
   const items = garnishes(ingredients);
   if (items.length === 0) return null;
-  if (steps.some((s) => /garnish/i.test(s.text))) return null;
+  if (steps.length > 0) return null;
 
   const named = items.map((i) => (i.value > 1 ? `${i.value} × ${i.name}` : i.name));
   const list =

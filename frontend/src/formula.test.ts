@@ -170,11 +170,23 @@ describe("the closing garnish instruction", () => {
     );
   });
 
-  it("keeps quiet when the method already says how to garnish", () => {
-    // A muddled sprig and a perched one are not interchangeable, and the
-    // author who wrote the difference down meant it.
+  it("keeps quiet for any recipe that wrote its own method", () => {
+    // A written method wins outright, which is the rule FinishingSteps
+    // follows for by-hand ingredients too. An author who wrote the steps has
+    // accounted for the garnish -- a muddled sprig and a perched one are not
+    // interchangeable -- and if they left it out they left it out on purpose.
     expect(garnishStep([gin, mint], [{ text: "Garnish with a slapped mint sprig." }])).toBeNull();
     expect(garnishStep([gin, mint], [{ text: "Stir." }, { text: "GARNISH." }])).toBeNull();
+  });
+
+  it("keeps quiet even when the method never says the word", () => {
+    // What the rule used to turn on, and the reason it changed. A method
+    // reading "finish with the mint" got a second sentence bolted underneath
+    // telling the guest to garnish with mint, while one that happened to use
+    // the word got none. Whether a recipe has instructions is the question;
+    // how they are worded is not.
+    expect(garnishStep([gin, mint], [{ text: "Stir, then finish with the mint." }])).toBeNull();
+    expect(garnishStep([gin, mint], [{ text: "Stir." }])).toBeNull();
   });
 
   it("is not fooled by a piece that is not a garnish", () => {
