@@ -67,10 +67,17 @@ export function formatVolume(ml: number, metric: boolean): string {
   return `${trim(oz, oz < 1 ? 2 : 1)} oz`;
 }
 
-/** The same, for a figure large enough that the unit should scale up. */
-export function formatLargeVolume(ml: number, metric: boolean): string {
+/**
+ * The same, for a figure large enough that the unit should scale up.
+ *
+ * `places` is for ounces, which round coarsely: a night's takings of a bottle
+ * is a whole number of them, but one 44 ml pour is 1.49 and reads as "1 oz",
+ * which is a figure somebody can reconcile with nothing. Millilitres are
+ * already finer than the question, so nothing changes there.
+ */
+export function formatLargeVolume(ml: number, metric: boolean, places = 0): string {
   if (metric) return ml >= 1000 ? `${trim(ml / 1000, 1)} L` : `${Math.round(ml)} ml`;
-  return `${trim(mlToOz(ml), 0)} oz`;
+  return `${trim(mlToOz(ml), places)} oz`;
 }
 
 export function formatWeight(lb: number, metric: boolean): string {

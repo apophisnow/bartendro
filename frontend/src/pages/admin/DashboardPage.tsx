@@ -213,14 +213,22 @@ export default function DashboardPage() {
         }))}
       />
 
+      {/* "Out of the bottles" read as how much was left in them, which is a
+          fair reading of those words and the opposite of what this is: it is
+          summed over the pour log and knows nothing about how full anything
+          is, which is why it can answer at all for a pump with no measured
+          bottle on it. An ounce beside one of those looked like the last of
+          the bourbon. */}
       <Ranked
-        title="Out of the bottles"
-        hint="What actually left them, after substitutions -- which is what restocking needs to know."
+        title="What we poured"
         empty="Nothing poured yet."
         rows={report.top_ingredients.map((i) => ({
           key: i.ingredient_id,
           name: i.name,
-          value: [units.largeVolume(i.volume_ml), i.cost > 0 ? units.money(i.cost) : ""]
+          // A tenth of an ounce, because these are single bottles over an
+          // evening rather than the night's total: a 44 ml pour is 1.49, and
+          // whole ounces turned it into a 1 that tallies with nothing.
+          value: [units.largeVolume(i.volume_ml, 1), i.cost > 0 ? units.money(i.cost) : ""]
             .filter(Boolean)
             .join(" · "),
           share: i.volume_ml / mostUsed,

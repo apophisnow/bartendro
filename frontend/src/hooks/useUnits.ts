@@ -35,8 +35,9 @@ export function useUnits() {
       currency,
       /** A pour, a recipe line, a glass. */
       volume: (ml: number) => formatVolume(ml, metric),
-      /** A night's worth: litres rather than millilitres once it is one. */
-      largeVolume: (ml: number) => formatLargeVolume(ml, metric),
+      /** A night's worth: litres rather than millilitres once it is one.
+       *  `places` is for ounces, which otherwise round to whole ones. */
+      largeVolume: (ml: number, places?: number) => formatLargeVolume(ml, metric, places),
       /** "ml" or "oz", for a label or a column heading. */
       unit: volumeUnit(metric),
       weight: (lb: number) => formatWeight(lb, metric),

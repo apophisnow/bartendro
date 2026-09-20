@@ -40,6 +40,16 @@ describe("volumes", () => {
     expect(formatLargeVolume(4500, false)).toBe("152 oz");
   });
 
+  it("can be asked for a tenth of an ounce", () => {
+    // One 44 ml pour is 1.49 oz, and a whole-ounce "1 oz" beside a bottle
+    // nobody has measured reads as the last of it.
+    expect(formatLargeVolume(44, false)).toBe("1 oz");
+    expect(formatLargeVolume(44, false, 1)).toBe("1.5 oz");
+    // Millilitres are already finer than the question, so asking changes
+    // nothing there.
+    expect(formatLargeVolume(44, true, 1)).toBe("44 ml");
+  });
+
   it("names the unit for a column heading", () => {
     expect(volumeUnit(false)).toBe("oz");
     expect(volumeUnit(true)).toBe("ml");
