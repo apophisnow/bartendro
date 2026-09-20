@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Maximize2, Minimize2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -46,6 +46,17 @@ interface Props {
   /** Mask the frame to a circle, for anything drawn as an avatar. */
   round?: boolean;
   title?: string;
+  /** What is said in the frame before there is anything in it. */
+  empty?: string;
+  /**
+   * Everything else that can be done to this picture -- replacing it,
+   * removing it -- shown under the zoom.
+   *
+   * Here rather than behind the dialog because the picture is the thing being
+   * worked on, and a screen where it is edited in one place and replaced in
+   * another is two places to look for one job.
+   */
+  tools?: ReactNode;
   onCancel: () => void;
   onDone: (file: File) => void | Promise<void>;
 }
@@ -72,6 +83,8 @@ export default function ImageCropper({
   aspect = 1,
   round = false,
   title = "Position the picture",
+  empty = "Nothing here yet",
+  tools,
   onCancel,
   onDone,
 }: Props) {
@@ -136,6 +149,13 @@ export default function ImageCropper({
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
   }, []);
+
+  // A replacement is a different shape, and framing it against the last one's
+  // figures would put it at the wrong zoom for as long as it took to arrive.
+  useEffect(() => {
+    setNatural({ width: 0, height: 0 });
+    setOffset({ x: 0, y: 0 });
+  }, [src]);
 
   const loaded = (e: React.SyntheticEvent<HTMLImageElement>) => {
     const img = e.currentTarget;
@@ -233,28 +253,34 @@ export default function ImageCropper({
           style={{
             width: frame.width,
             height: frame.height,
-            cursor: ready ? "grab" : "progress",
+            cursor: !src ? "default" : ready ? "grab" : "progress",
             backgroundImage:
               "repeating-conic-gradient(color-mix(in oklab, var(--muted) 70%, transparent) 0% 25%, transparent 0% 50%)",
             backgroundSize: "16px 16px",
           }}
         >
-          <img
-            ref={image}
-            src={src}
-            alt=""
-            draggable={false}
-            onLoad={loaded}
-            className="absolute top-1/2 left-1/2"
-            style={{
-              width: natural.width * zoom,
-              height: natural.height * zoom,
-              // The picture's centre, placed against the frame's centre, which
-              // is exactly what `offset` means in lib/crop.
-              transform: `translate(-50%, -50%) translate(${offset.x}px, ${offset.y}px)`,
-              maxWidth: "none",
-            }}
-          />
+          {src ? (
+            <img
+              ref={image}
+              src={src}
+              alt=""
+              draggable={false}
+              onLoad={loaded}
+              className="absolute top-1/2 left-1/2"
+              style={{
+                width: natural.width * zoom,
+                height: natural.height * zoom,
+                // The picture's centre, placed against the frame's centre,
+                // which is exactly what `offset` means in lib/crop.
+                transform: `translate(-50%, -50%) translate(${offset.x}px, ${offset.y}px)`,
+                maxWidth: "none",
+              }}
+            />
+          ) : (
+            <span className="absolute inset-0 flex items-center justify-center px-4 text-center text-xs text-muted-foreground">
+              {empty}
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
@@ -289,6 +315,8 @@ export default function ImageCropper({
             <Maximize2 className="h-3.5 w-3.5" />
           </Button>
         </div>
+
+        {tools}
 
         <AlertDialogFooter>
           <Button variant="outline" size="sm" disabled={busy} onClick={onCancel}>
