@@ -164,9 +164,20 @@ export default function DrinksPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState<RecipeDraftState | null>(null);
+  // The recipe as it was when it was opened, or as it was last saved. Held as
+  // text because that is the comparison: whether anything in it has changed,
+  // not whether it is the same object. Every path that opens one goes through
+  // `openDraft`, so there is one place to remember this rather than six.
+  const [asOpened, setAsOpened] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [mode, setMode] = useState<"edit" | "list" | "arrange">("edit");
+
+  /** Put a recipe in the editor, and remember it as the unchanged one. */
+  const openDraft = (value: RecipeDraftState | null) => {
+    setDraft(value);
+    setAsOpened(value === null ? null : JSON.stringify(value));
+  };
 
   const load = () =>
     Promise.all([
@@ -384,6 +395,17 @@ export default function DrinksPage() {
         : d
     );
 
+  /**
+   * Whether anything has been changed since it was opened or last saved.
+   *
+   * A whole-draft comparison rather than a flag set by each edit: the editor
+   * has a dozen ways to change a recipe and would need every one of them to
+   * remember, where this needs none of them to. It also gets undoing right --
+   * type into a field and type it back, and there is nothing to save, which a
+   * flag would have insisted there was.
+   */
+  const dirty = draft !== null && JSON.stringify(draft) !== asOpened;
+
   const handleSave = async () => {
     if (!draft) return;
     if (!draft.name.trim()) {
@@ -400,7 +422,7 @@ export default function DrinksPage() {
       const saved = await saveRecipe(draft);
       toast.success(`${saved.name} saved`);
       await load();
-      setDraft(draftFrom(saved));
+      openDraft(draftFrom(saved));
     } catch (err) {
       toast.error((err as Error).message);
     } finally {
@@ -413,7 +435,7 @@ export default function DrinksPage() {
     try {
       await deleteRecipe(draft.id);
       toast.success("Recipe deleted");
-      setDraft(null);
+      openDraft(null);
       await load();
     } catch (err) {
       toast.error((err as Error).message);
@@ -481,7 +503,7 @@ export default function DrinksPage() {
             drinks={drinks}
             onChanged={load}
             onEdit={(d) => {
-              setDraft(draftFrom(d));
+              openDraft(draftFrom(d));
               setMode("edit");
             }}
           />
@@ -507,7 +529,7 @@ export default function DrinksPage() {
                 className="pl-9"
               />
             </div>
-            <Button size="icon" aria-label="New recipe" onClick={() => setDraft(newDraft())}>
+            <Button size="icon" aria-label="New recipe" onClick={() => openDraft(newDraft())}>
               <Plus className="h-4 w-4" />
             </Button>
           </div>
@@ -516,7 +538,7 @@ export default function DrinksPage() {
             {filtered.map((d) => (
               <button
                 key={d.id}
-                onClick={() => setDraft(draftFrom(d))}
+                onClick={() => openDraft(draftFrom(d))}
                 className={`flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-accent ${
                   draft?.id === d.id ? "bg-accent font-medium" : ""
                 }`}
@@ -544,7 +566,7 @@ export default function DrinksPage() {
         {!draft ? (
           <div className="bg-card flex min-h-[40vh] flex-col items-center justify-center gap-3 rounded-lg border border-dashed text-center">
             <p className="text-muted-foreground">Pick a recipe to edit, or start a new one.</p>
-            <Button onClick={() => setDraft(newDraft())}>
+            <Button onClick={() => openDraft(newDraft())}>
               <Plus className="mr-2 h-4 w-4" />
               New recipe
             </Button>
@@ -559,11 +581,14 @@ export default function DrinksPage() {
                     Delete
                   </Button>
                 )}
-                <Button variant="outline" onClick={() => setDraft(null)}>
+                <Button variant="outline" onClick={() => openDraft(null)}>
                   Cancel
                 </Button>
-                <Button onClick={handleSave} disabled={saving}>
-                  {saving ? "Saving…" : "Save"}
+                {/* Nothing to save is not a thing to offer. A recipe just
+                    opened, or just saved, has a Save button that would write
+                    back exactly what is already there. */}
+                <Button onClick={handleSave} disabled={saving || !dirty}>
+                  {saving ? "Saving…" : !dirty && draft.id > 0 ? "Saved" : "Save"}
                 </Button>
               </div>
             </div>
