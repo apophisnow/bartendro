@@ -1,0 +1,204 @@
+import { useState } from "react";
+import type { Container, GlassType } from "@/types";
+import { useUnits } from "@/hooks/useUnits";
+import { Button } from "@/components/ui/button";
+import VolumeInput from "@/components/VolumeInput";
+import ShapeSelect from "@/components/ShapeSelect";
+import { filledAgo, percentFull, stampedRate, vesselNames } from "@/lib/vessels";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+
+/**
+ * Everything about the vessel standing on a pump, asked for.
+ *
+ * Off the card and behind the icon, because almost none of it is what the
+ * dispensers page is for. Stocking the machine asks two questions -- what is
+ * in this pump and how much is left -- and the card answers both in a line.
+ * The tag number, the shape, the thresholds and what a pour costs are all
+ * real, all occasionally wanted, and were crowding out the two that matter:
+ * five facts in one grey paragraph read as none.
+ *
+ * A dialog rather than a page of its own for the same reason `ShapeDialog` is
+ * one. The vessel is identified by the pump it is standing on, so the way to
+ * reach this is from the pump -- a list of vessels keyed by tag was the thing
+ * this replaced, and nobody knows a jug by its tag.
+ */
+export default function ContainerDialog({
+  vessel,
+  shapes,
+  onSetLevels,
+  onSetShape,
+  onShapesChanged,
+  onRetire,
+  onClose,
+}: {
+  vessel: Container;
+  shapes: GlassType[];
+  /** Where this one reads low and empty. 0 on either goes back to the house rule. */
+  onSetLevels: (levels: { low_ml: number; out_ml: number }) => Promise<unknown>;
+  /** What shape of thing it is, which fills in any figure nobody has given. */
+  onSetShape: (typeId: number) => Promise<unknown>;
+  onShapesChanged: () => void;
+  onRetire: () => Promise<unknown>;
+  onClose: () => void;
+}) {
+  const units = useUnits();
+  const [draft, setDraft] = useState({ low_ml: vessel.low_ml, out_ml: vessel.out_ml });
+  const [stored, setStored] = useState({ low_ml: vessel.low_ml, out_ml: vessel.out_ml });
+  const [busy, setBusy] = useState(false);
+
+  // Naming a shape stamps its figures onto a vessel that had none, so the
+  // boxes have to follow what that did rather than sit there still blank.
+  // Against the stored figures and not the object, so an unrelated read-back
+  // does not wipe a number somebody is halfway through typing.
+  if (stored.low_ml !== vessel.low_ml || stored.out_ml !== vessel.out_ml) {
+    setStored({ low_ml: vessel.low_ml, out_ml: vessel.out_ml });
+    setDraft({ low_ml: vessel.low_ml, out_ml: vessel.out_ml });
+  }
+
+  const { lead, trail } = vesselNames(vessel);
+  const full = percentFull(vessel);
+  const rate = stampedRate(vessel);
+
+  const commit = async (run: () => Promise<unknown>) => {
+    setBusy(true);
+    try {
+      await run();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <AlertDialog open onOpenChange={(open) => !open && onClose()}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{lead}</AlertDialogTitle>
+        </AlertDialogHeader>
+        <div className="space-y-4">
+          {/* Where it is standing, first: it is the only thing here that says
+              which physical jug this dialog is about. The tag is how the
+              machine tells two identical jars apart and comes after. */}
+          <p className="text-xs text-muted-foreground">
+            {vessel.dispenser_id ? `On dispenser ${vessel.dispenser_id}` : "Not on a pump"}
+            {trail && <> · tagged {trail}</>}
+            {vessel.ingredient_name && <> · holding {vessel.ingredient_name}</>}
+          </p>
+
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+            <div>
+              <dt className="text-xs text-muted-foreground">Left</dt>
+              <dd>
+                {/* A size with no fill has nothing to report as left, and
+                    "0 of 828 ml" reads as empty rather than as unanswered. */}
+                {vessel.capacity_ml <= 0
+                  ? "Nobody has said how big it is"
+                  : full === null
+                    ? `Never filled — it holds ${units.volume(vessel.capacity_ml)}`
+                    : `${units.volume(vessel.remaining_ml)} of ${units.volume(vessel.capacity_ml)}`}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">Last filled</dt>
+              <dd>{filledAgo(vessel.filled_at)}</dd>
+            </div>
+            {/* What a pour out of this one costs, at the rate it was filled at
+                rather than tonight's catalogue price -- see `stampedRate`. */}
+            {rate !== null && (
+              <div>
+                <dt className="text-xs text-muted-foreground">A pour costs</dt>
+                <dd>{units.money(rate * 44)}</dd>
+              </div>
+            )}
+            {vessel.filled_ml > 0 && (
+              <div>
+                <dt className="text-xs text-muted-foreground">Went in</dt>
+                <dd>{units.volume(vessel.filled_ml)}</dd>
+              </div>
+            )}
+          </dl>
+
+          {/* First, because it is the answer that fills in the other two. A
+              shape's figures are stamped on where this jug has none of its
+              own; a size somebody measured is left alone. */}
+          <label className="block space-y-1">
+            <span className="text-sm font-medium">Shape</span>
+            <ShapeSelect
+              shapes={shapes}
+              value={vessel.type_id}
+              aria-label="Shape of this vessel"
+              onChange={(typeId) => void commit(() => onSetShape(typeId))}
+              onCreated={onShapesChanged}
+            />
+          </label>
+
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="space-y-1">
+              <span className="block text-sm font-medium">Low at</span>
+              <div className="flex items-center gap-2">
+                <VolumeInput
+                  min={0}
+                  value={draft.low_ml}
+                  className="w-24"
+                  aria-label={`Low at, in ${units.unit}`}
+                  onCommit={(ml) => setDraft({ ...draft, low_ml: ml })}
+                />
+                <span className="text-xs text-muted-foreground">{units.unit}</span>
+              </div>
+            </label>
+            <label className="space-y-1">
+              <span className="block text-sm font-medium">Empty at</span>
+              <div className="flex items-center gap-2">
+                <VolumeInput
+                  min={0}
+                  value={draft.out_ml}
+                  className="w-24"
+                  aria-label={`Empty at, in ${units.unit}`}
+                  onCommit={(ml) => setDraft({ ...draft, out_ml: ml })}
+                />
+                <span className="text-xs text-muted-foreground">{units.unit}</span>
+              </div>
+            </label>
+            <Button size="sm" disabled={busy} onClick={() => void commit(() => onSetLevels(draft))}>
+              Save
+            </Button>
+          </div>
+
+          {/* The gotcha the labels cannot carry: zero is not "warn me when
+              there is nothing left". The figures in force come with it, since
+              a blank box otherwise says nothing about what will happen --
+              worked out on the machine, so this is the real answer rather
+              than a second opinion. */}
+          <p className="text-xs text-muted-foreground">
+            0 goes back to the house rule. Empty is the dregs a pump cannot reach, so a bottle is
+            called out while there is still a little in it. In force now: low at{" "}
+            {units.volume(vessel.low_at_ml)}, empty at {units.volume(vessel.out_at_ml)}.
+          </p>
+
+          <div className="border-t pt-3">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => void commit(onRetire)}
+            >
+              Take it off
+            </Button>
+            <span className="ml-3 text-xs text-muted-foreground">
+              Off the pump and out of use. Its tag is free for the next vessel.
+            </span>
+          </div>
+        </div>
+        <AlertDialogFooter>
+          <AlertDialogCancel onClick={onClose}>Close</AlertDialogCancel>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}

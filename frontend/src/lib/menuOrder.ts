@@ -7,11 +7,31 @@ import { arrayMove } from "@dnd-kit/sortable";
  * dragged -- a drink belongs to whichever section heading it landed under, and
  * that is the whole rule. The headings sit in the same list as the drinks so
  * dropping between two sections has somewhere to land.
+ *
+ * Two of the headings are not sections anybody made. Popular is whatever has
+ * been poured most lately and Other is whatever nobody filed, so neither has a
+ * row and neither has members to store -- but both are headings on the menu,
+ * so both take their place in the one running order the operator arranges.
+ * What separates them here is `accepts`: whether a drink dropped on a heading
+ * lands somewhere that can be written down.
  */
 
-/** The section for drinks belonging to none. Always last, never stored. */
+/** The section for drinks belonging to none. Its drinks are stored `style_id: 0`. */
 export const UNFILED_ID = 0;
 
+/**
+ * Popular, which is never a row and never a place a drink is stored.
+ *
+ * Negative so it cannot collide with a section the operator made, and so a
+ * write carrying it is obviously wrong rather than subtly wrong -- the server
+ * refuses an unknown style id, which is what it would look like.
+ */
+export const POPULAR_ID = -1;
+
+/** "" for a section somebody made, otherwise which of the two the menu works out. */
+export type DynamicKind = "" | "popular" | "unfiled";
+
+/** A section the operator made: a drink_style row. */
 export interface MenuStyle {
   id: number;
   name: string;
@@ -25,12 +45,47 @@ export interface MenuDrink {
   sort_order: number;
 }
 
+/** Any heading on the menu, made by the operator or worked out by the machine. */
+export interface MenuSection {
+  id: number;
+  name: string;
+  sort_order: number;
+  dynamic: DynamicKind;
+  /** Whether a drink dropped here lands somewhere that can be stored. */
+  accepts: boolean;
+}
+
+/**
+ * The two headings the machine works out, as the display options hold them.
+ *
+ * A name and a place, which is everything a heading has that is not its
+ * drinks. Whether to draw them on the customer menu is a separate setting the
+ * arranger writes on its own; it has no bearing on the order.
+ */
+export interface DynamicSections {
+  popular: { name: string; sort_order: number };
+  unfiled: { name: string; sort_order: number };
+}
+
+/** A section as `POST /ws/styles/save` takes it. `id: 0` with no kind creates. */
+export interface SectionDraft {
+  id: number;
+  name: string;
+  sort_order: number;
+  dynamic: DynamicKind;
+}
+
 export type MenuRow =
-  | { kind: "style"; key: string; style: MenuStyle; count: number }
-  | { kind: "drink"; key: string; drink: MenuDrink; styleId: number };
+  | { kind: "style"; key: string; section: MenuSection; count: number }
+  | { kind: "drink"; key: string; drink: MenuDrink; styleId: number }
+  /** A drink under Popular: shown to say what is in there, and not movable. */
+  | { kind: "preview"; key: string; drink: MenuDrink };
 
 /** Namespaced, because a style and a drink can share a number. */
-export const rowKey = (kind: "style" | "drink", id: number) => `${kind}:${id}`;
+export const rowKey = (kind: "style" | "drink" | "preview", id: number) => `${kind}:${id}`;
+
+/** The row key of a heading, which is how the arranger addresses one. */
+export const sectionKey = (section: MenuSection) => rowKey("style", section.id);
 
 function byPosition(a: MenuDrink, b: MenuDrink): number {
   const order = (a.sort_order ?? 0) - (b.sort_order ?? 0);
@@ -38,32 +93,115 @@ function byPosition(a: MenuDrink, b: MenuDrink): number {
   return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
 }
 
-export function flattenMenu(styles: MenuStyle[], drinks: MenuDrink[]): MenuRow[] {
-  const sections = [...styles].sort(
-    (a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.name.localeCompare(b.name)
-  );
-  // Unfiled is a real place a drink can be, so it gets a heading like the
-  // others -- otherwise there is nowhere to drag something you want out of a
-  // section, and no way to see what is not on the menu yet.
-  const known = new Set(sections.map((s) => s.id));
-  const all = [
-    ...sections,
-    { id: UNFILED_ID, name: "Unfiled", sort_order: Number.MAX_SAFE_INTEGER },
+/** Sections in the order the menu shows them, by position then by name. */
+function byRank(a: MenuSection, b: MenuSection): number {
+  const rank = (a.sort_order ?? 0) - (b.sort_order ?? 0);
+  if (rank !== 0) return rank;
+  return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+}
+
+/**
+ * Every heading the menu has, in one order.
+ *
+ * The two dynamic ones are merged in by their stored positions rather than
+ * pinned first and last, which is what lets a section somebody made sit above
+ * Popular -- and is the whole reason a bar can have a Featured section without
+ * anybody writing code for one.
+ */
+export function menuSections(styles: MenuStyle[], dynamic: DynamicSections): MenuSection[] {
+  const stored: MenuSection[] = styles.map((style) => ({
+    id: style.id,
+    name: style.name,
+    sort_order: style.sort_order ?? 0,
+    dynamic: "",
+    accepts: true,
+  }));
+
+  const all: MenuSection[] = [
+    ...stored,
+    {
+      id: POPULAR_ID,
+      name: dynamic.popular.name,
+      sort_order: dynamic.popular.sort_order ?? 0,
+      dynamic: "popular",
+      // Nothing can be dropped here: its members are whatever has been poured,
+      // and there is no way to write "put this one in" down.
+      accepts: false,
+    },
+    {
+      id: UNFILED_ID,
+      name: dynamic.unfiled.name,
+      sort_order: dynamic.unfiled.sort_order ?? 0,
+      dynamic: "unfiled",
+      // This one does accept a drop, because dropping here takes a drink out
+      // of its section rather than putting it in one -- and "in no section" is
+      // a real thing to store. It is also the only gesture for unfiling.
+      accepts: true,
+    },
   ];
+  return all.sort(byRank);
+}
+
+/**
+ * The flat list the arranger drags in: a heading, its drinks, the next heading.
+ *
+ * Both dynamic headings are always emitted, even with nothing under them,
+ * because the switch and the name live on the row. A Popular heading that
+ * vanishes on a quiet machine is a setting the operator cannot reach. The
+ * customer menu does the opposite and drops an empty section, which is the
+ * right answer there and the wrong one here.
+ */
+export function flattenMenu(
+  sections: MenuSection[],
+  drinks: MenuDrink[],
+  popular: MenuDrink[] = []
+): MenuRow[] {
+  const ordered = [...sections].sort(byRank);
+  // Only sections somebody made can hold a drink's `style_id`, so a drink
+  // pointing at a section that has since gone falls into the unfiled one.
+  const known = new Set(ordered.filter((s) => s.dynamic === "").map((s) => s.id));
 
   const rows: MenuRow[] = [];
-  for (const style of all) {
+  for (const section of ordered) {
+    if (section.dynamic === "popular") {
+      rows.push({ kind: "style", key: sectionKey(section), section, count: popular.length });
+      for (const drink of popular) {
+        rows.push({ kind: "preview", key: rowKey("preview", drink.id), drink });
+      }
+      continue;
+    }
+
     const mine = drinks
       .filter((d) =>
-        style.id === UNFILED_ID ? !d.style_id || !known.has(d.style_id) : d.style_id === style.id
+        section.id === UNFILED_ID
+          ? !d.style_id || !known.has(d.style_id)
+          : d.style_id === section.id
       )
       .sort(byPosition);
-    rows.push({ kind: "style", key: rowKey("style", style.id), style, count: mine.length });
+    rows.push({ kind: "style", key: sectionKey(section), section, count: mine.length });
     for (const drink of mine) {
-      rows.push({ kind: "drink", key: rowKey("drink", drink.id), drink, styleId: style.id });
+      rows.push({ kind: "drink", key: rowKey("drink", drink.id), drink, styleId: section.id });
     }
   }
   return rows;
+}
+
+/**
+ * The rows to draw with some sections folded up.
+ *
+ * Only ever for the screen. Everything that works out where a drink goes runs
+ * on the whole list, because a drop into a folded section still renumbers the
+ * drinks inside it -- run the arithmetic on what happens to be visible and the
+ * dropped drink takes position 0 while the hidden ones go on claiming theirs,
+ * which looks perfectly right until somebody unfolds it.
+ *
+ * Each row already says which section it belongs to, so this asks rather than
+ * carrying a flag down the list.
+ */
+export function visibleRows(rows: MenuRow[], collapsed: ReadonlySet<number>): MenuRow[] {
+  return rows.filter((row) =>
+    row.kind === "style" ? true : !collapsed.has(row.kind === "drink" ? row.styleId : POPULAR_ID)
+  );
 }
 
 export interface ArrangeRow {
@@ -79,6 +217,10 @@ export interface ArrangeRow {
  * the group it left and the group it joined are renumbered from zero, so a
  * menu that was already inconsistent comes out tidy rather than keeping the
  * mess.
+ *
+ * A drop that would put a drink somewhere unstorable changes nothing at all --
+ * no rows, no writes -- rather than being quietly put somewhere else. The only
+ * such place is Popular, and a drink cannot be "in" Popular by any means.
  */
 export function planMove(
   rows: MenuRow[],
@@ -91,32 +233,50 @@ export function planMove(
     return { rows, writes: [] };
   }
 
+  const target = rows[to];
+  if (target.kind === "style" && !target.section.accepts) {
+    return { rows, writes: [] };
+  }
+
   // Dropping onto a heading means joining that section, so the drink goes just
   // below it. Plain arrayMove would put it above -- into the section before,
   // which is the opposite of what the gesture says. Only when travelling
   // upwards: coming from below, removing the row already shifts the heading
   // past it.
-  const target = rows[to].kind === "style" && from > to ? to + 1 : to;
-  const moved = arrayMove(rows, from, target);
+  const at = target.kind === "style" && from > to ? to + 1 : to;
+  const moved = arrayMove(rows, from, at);
 
-  // A drink cannot come before the first heading; there would be no section to
-  // put it in.
-  const firstHeading = moved.findIndex((r) => r.kind === "style");
-  if (moved.findIndex((r) => r.key === activeKey) < firstHeading) {
+  // A drink cannot come before the first heading that can hold one; there
+  // would be no section to put it in. Popular can now be that first heading,
+  // which is why this asks about accepting rather than about being a heading.
+  const firstHolder = moved.findIndex((r) => r.kind === "style" && r.section.accepts);
+  if (moved.findIndex((r) => r.key === activeKey) < firstHolder) {
     return { rows, writes: [] };
   }
 
   const writes: ArrangeRow[] = [];
   const next: MenuRow[] = [];
   let styleId = UNFILED_ID;
+  let holds = true;
   let position = 0;
 
   for (const row of moved) {
     if (row.kind === "style") {
-      styleId = row.style.id;
+      styleId = row.section.id;
+      holds = row.section.accepts;
       position = 0;
       next.push(row);
       continue;
+    }
+    if (row.kind === "preview") {
+      next.push(row);
+      continue;
+    }
+    // Belt and braces for a keyboard drag, or for a third dynamic section
+    // added later: a drink under a heading that cannot hold one means the
+    // move was never legal, so none of it happens.
+    if (!holds) {
+      return { rows, writes: [] };
     }
     const drink = { ...row.drink, style_id: styleId, sort_order: position };
     if (row.drink.style_id !== styleId || row.drink.sort_order !== position) {
@@ -126,12 +286,13 @@ export function planMove(
     position += 1;
   }
 
-  // Counts move with the drinks.
+  // Counts move with the drinks. Popular's is its own, since nothing was
+  // dropped into it and nothing came out.
   const counted = next.map((row) =>
-    row.kind === "style"
+    row.kind === "style" && row.section.dynamic !== "popular"
       ? {
           ...row,
-          count: next.filter((r) => r.kind === "drink" && r.styleId === row.style.id).length,
+          count: next.filter((r) => r.kind === "drink" && r.styleId === row.section.id).length,
         }
       : row
   );
@@ -139,11 +300,36 @@ export function planMove(
   return { rows: counted, writes };
 }
 
-/** Sections in a new order, renumbered from zero and ready to save. */
-export function reorderStyles(styles: MenuStyle[], id: number, delta: number): MenuStyle[] {
-  const sorted = [...styles].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+/**
+ * Sections in a new order, renumbered from zero and ready to save.
+ *
+ * The dynamic two move with the rest, which is the point: they are headings on
+ * the same menu. Renumbering densely is also what retires the wide defaults
+ * they start life with.
+ */
+export function moveSection(sections: MenuSection[], id: number, delta: number): MenuSection[] {
+  const sorted = [...sections].sort(byRank);
   const at = sorted.findIndex((s) => s.id === id);
   const to = at + delta;
   if (at === -1 || to < 0 || to >= sorted.length) return sorted;
   return arrayMove(sorted, at, to).map((s, i) => ({ ...s, sort_order: i }));
+}
+
+/**
+ * The whole section list as the save endpoint takes it.
+ *
+ * All of it travels, dynamic rows included, because one gesture renumbers
+ * everything it passed and the two kinds are stored in different places -- a
+ * row's position is a column, a dynamic one's is a setting. Sending them
+ * separately walks the menu through orders nobody asked for.
+ */
+export function sectionDrafts(sections: MenuSection[]): SectionDraft[] {
+  return [...sections].sort(byRank).map((s) => ({
+    // A dynamic section has no row, so it carries no id: the kind says which
+    // pair of settings it is.
+    id: s.dynamic === "" ? s.id : 0,
+    name: s.name,
+    sort_order: s.sort_order,
+    dynamic: s.dynamic,
+  }));
 }

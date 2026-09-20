@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Trash2, Search, Tags } from "lucide-react";
 import type { Drink } from "@/types";
 import { bulkUpdateRecipes, bulkDeleteRecipes } from "@/api";
+import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -20,8 +21,15 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
-/** Shown for a recipe with no style of its own, matching the menu. */
-const UNFILED = "Other";
+/**
+ * The key for recipes in no section.
+ *
+ * Empty rather than the word on screen, because that word is the operator's to
+ * choose and a bar may well have a curated section using it as well -- keyed
+ * by name, those two would be one chip holding both. A section cannot be
+ * called this: the server refuses a blank name.
+ */
+const UNFILED_KEY = "";
 
 interface Props {
   drinks: Drink[];
@@ -30,6 +38,10 @@ interface Props {
 }
 
 export default function RecipeBulkList({ drinks, onChanged, onEdit }: Props) {
+  // What the bar calls the drinks in no section, which is the heading the menu
+  // shows them under and the operator's to change.
+  const { options: display } = useDisplayOptions();
+  const unfiled = display.unfiled_label;
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [query, setQuery] = useState("");
   const [styleFilter, setStyleFilter] = useState<string | null>(null);
@@ -40,7 +52,7 @@ export default function RecipeBulkList({ drinks, onChanged, onEdit }: Props) {
   const styles = useMemo(() => {
     const counts = new Map<string, number>();
     for (const d of drinks) {
-      const s = d.style || UNFILED;
+      const s = d.style || UNFILED_KEY;
       counts.set(s, (counts.get(s) ?? 0) + 1);
     }
     return [...counts.entries()].sort((a, b) => b[1] - a[1]);
@@ -49,7 +61,7 @@ export default function RecipeBulkList({ drinks, onChanged, onEdit }: Props) {
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return drinks.filter((d) => {
-      if (styleFilter !== null && (d.style || UNFILED) !== styleFilter) return false;
+      if (styleFilter !== null && (d.style || UNFILED_KEY) !== styleFilter) return false;
       if (!q) return true;
       return `${d.name} ${d.style}`.toLowerCase().includes(q);
     });
@@ -94,7 +106,7 @@ export default function RecipeBulkList({ drinks, onChanged, onEdit }: Props) {
   const applyStyle = () =>
     run(
       `Filed ${ids.length} ${ids.length === 1 ? "recipe" : "recipes"} under “${
-        newStyle.trim() || UNFILED.toLowerCase()
+        newStyle.trim() || unfiled.toLowerCase()
       }”`,
       () => bulkUpdateRecipes(ids, { style: newStyle.trim() })
     );
@@ -129,7 +141,7 @@ export default function RecipeBulkList({ drinks, onChanged, onEdit }: Props) {
               variant={styleFilter === style ? "secondary" : "ghost"}
               onClick={() => setStyleFilter(style)}
             >
-              {style} {count}
+              {style || unfiled} {count}
             </Button>
           ))}
         </div>
@@ -255,7 +267,7 @@ export default function RecipeBulkList({ drinks, onChanged, onEdit }: Props) {
                   {d.style ? (
                     <Badge variant="secondary">{d.style}</Badge>
                   ) : (
-                    <span className="text-muted-foreground">{UNFILED}</span>
+                    <span className="text-muted-foreground">{unfiled}</span>
                   )}
                 </td>
                 <td className="hidden p-2 text-right tabular-nums sm:table-cell">

@@ -11,7 +11,7 @@ from flask import Flask, request
 from flask_login import logout_user
 from werkzeug.exceptions import InternalServerError, BadRequest
 from bartendro.model.option import Option
-from bartendro.options import bartendro_options
+from bartendro.options import bartendro_options, store_options
 
 import logging
 
@@ -75,6 +75,15 @@ DISPLAY_OPTIONS = (
     'sound_bac_cutoff',
     'sound_lucky_drink',
     'sound_shot',
+    # The drinks screen draws the menu, so it is the one that has to know
+    # about the two sections nobody made: what they are called, where they sit
+    # among the sections it can already see, and whether to draw them.
+    'show_popular',
+    'popular_label',
+    'popular_rank',
+    'show_unfiled',
+    'unfiled_label',
+    'unfiled_rank',
     'background_image',
     'background_darken',
     'background_blur',
@@ -190,41 +199,15 @@ def ws_options_save():
     # number load_options() expects to read back.
     data = body.options.model_dump(exclude_unset=True)
 
-    # The in-memory copy of the settings the rest of the process reads, built
-    # by load_options() at boot. Absent only before that has run, which on a
-    # real machine means startup failed and before_request is already refusing
-    # everything -- so this guard fixes nothing a customer would ever see. What
-    # it does fix is that writing the database used to depend on it, which made
-    # this endpoint impossible to test at all: every save raised AttributeError
-    # after the rows had already been written, so the settings page had no
-    # coverage whatsoever.
-    in_memory = getattr(app, 'options', None)
-
-    # Update only the keys actually sent. This used to delete the whole options
-    # table and rewrite it from the payload, which meant any partial save
-    # silently destroyed every option the client did not happen to include --
-    # the wifi configuration among them, stranding a headless machine on its
-    # own hotspot at the next boot. It also made saving one switch rewrite
-    # every row, which matters on an SD card.
-    for key, value in data.items():
-        # The column is text and load_options() reads a flag back with int(),
-        # so a bool is stored as 1/0. Without this the skip below never fired
-        # for a flag: the stored form of True is "1", which never matches
-        # str(True), and every save of a switch rewrote the row.
-        if isinstance(value, bool):
-            value = int(value)
-
-        option = Option.query.filter_by(key=key).first()
-        if option:
-            # Skip writes that change nothing, so a live-updating UI does not
-            # churn the card re-saving values that already match.
-            if str(option.value) == str(value):
-                continue
-            option.value = value
-        else:
-            db.session.add(Option(key, value))
-        if in_memory is not None:
-            setattr(in_memory, key, value)
+    # Only the keys actually sent, and both the row and the in-memory copy --
+    # see store_options, which is also what the menu arranger writes the two
+    # dynamic sections through.
+    #
+    # This used to delete the whole options table and rewrite it from the
+    # payload, which meant any partial save silently destroyed every option the
+    # client did not happen to include -- the wifi configuration among them,
+    # stranding a headless machine on its own hotspot at the next boot.
+    store_options(data)
 
     db.session.commit()
     try:

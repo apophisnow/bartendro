@@ -122,3 +122,129 @@ def test_arranging_refuses_a_section_that_does_not_exist(menu):
     drink_id = menu.get('/ws/drinks').get_json()[0]['id']
     res = menu.post('/ws/recipes/arrange', json=[{'id': drink_id, 'style_id': 9999}])
     assert res.status_code == 400
+
+
+# --- the two sections nobody made -------------------------------------------
+#
+# Popular is whatever has been poured most lately and Other is whatever nobody
+# filed, so neither is a row. They are still headings on the same menu, so they
+# take a place in the same running order -- which is what lets a bar put a
+# section it made above Popular, and is the whole of how a Featured section
+# happens without anybody writing one.
+
+def shown(client, key):
+    return client.get('/ws/display-options').get_json()[key]
+
+
+def sections(client):
+    """The sections somebody made, in order, without their positions.
+
+    Left out on purpose: unstated order is the order they arrived in, which is
+    the rule the arranger leans on when it sends a list it has just dragged
+    into shape.
+    """
+    return [{'id': s['id'], 'name': s['name']}
+            for s in client.get('/ws/styles').get_json()]
+
+
+def test_a_dynamic_section_takes_a_place_in_the_running_order(menu):
+    saved = menu.post('/ws/styles/save', json=[
+        {'dynamic': 'popular', 'name': 'Popular'},
+        {'id': 0, 'name': 'Featured'},
+        {'dynamic': 'unfiled', 'name': 'Other'},
+    ] + sections(menu))
+    assert saved.status_code == 200
+
+    assert shown(menu, 'popular_rank') == 0
+    assert shown(menu, 'unfiled_rank') == 2
+    ordered = {s['name']: s['sort_order'] for s in menu.get('/ws/styles').get_json()}
+    assert ordered == {'Featured': 1, 'Classics': 3, 'Tiki': 4}
+
+
+def test_a_section_somebody_made_can_sit_above_popular(menu):
+    """The arrangement the whole thing exists for."""
+    menu.post('/ws/styles/save', json=[
+        {'id': 0, 'name': 'Featured'},
+        {'dynamic': 'popular', 'name': 'Popular'},
+        {'dynamic': 'unfiled', 'name': 'Other'},
+    ])
+    featured = next(s for s in menu.get('/ws/styles').get_json()
+                    if s['name'] == 'Featured')
+    assert featured['sort_order'] < shown(menu, 'popular_rank')
+
+
+def test_renaming_a_dynamic_section_writes_a_setting_and_not_a_row(menu):
+    """And the screen that draws the menu has to see it.
+
+    /ws/display-options answers from the copy of the settings the machine keeps
+    in memory rather than from the table, so a handler that writes only the row
+    renames a heading that goes on saying the old thing until somebody restarts
+    the machine.
+    """
+    before = len(menu.get('/ws/styles').get_json())
+    res = menu.post('/ws/styles/save', json=[
+        {'dynamic': 'popular', 'name': 'Crowd favourites'},
+    ])
+    assert res.status_code == 200
+    assert res.get_json() == [], "a dynamic section is not a row to hand back"
+    assert len(menu.get('/ws/styles').get_json()) == before
+    assert shown(menu, 'popular_label') == 'Crowd favourites'
+
+
+def test_a_list_without_them_leaves_them_where_they_are(menu):
+    """Every caller that has never heard of them still behaves as it did."""
+    menu.post('/ws/styles/save', json=[{'dynamic': 'popular', 'name': 'Popular',
+                                        'sort_order': 4}])
+    menu.post('/ws/styles/save', json=sections(menu))
+    assert shown(menu, 'popular_rank') == 4
+
+
+def test_a_dynamic_section_needs_a_name_like_any_other(menu):
+    res = menu.post('/ws/styles/save', json=[{'dynamic': 'unfiled', 'name': ' '}])
+    assert res.status_code == 400
+
+
+def test_a_section_cannot_take_the_name_of_a_heading_on_the_same_menu(menu):
+    """Two headings called Other is the muddle this replaced. A bar that wants
+    a curated Other renames the automatic one first."""
+    res = menu.post('/ws/styles/save', json=[
+        {'dynamic': 'unfiled', 'name': 'Other'},
+        {'id': 0, 'name': 'other'},
+    ])
+    assert res.status_code == 400
+    assert 'cannot both be called' in res.get_data(as_text=True)
+
+
+def test_a_dynamic_section_cannot_claim_a_row(menu):
+    classics = next(s for s in menu.get('/ws/styles').get_json()
+                    if s['name'] == 'Classics')
+    res = menu.post('/ws/styles/save', json=[
+        {'id': classics['id'], 'dynamic': 'popular', 'name': 'Popular'},
+    ])
+    assert res.status_code == 400
+    assert menu.get('/ws/styles').get_json(), "Classics is still a section"
+
+
+def test_the_menu_has_one_of_each_dynamic_section(menu):
+    res = menu.post('/ws/styles/save', json=[
+        {'dynamic': 'popular', 'name': 'Popular'},
+        {'dynamic': 'popular', 'name': 'Also popular'},
+    ])
+    assert res.status_code == 400
+
+
+def test_a_dynamic_kind_the_menu_does_not_have_is_refused(menu):
+    res = menu.post('/ws/styles/save', json=[{'dynamic': 'featured',
+                                              'name': 'Featured'}])
+    assert res.status_code == 422
+
+
+def test_hiding_a_section_is_not_the_section_list_s_business(menu):
+    """The switch is one setting with nothing to renumber, so it goes the way
+    every other setting does."""
+    assert shown(menu, 'show_unfiled') is True
+    assert menu.post('/ws/options', json={'options': {'show_unfiled': False},
+                                          'logout': False}).status_code == 200
+    assert shown(menu, 'show_unfiled') is False
+    assert names(menu) == ['Martini', 'Negroni', 'Mai Tai', 'Something New'], \
+        "what the menu draws is the screen's business, not the endpoint's"

@@ -414,7 +414,7 @@ class SystemOptions(BaseModel):
     #: How long a guest known only by their glass stays logged in without
     #: touching anything. Seconds; 0 never logs them out. Staff and admins are
     #: exempt -- they typed a password to get in.
-    guest_idle_seconds: int = 30
+    guest_idle_seconds: int = 60
     #: A picture behind the drinks menu. Blank is the plain background.
     #: What the machine plays, and when. Each holds the URL of a clip -- one
     #: shipped under /sounds/, or one the bar uploaded under /static/sounds/.
@@ -442,6 +442,22 @@ class SystemOptions(BaseModel):
     sound_bac_cutoff: str = "/sounds/cutoff.mp3"
     sound_lucky_drink: str = ""
     sound_shot: str = ""
+    #: The two sections the menu works out for itself: what has been poured
+    #: most lately, and what nobody has filed. Neither is a drink_style row --
+    #: Popular has no members to store and Other's members are the drinks
+    #: pointing nowhere -- so the heading a row would carry is kept here
+    #: instead: what it is called, where it sits among the sections, and
+    #: whether to draw it. See DYNAMIC_SECTIONS in view/ws/drink.py.
+    show_popular: bool = True
+    popular_label: str = "Popular"
+    #: Outside the 0..n the sections renumber into, so one comparator orders
+    #: the menu and nothing has to decide who wins a tie.
+    popular_rank: int = -1
+    show_unfiled: bool = True
+    #: `unfiled` names the mechanism because the label does not: the operator
+    #: can call this heading whatever they like.
+    unfiled_label: str = "Other"
+    unfiled_rank: int = 1000
     background_image: str = ""
     #: Percent of black over it, and pixels of blur under it -- a photograph at
     #: full contrast behind a menu is unreadable.
@@ -593,7 +609,7 @@ class DisplayOptions(BaseModel):
     bac_cutoff: float = 0.15
     #: Seconds a guest may stand there doing nothing before the machine forgets
     #: them. 0 never does.
-    guest_idle_seconds: int = 30
+    guest_idle_seconds: int = 60
     #: The picture behind the menu, and what makes it readable behind text.
     #: What the machine plays, and when. Each holds the URL of a clip -- one
     #: shipped under /sounds/, or one the bar uploaded under /static/sounds/.
@@ -609,6 +625,16 @@ class DisplayOptions(BaseModel):
     sound_bac_cutoff: str = "/sounds/cutoff.mp3"
     sound_lucky_drink: str = ""
     sound_shot: str = ""
+    #: The two headings the menu draws for itself, which it cannot work out
+    #: alone: it has the drinks and the sections, and these say what the other
+    #: two headings are called, where they sit among the sections, and whether
+    #: to draw them at all.
+    show_popular: bool = True
+    popular_label: str = "Popular"
+    popular_rank: int = -1
+    show_unfiled: bool = True
+    unfiled_label: str = "Other"
+    unfiled_rank: int = 1000
     background_image: str = ""
     background_darken: int = 45
     background_blur: int = 3
@@ -879,6 +905,13 @@ class Container(BaseModel):
     #: useful depends on how fast the bar gets through it.
     low_ml: float = 0
     out_ml: float = 0
+    #: The two figures actually in force: what the bar said, or the house rule
+    #: where it said nothing. Sent because a screen showing a blank box has to
+    #: say what the blank means, and the alternative was the fraction and the
+    #: dregs figure copied into the browser to be worked out a second time --
+    #: two places to change one rule. See `thresholds` in levels.py.
+    low_at_ml: float = 0
+    out_at_ml: float = 0
     #: What its contents cost. Separate from the ingredient's price because two
     #: pumps of the same gin can have been bought at different prices.
     cost: float = 0
@@ -903,6 +936,10 @@ class ContainerDraft(BaseModel):
     label: str = ""
     #: What it holds. 0 clears it.
     ingredient_id: int = 0
+    #: What shape of thing it is. 0 clears it. A shape's figures are stamped on
+    #: when a vessel is entered, so naming one here only fills in the blanks --
+    #: it does not resize a jug somebody has measured.
+    type_id: int = 0
     capacity_ml: float = 0
     #: Where it reads low and where it reads empty, in ml. 0 for the house rule.
     low_ml: float = 0
@@ -1922,10 +1959,21 @@ class StyleDraft(BaseModel):
     name: str
     #: Left out, a section takes its position in the list that was sent.
     sort_order: int = 0
+    #: Which of the two sections the menu works out for itself, if this is one
+    #: of them: "popular" or "unfiled". They have no row, so there is no id --
+    #: the name and the position are kept as settings instead, and this says
+    #: which pair. Blank is an ordinary section.
+    dynamic: Literal["", "popular", "unfiled"] = ""
 
 
 class StyleDrafts(ArrayBody, RootModel[List[StyleDraft]]):
-    """Every section at once: reordering one renumbers its neighbours."""
+    """Every section at once: reordering one renumbers its neighbours.
+
+    The two dynamic headings travel in the same list, because they are
+    headings on the same menu and one drag past another renumbers both. That
+    they are stored in different places -- a column for a row, a setting for a
+    heading with no row -- is the endpoint's problem and not the screen's.
+    """
 
 
 class MenuPlacement(BaseModel):

@@ -18,13 +18,32 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ChevronDown, ChevronUp, GripVertical, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronUp, GripVertical, Plus, Trash2 } from "lucide-react";
 import type { Drink, DrinkStyle } from "@/types";
-import { arrangeRecipes, deleteStyle, fetchStyles, saveStyles } from "@/api";
-import { flattenMenu, planMove, reorderStyles, UNFILED_ID, type MenuRow } from "@/lib/menuOrder";
+import {
+  arrangeRecipes,
+  deleteStyle,
+  fetchStyles,
+  fetchTrending,
+  saveOptions,
+  saveStyles,
+} from "@/api";
+import {
+  flattenMenu,
+  menuSections,
+  moveSection,
+  planMove,
+  sectionDrafts,
+  visibleRows,
+  type MenuRow,
+  type MenuSection,
+} from "@/lib/menuOrder";
+import { popularDrinks, recentCounts, TRENDING_HOURS } from "@/lib/popular";
+import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import Thumb from "@/components/Thumb";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 
 /**
  * The menu, as an order you arrange rather than one alphabetical order decides.
@@ -33,7 +52,28 @@ import { Input } from "@/components/ui/input";
  * drag -- picking up a heading and carrying its drinks with it -- is a lot of
  * machinery for a list that is two deep, and the arrows are easier to hit on a
  * touchscreen than a heading you must grab without catching a drink.
+ *
+ * Two of the headings are the machine's own: Popular, which is whatever has
+ * been poured lately, and Other, which is whatever nobody filed. They are here
+ * rather than hidden because they are on the menu whether the operator can see
+ * them or not -- and because the only place a switch for one makes sense is on
+ * the heading it turns off. Both move like any other section; neither can be
+ * deleted; Popular takes no drinks, since there is no way to write down that
+ * one belongs there.
  */
+
+const COLLAPSED_KEY = "barbot.menuSections.collapsed";
+
+/** Which sections are folded up. A convenience, so refused storage is fine. */
+function readCollapsed(): Set<number> {
+  try {
+    const raw = localStorage.getItem(COLLAPSED_KEY);
+    return new Set<number>(raw ? JSON.parse(raw) : []);
+  } catch {
+    return new Set<number>();
+  }
+}
+
 export default function MenuArranger({
   drinks,
   onChanged,
@@ -42,10 +82,21 @@ export default function MenuArranger({
   /** Re-read the recipes after anything lands, so the rest of the page agrees. */
   onChanged: () => void;
 }) {
+  const { options: display, reload: reloadDisplay } = useDisplayOptions();
   const [styles, setStyles] = useState<DrinkStyle[]>([]);
+  const [recent, setRecent] = useState<ReadonlyMap<number, number>>(new Map());
   const [dragging, setDragging] = useState<string | null>(null);
   const [adding, setAdding] = useState("");
   const [busy, setBusy] = useState(false);
+  const [collapsed, setCollapsed] = useState<Set<number>>(readCollapsed);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...collapsed]));
+    } catch {
+      // Not worth telling anyone about.
+    }
+  }, [collapsed]);
 
   useEffect(() => {
     fetchStyles()
@@ -53,7 +104,31 @@ export default function MenuArranger({
       .catch((err) => toast.error((err as Error).message));
   }, []);
 
-  const laidOut = useMemo(() => flattenMenu(styles, drinks), [styles, drinks]);
+  useEffect(() => {
+    // Only to show what is in Popular. Nothing here depends on it arriving:
+    // without it the all-time count stands in, which is what the menu does.
+    fetchTrending({ hours: TRENDING_HOURS })
+      .then((t) => setRecent(recentCounts(t)))
+      .catch(() => undefined);
+  }, []);
+
+  // Memoised on the four values rather than on `display`, which is a new
+  // object after every live refresh. `laidOut` is compared by identity below
+  // to decide whether to throw away an optimistic drop, so a descriptor built
+  // fresh each render would wipe every drag before the machine answered.
+  const dynamic = useMemo(
+    () => ({
+      popular: { name: display.popular_label, sort_order: display.popular_rank },
+      unfiled: { name: display.unfiled_label, sort_order: display.unfiled_rank },
+    }),
+    [display.popular_label, display.popular_rank, display.unfiled_label, display.unfiled_rank]
+  );
+  const sections = useMemo(() => menuSections(styles, dynamic), [styles, dynamic]);
+  const popular = useMemo(() => popularDrinks(drinks, recent), [drinks, recent]);
+  const laidOut = useMemo(
+    () => flattenMenu(sections, drinks, popular),
+    [sections, drinks, popular]
+  );
 
   // Held locally so a drop can be shown before the machine has agreed to it,
   // and replaced whenever the sections or recipes underneath it change.
@@ -63,6 +138,12 @@ export default function MenuArranger({
     setShown(laidOut);
     setRows(laidOut);
   }
+
+  // What is on screen, which is not what the arithmetic runs on: `rows` stays
+  // the whole menu so a drop into a folded section renumbers what is inside
+  // it. See visibleRows. dnd-kit gets the visible keys only, because a
+  // sortable with no element behind it is a droppable it cannot measure.
+  const visible = useMemo(() => visibleRows(rows, collapsed), [rows, collapsed]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -87,16 +168,25 @@ export default function MenuArranger({
     }
   };
 
-  const commitStyles = async (next: DrinkStyle[], done?: string) => {
+  /**
+   * The section list as arranged: names, positions, and the dynamic two.
+   *
+   * One path for every heading edit, because one endpoint now owns the
+   * arrangement -- it writes a row's position to its column and a dynamic
+   * one's to a setting, in a single commit, so a drag cannot renumber the
+   * sections around headings that stayed where they were.
+   */
+  const commitSections = async (next: MenuSection[], done?: string) => {
     const before = styles;
-    setStyles(next);
     setBusy(true);
     try {
+      const saved = await saveStyles(sectionDrafts(next));
       setStyles(
-        (await saveStyles(next.map(({ id, name, sort_order }) => ({ id, name, sort_order })))).map(
-          (s) => ({ ...s, drinks: next.find((n) => n.id === s.id)?.drinks ?? 0 })
-        )
+        saved.map((s) => ({ ...s, drinks: styles.find((o) => o.id === s.id)?.drinks ?? 0 }))
       );
+      // The dynamic headings' names and places are settings, so the screens
+      // drawing the menu learn them from there.
+      reloadDisplay();
       if (done) toast.success(done);
       onChanged();
     } catch (err) {
@@ -108,11 +198,25 @@ export default function MenuArranger({
   };
 
   const move = (id: number, delta: number) => {
-    const next = reorderStyles(styles, id, delta).map((s) => ({
-      ...s,
-      drinks: styles.find((o) => o.id === s.id)?.drinks ?? 0,
-    }));
-    if (next.map((s) => s.id).join() !== styles.map((s) => s.id).join()) commitStyles(next);
+    const next = moveSection(sections, id, delta);
+    if (next.map((s) => s.id).join() !== sections.map((s) => s.id).join()) commitSections(next);
+  };
+
+  const rename = (section: MenuSection, name: string) =>
+    commitSections(sections.map((s) => (s.id === section.id ? { ...s, name } : s)));
+
+  /** One setting, with nothing to renumber, so it goes the ordinary way. */
+  const setShownOnMenu = async (section: MenuSection, on: boolean) => {
+    const key = section.dynamic === "popular" ? "show_popular" : "show_unfiled";
+    setBusy(true);
+    try {
+      await saveOptions({ [key]: on });
+      reloadDisplay();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const remove = async (id: number, name: string) => {
@@ -137,22 +241,79 @@ export default function MenuArranger({
     const name = adding.trim();
     if (!name) return;
     setAdding("");
-    commitStyles(
-      [...styles, { id: 0, name, sort_order: styles.length, drinks: 0 }],
-      `${name} added`
+
+    // Last of the sections that hold what you file, which means above Other
+    // rather than below it. Other is the leftovers, and a menu that reads
+    // Classics, Tiki, Other, Featured puts a heading somebody just made
+    // underneath the drinks they have not got round to filing.
+    const made = { id: 0, name, dynamic: "" as const, accepts: true, sort_order: 0 };
+    const last = sections.findIndex((s) => s.dynamic === "unfiled");
+    const next = [...sections];
+    next.splice(last === -1 ? next.length : last, 0, made);
+
+    // Renumbered densely here rather than left to the server, because the
+    // whole list is about to travel and every position in it has to agree.
+    commitSections(
+      next.map((s, i) => ({ ...s, sort_order: i })),
+      `${name} added, below your other sections`
     );
   };
 
-  const order = styles.map((s) => s.id);
+  const order = sections.map((s) => s.id);
   const draggedDrink =
     dragging?.startsWith("drink:") && rows.find((r) => r.kind === "drink" && r.key === dragging);
+  const drawn = (section: MenuSection) =>
+    section.dynamic === "popular" ? display.show_popular : display.show_unfiled;
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">
-        Drag a drink into a section, or up and down to set where it sits on the menu. Sections move
-        with the arrows.
-      </p>
+      {/* Above the list, not below it.
+
+          It was under the last section, which on a bar with eighty recipes is
+          a screen and a half of scrolling past drinks -- so the one control
+          that makes a section was the hardest thing here to find, and the
+          screen read as somewhere you could only rearrange what already
+          existed. A card, because this is the thing the tab is named after. */}
+      <div className="bg-card space-y-3 rounded-lg border p-3">
+        <div>
+          <h2 className="text-sm font-semibold">Menu sections</h2>
+          <p className="text-xs text-muted-foreground">
+            Headings on the drinks menu, in the order shown here. Drag a drink to move it between
+            them or up and down within one; sections move with the arrows.
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <Input
+            value={adding}
+            onChange={(e) => setAdding(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && add()}
+            placeholder="Tiki, Classics, Featured…"
+            aria-label="New section name"
+          />
+          <Button variant="secondary" onClick={add} disabled={!adding.trim() || busy}>
+            <Plus className="mr-1 h-4 w-4" />
+            Add section
+          </Button>
+        </div>
+        {/* Folding everything is the point of folding at all: the running
+            order of a menu is a dozen headings, and it is buried in eighty
+            drinks until you can put them away. */}
+        <Button
+          variant="ghost"
+          size="sm"
+          className="-ml-2"
+          onClick={() =>
+            setCollapsed(collapsed.size ? new Set() : new Set(sections.map((s) => s.id)))
+          }
+        >
+          {collapsed.size ? (
+            <ChevronDown className="mr-1.5 h-3.5 w-3.5" />
+          ) : (
+            <ChevronRight className="mr-1.5 h-3.5 w-3.5" />
+          )}
+          {collapsed.size ? "Show the drinks" : "Sections only"}
+        </Button>
+      </div>
 
       <DndContext
         sensors={sensors}
@@ -161,29 +322,42 @@ export default function MenuArranger({
         onDragEnd={handleDragEnd}
         onDragCancel={() => setDragging(null)}
       >
-        <SortableContext items={rows.map((r) => r.key)} strategy={verticalListSortingStrategy}>
+        <SortableContext
+          items={visible.filter((r) => r.kind !== "preview").map((r) => r.key)}
+          strategy={verticalListSortingStrategy}
+        >
           <div className="space-y-1">
-            {rows.map((row) =>
+            {visible.map((row) =>
               row.kind === "style" ? (
-                <StyleHeader
+                <SectionHeader
                   key={row.key}
                   id={row.key}
-                  style={row.style}
+                  section={row.section}
                   count={row.count}
                   busy={busy}
-                  first={row.style.id === order[0]}
-                  last={row.style.id === order[order.length - 1]}
-                  onMove={(delta) => move(row.style.id, delta)}
-                  onRename={(name) =>
-                    commitStyles(styles.map((s) => (s.id === row.style.id ? { ...s, name } : s)))
+                  first={row.section.id === order[0]}
+                  last={row.section.id === order[order.length - 1]}
+                  shownOnMenu={drawn(row.section)}
+                  folded={collapsed.has(row.section.id)}
+                  onMove={(delta) => move(row.section.id, delta)}
+                  onRename={(name) => rename(row.section, name)}
+                  onShowOnMenu={(on) => setShownOnMenu(row.section, on)}
+                  onFold={() =>
+                    setCollapsed((prev) => {
+                      const next = new Set(prev);
+                      if (next.has(row.section.id)) next.delete(row.section.id);
+                      else next.add(row.section.id);
+                      return next;
+                    })
                   }
-                  onRemove={() => remove(row.style.id, row.style.name)}
+                  onRemove={() => remove(row.section.id, row.section.name)}
                 />
               ) : (
                 <DrinkRow
                   key={row.key}
                   id={row.key}
                   drink={drinks.find((d) => d.id === row.drink.id)}
+                  readOnly={row.kind === "preview"}
                 />
               )
             )}
@@ -198,119 +372,161 @@ export default function MenuArranger({
           )}
         </DragOverlay>
       </DndContext>
-
-      <div className="flex gap-2 pt-2">
-        <Input
-          value={adding}
-          onChange={(e) => setAdding(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && add()}
-          placeholder="New section"
-          aria-label="New section name"
-        />
-        <Button variant="outline" onClick={add} disabled={!adding.trim() || busy}>
-          <Plus className="mr-1 h-4 w-4" />
-          Add
-        </Button>
-      </div>
     </div>
   );
 }
 
-function StyleHeader({
+/** What a heading the machine works out says about itself. */
+const AUTOMATIC: Record<string, string> = {
+  popular: "The most-poured drinks of the last week.",
+  unfiled: "Every recipe you have not put in a section.",
+};
+
+function SectionHeader({
   id,
-  style,
+  section,
   count,
   busy,
   first,
   last,
+  shownOnMenu,
+  folded,
   onMove,
   onRename,
+  onShowOnMenu,
+  onFold,
   onRemove,
 }: {
   id: string;
-  style: { id: number; name: string };
+  section: MenuSection;
   count: number;
   busy: boolean;
   first: boolean;
   last: boolean;
+  shownOnMenu: boolean;
+  folded: boolean;
   onMove: (delta: number) => void;
   onRename: (name: string) => void;
+  onShowOnMenu: (on: boolean) => void;
+  onFold: () => void;
   onRemove: () => void;
 }) {
-  const { setNodeRef } = useSortable({ id, disabled: true });
-  const [name, setName] = useState(style.name);
-  const [saved, setSaved] = useState(style.name);
+  // Droppable only where a drink can actually land. A bare `disabled: true`
+  // turns off both halves, and dnd-kit leaves a disabled droppable out of
+  // collision detection entirely -- which is why dropping a drink onto a
+  // heading used to do nothing at all, however carefully you aimed.
+  const { setNodeRef } = useSortable({
+    id,
+    disabled: { draggable: true, droppable: !section.accepts },
+  });
+  const [name, setName] = useState(section.name);
+  const [saved, setSaved] = useState(section.name);
   // Follow a rename that came from anywhere else, without fighting the typing.
-  if (style.name !== saved) {
-    setSaved(style.name);
-    setName(style.name);
+  if (section.name !== saved) {
+    setSaved(section.name);
+    setName(section.name);
   }
 
-  // Unfiled is where drinks live when they belong to no section. It is not a
-  // section itself, so it cannot be renamed, moved or removed.
-  const real = style.id !== UNFILED_ID;
+  const automatic = section.dynamic !== "";
 
   return (
     <div
       ref={setNodeRef}
-      className="mt-4 flex items-center gap-2 border-y bg-foreground/[0.06] px-2 py-1.5 first:mt-0"
+      className="mt-4 flex flex-wrap items-center gap-2 border-y bg-foreground/[0.06] px-2 py-1.5 first:mt-0"
     >
-      {real ? (
-        <Input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          onBlur={() => name.trim() && name !== style.name && onRename(name.trim())}
-          onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-          aria-label={`Name of the ${style.name} section`}
-          className="h-8 max-w-56 border-transparent bg-transparent font-semibold tracking-wide uppercase shadow-none hover:border-input focus-visible:border-input"
-        />
-      ) : (
-        <span className="px-3 text-sm font-semibold tracking-wide text-muted-foreground uppercase">
-          {style.name}
-        </span>
-      )}
+      {/* Left of the name, where the eye runs down a column of them. Its own
+          button rather than the whole heading, because the heading is a text
+          field and clicking into a name to edit it must not fold the section
+          under your cursor. */}
+      <Button
+        variant="ghost"
+        size="icon"
+        className="h-8 w-8 shrink-0"
+        onClick={onFold}
+        aria-expanded={!folded}
+        aria-label={folded ? `Show the drinks in ${section.name}` : `Fold up ${section.name}`}
+      >
+        {folded ? <ChevronRight className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+      </Button>
+
+      <Input
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onBlur={() => name.trim() && name !== section.name && onRename(name.trim())}
+        onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+        aria-label={`Name of the ${section.name} section`}
+        className="h-8 max-w-56 border-transparent bg-transparent font-semibold tracking-wide uppercase shadow-none hover:border-input focus-visible:border-input"
+      />
 
       <span className="text-xs tabular-nums text-muted-foreground">{count}</span>
 
-      {real && (
-        <span className="ml-auto flex items-center gap-0.5">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8"
-            disabled={busy || first}
-            aria-label={`Move ${style.name} up`}
-            onClick={() => onMove(-1)}
-          >
-            <ChevronUp className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8"
-            disabled={busy || last}
-            aria-label={`Move ${style.name} down`}
-            onClick={() => onMove(1)}
-          >
-            <ChevronDown className="h-4 w-4" />
-          </Button>
+      {automatic && (
+        <span className="text-xs text-muted-foreground">
+          <span className="mr-1.5 rounded border px-1.5 py-0.5 text-[10px] tracking-wide uppercase">
+            Automatic
+          </span>
+          {AUTOMATIC[section.dynamic]}
+        </span>
+      )}
+
+      <span className="ml-auto flex items-center gap-0.5">
+        {automatic && (
+          <span className="mr-2 flex items-center gap-2">
+            {/* Only Other's drinks leave the menu when it is off -- Popular's
+                are on it under their own sections either way. Said as a count
+                because an operator turning this off is entitled to know what
+                goes with it. */}
+            {section.dynamic === "unfiled" && !shownOnMenu && count > 0 && (
+              <span className="text-xs text-muted-foreground">
+                {count} {count === 1 ? "drink is" : "drinks are"} off the menu
+              </span>
+            )}
+            <Switch
+              checked={shownOnMenu}
+              disabled={busy}
+              onCheckedChange={onShowOnMenu}
+              aria-label={`Show ${section.name} on the menu`}
+            />
+          </span>
+        )}
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-8 w-8"
+          disabled={busy || first}
+          aria-label={`Move ${section.name} up`}
+          onClick={() => onMove(-1)}
+        >
+          <ChevronUp className="h-4 w-4" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-8 w-8"
+          disabled={busy || last}
+          aria-label={`Move ${section.name} down`}
+          onClick={() => onMove(1)}
+        >
+          <ChevronDown className="h-4 w-4" />
+        </Button>
+        {!automatic && (
           <Button
             variant="ghost"
             size="icon"
             className="h-8 w-8"
             disabled={busy}
-            aria-label={`Remove the ${style.name} section`}
+            aria-label={`Remove the ${section.name} section`}
             onClick={onRemove}
           >
             <Trash2 className="h-4 w-4" />
           </Button>
-        </span>
-      )}
+        )}
+      </span>
     </div>
   );
 }
 
-function DrinkRow({ id, drink }: { id: string; drink?: Drink }) {
+function DrinkRow({ id, drink, readOnly }: { id: string; drink?: Drink; readOnly?: boolean }) {
   const {
     attributes,
     listeners,
@@ -319,7 +535,7 @@ function DrinkRow({ id, drink }: { id: string; drink?: Drink }) {
     transform,
     transition,
     isDragging,
-  } = useSortable({ id });
+  } = useSortable({ id, disabled: Boolean(readOnly) });
 
   if (!drink) return null;
 
@@ -329,18 +545,24 @@ function DrinkRow({ id, drink }: { id: string; drink?: Drink }) {
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={`bg-card flex items-center gap-2 rounded-md border py-1.5 pr-3 pl-1 ${
         isDragging ? "opacity-40" : ""
-      }`}
+      } ${readOnly ? "opacity-70" : ""}`}
     >
-      <button
-        type="button"
-        ref={setActivatorNodeRef}
-        {...attributes}
-        {...listeners}
-        aria-label={`Move ${drink.name}`}
-        className="cursor-grab touch-none rounded p-1 text-muted-foreground hover:text-foreground active:cursor-grabbing"
-      >
-        <GripVertical className="h-4 w-4" />
-      </button>
+      {readOnly ? (
+        // No handle, because there is nothing to do with it: what is in here
+        // is decided by what people have been ordering.
+        <span className="w-6" />
+      ) : (
+        <button
+          type="button"
+          ref={setActivatorNodeRef}
+          {...attributes}
+          {...listeners}
+          aria-label={`Move ${drink.name}`}
+          className="cursor-grab touch-none rounded p-1 text-muted-foreground hover:text-foreground active:cursor-grabbing"
+        >
+          <GripVertical className="h-4 w-4" />
+        </button>
+      )}
       <Thumb item={drink} size={28} />
       <span className="min-w-0 flex-1 truncate">{drink.name}</span>
       {!drink.available && <span className="text-xs text-muted-foreground">off menu</span>}

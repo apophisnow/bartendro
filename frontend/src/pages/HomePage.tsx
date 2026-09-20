@@ -24,11 +24,8 @@ import { overflows, scaledToFit, totalMl, type Pour } from "@/lib/fill";
 import { useAuth } from "@/context/AuthContext";
 import Waiting from "@/components/Waiting";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
-
-const POPULAR_COUNT = 5;
-
-/** Bucket for recipes with no style of their own. Always sorts last. */
-const UNFILED = "Other";
+import { popularDrinks, recentCounts, TRENDING_HOURS } from "@/lib/popular";
+import { UNFILED_ID } from "@/lib/menuOrder";
 
 /**
  * A full-bleed band rather than a line of centred text.
@@ -55,9 +52,6 @@ function searchText(drink: Drink): string {
   );
   return [drink.name, drink.style, drink.desc, ...ingredients].join(" ").toLowerCase();
 }
-
-/** How far back "popular" looks when there is enough history to say. */
-const TRENDING_HOURS = 24 * 7;
 
 export default function HomePage() {
   const { options: display } = useDisplayOptions();
@@ -130,7 +124,7 @@ export default function HomePage() {
     // arriving -- the all-time count stands in until it does, and forever if
     // it never does.
     fetchTrending({ hours: TRENDING_HOURS })
-      .then((t) => setRecent(new Map(t.drinks.map((d) => [d.drink_id, d.count]))))
+      .then((t) => setRecent(recentCounts(t)))
       .catch(() => undefined);
   }, []);
 
@@ -204,37 +198,65 @@ export default function HomePage() {
   const pourable = useMemo(() => drinks.filter((d) => d.available), [drinks]);
   const searching = query.trim().length > 0;
 
-  // Popular sits above the fold when browsing, but gets in the way of results.
-  const trending = recent.size > 0;
-  const score = (d: Drink) => (trending ? (recent.get(d.id) ?? 0) : d.pour_count);
-  const popular = searching
-    ? []
-    : visible
-        .filter((d) => d.available && score(d) > 0)
-        .sort((a, b) => score(b) - score(a))
-        .slice(0, POPULAR_COUNT);
-  const popularIds = new Set(popular.map((d) => d.id));
+  // Popular gets in the way of results, so it stands down while searching.
+  // What is in it is decided in lib/popular.ts, which the arranger reads too:
+  // the operator has to be shown the same section the guest is.
+  const popular = searching || !display.show_popular ? [] : popularDrinks(visible, recent);
 
-  // Shown once. A card that appears twice in one grid reads as a fault.
-  const rest = visible.filter((d) => !popularIds.has(d.id));
-  const byStyle: Record<string, Drink[]> = {};
-  for (const d of rest) {
-    const style = d.style || UNFILED;
-    (byStyle[style] ||= []).push(d);
+  // A drink in Popular is still in its own section.
+  //
+  // It used to be lifted out, on the grounds that a card appearing twice in one
+  // grid reads as a fault -- which was true while Popular was pinned to the top
+  // and there was one grid. Now that the operator arranges where Popular sits,
+  // lifting means a section they curated quietly empties as its drinks start
+  // selling, and a card moving *down* the page for reasons nobody can see.
+  // Under a heading that says Popular, a repeat reads as a highlight.
+  const byStyle = new Map<number, Drink[]>();
+  for (const d of visible) {
+    const id = d.style_id || UNFILED_ID;
+    // Grouped by the section's id and not by its name: a bar may want a
+    // curated section called "Other" as well as the automatic one, and by
+    // name those are one heading holding both.
+    if (!byStyle.has(id)) byStyle.set(id, []);
+    byStyle.get(id)!.push(d);
   }
 
-  // In the order the menu was arranged, not the order the drinks happened to
-  // arrive in. Each section carries its own rank; unfiled drinks have none and
-  // sit at the end, where they have always been shown.
-  const rankOf = new Map<string, number>();
-  for (const d of rest) {
-    const style = d.style || UNFILED;
-    if (!rankOf.has(style)) rankOf.set(style, d.style_id ? d.style_rank : Number.MAX_SAFE_INTEGER);
+  // Every heading on one running order, the two the machine works out included
+  // -- they carry their positions, and their names, in the display options.
+  // Nothing is pinned: Popular sits wherever it was put, which is what lets a
+  // bar arrange a section of its own above it.
+  const shelves: { key: string; title: string; rank: number; drinks: Drink[] }[] = [];
+  if (popular.length > 0) {
+    shelves.push({
+      key: "popular",
+      title: display.popular_label,
+      rank: display.popular_rank,
+      drinks: popular,
+    });
   }
-  const sections = Object.entries(byStyle).sort(([a], [b]) => {
-    const rank = (rankOf.get(a) ?? 0) - (rankOf.get(b) ?? 0);
-    return rank !== 0 ? rank : a.localeCompare(b, undefined, { sensitivity: "base" });
-  });
+  for (const [id, styleDrinks] of byStyle) {
+    if (id === UNFILED_ID) {
+      // Off means off, search included: one rule, and the arranger says how
+      // many drinks go with it rather than leaving it to be discovered.
+      if (!display.show_unfiled) continue;
+      shelves.push({
+        key: "unfiled",
+        title: display.unfiled_label,
+        rank: display.unfiled_rank,
+        drinks: styleDrinks,
+      });
+      continue;
+    }
+    shelves.push({
+      key: `style:${id}`,
+      title: styleDrinks[0].style,
+      rank: styleDrinks[0].style_rank,
+      drinks: styleDrinks,
+    });
+  }
+  const sections = shelves.sort(
+    (a, b) => a.rank - b.rank || a.title.localeCompare(b.title, undefined, { sensitivity: "base" })
+  );
 
   // `items-start`, or a flex row stretches every card to the height of the
   // tallest. One card expanded left its whole row standing that tall with
@@ -414,16 +436,6 @@ export default function HomePage() {
         <Waiting />
       ) : (
         <div className="space-y-10 px-4 py-6">
-          {popular.length > 0 && (
-            <section>
-              <SectionBanner
-                title={trending ? "Popular this week" : "Popular"}
-                count={popular.length}
-              />
-              {renderCards(popular)}
-            </section>
-          )}
-
           {searching && visible.length > 0 && (
             <p className="text-center text-sm text-muted-foreground">
               {visible.length} {visible.length === 1 ? "drink" : "drinks"} matching &ldquo;
@@ -431,13 +443,13 @@ export default function HomePage() {
             </p>
           )}
 
-          {sections.map(([style, styleDrinks]) => (
-            <section key={style}>
+          {sections.map((section) => (
+            <section key={section.key}>
               <SectionBanner
-                title={style.charAt(0).toUpperCase() + style.slice(1)}
-                count={styleDrinks.length}
+                title={section.title.charAt(0).toUpperCase() + section.title.slice(1)}
+                count={section.drinks.length}
               />
-              {renderCards(styleDrinks)}
+              {renderCards(section.drinks)}
             </section>
           ))}
 

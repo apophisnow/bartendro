@@ -103,7 +103,37 @@ bartendro_options = {
     #
     # Does not apply to staff or admins: they typed a password to get in, and
     # being thrown out of a half-finished recipe is its own bug.
-    'guest_idle_seconds': 30,
+    #
+    # A minute rather than the half a minute this shipped with. Thirty seconds
+    # is how long it takes to read a menu while talking to somebody, and a bar
+    # running with `must_login_to_dispense` found out the hard way: the guest
+    # is forgotten with the drink still on the screen in front of them, presses
+    # Pour, and the machine answers 401 over fifteen pumps with their lights
+    # on. The failure looks like broken hardware and is a clock.
+    'guest_idle_seconds': 60,
+    # The two sections the menu works out for itself.
+    #
+    # Every other section is a drink_style row the operator made, named and
+    # filled. These two are neither: Popular is whatever has been poured most
+    # lately, and Other is whatever nobody has filed. They still appear on the
+    # menu as headings, so they need the three things a heading has -- a name,
+    # a place in the running order, and whether to draw it at all -- and there
+    # is no row to keep them on.
+    #
+    # Both default on, and to the places they have always occupied: Popular
+    # above every section and Other below every one. A setting that changes
+    # what a machine already does is a setting nobody asked for. The ranks sit
+    # outside the range the sections renumber into (0..n) so that ordering
+    # needs one comparator and no rule about who wins a tie.
+    'show_popular': True,
+    'popular_label': "Popular",
+    'popular_rank': -1,
+    'show_unfiled': True,
+    # "Other" is what the menu has always called it. The key says `unfiled`
+    # because that is the mechanism -- recipes in no section -- and the label
+    # is the operator's to change.
+    'unfiled_label': "Other",
+    'unfiled_rank': 1000,
     # A picture behind the drinks menu, and the two knobs that make one
     # usable as a background rather than as decoration competing with the text.
     # The URL of an uploaded image; blank is the plain background.
@@ -272,6 +302,49 @@ class Options(object):
 
     def add(self, key, value):
         self.__attr__
+
+
+def store_options(values):
+    """Write settings to the table and to the copy the machine is reading.
+
+    Both halves, always, because they answer different questions and a caller
+    that does one is a bug nobody sees: the table is what survives a restart,
+    and `app.options` -- built by load_options() at boot -- is what every
+    handler actually reads. /ws/display-options answers the customer screen
+    from the in-memory copy, so a row written without it means a rename or a
+    reorder that the menu only picks up the next time the machine comes up.
+
+    Here rather than inside the settings endpoint because a second writer now
+    exists: arranging the menu sets the two dynamic sections' names and
+    positions, which are settings rather than rows. Two copies of this loop
+    would be two chances to forget the second half, and one of them would
+    quietly lose the skip-writes-that-change-nothing rule below.
+
+    Does not commit. The caller does, so this can be part of a larger write
+    without leaving half of it behind on a failure.
+    """
+
+    in_memory = getattr(app, 'options', None)
+
+    for key, value in values.items():
+        # The column is text and load_options() reads a flag back with int(),
+        # so a bool is stored as 1/0. Without this the skip below never fires
+        # for a flag: the stored form of True is "1", which never matches
+        # str(True), and every save of a switch rewrites the row.
+        if isinstance(value, bool):
+            value = int(value)
+
+        option = Option.query.filter_by(key=key).first()
+        if option:
+            # Skip writes that change nothing, so a live-updating UI does not
+            # churn the card re-saving values that already match.
+            if str(option.value) == str(value):
+                continue
+            option.value = value
+        else:
+            db.session.add(Option(key, value))
+        if in_memory is not None:
+            setattr(in_memory, key, value)
 
 
 def setup_options_table():

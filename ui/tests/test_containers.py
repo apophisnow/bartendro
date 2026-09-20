@@ -802,6 +802,67 @@ def test_a_fill_of_nothing_written_before_the_fix_does_not_count(bar):
     assert vessel['filled_at'] == 0
 
 
+def test_naming_a_shape_afterwards_fills_in_what_nobody_answered(bar):
+    """A jug that went onto a pump before the bar had named its shape.
+
+    Saying what it is now is how it gets its warnings, which is the whole use
+    of the shape list after the fact -- the tag is already tapped and nobody is
+    going to enter the jug again. Its size it already had: a vessel tapped onto
+    a pump takes the size of the bottle that ingredient comes in.
+    """
+    from bartendro.model.glass_type import GlassType
+    mason = GlassType('1 L Mason', 1000)
+    mason.low_ml = 150
+    mason.out_ml = 40
+    db.session.add(mason)
+    db.session.add(Glass('04C0', 'the jar'))
+    db.session.commit()
+    scan(bar, '04C0', dispenser_id=1)
+
+    [jar] = [v for v in vessels(bar) if v['label'] == 'the jar']
+    assert (jar['low_ml'], jar['out_ml']) == (0, 0), "nobody had said"
+
+    said = bar.post('/ws/containers/%d' % jar['id'], json={'type_id': mason.id})
+    assert said.status_code == 200
+    assert (said.get_json()['low_ml'], said.get_json()['out_ml']) == (150, 40)
+    assert said.get_json()['capacity_ml'] == jar['capacity_ml'], \
+        "it already had a size, off the bottle the ingredient comes in"
+
+
+def test_naming_a_shape_does_not_resize_a_jug_somebody_measured(bar):
+    """The other half, and the one that would be a silent data loss.
+
+    A vessel's figures are its own -- stamped from a shape when it was entered,
+    and corrected since by whoever was standing in front of it. Filing it under
+    a shape is not a licence to overwrite that.
+    """
+    from bartendro.model.glass_type import GlassType
+    mason = GlassType('1 L Mason', 1000)
+    mason.low_ml = 150
+    db.session.add(mason)
+    db.session.add(Glass('04C1', 'the odd one', 820))
+    db.session.commit()
+    scan(bar, '04C1', dispenser_id=1)
+
+    [jar] = [v for v in vessels(bar) if v['label'] == 'the odd one']
+    bar.post('/ws/containers/%d' % jar['id'], json={'low_ml': 300})
+
+    said = bar.post('/ws/containers/%d' % jar['id'], json={'type_id': mason.id})
+    assert said.get_json()['capacity_ml'] == 820, "measured, not assumed"
+    assert said.get_json()['low_ml'] == 300
+    assert said.get_json()['type_id'] == mason.id
+
+
+def test_a_shape_that_does_not_exist_is_refused(bar):
+    db.session.add(Glass('04C2', 'the jar'))
+    db.session.commit()
+    scan(bar, '04C2', dispenser_id=1)
+    [jar] = [v for v in vessels(bar) if v['label'] == 'the jar']
+
+    assert bar.post('/ws/containers/%d' % jar['id'],
+                    json={'type_id': 9999}).status_code == 400
+
+
 def test_a_vessel_on_a_pump_is_filled_to_its_whole_size(bar, options):
     """The headroom a drinking glass gets is not a thing a jug gets. Filling a
     jug to its capacity is what filling a jug means, and shorting every fill by

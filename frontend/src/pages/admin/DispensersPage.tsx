@@ -1,11 +1,13 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { toast } from "sonner";
-import type { Container, DispenserInfo, Ingredient } from "@/types";
+import type { Container, DispenserInfo, GlassType, Ingredient } from "@/types";
 import {
   fetchDispensers,
+  fetchGlassTypes,
   fetchIngredients,
-  listContainers,
   refillContainer,
+  retireContainer,
+  saveContainer,
   scanContainer,
   watchScans,
   saveDispensers,
@@ -16,7 +18,7 @@ import {
   dispenserTest,
   pourShot,
 } from "@/api";
-import { Lightbulb } from "lucide-react";
+import { Cylinder, Lightbulb } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import Thumb from "@/components/Thumb";
@@ -26,9 +28,9 @@ import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import { useUnits } from "@/hooks/useUnits";
 import BottleDialog from "@/components/BottleDialog";
 import PartialFillDialog from "@/components/PartialFillDialog";
-import VesselShelf from "@/components/VesselShelf";
+import ContainerDialog from "@/components/ContainerDialog";
 import { reparentOrphans } from "@/lib/ingredientTree";
-import { percentFull, vesselNames } from "@/lib/vessels";
+import { filledAgo, percentFull, vesselNames } from "@/lib/vessels";
 import Waiting from "@/components/Waiting";
 import PageShell from "@/components/PageShell";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
@@ -38,6 +40,45 @@ const STATUS_LABELS: Record<number, string> = {
   1: "OK",
   2: "Low",
 };
+
+/** The one of those three that is not a reason to fetch anything. */
+const LEVEL_OK = 1;
+
+/**
+ * How full the vessel on this pump is, as something to glance at.
+ *
+ * Beside the pump's own label, because that is what somebody restocking reads
+ * down: fifteen cards, and the question is which of them needs a hand. The
+ * figures underneath say how much and where the warnings sit; this says which
+ * row to look at.
+ *
+ * It takes the whole width between the label and the status word rather than a
+ * fixed stub, because reading fifteen of these down a page is a comparison and
+ * a short bar puts every answer within a few pixels of every other.
+ *
+ * Nothing at all for a vessel nobody can answer for -- no size on it, or
+ * nothing ever put in. An empty bar would report a full jug as dry, which is
+ * the one reading worth being careful about; see `percentFull`.
+ *
+ * Amber for low and for out, following the dot in the top bar: neither is a
+ * fault, both mean fetch a bottle. Hidden from a screen reader because the
+ * word beside it and the millilitres below it both say this already.
+ */
+function LevelBar({ vessel, state }: { vessel: Container; state: number }) {
+  const full = percentFull(vessel);
+  if (full === null) return null;
+
+  return (
+    <span className="h-2 min-w-8 flex-1 overflow-hidden rounded-sm bg-muted" aria-hidden>
+      <span
+        className={`block h-full rounded-sm ${
+          state === LEVEL_OK ? "bg-primary/70" : "bg-amber-500"
+        }`}
+        style={{ width: `${full}%` }}
+      />
+    </span>
+  );
+}
 
 /**
  * What the next tap is for, when the bar tags its bottles.
@@ -54,57 +95,54 @@ const STATUS_LABELS: Record<number, string> = {
 type Mode =
   null | { kind: "refill" } | { kind: "stand"; dispenserId: number; ingredientId: number };
 
-/** How long ago, in the roughest terms a bar needs. */
-function agesAgo(at: number) {
-  if (!at) return "never filled";
-  const hours = (Date.now() / 1000 - at) / 3600;
-  if (hours < 1) return "filled just now";
-  if (hours < 24) return `filled ${Math.round(hours)}h ago`;
-  return `filled ${Math.round(hours / 24)}d ago`;
-}
-
 /**
- * Which vessel is standing on this pump, how full, how old, what it costs.
+ * Which vessel is standing on this pump: what it is, and how much is in it.
  *
- * Its own component only so the shape and the mark are worked out once; the
- * pump's own level reading says whether there is liquid in it, and this says
- * which jug that is.
+ * On its own line under the bottle rather than beside it, with the icon lined
+ * up under the bottle's picture, because they are two answers and not one:
+ * the pump is loaded with Absolute Citron, and it is in a 28 oz mason jar.
+ * Run together as one grey paragraph they read as a single muddle, which is
+ * how "28 oz mason jar" managed to be on the card and still not be clear.
+ *
+ * Two facts, chosen because they are the two that stocking the machine asks.
+ * Everything else about the vessel -- its tag, its shape, its thresholds,
+ * what a pour costs -- is a click away in `ContainerDialog`. The tag in
+ * particular was the worst offender: on this page a jug is identified by the
+ * pump it is standing on, and 3049029380 says nothing anybody needs.
  */
-function VesselLine({ vessel }: { vessel: Container }) {
+function VesselRow({ vessel, onOpen }: { vessel: Container; onOpen: () => void }) {
   const units = useUnits();
-  // The shape, not the sticker. Which pump it is on is already answered by
-  // which card this is, so the tag number earns very little here and trails.
-  const { lead, trail } = vesselNames(vessel);
+  // The shape, not the sticker, and the size in front of it: "28 oz Mason Jar"
+  // is the sentence somebody would say out loud about this pump.
+  const { lead } = vesselNames(vessel);
   const full = percentFull(vessel);
 
   return (
-    <p className="text-xs text-muted-foreground">
-      {lead}
-      {trail && <span className="opacity-60"> {trail}</span>}
-      {/* How much of it is left, where anybody has said. A vessel with a
-          size but no fill has nothing to report as left, and "0 of 828 ml"
-          reads as empty rather than as unanswered -- so it says what it holds
-          and stops there. */}
-      {vessel.capacity_ml > 0 && (
-        <>
-          {" — "}
-          {full === null
-            ? `holds ${units.volume(vessel.capacity_ml)}`
-            : `${units.volume(vessel.remaining_ml)} of ${units.volume(vessel.capacity_ml)} (${full}%)`}
-        </>
-      )}
-      {" · "}
-      {agesAgo(vessel.filled_at)}
-      {/* What a pour out of this one costs, which is the whole point of
-          saying what went into it. Against what went in rather than against
-          what the jug holds. */}
-      {vessel.filled_ml > 0 && vessel.cost > 0 && (
-        <>
-          {" · "}
-          {units.money((vessel.cost / vessel.filled_ml) * 44)} a pour
-        </>
-      )}
-    </p>
+    <button
+      type="button"
+      onClick={onOpen}
+      className="group flex w-full cursor-pointer items-center gap-3 rounded-md py-1 text-left"
+      aria-label={`Details of the ${lead} on dispenser ${vessel.dispenser_id}`}
+    >
+      <span className="flex w-12 shrink-0 justify-center">
+        <Cylinder
+          className="h-5 w-5 text-muted-foreground group-hover:text-foreground"
+          aria-hidden
+        />
+      </span>
+      <span className="min-w-0 flex-1 text-xs text-muted-foreground group-hover:text-foreground">
+        {vessel.capacity_ml > 0 ? `${units.volume(vessel.capacity_ml)} ${lead}` : lead}
+        {/* A vessel with a size but no fill has nothing to report as left, and
+            "0 oz left" reads as empty rather than as unanswered -- so it says
+            what it holds and stops there.
+
+            The millilitres and not the percentage: the bar beside the pump's
+            label is the percentage, and better at it than a number here. */}
+        {full !== null && <> · {units.volume(vessel.remaining_ml)} left</>}
+        {" · "}
+        {filledAgo(vessel.filled_at)}
+      </span>
+    </button>
   );
 }
 
@@ -123,13 +161,15 @@ export default function DispensersPage() {
   //: than a mode of the one above: the two buttons mean different things and
   //: only one of them asks a question.
   const [partial, setPartial] = useState<number | null>(null);
+  //: Which pump's vessel is being looked at in full, by pump rather than by
+  //: vessel: a read-back that replaces the vessel keeps the dialog on the
+  //: fresh copy, and one that takes it off the pump closes the dialog by
+  //: leaving nothing to show.
+  const [details, setDetails] = useState<number | null>(null);
   const [dispensers, setDispensers] = useState<DispenserInfo[]>([]);
-  //: The vessels standing on the pumps. Listed below the pumps rather than on
-  //: a tab of its own: this is the page somebody is at with a jug in their
-  //: hand. A tagged tumbler is not one of these -- it is on the glassware
-  //: page, which is where there is anything to be done with it.
-  const [vessels, setVessels] = useState<Container[]>([]);
   const [ingredientList, setIngredientList] = useState<Ingredient[]>([]);
+  //: The shapes a vessel can be, for the dropdown on each pump carrying one.
+  const [shapes, setShapes] = useState<GlassType[]>([]);
   const [loading, setLoading] = useState(true);
   // Counted, not a flag: two rows changed in quick succession each have a
   // request in flight, and the first to land must not clear the notice.
@@ -157,18 +197,23 @@ export default function DispensersPage() {
       })
       .catch((err) => toast.error(err.message))
       .finally(() => setLoading(false));
-    // Separately, and quietly: a bar that does not tag its bottles has none
-    // of these and should not see an error about it.
-    listContainers()
-      .then(setVessels)
+    // The vessels themselves need no request: every one this page shows is
+    // standing on a pump and arrives with it. There was a second listing them
+    // all again, for a card that described each a scroll below its own pump.
+    //
+    // Quietly, like that one: a bar that names no shapes should not see an
+    // error about a list it never uses.
+    fetchGlassTypes()
+      .then(setShapes)
       .catch(() => undefined);
   }, []);
 
   useEffect(load, [load]);
 
   // Every pour comes off these, and the pour is happening on the tablet at
-  // the bar. Held while a price or a part fill is being typed.
-  useLiveRefresh(load, pricing === null && partial === null);
+  // the bar. Held while a price, a part fill or a vessel's thresholds are
+  // being typed.
+  useLiveRefresh(load, pricing === null && partial === null && details === null);
 
   /** The one place the mode moves, so the ref and the tally move with it. */
   const pick = (next: Mode) => {
@@ -386,9 +431,13 @@ export default function DispensersPage() {
         {dispensers.map((d) => (
           <Card key={d.id} className={d.connected === false ? "border-destructive/50" : undefined}>
             <CardHeader className="pb-2">
-              <CardTitle className="text-base flex items-center justify-between">
-                <span>Dispenser {d.id}</span>
-                <span className="text-sm text-muted-foreground">
+              {/* One row of three, so the bar is what stretches: the label and
+                  the status word are as wide as their words and no wider, and
+                  `ml-auto` keeps the word on the right when there is no bar. */}
+              <CardTitle className="text-base flex items-center gap-3">
+                <span className="shrink-0">Dispenser {d.id}</span>
+                {d.container && <LevelBar vessel={d.container} state={d.level_state} />}
+                <span className="ml-auto shrink-0 text-sm text-muted-foreground">
                   {d.connected === false ? "No pump" : (STATUS_LABELS[d.level_state] ?? "Unknown")}
                 </span>
               </CardTitle>
@@ -404,39 +453,46 @@ export default function DispensersPage() {
                 </p>
               )}
               {/* Shows what is actually loaded at a glance, which is the whole
-                  question this page answers when you are stocking the machine. */}
-              <div className="flex items-center gap-3">
-                <Thumb
-                  item={
-                    ingredientList.find((b) => b.id === d.ingredient_id) ?? {
-                      name: d.ingredient_name || "?",
-                      image_light: "",
-                      image_dark: "",
+                  question this page answers when you are stocking the machine.
+                  One row per answer -- the bottle, then the jug it is in --
+                  with the picture and the icon in the same column, so the
+                  second row reads as a fact about the first. */}
+              <div className="space-y-1">
+                <div className="flex items-center gap-3">
+                  <Thumb
+                    item={
+                      ingredientList.find((b) => b.id === d.ingredient_id) ?? {
+                        name: d.ingredient_name || "?",
+                        image_light: "",
+                        image_dark: "",
+                      }
                     }
-                  }
-                  size={48}
-                />
-                <div className="min-w-0 flex-1 space-y-1">
-                  <IngredientSelect
-                    list={ingredientList}
-                    value={d.ingredient_id}
-                    onChange={(id) => assign(d.id, id)}
-                    aria-label={`Ingredient in dispenser ${d.id}`}
+                    size={48}
                   />
-                  {/* Not a fault, but worth saying: a drink pours the amount it
-                      asked for from one of them, not that amount from each. */}
-                  {/* Which vessel is standing here, and when it was last
-                      filled. The pump's own reading says whether there is
-                      liquid in it; this says which bottle that is. */}
-                  {d.container && <VesselLine vessel={d.container} />}
-                  {duplicates.has(d.ingredient_id) && (
-                    <p className="text-xs text-muted-foreground">
-                      Also in dispenser {duplicates.get(d.ingredient_id)!.join(" and ")}. Drinks
-                      pour from whichever is emptier, so one runs dry and can be swapped while the
-                      other keeps going.
-                    </p>
-                  )}
+                  {/* Wrapped rather than given the flex classes itself: a
+                      className on it replaces the field styling instead of
+                      adding to it. */}
+                  <div className="min-w-0 flex-1">
+                    <IngredientSelect
+                      list={ingredientList}
+                      value={d.ingredient_id}
+                      onChange={(id) => assign(d.id, id)}
+                      aria-label={`Ingredient in dispenser ${d.id}`}
+                    />
+                  </div>
                 </div>
+                {d.container && <VesselRow vessel={d.container} onOpen={() => setDetails(d.id)} />}
+                {/* Not a fault, but worth saying: a drink pours the amount it
+                    asked for from one of them, not that amount from each.
+                    Indented to the text column above rather than the card, so
+                    it reads as another line about this pump. */}
+                {duplicates.has(d.ingredient_id) && (
+                  <p className="pl-15 text-xs text-muted-foreground">
+                    Also in dispenser {duplicates.get(d.ingredient_id)!.join(" and ")}. Drinks pour
+                    from whichever is emptier, so one runs dry and can be swapped while the other
+                    keeps going.
+                  </p>
+                )}
               </div>
               <div className="flex gap-2 flex-wrap">
                 {/* Which of fifteen identical pumps is this one. Asked and
@@ -599,10 +655,6 @@ export default function DispensersPage() {
         ))}
       </div>
 
-      {/* Only for a bar that tags them. Without the setting there is nothing
-          in the list and no way to put anything in it. */}
-      {tagsOnBottles && <VesselShelf vessels={vessels} onChanged={load} />}
-
       {dispensers.length > 0 && <SaveStatus saving={inFlight > 0} savedAt={savedAt} />}
 
       {dispensers.length === 0 && (
@@ -621,6 +673,42 @@ export default function DispensersPage() {
               ingredient={ingredientList.find((b) => b.id === pump.ingredient_id)}
               onClose={() => setPartial(null)}
               onFilled={load}
+            />
+          );
+        })()}
+
+      {details !== null &&
+        (() => {
+          const pump = dispensers.find((d) => d.id === details);
+          if (!pump?.container) return null;
+          const id = pump.container.id;
+          return (
+            <ContainerDialog
+              vessel={pump.container}
+              shapes={shapes}
+              onClose={() => setDetails(null)}
+              onShapesChanged={() =>
+                fetchGlassTypes()
+                  .then(setShapes)
+                  .catch(() => undefined)
+              }
+              // Through handleAction, so the page reads itself back: what the
+              // machine does with these figures shows in the word at the top
+              // of the card, and the dialog is handed the stored answer.
+              onSetShape={(typeId) =>
+                handleAction("Shape set", () => saveContainer(id, { type_id: typeId }))
+              }
+              onSetLevels={(levels) =>
+                handleAction("Warnings set", () => saveContainer(id, levels))
+              }
+              // Closed here rather than left to unmount itself when the pump
+              // comes back empty, because `details` outliving the dialog would
+              // hold the live refresh off for the rest of the evening.
+              onRetire={() =>
+                handleAction("Out of use. Its tag is free again.", () => retireContainer(id)).then(
+                  () => setDetails(null)
+                )
+              }
             />
           );
         })()}

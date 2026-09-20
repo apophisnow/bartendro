@@ -314,6 +314,11 @@
             "title": "Label",
             "type": "string"
           },
+          "low_at_ml": {
+            "default": 0,
+            "title": "Low At Ml",
+            "type": "number"
+          },
           "low_ml": {
             "default": 0,
             "title": "Low Ml",
@@ -323,6 +328,11 @@
             "default": "",
             "title": "Nfc Uid",
             "type": "string"
+          },
+          "out_at_ml": {
+            "default": 0,
+            "title": "Out At Ml",
+            "type": "number"
           },
           "out_ml": {
             "default": 0,
@@ -361,8 +371,10 @@
           "ingredient_id",
           "ingredient_name",
           "label",
+          "low_at_ml",
           "low_ml",
           "nfc_uid",
+          "out_at_ml",
           "out_ml",
           "remaining_ml",
           "retired",
@@ -404,6 +416,11 @@
             "default": 0,
             "title": "Out Ml",
             "type": "number"
+          },
+          "type_id": {
+            "default": 0,
+            "title": "Type Id",
+            "type": "integer"
           }
         },
         "title": "ContainerDraft",
@@ -955,7 +972,7 @@
             "type": "boolean"
           },
           "guest_idle_seconds": {
-            "default": 30,
+            "default": 60,
             "title": "Guest Idle Seconds",
             "type": "integer"
           },
@@ -1008,6 +1025,16 @@
             "title": "Nfc Wristbands",
             "type": "boolean"
           },
+          "popular_label": {
+            "default": "Popular",
+            "title": "Popular Label",
+            "type": "string"
+          },
+          "popular_rank": {
+            "default": -1,
+            "title": "Popular Rank",
+            "type": "integer"
+          },
           "primary_color": {
             "default": "",
             "title": "Primary Color",
@@ -1033,6 +1060,11 @@
             "title": "Show Feeling Lucky",
             "type": "boolean"
           },
+          "show_popular": {
+            "default": true,
+            "title": "Show Popular",
+            "type": "boolean"
+          },
           "show_size": {
             "default": true,
             "title": "Show Size",
@@ -1046,6 +1078,11 @@
           "show_taster": {
             "default": false,
             "title": "Show Taster",
+            "type": "boolean"
+          },
+          "show_unfiled": {
+            "default": true,
+            "title": "Show Unfiled",
             "type": "boolean"
           },
           "sound_bac_cutoff": {
@@ -1098,6 +1135,16 @@
             "title": "Tequila Ingredient Id",
             "type": "integer"
           },
+          "unfiled_label": {
+            "default": "Other",
+            "title": "Unfiled Label",
+            "type": "string"
+          },
+          "unfiled_rank": {
+            "default": 1000,
+            "title": "Unfiled Rank",
+            "type": "integer"
+          },
           "use_shotbot_ui": {
             "default": false,
             "title": "Use Shotbot Ui",
@@ -1132,14 +1179,18 @@
           "nfc_enabled",
           "nfc_glasses",
           "nfc_wristbands",
+          "popular_label",
+          "popular_rank",
           "primary_color",
           "shot_size",
           "show_bac",
           "show_double",
           "show_feeling_lucky",
+          "show_popular",
           "show_size",
           "show_strength",
           "show_taster",
+          "show_unfiled",
           "sound_bac_cutoff",
           "sound_glass_claimed",
           "sound_glass_scanned",
@@ -1150,6 +1201,8 @@
           "strength_steps",
           "taster_size",
           "tequila_ingredient_id",
+          "unfiled_label",
+          "unfiled_rank",
           "use_shotbot_ui"
         ],
         "title": "DisplayOptions",
@@ -2963,7 +3016,7 @@
             "type": "boolean"
           },
           "guest_idle_seconds": {
-            "default": 30,
+            "default": 60,
             "title": "Guest Idle Seconds",
             "type": "integer"
           },
@@ -3012,6 +3065,16 @@
             "title": "Nfc Wristbands",
             "type": "boolean"
           },
+          "popular_label": {
+            "default": "Popular",
+            "title": "Popular Label",
+            "type": "string"
+          },
+          "popular_rank": {
+            "default": -1,
+            "title": "Popular Rank",
+            "type": "integer"
+          },
           "primary_color": {
             "default": "",
             "title": "Primary Color",
@@ -3042,6 +3105,11 @@
             "title": "Show Feeling Lucky",
             "type": "boolean"
           },
+          "show_popular": {
+            "default": true,
+            "title": "Show Popular",
+            "type": "boolean"
+          },
           "show_size": {
             "default": true,
             "title": "Show Size",
@@ -3055,6 +3123,11 @@
           "show_taster": {
             "default": false,
             "title": "Show Taster",
+            "type": "boolean"
+          },
+          "show_unfiled": {
+            "default": true,
+            "title": "Show Unfiled",
             "type": "boolean"
           },
           "simulate_hardware": {
@@ -3146,6 +3219,16 @@
             "default": false,
             "title": "Turbo Mode",
             "type": "boolean"
+          },
+          "unfiled_label": {
+            "default": "Other",
+            "title": "Unfiled Label",
+            "type": "string"
+          },
+          "unfiled_rank": {
+            "default": 1000,
+            "title": "Unfiled Rank",
+            "type": "integer"
           },
           "use_liquid_level_sensors": {
             "default": false,
@@ -4367,6 +4450,16 @@
       "StyleDraft": {
         "description": "A section of the menu. id 0 creates.",
         "properties": {
+          "dynamic": {
+            "default": "",
+            "enum": [
+              "",
+              "popular",
+              "unfiled"
+            ],
+            "title": "Dynamic",
+            "type": "string"
+          },
           "id": {
             "default": 0,
             "title": "Id",
@@ -4389,7 +4482,7 @@
         "type": "object"
       },
       "StyleDrafts": {
-        "description": "Every section at once: reordering one renumbers its neighbours.",
+        "description": "Every section at once: reordering one renumbers its neighbours.\n\nThe two dynamic headings travel in the same list, because they are\nheadings on the same menu and one drag past another renumbers both. That\nthey are stored in different places -- a column for a row, a setting for a\nheading with no row -- is the endpoint's problem and not the screen's.",
         "items": {
           "$ref": "#/components/schemas/StyleDraft"
         },
@@ -4490,7 +4583,7 @@
             "type": "boolean"
           },
           "guest_idle_seconds": {
-            "default": 30,
+            "default": 60,
             "title": "Guest Idle Seconds",
             "type": "integer"
           },
@@ -4539,6 +4632,16 @@
             "title": "Nfc Wristbands",
             "type": "boolean"
           },
+          "popular_label": {
+            "default": "Popular",
+            "title": "Popular Label",
+            "type": "string"
+          },
+          "popular_rank": {
+            "default": -1,
+            "title": "Popular Rank",
+            "type": "integer"
+          },
           "primary_color": {
             "default": "",
             "title": "Primary Color",
@@ -4569,6 +4672,11 @@
             "title": "Show Feeling Lucky",
             "type": "boolean"
           },
+          "show_popular": {
+            "default": true,
+            "title": "Show Popular",
+            "type": "boolean"
+          },
           "show_size": {
             "default": true,
             "title": "Show Size",
@@ -4582,6 +4690,11 @@
           "show_taster": {
             "default": false,
             "title": "Show Taster",
+            "type": "boolean"
+          },
+          "show_unfiled": {
+            "default": true,
+            "title": "Show Unfiled",
             "type": "boolean"
           },
           "simulate_hardware": {
@@ -4674,6 +4787,16 @@
             "title": "Turbo Mode",
             "type": "boolean"
           },
+          "unfiled_label": {
+            "default": "Other",
+            "title": "Unfiled Label",
+            "type": "string"
+          },
+          "unfiled_rank": {
+            "default": 1000,
+            "title": "Unfiled Rank",
+            "type": "integer"
+          },
           "use_liquid_level_sensors": {
             "default": false,
             "title": "Use Liquid Level Sensors",
@@ -4734,15 +4857,19 @@
           "nfc_enabled",
           "nfc_glasses",
           "nfc_wristbands",
+          "popular_label",
+          "popular_rank",
           "primary_color",
           "shot_size",
           "show_advanced_tools",
           "show_bac",
           "show_double",
           "show_feeling_lucky",
+          "show_popular",
           "show_size",
           "show_strength",
           "show_taster",
+          "show_unfiled",
           "simulate_hardware",
           "smtp_from",
           "smtp_host",
@@ -4761,6 +4888,8 @@
           "taster_size",
           "test_dispense_ml",
           "turbo_mode",
+          "unfiled_label",
+          "unfiled_rank",
           "use_liquid_level_sensors",
           "use_shotbot_ui",
           "wall_shows_names",
@@ -8916,7 +9045,7 @@
     },
     "/ws/styles/save": {
       "post": {
-        "description": "The whole list travels because dragging one section past another renumbers both, and sending them separately walks the menu through orders nobody asked for.",
+        "description": "The whole list travels because dragging one section past another renumbers both, and sending them separately walks the menu through orders nobody asked for.\n\nWhich is why the two sections the menu works out for itself travel in it too. They have no row -- Popular has no members to store and Other's members are the drinks pointing nowhere -- so their name and position are settings, and a row carrying `dynamic` names which pair. One list, one transaction, one running order: the alternative was the sections renumbering themselves densely from the list while two standalone settings kept whatever they had, which collides on the next drag.\n\nA list with no dynamic rows in it leaves those settings alone, so every caller that knew nothing about them still behaves exactly as it did.",
         "operationId": "post__ws_styles_save",
         "parameters": [],
         "requestBody": {

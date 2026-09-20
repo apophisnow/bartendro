@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { toast } from "sonner";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
-import { Plus, Trash2, Search, ArrowUp, ArrowDown, ArrowUpDown, List, PenLine } from "lucide-react";
+import { Plus, Trash2, Search, ArrowUp, ArrowDown, List, PenLine, Rows3 } from "lucide-react";
 import type {
   Drink,
   DrinkStyle,
@@ -378,13 +378,16 @@ export default function DrinksPage() {
           <List className="mr-1.5 h-3.5 w-3.5" />
           Bulk edit
         </Button>
+        {/* "Arrange" said what the screen does to somebody who already knew
+            it was there. Sections are made, named and ordered here and
+            nowhere else, so the label is the thing rather than the verb. */}
         <Button
           size="sm"
           variant={mode === "arrange" ? "secondary" : "ghost"}
           onClick={() => setMode("arrange")}
         >
-          <ArrowUpDown className="mr-1.5 h-3.5 w-3.5" />
-          Arrange
+          <Rows3 className="mr-1.5 h-3.5 w-3.5" />
+          Sections
         </Button>
       </div>
     </div>
@@ -521,7 +524,10 @@ export default function DrinksPage() {
                     onChange={(e) => patch({ style_id: Number(e.target.value) })}
                     className={FIELD_CLASS}
                   >
-                    <option value={0}>Unfiled</option>
+                    {/* Named as the menu names it: a drink in no section is
+                        shown under that heading, so calling it something else
+                        here is two words for one place. */}
+                    <option value={0}>{display.unfiled_label}</option>
                     {styles.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name}

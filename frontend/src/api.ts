@@ -522,6 +522,9 @@ export async function fetchGlassTypes(): Promise<GlassType[]> {
 export async function createGlassType(draft: {
   name: string;
   capacity_ml: number;
+  /** Where one of these reads low and empty. 0 on either is the house rule. */
+  low_ml?: number;
+  out_ml?: number;
 }): Promise<GlassType> {
   const res = await fetch(`${API_BASE}/ws/glass-types`, {
     method: "POST",
@@ -534,7 +537,7 @@ export async function createGlassType(draft: {
 
 export async function saveGlassType(
   id: number,
-  draft: { name?: string; capacity_ml?: number }
+  draft: { name?: string; capacity_ml?: number; low_ml?: number; out_ml?: number }
 ): Promise<GlassType> {
   const res = await fetch(`${API_BASE}/ws/glass-types/${id}`, {
     method: "POST",

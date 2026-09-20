@@ -34,6 +34,25 @@ export function percentFull(vessel: {
 }
 
 /**
+ * When a vessel was last filled, in the roughest terms a bar needs.
+ *
+ * Coarser than `timeAgo` in lib/dashboard.ts, and not a duplicate of it: that
+ * one is read across a room off a wall, where "3 hours ago" is a sentence
+ * somebody hears. This is read down a column of fifteen pumps, where the
+ * question is which jug is the old one and "3h" answers it in less space.
+ *
+ * `now` is passed in for the reason `timeAgo` gives -- so the same second
+ * serves a whole list, and so this can be tested without a clock.
+ */
+export function filledAgo(at: number, now = Date.now() / 1000): string {
+  if (!at) return "never filled";
+  const hours = (now - at) / 3600;
+  if (hours < 1) return "filled just now";
+  if (hours < 24) return `filled ${Math.round(hours)}h ago`;
+  return `filled ${Math.round(hours / 24)}d ago`;
+}
+
+/**
  * What to call a vessel, and what to call it second.
  *
  * The shape leads. Somebody standing at pump 5 wants to know it is the 1 L

@@ -24,10 +24,11 @@ from flask_login import current_user
 from spectree import Response as Spec
 from werkzeug.exceptions import BadRequest, Conflict, Forbidden, NotFound
 
-from bartendro import app, db, mixer
+from bartendro import app, db, levels, mixer
 from bartendro import naming
 from bartendro.auth import staff_required
 from bartendro.model.glass import Glass, GONE, IN_SERVICE
+from bartendro.model.glass_type import GlassType
 from bartendro.model.refill import Refill
 from bartendro.model.dispenser import Dispenser
 from bartendro.model.ingredient import Ingredient
@@ -105,6 +106,7 @@ def _out(container, pumps=None, filled=None):
         filled = _last_filled([container.id]) if container.id else {}
     ingredient = (db.session.get(Ingredient, container.ingredient_id)
                   if container.ingredient_id else None)
+    low_at, out_at = levels.thresholds(container)
     return ContainerOut(
         id=container.id,
         nfc_uid=container.nfc_uid or '',
@@ -118,6 +120,10 @@ def _out(container, pumps=None, filled=None):
         filled_ml=container.filled_ml or 0,
         low_ml=container.low_ml or 0,
         out_ml=container.out_ml or 0,
+        # What the machine will actually do with this vessel, worked out in the
+        # one place that knows the house rules.
+        low_at_ml=low_at,
+        out_at_ml=out_at,
         cost=container.cost or 0,
         dispenser_id=pumps.get(container.id, 0),
         filled_at=filled.get(container.id, 0),
@@ -480,6 +486,25 @@ def ws_container_save(vessel_id):
                 .filter(Dispenser.glass_id == container.id).first())
         if pump is not None and container.ingredient_id:
             pump.ingredient_id = container.ingredient_id
+    if 'type_id' in sent:
+        kind = (db.session.get(GlassType, draft.type_id)
+                if draft.type_id else None)
+        if draft.type_id and kind is None:
+            raise BadRequest("No such glass type")
+        container.type_id = draft.type_id or None
+        # Only the blanks. A shape says how big one of these usually is, and
+        # `ws_glass_create` stamps that on as a vessel is entered -- but a jug
+        # already carrying figures has been measured or corrected by somebody,
+        # and saying what shape it is must not quietly undo that. Filling in
+        # what was never answered is the whole use of naming a shape after the
+        # fact.
+        if kind is not None:
+            if not container.capacity_ml:
+                container.capacity_ml = kind.capacity_ml or 0
+            if not container.low_ml:
+                container.low_ml = kind.low_ml or 0
+            if not container.out_ml:
+                container.out_ml = kind.out_ml or 0
     if 'capacity_ml' in sent:
         container.capacity_ml = draft.capacity_ml or 0
     # 0 puts either back to the house rule, which is the only way to say "no

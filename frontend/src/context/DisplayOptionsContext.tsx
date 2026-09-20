@@ -69,10 +69,19 @@ const DEFAULTS: DisplayOptions = {
   sound_bac_cutoff: "",
   sound_lucky_drink: "",
   sound_shot: "",
+  // The two headings the menu draws for itself, in the places they have
+  // always been: Popular above every section, Other below every one. A screen
+  // that cannot reach the machine draws the menu it has always drawn.
+  show_popular: true,
+  popular_label: "Popular",
+  popular_rank: -1,
+  show_unfiled: true,
+  unfiled_label: "Other",
+  unfiled_rank: 1000,
   // Matching the machine's own default. If it cannot be reached, a guest is
-  // still forgotten after half a minute rather than left logged in forever on
-  // a tablet nobody is standing at.
-  guest_idle_seconds: 30,
+  // still forgotten after a minute rather than left logged in forever on a
+  // tablet nobody is standing at.
+  guest_idle_seconds: 60,
   // No picture until the machine says there is one, so a screen that cannot
   // reach it shows the plain background rather than a broken image.
   background_image: "",

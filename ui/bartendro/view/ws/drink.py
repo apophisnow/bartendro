@@ -12,6 +12,7 @@ from werkzeug.exceptions import (ServiceUnavailable, BadRequest, Forbidden,
 
 from bartendro import app, db, images, mixer, naming
 from bartendro.model import units
+from bartendro.options import store_options
 from bartendro.model.dispenser import Dispenser
 from bartendro.model.glass import Glass
 from bartendro.model.drink import Drink
@@ -1031,6 +1032,16 @@ def ws_drink_image_delete(drink_id):
 
 # --- menu sections ---------------------------------------------------------
 
+#: The two headings the menu works out for itself, and the settings that stand
+#: in for the row they do not have: what each is called, and where it sits
+#: among the sections. Whether to draw them is a third setting each, written
+#: from the switch on the heading rather than by arranging anything.
+DYNAMIC_SECTIONS = {
+    'popular': ('popular_label', 'popular_rank'),
+    'unfiled': ('unfiled_label', 'unfiled_rank'),
+}
+
+
 @app.route('/ws/styles')
 @staff_required
 @api.validate(resp=Spec(HTTP_200=List[StyleOut]))
@@ -1052,20 +1063,57 @@ def ws_styles_save():
     The whole list travels because dragging one section past another renumbers
     both, and sending them separately walks the menu through orders nobody
     asked for.
+
+    Which is why the two sections the menu works out for itself travel in it
+    too. They have no row -- Popular has no members to store and Other's
+    members are the drinks pointing nowhere -- so their name and position are
+    settings, and a row carrying `dynamic` names which pair. One list, one
+    transaction, one running order: the alternative was the sections
+    renumbering themselves densely from the list while two standalone settings
+    kept whatever they had, which collides on the next drag.
+
+    A list with no dynamic rows in it leaves those settings alone, so every
+    caller that knew nothing about them still behaves exactly as it did.
     """
     rows = request.context.json.root
 
     seen = set()
+    kinds = set()
     for row in rows:
         name = row.name.strip()
         if not name:
             raise BadRequest("A section needs a name")
+        # Across the whole list, dynamic headings included. Two headings with
+        # one name on one menu is the muddle this replaced, and a bar that
+        # wants a curated section called Other renames the automatic one.
         if name.lower() in seen:
             raise BadRequest("Two sections cannot both be called %s" % name)
         seen.add(name.lower())
 
+        if not row.dynamic:
+            continue
+        if row.id:
+            raise BadRequest("%s is worked out, not a section with an id"
+                             % name)
+        if row.dynamic in kinds:
+            raise BadRequest("The menu has one %s section, not two"
+                             % row.dynamic)
+        kinds.add(row.dynamic)
+
     out = []
+    settings = {}
     for index, row in enumerate(rows):
+        # Unstated order is the order they arrived in, which is what the list
+        # on the screen already shows.
+        position = (row.sort_order if 'sort_order' in row.model_fields_set
+                    else index)
+
+        if row.dynamic:
+            label, rank = DYNAMIC_SECTIONS[row.dynamic]
+            settings[label] = row.name.strip()
+            settings[rank] = position
+            continue
+
         if row.id:
             style = db.session.get(DrinkStyle, row.id)
             if style is None:
@@ -1074,12 +1122,13 @@ def ws_styles_save():
             style = DrinkStyle()
             db.session.add(style)
         style.name = row.name.strip()
-        # Unstated order is the order they arrived in, which is what the list
-        # on the screen already shows.
-        style.sort_order = (row.sort_order if 'sort_order' in row.model_fields_set
-                            else index)
+        style.sort_order = position
         out.append(style)
 
+    # Both halves of one arrangement, so a failure cannot leave the rows
+    # renumbered around headings that stayed where they were.
+    if settings:
+        store_options(settings)
     db.session.commit()
     _invalidate_menu_cache()
     return [StyleOut(**s.json()) for s in out]

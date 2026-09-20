@@ -1577,6 +1577,10 @@ export interface paths {
         /**
          * Create, rename and reorder sections in one write. id 0 creates.
          * @description The whole list travels because dragging one section past another renumbers both, and sending them separately walks the menu through orders nobody asked for.
+         *
+         *     Which is why the two sections the menu works out for itself travel in it too. They have no row -- Popular has no members to store and Other's members are the drinks pointing nowhere -- so their name and position are settings, and a row carrying `dynamic` names which pair. One list, one transaction, one running order: the alternative was the sections renumbering themselves densely from the list while two standalone settings kept whatever they had, which collides on the next drag.
+         *
+         *     A list with no dynamic rows in it leaves those settings alone, so every caller that knew nothing about them still behaves exactly as it did.
          */
         post: operations["post__ws_styles_save"];
         delete?: never;
@@ -2149,6 +2153,11 @@ export interface components {
              */
             label: string;
             /**
+             * Low At Ml
+             * @default 0
+             */
+            low_at_ml: number;
+            /**
              * Low Ml
              * @default 0
              */
@@ -2158,6 +2167,11 @@ export interface components {
              * @default
              */
             nfc_uid: string;
+            /**
+             * Out At Ml
+             * @default 0
+             */
+            out_at_ml: number;
             /**
              * Out Ml
              * @default 0
@@ -2219,6 +2233,11 @@ export interface components {
              * @default 0
              */
             out_ml?: number;
+            /**
+             * Type Id
+             * @default 0
+             */
+            type_id?: number;
         };
         /**
          * ContainerFill
@@ -2620,7 +2639,7 @@ export interface components {
             exact_glass_sizes: boolean;
             /**
              * Guest Idle Seconds
-             * @default 30
+             * @default 60
              */
             guest_idle_seconds: number;
             /**
@@ -2671,6 +2690,16 @@ export interface components {
              */
             nfc_wristbands: boolean;
             /**
+             * Popular Label
+             * @default Popular
+             */
+            popular_label: string;
+            /**
+             * Popular Rank
+             * @default -1
+             */
+            popular_rank: number;
+            /**
              * Primary Color
              * @default
              */
@@ -2696,6 +2725,11 @@ export interface components {
              */
             show_feeling_lucky: boolean;
             /**
+             * Show Popular
+             * @default true
+             */
+            show_popular: boolean;
+            /**
              * Show Size
              * @default true
              */
@@ -2710,6 +2744,11 @@ export interface components {
              * @default false
              */
             show_taster: boolean;
+            /**
+             * Show Unfiled
+             * @default true
+             */
+            show_unfiled: boolean;
             /**
              * Sound Bac Cutoff
              * @default /sounds/cutoff.mp3
@@ -2760,6 +2799,16 @@ export interface components {
              * @default 0
              */
             tequila_ingredient_id: number;
+            /**
+             * Unfiled Label
+             * @default Other
+             */
+            unfiled_label: string;
+            /**
+             * Unfiled Rank
+             * @default 1000
+             */
+            unfiled_rank: number;
             /**
              * Use Shotbot Ui
              * @default false
@@ -4086,7 +4135,7 @@ export interface components {
             exact_glass_sizes?: boolean;
             /**
              * Guest Idle Seconds
-             * @default 30
+             * @default 60
              */
             guest_idle_seconds?: number;
             /**
@@ -4135,6 +4184,16 @@ export interface components {
              */
             nfc_wristbands?: boolean;
             /**
+             * Popular Label
+             * @default Popular
+             */
+            popular_label?: string;
+            /**
+             * Popular Rank
+             * @default -1
+             */
+            popular_rank?: number;
+            /**
              * Primary Color
              * @default
              */
@@ -4165,6 +4224,11 @@ export interface components {
              */
             show_feeling_lucky?: boolean;
             /**
+             * Show Popular
+             * @default true
+             */
+            show_popular?: boolean;
+            /**
              * Show Size
              * @default true
              */
@@ -4179,6 +4243,11 @@ export interface components {
              * @default false
              */
             show_taster?: boolean;
+            /**
+             * Show Unfiled
+             * @default true
+             */
+            show_unfiled?: boolean;
             /**
              * Simulate Hardware
              * @default false
@@ -4269,6 +4338,16 @@ export interface components {
              * @default false
              */
             turbo_mode?: boolean;
+            /**
+             * Unfiled Label
+             * @default Other
+             */
+            unfiled_label?: string;
+            /**
+             * Unfiled Rank
+             * @default 1000
+             */
+            unfiled_rank?: number;
             /**
              * Use Liquid Level Sensors
              * @default false
@@ -5120,6 +5199,12 @@ export interface components {
          */
         StyleDraft: {
             /**
+             * Dynamic
+             * @default
+             * @enum {string}
+             */
+            dynamic?: "" | "popular" | "unfiled";
+            /**
              * Id
              * @default 0
              */
@@ -5135,6 +5220,11 @@ export interface components {
         /**
          * StyleDrafts
          * @description Every section at once: reordering one renumbers its neighbours.
+         *
+         *     The two dynamic headings travel in the same list, because they are
+         *     headings on the same menu and one drag past another renumbers both. That
+         *     they are stored in different places -- a column for a row, a setting for a
+         *     heading with no row -- is the endpoint's problem and not the screen's.
          */
         StyleDrafts: components["schemas"]["StyleDraft"][];
         /**
@@ -5239,7 +5329,7 @@ export interface components {
             exact_glass_sizes: boolean;
             /**
              * Guest Idle Seconds
-             * @default 30
+             * @default 60
              */
             guest_idle_seconds: number;
             /**
@@ -5288,6 +5378,16 @@ export interface components {
              */
             nfc_wristbands: boolean;
             /**
+             * Popular Label
+             * @default Popular
+             */
+            popular_label: string;
+            /**
+             * Popular Rank
+             * @default -1
+             */
+            popular_rank: number;
+            /**
              * Primary Color
              * @default
              */
@@ -5318,6 +5418,11 @@ export interface components {
              */
             show_feeling_lucky: boolean;
             /**
+             * Show Popular
+             * @default true
+             */
+            show_popular: boolean;
+            /**
              * Show Size
              * @default true
              */
@@ -5332,6 +5437,11 @@ export interface components {
              * @default false
              */
             show_taster: boolean;
+            /**
+             * Show Unfiled
+             * @default true
+             */
+            show_unfiled: boolean;
             /**
              * Simulate Hardware
              * @default false
@@ -5422,6 +5532,16 @@ export interface components {
              * @default false
              */
             turbo_mode: boolean;
+            /**
+             * Unfiled Label
+             * @default Other
+             */
+            unfiled_label: string;
+            /**
+             * Unfiled Rank
+             * @default 1000
+             */
+            unfiled_rank: number;
             /**
              * Use Liquid Level Sensors
              * @default false

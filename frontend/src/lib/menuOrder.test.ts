@@ -1,6 +1,16 @@
 import { describe, it, expect } from "vitest";
-import { flattenMenu, planMove, reorderStyles, rowKey, UNFILED_ID } from "./menuOrder";
-import type { MenuDrink, MenuStyle } from "./menuOrder";
+import {
+  flattenMenu,
+  menuSections,
+  moveSection,
+  planMove,
+  rowKey,
+  sectionDrafts,
+  visibleRows,
+  POPULAR_ID,
+  UNFILED_ID,
+} from "./menuOrder";
+import type { DynamicSections, MenuDrink, MenuStyle } from "./menuOrder";
 
 const styles: MenuStyle[] = [
   { id: 1, name: "Classics", sort_order: 0 },
@@ -14,51 +24,101 @@ const drinks: MenuDrink[] = [
   { id: 13, name: "Something New", style_id: 0, sort_order: 0 },
 ];
 
+/** Where the two of them start life: one above every section, one below. */
+const dynamic: DynamicSections = {
+  popular: { name: "Popular", sort_order: -1 },
+  unfiled: { name: "Other", sort_order: 1000 },
+};
+
+const sections = (over: Partial<DynamicSections> = {}) =>
+  menuSections(styles, { ...dynamic, ...over });
+
+const lay = (over: Partial<DynamicSections> = {}, poured: MenuDrink[] = []) =>
+  flattenMenu(sections(over), drinks, poured);
+
 const shape = (rows: ReturnType<typeof flattenMenu>) =>
-  rows.map((r) => (r.kind === "style" ? `# ${r.style.name}` : `  ${r.drink.name}`));
+  rows.map((r) =>
+    r.kind === "style"
+      ? `# ${r.section.name}`
+      : `${r.kind === "preview" ? "~ " : "  "}${r.drink.name}`
+  );
+
+describe("every heading the menu has", () => {
+  it("merges the two the machine works out with the ones somebody made", () => {
+    expect(sections().map((s) => s.name)).toEqual(["Popular", "Classics", "Tiki", "Other"]);
+  });
+
+  it("puts them wherever they have been arranged, not first and last", () => {
+    // The whole point: a section somebody made can sit above Popular, which is
+    // how a bar gets a Featured section without anybody writing one.
+    const moved = sections({ popular: { name: "Popular", sort_order: 1.5 } });
+    expect(moved.map((s) => s.name)).toEqual(["Classics", "Tiki", "Popular", "Other"]);
+  });
+
+  it("says which of them can hold a drink", () => {
+    const holds = Object.fromEntries(sections().map((s) => [s.name, s.accepts]));
+    // Other accepts one because dropping there takes a drink out of a section
+    // rather than putting it in one. Popular has nowhere to put anything.
+    expect(holds).toEqual({ Popular: false, Classics: true, Tiki: true, Other: true });
+  });
+});
 
 describe("laying the menu out", () => {
   it("reads section by section, in order", () => {
-    expect(shape(flattenMenu(styles, drinks))).toEqual([
+    expect(shape(lay())).toEqual([
+      "# Popular",
       "# Classics",
       "  Martini",
       "  Negroni",
       "# Tiki",
       "  Mai Tai",
-      "# Unfiled",
+      "# Other",
       "  Something New",
     ]);
   });
 
-  it("gives unfiled drinks a heading of their own, at the end", () => {
-    const rows = flattenMenu(styles, drinks);
-    expect(rows[rows.length - 2]).toMatchObject({ kind: "style" });
-    expect(rows[rows.length - 1]).toMatchObject({ kind: "drink" });
+  it("shows what is in Popular without letting it be moved", () => {
+    const rows = lay({}, [drinks[0], drinks[2]]);
+    expect(shape(rows).slice(0, 3)).toEqual(["# Popular", "~ Martini", "~ Mai Tai"]);
+    // A preview row is keyed apart from the drink's own row, which appears
+    // again under its real section further down.
+    expect(rows.filter((r) => r.kind === "drink" && r.drink.id === 10)).toHaveLength(1);
+  });
+
+  it("keeps both dynamic headings even with nothing under them", () => {
+    // The switch and the name live on the row, so a heading that disappears on
+    // a quiet machine is a setting nobody can reach.
+    expect(shape(flattenMenu(sections(), []))).toEqual([
+      "# Popular",
+      "# Classics",
+      "# Tiki",
+      "# Other",
+    ]);
   });
 
   it("treats a drink filed under a section that is gone as unfiled", () => {
     // Otherwise deleting a section would make its drinks vanish from a page
     // whose whole job is showing you where everything is.
     const orphan: MenuDrink = { id: 14, name: "Orphan", style_id: 99, sort_order: 0 };
-    expect(shape(flattenMenu(styles, [orphan]))).toEqual([
+    expect(shape(flattenMenu(sections(), [orphan]))).toEqual([
+      "# Popular",
       "# Classics",
       "# Tiki",
-      "# Unfiled",
+      "# Other",
       "  Orphan",
     ]);
   });
 
   it("counts what each section holds", () => {
-    const rows = flattenMenu(styles, drinks);
-    const counts = rows
+    const counts = lay({}, [drinks[0]])
       .filter((r) => r.kind === "style")
       .map((r) => (r as never as { count: number }).count);
-    expect(counts).toEqual([2, 1, 1]);
+    expect(counts).toEqual([1, 2, 1, 1]);
   });
 });
 
 describe("dropping a drink", () => {
-  const rows = flattenMenu(styles, drinks);
+  const rows = lay({}, [drinks[0]]);
 
   it("takes the section of the heading it landed under", () => {
     // Mai Tai dropped onto Negroni's row: it joins Classics.
@@ -69,12 +129,14 @@ describe("dropping a drink", () => {
   it("renumbers what it landed among", () => {
     const { rows: after } = planMove(rows, rowKey("drink", 12), rowKey("drink", 10));
     expect(shape(after)).toEqual([
+      "# Popular",
+      "~ Martini",
       "# Classics",
       "  Mai Tai",
       "  Martini",
       "  Negroni",
       "# Tiki",
-      "# Unfiled",
+      "# Other",
       "  Something New",
     ]);
   });
@@ -84,9 +146,30 @@ describe("dropping a drink", () => {
     expect(writes).toContainEqual({ id: 13, style_id: 2, sort_order: 0 });
   });
 
-  it("can be dragged out of every section", () => {
+  it("can be dragged onto Other to come out of its section", () => {
+    // Which is the only gesture for unfiling, and the reason Other accepts a
+    // drop at all.
     const { writes } = planMove(rows, rowKey("drink", 10), rowKey("style", UNFILED_ID));
     expect(writes).toContainEqual({ id: 10, style_id: UNFILED_ID, sort_order: 0 });
+  });
+
+  it("cannot be dropped on Popular, and nothing happens when it is tried", () => {
+    // Not quietly filed somewhere else: there is no way to write down "this
+    // one is popular", so the gesture means nothing and does nothing.
+    const attempt = planMove(rows, rowKey("drink", 12), rowKey("style", POPULAR_ID));
+    expect(attempt.writes).toEqual([]);
+    expect(attempt.rows).toBe(rows);
+  });
+
+  it("cannot be dropped in among Popular's drinks either", () => {
+    const attempt = planMove(rows, rowKey("drink", 12), rowKey("preview", 10));
+    expect(attempt.writes).toEqual([]);
+  });
+
+  it("cannot land above the first section that can hold one", () => {
+    // Popular is the first heading here, and a drink cannot belong to it.
+    const attempt = planMove(rows, rowKey("drink", 12), rowKey("style", POPULAR_ID));
+    expect(attempt.writes).toEqual([]);
   });
 
   it("joins the first section when dropped on its heading", () => {
@@ -105,21 +188,106 @@ describe("dropping a drink", () => {
     expect(planMove(rows, rowKey("style", 1), rowKey("drink", 12)).writes).toEqual([]);
   });
 
+  it("ignores a drag of a Popular row, which is only there to be read", () => {
+    expect(planMove(rows, rowKey("preview", 10), rowKey("drink", 12)).writes).toEqual([]);
+  });
+
   it("ignores a drop on a row that is no longer there", () => {
     expect(planMove(rows, rowKey("drink", 10), "drink:999").writes).toEqual([]);
   });
 });
 
+describe("folding a section up", () => {
+  const rows = lay({}, [drinks[0]]);
+
+  it("hides the drinks under it and nothing else", () => {
+    expect(shape(visibleRows(rows, new Set([1])))).toEqual([
+      "# Popular",
+      "~ Martini",
+      "# Classics",
+      "# Tiki",
+      "  Mai Tai",
+      "# Other",
+      "  Something New",
+    ]);
+  });
+
+  it("puts Popular's drinks away too", () => {
+    expect(shape(visibleRows(rows, new Set([POPULAR_ID])))).not.toContain("~ Martini");
+  });
+
+  it("can put every drink away and leave the running order", () => {
+    // Which is the point of folding: a dozen headings buried in eighty drinks.
+    const only = visibleRows(rows, new Set([POPULAR_ID, 1, 2, UNFILED_ID]));
+    expect(shape(only)).toEqual(["# Popular", "# Classics", "# Tiki", "# Other"]);
+  });
+
+  it("keeps what is hidden in the arithmetic", () => {
+    // The trap: a drop into a folded section renumbers the drinks inside it,
+    // so the move is planned against the whole menu and not against what
+    // happens to be on screen. Planned on the visible rows instead, Mai Tai
+    // would take position 0 and the two it cannot see would go on claiming 0
+    // and 1 -- an order that looks right until somebody unfolds it.
+    const { writes } = planMove(rows, rowKey("drink", 12), rowKey("style", 1));
+    expect(writes).toEqual([
+      { id: 12, style_id: 1, sort_order: 0 },
+      { id: 10, style_id: 1, sort_order: 1 },
+      { id: 11, style_id: 1, sort_order: 2 },
+    ]);
+  });
+});
+
 describe("moving a section", () => {
   it("swaps it with its neighbour and renumbers from zero", () => {
-    expect(reorderStyles(styles, 2, -1).map((s) => [s.name, s.sort_order])).toEqual([
-      ["Tiki", 0],
-      ["Classics", 1],
+    const moved = moveSection(sections(), 2, -1);
+    expect(moved.map((s) => [s.name, s.sort_order])).toEqual([
+      ["Popular", 0],
+      ["Tiki", 1],
+      ["Classics", 2],
+      ["Other", 3],
+    ]);
+  });
+
+  it("moves the dynamic headings like any other", () => {
+    // Popular below Classics is the arrangement the Featured plan rests on.
+    expect(moveSection(sections(), POPULAR_ID, 1).map((s) => s.name)).toEqual([
+      "Classics",
+      "Popular",
+      "Tiki",
+      "Other",
     ]);
   });
 
   it("does nothing at the ends", () => {
-    expect(reorderStyles(styles, 1, -1).map((s) => s.name)).toEqual(["Classics", "Tiki"]);
-    expect(reorderStyles(styles, 2, 1).map((s) => s.name)).toEqual(["Classics", "Tiki"]);
+    expect(moveSection(sections(), POPULAR_ID, -1).map((s) => s.name)).toEqual([
+      "Popular",
+      "Classics",
+      "Tiki",
+      "Other",
+    ]);
+    expect(moveSection(sections(), UNFILED_ID, 1).map((s) => s.name)).toEqual([
+      "Popular",
+      "Classics",
+      "Tiki",
+      "Other",
+    ]);
+  });
+});
+
+describe("what gets saved", () => {
+  it("sends the whole list, with the dynamic rows named by kind", () => {
+    expect(sectionDrafts(sections())).toEqual([
+      { id: 0, name: "Popular", sort_order: -1, dynamic: "popular" },
+      { id: 1, name: "Classics", sort_order: 0, dynamic: "" },
+      { id: 2, name: "Tiki", sort_order: 1, dynamic: "" },
+      { id: 0, name: "Other", sort_order: 1000, dynamic: "unfiled" },
+    ]);
+  });
+
+  it("carries no row id for a section that has no row", () => {
+    // POPULAR_ID and UNFILED_ID address the headings on screen; neither is a
+    // drink_style the server could write to.
+    const drafts = sectionDrafts(sections());
+    expect(drafts.every((d) => d.id >= 0)).toBe(true);
   });
 });

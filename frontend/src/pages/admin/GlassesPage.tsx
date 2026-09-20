@@ -12,10 +12,10 @@ import {
   watchScans,
   fetchGlassTypes,
   setGlassService,
-  createGlassType,
   deleteGlassType,
 } from "@/api";
 import type { Glass, GlassType } from "@/types";
+import ShapeSelect from "@/components/ShapeSelect";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -257,7 +257,6 @@ export default function GlassesPage() {
   //: How many tags this run of tapping has got through, so somebody holding a
   //: crate can see it is working without counting the list.
   const [tally, setTally] = useState(0);
-  const [shape, setShape] = useState({ name: "", capacity_ml: 300 });
   //: A glass tapped in add mode that the machine already knows. Held here
   //: until somebody says whether it should take the shape being added.
   const [reshaping, setReshaping] = useState<Glass | null>(null);
@@ -589,22 +588,20 @@ export default function GlassesPage() {
             ))}
           </div>
 
-          {types.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs text-muted-foreground">Add as</span>
-              {types.map((t) => (
-                <Button
-                  key={t.id}
-                  size="sm"
-                  variant={mode?.kind === "add" && mode.typeId === t.id ? "default" : "secondary"}
-                  onClick={() => pick({ kind: "add", typeId: t.id })}
-                >
-                  {t.name}
-                  <span className="ml-1.5 text-xs opacity-70">{units.volume(t.capacity_ml)}</span>
-                </Button>
-              ))}
-            </div>
-          )}
+          {/* Shown whether or not the bar has named a shape yet, because the
+              way to name the first one is in here. */}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs text-muted-foreground">Add as</span>
+            <ShapeSelect
+              shapes={types}
+              aria-label="Shape to enter the next glass as"
+              noneLabel="Pick a shape"
+              value={mode?.kind === "add" ? mode.typeId : 0}
+              onChange={(typeId) => pick(typeId ? { kind: "add", typeId } : null)}
+              onCreated={load}
+              id="glass-shape"
+            />
+          </div>
 
           {mode && (
             <p className="text-sm">
@@ -697,41 +694,10 @@ export default function GlassesPage() {
             </div>
           ))}
 
-          {/* Named once, then tapped onto a crate. */}
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <Input
-              value={shape.name}
-              placeholder="Rocks, coupe, highball..."
-              aria-label="New glass shape"
-              className="min-w-0 flex-1"
-              onChange={(e) => setShape({ ...shape, name: e.target.value })}
-            />
-            <VolumeInput
-              value={shape.capacity_ml}
-              aria-label={`How much it holds, in ${units.unit}`}
-              className="w-20 text-right"
-              onCommit={(ml) => setShape({ ...shape, capacity_ml: ml })}
-            />
-            {/* The box is a bare number and the bar reads in whichever unit it
-                was set to, so a coupe entered as 6 is either a thimble or a
-                pint depending on an answer that was nowhere on screen. */}
-            <span className="text-muted-foreground text-xs">{units.unit}</span>
-            <Button
-              size="sm"
-              disabled={!shape.name.trim()}
-              onClick={() =>
-                act(async () => {
-                  await createGlassType({
-                    name: shape.name.trim(),
-                    capacity_ml: shape.capacity_ml,
-                  });
-                  setShape({ name: "", capacity_ml: 300 });
-                }, "Shape added")
-              }
-            >
-              Add shape
-            </Button>
-          </div>
+          <p className="text-muted-foreground pt-1 text-xs">
+            Shapes are named where they are chosen — “Add as” at the top of the page, or the vessel
+            on a pump. Forgetting one here leaves the glasses that were entered as it alone.
+          </p>
         </CardContent>
       </Card>
 

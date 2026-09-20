@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { percentFull, pricePerMl, stampedRate, vesselNames } from "./vessels";
+import { filledAgo, percentFull, pricePerMl, stampedRate, vesselNames } from "./vessels";
 
 describe("percentFull", () => {
   it("is what is left over what it holds", () => {
@@ -57,6 +57,31 @@ describe("vesselNames", () => {
       lead: "the big jug",
       trail: "",
     });
+  });
+});
+
+describe("filledAgo", () => {
+  const now = 1_700_000_000;
+  const hoursAgo = (h: number) => now - h * 3600;
+
+  it("counts in hours through the first day and in days after it", () => {
+    expect(filledAgo(hoursAgo(3), now)).toBe("filled 3h ago");
+    expect(filledAgo(hoursAgo(23), now)).toBe("filled 23h ago");
+    expect(filledAgo(hoursAgo(30), now)).toBe("filled 1d ago");
+    expect(filledAgo(hoursAgo(72), now)).toBe("filled 3d ago");
+  });
+
+  it("says just now for anything inside the hour", () => {
+    // Somebody who has this minute stood a jug on a pump does not need to be
+    // told how long ago that was.
+    expect(filledAgo(now, now)).toBe("filled just now");
+    expect(filledAgo(hoursAgo(0.9), now)).toBe("filled just now");
+  });
+
+  it("says never rather than dating a fill that has not happened", () => {
+    // 0 is the server's "no fill recorded", and arithmetic on it dates the
+    // jug to 1970.
+    expect(filledAgo(0, now)).toBe("never filled");
   });
 });
 

@@ -179,6 +179,44 @@ def test_the_two_set_the_wrong_way_round_read_as_empty(bar):
     assert levels.state_of(db.session.get(Dispenser, 1)) == LEVEL_OUT
 
 
+def test_a_vessel_says_which_figures_are_actually_in_force(bar):
+    """A blank box on the screen has to be able to say what blank means.
+
+    The alternative was the fraction and the dregs figure copied into the
+    browser and worked out a second time, which is one rule in two places --
+    and the screen would go on showing the old answer after either changed.
+    """
+    vessel = stand(1, 1000)
+    [shown] = [v for v in bar.get('/ws/containers').get_json()['containers']
+               if v['id'] == vessel.id]
+    assert (shown['low_ml'], shown['out_ml']) == (0, 0), "nobody has said"
+    assert shown['low_at_ml'] == 1000 * levels.LOW_FRACTION
+    assert shown['out_at_ml'] == levels.OUT_ML
+
+    bar.post('/ws/containers/%d' % vessel.id, json={'low_ml': 400, 'out_ml': 20})
+    [shown] = [v for v in bar.get('/ws/containers').get_json()['containers']
+               if v['id'] == vessel.id]
+    assert (shown['low_at_ml'], shown['out_at_ml']) == (400, 20)
+
+
+def test_the_figures_in_force_are_about_this_vessel_and_not_the_glass_rule(bar):
+    """A container on a pump is drawn from, not poured into.
+
+    So the headroom a drinking glass gets -- see pour_ceiling -- has nothing to
+    do with it, and its whole stated size is what the warnings are worked out
+    against. With the option off, which is the default, a glass of this size
+    would be held to 900.
+    """
+    app.options.exact_glass_sizes = False
+    vessel = stand(1, 1000)
+    [shown] = [v for v in bar.get('/ws/containers').get_json()['containers']
+               if v['id'] == vessel.id]
+
+    assert shown['capacity_ml'] == 1000
+    assert shown['low_at_ml'] == 1000 * levels.LOW_FRACTION, \
+        "worked out against the whole bottle"
+
+
 def test_the_thresholds_survive_the_round_trip(bar):
     vessel = stand(1, 200)
     res = bar.post('/ws/containers/%d' % vessel.id,
