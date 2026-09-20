@@ -677,7 +677,7 @@ function Editor({
           <ImagePicker
             light={editing.image_light || ""}
             dark={editing.image_dark || ""}
-            onUpload={(file, mode) => uploadIngredientImage(id, file, mode)}
+            onUpload={(file, mode, original) => uploadIngredientImage(id, file, mode, original)}
             onFromUrl={(url, mode) => ingredientImageFromUrl(id, url, mode)}
             onRemove={(mode) => removeIngredientImage(id, mode)}
             onChange={(mode, url) =>

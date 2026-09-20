@@ -681,7 +681,9 @@ export default function DrinksPage() {
                     <ImagePicker
                       light={draft.image_light}
                       dark={draft.image_dark}
-                      onUpload={(file, mode) => uploadDrinkImage(draft.id, file, mode)}
+                      onUpload={(file, mode, original) =>
+                        uploadDrinkImage(draft.id, file, mode, original)
+                      }
                       onFromUrl={(url, mode) => drinkImageFromUrl(draft.id, url, mode)}
                       onRemove={(mode) => removeDrinkImage(draft.id, mode)}
                       onChange={(mode, url) =>
