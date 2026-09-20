@@ -938,19 +938,12 @@ export default function DrinksPage() {
                     className="bg-card flex w-full items-center justify-center gap-1.5 rounded-md border border-dashed py-3 text-sm text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
                   >
                     <Plus className="h-4 w-4" />
-                    {draft.ingredients.length === 0
-                      ? "Add the first ingredient"
-                      : "Add an ingredient"}
+                    Add an ingredient
                   </button>
                 </section>
 
                 <section className="space-y-2">
                   <h3 className="text-sm font-medium text-muted-foreground">Method</h3>
-                  {draft.steps.length === 0 && (
-                    <p className="py-4 text-center text-sm text-muted-foreground">
-                      No method. The bot pours everything and hands it over.
-                    </p>
-                  )}
                   <DndContext
                     sensors={sensors}
                     collisionDetection={closestCenter}
@@ -1025,7 +1018,7 @@ export default function DrinksPage() {
                     className="bg-card flex w-full items-center justify-center gap-1.5 rounded-md border border-dashed py-3 text-sm text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
                   >
                     <Plus className="h-4 w-4" />
-                    {draft.steps.length === 0 ? "Add the first step" : "Add a step"}
+                    Add a step
                   </button>
 
                   {/* Shown, not stored. The recipe's garnishes already say this,

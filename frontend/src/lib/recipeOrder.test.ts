@@ -15,11 +15,12 @@ describe("methodRows", () => {
     expect(methodRows(3, 3)).toEqual(["step:0", "step:1", "step:2", POUR_ROW]);
   });
 
-  it("draws no pour row for a recipe with no method", () => {
-    // It could not move, there is nothing for it to move between, and the
-    // empty method says in words that the machine pours everything.
-    expect(methodRows(0, 0)).toEqual([]);
-    expect(methodRows(0, 4)).toEqual([]);
+  it("is the pour alone for a recipe with no method", () => {
+    // Which is the whole method: the machine pours everything and hands it
+    // over. Said as the row that is already there rather than as a sentence
+    // that has to be taken away when a step is added.
+    expect(methodRows(0, 0)).toEqual([POUR_ROW]);
+    expect(methodRows(0, 4)).toEqual([POUR_ROW]);
   });
 
   it("holds the pour inside the list it belongs to", () => {

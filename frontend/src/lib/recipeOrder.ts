@@ -23,14 +23,15 @@ export function stepRow(index: number): string {
 /**
  * The rows of a method, in the order they are drawn.
  *
- * No pour row at all when there are no steps: it cannot move, there is nothing
- * for it to move between, and the empty method already says in words that the
- * machine pours everything. It appears with the first step, which is exactly
- * when there is a choice to make about it.
+ * A recipe with no steps is one row: the pour, on its own. That is the whole
+ * method -- the machine pours everything and hands it over -- and saying it as
+ * the row that will be there when steps are added beats saying it in a
+ * sentence that has to be taken away again.
+ *
+ * It needs no case of its own. The pour goes after however many steps it is
+ * told to follow, and when there are none it goes after none.
  */
 export function methodRows(stepCount: number, stepsBeforePour: number): string[] {
-  if (stepCount === 0) return [];
-
   const at = Math.max(0, Math.min(stepCount, stepsBeforePour));
   const rows: string[] = [];
   for (let i = 0; i < stepCount; i += 1) {
