@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   applyMoves,
   buildMoves,
+  childOf,
   childrenOf,
   descendantIds,
   flatten,
@@ -221,5 +222,73 @@ describe("the writes a move produces", () => {
 
   it("refuses to move something that is not there", () => {
     expect(buildMoves(TREE, 999, 0, 0)).toEqual([]);
+  });
+});
+
+describe("childOf", () => {
+  /** A category with something said about every part of it. */
+  const whiskey = ing(1, "Whiskey", 0, {
+    brand: "House",
+    desc: "The shelf of them",
+    abv: 43,
+    character: 3,
+    type: 1,
+    external: true,
+    exclude_from_shots: true,
+    bottle_ml: 750,
+    bottle_cost: 32,
+    image_light: "/static/images/ingredients/1_light.png?v=abc",
+    image_dark: "/static/images/ingredients/1_dark.png?v=def",
+    substitute_rank: 4,
+  });
+
+  it("files the new bottle inside it", () => {
+    expect(childOf(whiskey).parent_id).toBe(1);
+  });
+
+  it("brings down everything about the liquid", () => {
+    // All of it retyped by hand before, for every bottle, when the tree knew.
+    expect(childOf(whiskey)).toMatchObject({
+      abv: 43,
+      character: 3,
+      type: 1,
+      external: true,
+      exclude_from_shots: true,
+      bottle_ml: 750,
+      bottle_cost: 32,
+    });
+  });
+
+  it("leaves the names blank", () => {
+    // A bottle is a different bottle. Inheriting "Whiskey" would only mean
+    // clearing it first.
+    expect(childOf(whiskey)).toMatchObject({
+      name: "",
+      name_pattern: "",
+      brand: "",
+      desc: "",
+    });
+  });
+
+  it("does not take the category's pictures", () => {
+    // Not about labels: a stored picture's address is built from the row id,
+    // so two rows holding one address share one file on disk -- and removing
+    // either picture would delete the other's.
+    expect(childOf(whiskey)).toMatchObject({ image_light: "", image_dark: "" });
+  });
+
+  it("goes on the end of its siblings, and may stand in for them", () => {
+    // Rank is about the order of the children, not about the parent.
+    expect(childOf(whiskey)).toMatchObject({ substitute_rank: 0, can_substitute: true });
+  });
+
+  it("carries nothing at all from a category nobody has described", () => {
+    const bare = ing(2, "Odds and ends", 0, {
+      abv: 0,
+      character: 0,
+      type: 0,
+    });
+
+    expect(childOf(bare)).toMatchObject({ abv: 0, character: 0, type: 0, external: false });
   });
 });

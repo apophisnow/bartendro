@@ -24,6 +24,65 @@ export const ROOT = 0;
 /** One step of nesting, in pixels. Also the width of one notch of drag. */
 export const INDENT = 24;
 
+/** An ingredient with nothing said about it yet, as the editor starts one. */
+export const EMPTY_INGREDIENT: Partial<Ingredient> = {
+  image_light: "",
+  image_dark: "",
+  name: "",
+  name_pattern: "",
+  brand: "",
+  desc: "",
+  abv: 0,
+  character: 0,
+  type: 0,
+  external: false,
+  bottle_ml: 0,
+  bottle_cost: 0,
+  parent_id: 0,
+  can_substitute: true,
+  substitute_rank: 0,
+  exclude_from_shots: false,
+};
+
+/**
+ * A new bottle filed under a category, seeded from it.
+ *
+ * Everything about the liquid comes down: a bourbon filed under Whiskey is a
+ * spirit at roughly whiskey strength, of the same kind, tasting of the same
+ * thing, poured the same way, in the same size of bottle at about the same
+ * price. Retyping all of that for every bottle is work the tree already knows
+ * the answer to, and every one of them sits in the form ready to be changed.
+ *
+ * What does not come down:
+ *
+ * - **The names.** A bottle is a different bottle, and inheriting "Whiskey"
+ *   as a starting point would mean the first thing anybody does is clear it.
+ * - **The pictures.** Not a judgement about labels: a stored picture's address
+ *   is built from the row id, so two rows holding one address are two rows
+ *   sharing one file, and removing either picture deletes the other's.
+ * - **Its place among its siblings.** `substitute_rank` is about the order of
+ *   the children, not about the parent, and a new one goes on the end.
+ */
+export function childOf(parent: Ingredient): Partial<Ingredient> {
+  return {
+    ...EMPTY_INGREDIENT,
+    parent_id: parent.id,
+    abv: parent.abv ?? 0,
+    character: parent.character ?? 0,
+    type: parent.type ?? 0,
+    external: Boolean(parent.external),
+    // A category kept off the shots list is kept off it for a reason that is
+    // just as true of the bottles inside it -- the liqueur that belongs in a
+    // drink and nowhere near a glass on its own.
+    exclude_from_shots: Boolean(parent.exclude_from_shots),
+    // The figures, not the date beside them: the server stamps that when a
+    // price is set, so this bottle gets priced today rather than claiming the
+    // category's paperwork.
+    bottle_ml: parent.bottle_ml ?? 0,
+    bottle_cost: parent.bottle_cost ?? 0,
+  };
+}
+
 export interface FlatNode {
   id: number;
   item: Ingredient;

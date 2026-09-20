@@ -31,10 +31,12 @@ import {
   removeIngredientImage,
 } from "@/api";
 import {
+  EMPTY_INGREDIENT,
   INDENT,
   ROOT,
   applyMoves,
   buildMoves,
+  childOf,
   childrenOf,
   descendantIds,
   flatten,
@@ -66,24 +68,6 @@ import { cn } from "@/lib/utils";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 
 const COLLAPSED_KEY = "barbot.ingredientTree.collapsed";
-
-const EMPTY_INGREDIENT: Partial<Ingredient> = {
-  image_light: "",
-  image_dark: "",
-  name: "",
-  name_pattern: "",
-  brand: "",
-  desc: "",
-  abv: 0,
-  character: 0,
-  external: false,
-  bottle_ml: 0,
-  bottle_cost: 0,
-  parent_id: 0,
-  can_substitute: true,
-  substitute_rank: 0,
-  exclude_from_shots: false,
-};
 
 /** Collapse state is a convenience, so a browser that refuses storage is fine. */
 function readCollapsed(): Set<number> {
@@ -279,17 +263,9 @@ export default function IngredientsPage() {
       next.delete(parent.id);
       return next;
     });
-    // Seeded from the category it is going into: a bourbon filed under Whiskey
-    // is a spirit at roughly whiskey strength, and retyping that for every
-    // bottle is work the tree already knows the answer to. Both are only
-    // starting points and sit in the form ready to be changed.
-    setEditing({
-      ...EMPTY_INGREDIENT,
-      parent_id: parent.id,
-      abv: parent.abv ?? 0,
-      character: parent.character ?? 0,
-      external: Boolean(parent.external),
-    });
+    // Seeded from the category it is going into -- see `childOf` for what
+    // comes down and what deliberately does not.
+    setEditing(childOf(parent));
   };
 
   // Recomputed from the tree, so applying some of them and re-opening offers
