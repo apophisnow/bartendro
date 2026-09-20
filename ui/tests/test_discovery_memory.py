@@ -84,16 +84,28 @@ def drv(monkeypatch, tmp_path):
     monkeypatch.setattr(d, "led_idle", lambda: True)
     monkeypatch.setattr(d, "_send_packet8", lambda *a, **k: True)
 
-    # Which pumps answer a ping, by port. Every remembered pump answers unless
-    # a test says otherwise.
+    # Which pumps are really there, by port. Every remembered pump answers
+    # unless a test says otherwise.
+    #
+    # Stubbed at `answers` and not at `ping`, because a ping cannot tell the
+    # difference: it is acked by a single 0x00 and an empty port reads as
+    # zeros, so it says yes to everybody. `answers` makes the pump produce a
+    # packet. Anything here that stubs the weaker one is testing a check the
+    # machine no longer makes -- see test_pump_presence.py.
     d.answering = None
     d.pinged = []
 
-    def ping(port):
+    def answers(port):
         d.pinged.append(port)
         return d.answering is None or port in d.answering
 
-    d.ping = ping
+    d.answers = answers
+
+    def refuse(port):
+        raise AssertionError(
+            "discovery asked ping whether pump %d is there; it proves nothing" % port)
+
+    d.ping = refuse
     return d
 
 
@@ -246,7 +258,7 @@ def test_the_map_grows_to_include_the_pump_that_was_plugged_back_in(drv, monkeyp
     assert fresh.found() == 4
 
 
-def test_a_dropped_ping_does_not_write_off_a_working_pump(drv):
+def test_a_dropped_answer_does_not_write_off_a_working_pump(drv):
     """One lost packet on a noisy line used to cost a pump for the session."""
     _found(drv, [0, 1])
     drv.open()
@@ -260,7 +272,7 @@ def test_a_dropped_ping_does_not_write_off_a_working_pump(drv):
             return answered["0"] > 1      # misses once, then answers
         return True
 
-    drv.ping = flaky
+    drv.answers = flaky
     _found(drv, [])
     drv.reset()
 

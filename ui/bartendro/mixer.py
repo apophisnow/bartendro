@@ -133,9 +133,17 @@ class Mixer(object):
         r = Recipe()
         r.data = {dispenser.ingredient.id: ml}
         r.ingredient = dispenser.ingredient
-        self.recipe = r
 
+        # Published to the state machine only once this thread has the lock.
+        #
+        # `self.recipe` is one slot on a mixer the whole machine shares, so
+        # assigning it before the lock let a pour that was refused overwrite
+        # the recipe of the pour that refused it -- which then finished by
+        # reading a Drink belonging to a request that had already returned,
+        # whose session had gone with it. What the bar saw was a drink poured
+        # correctly and reported as a 500, and never written to the pour log.
         with BartendroLock(app.globals):
+            self.recipe = r
             self.do_event(fsm.EVENT_MAKE_SHOT)
         return r.served_by
 
@@ -144,9 +152,9 @@ class Mixer(object):
         r.data = {dispenser.ingredient.id: ml}
         r.ingredient = dispenser.ingredient
         r.dispenser = dispenser
-        self.recipe = r
 
         with BartendroLock(app.globals):
+            self.recipe = r
             self.do_event(fsm.EVENT_TEST_DISPENSE)
         return r.served_by
 
@@ -154,7 +162,6 @@ class Mixer(object):
         r = Recipe()
         r.data = recipe
         r.drink = drink
-        self.recipe = r
 
         # `drink` is for the record of what was poured -- the log line, and
         # the name in it. Writing the Pour is the caller's job: it knows
@@ -167,7 +174,11 @@ class Mixer(object):
         # served each ingredient, which only the mixer can say, and which the
         # caller cannot work out afterwards because the choice depended on
         # levels read inside the lock.
+        #
+        # `self.recipe` is assigned inside the lock: see dispense_shot above
+        # for what setting it outside cost.
         with BartendroLock(app.globals):
+            self.recipe = r
             self.do_event(fsm.EVENT_MAKE_DRINK)
         return r.served_by
 

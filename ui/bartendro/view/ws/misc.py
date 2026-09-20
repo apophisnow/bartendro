@@ -43,15 +43,22 @@ def ws_reset():
 @staff_required
 @api.validate(resp=Spec(HTTP_200=Outcome))
 def ws_test_chain():
-    """Ping every pump that should be there, and say which one did not answer."""
+    """Ask every pump that should be there to say something, and report the first that will not.
+
+    Asked rather than pinged, and the difference is the whole worth of this
+    button: a ping is answered by one byte, the byte meaning yes is 0x00, and
+    an empty port reads as zeros. So this used to pass on a machine with
+    nothing plugged into it at all -- which is the one occasion somebody
+    presses it. See `RouterDriver.answers`.
+    """
     driver = app.driver
     for disp in range(driver.count()):
         # A position nothing is plugged into has nothing to answer with.
         if not driver.has_dispenser(disp):
             continue
-        if not driver.ping(disp):
-            log.error("Dispenser %d failed ping" % (disp + 1))
-            return Outcome(ok=False, message="Dispenser %d failed ping." % (disp + 1))
+        if not driver.answers(disp):
+            log.error("Dispenser %d would not answer" % (disp + 1))
+            return Outcome(ok=False, message="Dispenser %d did not answer." % (disp + 1))
 
     return Outcome(ok=True)
 

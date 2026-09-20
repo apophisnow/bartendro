@@ -4,7 +4,7 @@ import logging
 import os
 import threading
 from contextlib import contextmanager
-from time import sleep, time
+from time import monotonic, sleep, time
 import serial
 from struct import pack, unpack
 from . import pack7
@@ -16,6 +16,33 @@ DISPENSER_DEFAULT_VERSION_SOFTWARE_ONLY = 3
 
 BAUD_RATE = 9600
 DEFAULT_TIMEOUT = 2  # in seconds
+
+#: How long to hunt for a packet header before giving up, in seconds.
+#:
+#: The port's own timeout is what ends the search in `_receive_packet`: it
+#: reads a byte at a time looking for two 0xFF in a row, and stops when a read
+#: comes back empty. That bounds it only while the line goes quiet. A bus with
+#: a second writer on it never does -- every read returns a byte, none of them
+#: the header it is waiting for -- and the loop then runs until the machine is
+#: restarted, holding the bus lock the whole time.
+#:
+#: Generous against DEFAULT_TIMEOUT, because this is the backstop and not the
+#: everyday path: an ordinary silent line still answers in one read.
+HEADER_DEADLINE = 5
+
+#: How many bytes to scan for a packet header before giving up.
+#:
+#: The deadline above is the backstop against a line that never goes quiet.
+#: This is the everyday bound, and it is the one that matters for how long a
+#: machine takes to start: an empty port reads as zeros rather than as
+#: silence, so looking for a pump there scans until something stops it. Five
+#: seconds of that, three times, for each of fourteen empty ports is three
+#: minutes of staring at a blank screen.
+#:
+#: A packet is twelve bytes and a reply follows its question immediately, so
+#: anything this far behind it is not coming. At 9600 baud this is about a
+#: quarter of a second.
+MAX_HEADER_SCAN = 256
 
 # How long to wait after pulsing the reset line before asking who is there.
 # The boards have to be handed addresses down the chain first, and a restart
@@ -484,7 +511,7 @@ class RouterDriver(object):
             pump_id = self.dispenser_ids[port]
             if pump_id < 0:
                 continue
-            if any(self.ping(port) for _ in range(ADOPT_PING_TRIES)):
+            if any(self.answers(port) for _ in range(ADOPT_PING_TRIES)):
                 continue
             log.warning("Dispenser %d answered the probe with id %02X but will not "
                         "answer to it. Treating that reading as noise.",
@@ -570,7 +597,7 @@ class RouterDriver(object):
             # Asked more than once. A running motor makes the line noisy
             # enough to lose a packet, and one dropped ping used to write a
             # working pump out of the machine for the rest of the session.
-            if any(self.ping(port) for _ in range(ADOPT_PING_TRIES)):
+            if any(self.answers(port) for _ in range(ADOPT_PING_TRIES)):
                 self.num_found += 1
                 self.num_dispensers = max(self.num_dispensers, port + 1)
                 self._log_startup("  dispenser %d answered to its remembered id %02X\n"
@@ -618,6 +645,42 @@ class RouterDriver(object):
         if self.software_only:
             return True
         return self._send_packet32(dispenser, PACKET_PING, 0)
+
+    def answers(self, dispenser):
+        """Whether a pump is really at this position, proved by what it says.
+
+        `ping` cannot prove it, and this is the whole reason this exists. A
+        ping is answered by a single byte, and the byte meaning yes is
+        PACKET_ACK_OK, which is 0x00. A port with nothing behind it does not
+        go silent -- it reads as zeros -- so an empty position answers every
+        ping it is ever given, perfectly, forever.
+
+        That is how a machine with a handful of pumps in it reported fifteen,
+        every one of them OK, and put drinks on the menu it had no way to
+        pour. The startup log said so plainly if you knew to look: all fifteen
+        ports answered the discovery probe with `id 0`, which `_discover`
+        ignores by name, and then all fourteen remembered pumps "answered"
+        their ping.
+
+        Asking for the version instead makes the pump produce something. The
+        reply is a whole packet: hunted for behind two 0xFF bytes, carrying its
+        own contents, checked against a CRC over them. A line reading zeros
+        cannot counterfeit one, because zeros never make the header. A pump
+        that is there answers -- that is what tells the machine which firmware
+        it is talking to at startup.
+
+        The port's timeout is put back afterwards. The callers set a short one
+        to keep fifteen absent pumps from costing a timeout each, and
+        `ask_dispenser_version` ends by restoring the default rather than what
+        it found.
+        """
+        if self.software_only:
+            return True
+        was = self.ser.timeout
+        try:
+            return self.ask_dispenser_version(dispenser) >= 0
+        finally:
+            self.set_timeout(was)
 
     def start(self, dispenser):
         if self.software_only:
@@ -1197,8 +1260,21 @@ class RouterDriver(object):
             return True
 
         header = 0
+        scanned = 0
+        give_up_at = monotonic() + HEADER_DEADLINE
         while True:
+            # Traffic, but never the header. Timeout rather than an error of
+            # its own, because every caller already handles this one and a new
+            # failure mode would reach them as an exception out of a pour.
+            if scanned >= MAX_HEADER_SCAN or monotonic() > give_up_at:
+                if not quiet:
+                    log.error("receive packet: %d bytes and no header. Either "
+                              "something else is talking on the bus or nothing "
+                              "is there.", scanned)
+                return (PACKET_ACK_TIMEOUT, "")
+
             ch = self.ser.read(1)
+            scanned += 1
             if len(ch) < 1:
                 if not quiet:
                     log.error("receive packet: response timeout")

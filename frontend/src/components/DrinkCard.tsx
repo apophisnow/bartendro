@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import type { Drink, DrinkIngredient } from "@/types";
 import { useTheme } from "@/context/ThemeContext";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
@@ -184,11 +184,32 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
     return () => clearInterval(interval);
   }, [pourState.phase]);
 
+  // What to pour, held where changing it cannot start a second pour.
+  //
+  // These three were in the dependency array of the effect below, and every
+  // one of them is a fresh value on each render of the page above: `onPour` is
+  // an arrow function declared in HomePage's body, and `plan` and `drink` move
+  // with the menu. The menu reloads whenever the change feed says anything --
+  // every few seconds in a working bar, and after every pour.
+  //
+  // So the effect re-ran while it was still running, and each run sent another
+  // pour. One press produced a burst of them, the first took the machine's
+  // lock and the rest came back "Bartendro is busy" over a drink that was at
+  // that moment pouring. The guest is told their drink failed while watching
+  // it being made.
+  const latest = useRef({ onPour, drink, plan });
+  useEffect(() => {
+    latest.current = { onPour, drink, plan };
+  }, [onPour, drink, plan]);
+
   useEffect(() => {
     if (pourState.phase !== "pouring") return;
     let cancelled = false;
     (async () => {
-      await onPour(drink, plan.pours, plan.byHand);
+      // Read when the pour starts, so a menu that reloads underneath it
+      // changes nothing about the drink already on its way.
+      const { onPour: pour, drink: pouring, plan: asPlanned } = latest.current;
+      await pour(pouring, asPlanned.pours, asPlanned.byHand);
       if (cancelled) return;
       // Straight back to ready. This used to stop on a "Done" the guest had to
       // press, which was how the card said there was still something to do --
@@ -200,7 +221,7 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
     return () => {
       cancelled = true;
     };
-  }, [pourState.phase, drink, plan, onPour, defaultDelay]);
+  }, [pourState.phase, defaultDelay]);
 
   const startPour = () => {
     if (!drink.available || nothingToPour) return;
