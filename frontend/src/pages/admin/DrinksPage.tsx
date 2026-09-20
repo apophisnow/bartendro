@@ -651,323 +651,309 @@ export default function DrinksPage() {
               </CardContent>
             </Card>
 
+            {/* What is in it and how it is made, in one card.
+                
+                They were two, and the seam between them was doing real work:
+                an ingredient had to say which step it belonged to through a
+                dropdown, because there was no way to put it next to one. The
+                list is the answer -- everything above the pour marker happens
+                before the pumps run, everything below happens after, and an
+                ingredient is simply poured when the marker says so. */}
             <Card>
               <CardHeader className="space-y-0">
-                <CardTitle className="text-base">Ingredients</CardTitle>
+                <CardTitle className="text-base">Recipe</CardTitle>
               </CardHeader>
-              <CardContent className="space-y-3">
-                {draft.ingredients.map((line, index) => {
-                  // Never going through a pump whatever the line says: the
-                  // mixer skips these outright.
-                  const external = Boolean(
-                    catalogue.find((i) => i.id === line.ingredient_id)?.external
-                  );
-                  const pumpable = !external && !NON_DISPENSABLE_UNITS.includes(line.unit);
-                  return (
-                    <div key={index} className="bg-card space-y-3 rounded-md border p-3">
-                      <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:grid-cols-[minmax(0,1fr)_84px_100px_auto]">
-                        <Combobox
-                          items={ingredientNames}
-                          value={nameById.get(line.ingredient_id) ?? ""}
-                          onValueChange={(name: string | null) => {
-                            const match = catalogue.find((i) => i.name === name);
-                            const wasExternal = external;
-                            const isExternal = Boolean(match?.external);
-                            patchLine(index, {
-                              ingredient_id: match?.id ?? 0,
-                              // Only touched when the answer changes, so a line
-                              // deliberately marked by hand stays that way.
-                              ...(isExternal
-                                ? { manual: true }
-                                : wasExternal
-                                  ? { manual: false }
-                                  : {}),
-                            });
-                          }}
-                        >
-                          <ComboboxInput
-                            placeholder="Choose an ingredient"
-                            aria-label={`Ingredient ${index + 1}`}
-                          />
-                          <ComboboxContent>
-                            <ComboboxEmpty>No ingredient found.</ComboboxEmpty>
-                            <ComboboxList>
-                              {(name: string) => {
-                                const item = catalogue.find((i) => i.name === name);
-                                const where = item ? pathOf(catalogue, item.id) : [];
-                                return (
-                                  <ComboboxItem key={name} value={name}>
-                                    <span className="flex w-full items-baseline justify-between gap-3">
-                                      <span
-                                        className={
-                                          item && childrenOf(catalogue, item.id).length > 0
-                                            ? "font-medium"
-                                            : undefined
-                                        }
-                                      >
-                                        {name}
-                                      </span>
-                                      {where.length > 0 && (
-                                        <span className="truncate text-xs text-muted-foreground">
-                                          {where.map((n) => n.name).join(" / ")}
-                                        </span>
-                                      )}
-                                    </span>
-                                  </ComboboxItem>
-                                );
-                              }}
-                            </ComboboxList>
-                          </ComboboxContent>
-                        </Combobox>
-
-                        <Input
-                          type="number"
-                          min={0}
-                          step={0.25}
-                          value={line.value}
-                          aria-label={`Amount for ingredient ${index + 1}`}
-                          onChange={(e) => patchLine(index, { value: Number(e.target.value) })}
-                        />
-
-                        <Select
-                          value={line.unit}
-                          onValueChange={(v: string | null) =>
-                            patchLine(index, { unit: (v as UnitName) ?? "parts" })
-                          }
-                        >
-                          <SelectTrigger aria-label={`Unit for ingredient ${index + 1}`}>
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {UNIT_NAMES.map((u) => (
-                              <SelectItem key={u} value={u}>
-                                {u}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label={`Remove ingredient ${index + 1}`}
-                          onClick={() =>
-                            patch({
-                              ingredients: draft.ingredients.filter((_, i) => i !== index),
-                            })
-                          }
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </div>
-
-                      {(() => {
-                        const hint = lineHint(line.ingredient_id);
-                        if (!hint) return null;
-                        return (
-                          <div className="space-y-1 text-xs text-muted-foreground">
-                            {hint.accepts.length > 0 && <p>Any of: {hint.accepts.join(", ")}</p>}
-                            {pumpable && hint.madeFrom && hint.madeFrom.length > 0 && (
-                              <p>
-                                Made from{" "}
-                                <span className="text-foreground">{hint.madeFrom.join(", ")}</span>
-                              </p>
-                            )}
-                            {pumpable && !hint.madeFrom && (
-                              <p>
-                                {hint.pours ? (
-                                  <>
-                                    Pours <span className="text-foreground">{hint.pours.name}</span>
-                                    {hint.pours.id !== line.ingredient_id && " right now"}
-                                  </>
-                                ) : (
-                                  "Nothing loaded can make this"
-                                )}
-                              </p>
-                            )}
-                            {hint.broaden && (
-                              <p>
-                                Sits under {hint.broaden.name}.{" "}
-                                <button
-                                  type="button"
-                                  className="underline underline-offset-2 hover:text-foreground"
-                                  onClick={() =>
-                                    patchLine(index, { ingredient_id: hint.broaden!.id })
-                                  }
-                                >
-                                  Use {hint.broaden.name} instead
-                                </button>{" "}
-                                to accept any of them.
-                              </p>
-                            )}
-                          </div>
-                        );
-                      })()}
-
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-                        {draft.steps.length > 0 && (
-                          <label className="flex items-center gap-2">
-                            <span className="text-muted-foreground">Step</span>
-                            <Select
-                              value={line.step === null ? "none" : String(line.step)}
-                              onValueChange={(v: string | null) =>
-                                patchLine(index, {
-                                  step: v === "none" || v === null ? null : Number(v),
-                                })
-                              }
-                            >
-                              <SelectTrigger className="h-8 w-[200px]">
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="none">Unassigned</SelectItem>
-                                {draft.steps.map((s, i) => (
-                                  <SelectItem key={i} value={String(i)}>
-                                    {i + 1}. {s.text.slice(0, 26) || "(empty)"}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                          </label>
-                        )}
-
-                        {external ? (
-                          <Badge variant="secondary">External — added by hand</Badge>
-                        ) : pumpable ? (
-                          <label className="flex items-center gap-2">
-                            <Switch
-                              checked={line.manual}
-                              onCheckedChange={(v) => patchLine(index, { manual: v })}
+              <CardContent className="space-y-6">
+                <section className="space-y-3">
+                  <h3 className="text-sm font-medium text-muted-foreground">Ingredients</h3>
+                  {draft.ingredients.map((line, index) => {
+                    // Never going through a pump whatever the line says: the
+                    // mixer skips these outright.
+                    const external = Boolean(
+                      catalogue.find((i) => i.id === line.ingredient_id)?.external
+                    );
+                    const pumpable = !external && !NON_DISPENSABLE_UNITS.includes(line.unit);
+                    return (
+                      <div key={index} className="bg-card space-y-3 rounded-md border p-3">
+                        <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:grid-cols-[minmax(0,1fr)_84px_100px_auto]">
+                          <Combobox
+                            items={ingredientNames}
+                            value={nameById.get(line.ingredient_id) ?? ""}
+                            onValueChange={(name: string | null) => {
+                              const match = catalogue.find((i) => i.name === name);
+                              const wasExternal = external;
+                              const isExternal = Boolean(match?.external);
+                              patchLine(index, {
+                                ingredient_id: match?.id ?? 0,
+                                // Only touched when the answer changes, so a line
+                                // deliberately marked by hand stays that way.
+                                ...(isExternal
+                                  ? { manual: true }
+                                  : wasExternal
+                                    ? { manual: false }
+                                    : {}),
+                              });
+                            }}
+                          >
+                            <ComboboxInput
+                              placeholder="Choose an ingredient"
+                              aria-label={`Ingredient ${index + 1}`}
                             />
-                            <span className="text-muted-foreground">Add by hand</span>
-                          </label>
-                        ) : (
-                          <Badge variant="secondary">
-                            {line.unit === "pcs" ? "Garnish" : "Below the pump's range"} — added by
-                            hand
-                          </Badge>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
+                            <ComboboxContent>
+                              <ComboboxEmpty>No ingredient found.</ComboboxEmpty>
+                              <ComboboxList>
+                                {(name: string) => {
+                                  const item = catalogue.find((i) => i.name === name);
+                                  const where = item ? pathOf(catalogue, item.id) : [];
+                                  return (
+                                    <ComboboxItem key={name} value={name}>
+                                      <span className="flex w-full items-baseline justify-between gap-3">
+                                        <span
+                                          className={
+                                            item && childrenOf(catalogue, item.id).length > 0
+                                              ? "font-medium"
+                                              : undefined
+                                          }
+                                        >
+                                          {name}
+                                        </span>
+                                        {where.length > 0 && (
+                                          <span className="truncate text-xs text-muted-foreground">
+                                            {where.map((n) => n.name).join(" / ")}
+                                          </span>
+                                        )}
+                                      </span>
+                                    </ComboboxItem>
+                                  );
+                                }}
+                              </ComboboxList>
+                            </ComboboxContent>
+                          </Combobox>
 
-                {/* At the end of the list, where the next one goes. A button
+                          <Input
+                            type="number"
+                            min={0}
+                            step={0.25}
+                            value={line.value}
+                            aria-label={`Amount for ingredient ${index + 1}`}
+                            onChange={(e) => patchLine(index, { value: Number(e.target.value) })}
+                          />
+
+                          <Select
+                            value={line.unit}
+                            onValueChange={(v: string | null) =>
+                              patchLine(index, { unit: (v as UnitName) ?? "parts" })
+                            }
+                          >
+                            <SelectTrigger aria-label={`Unit for ingredient ${index + 1}`}>
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {UNIT_NAMES.map((u) => (
+                                <SelectItem key={u} value={u}>
+                                  {u}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Remove ingredient ${index + 1}`}
+                            onClick={() =>
+                              patch({
+                                ingredients: draft.ingredients.filter((_, i) => i !== index),
+                              })
+                            }
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
+
+                        {(() => {
+                          const hint = lineHint(line.ingredient_id);
+                          if (!hint) return null;
+                          return (
+                            <div className="space-y-1 text-xs text-muted-foreground">
+                              {hint.accepts.length > 0 && <p>Any of: {hint.accepts.join(", ")}</p>}
+                              {pumpable && hint.madeFrom && hint.madeFrom.length > 0 && (
+                                <p>
+                                  Made from{" "}
+                                  <span className="text-foreground">
+                                    {hint.madeFrom.join(", ")}
+                                  </span>
+                                </p>
+                              )}
+                              {pumpable && !hint.madeFrom && (
+                                <p>
+                                  {hint.pours ? (
+                                    <>
+                                      Pours{" "}
+                                      <span className="text-foreground">{hint.pours.name}</span>
+                                      {hint.pours.id !== line.ingredient_id && " right now"}
+                                    </>
+                                  ) : (
+                                    "Nothing loaded can make this"
+                                  )}
+                                </p>
+                              )}
+                              {hint.broaden && (
+                                <p>
+                                  Sits under {hint.broaden.name}.{" "}
+                                  <button
+                                    type="button"
+                                    className="underline underline-offset-2 hover:text-foreground"
+                                    onClick={() =>
+                                      patchLine(index, { ingredient_id: hint.broaden!.id })
+                                    }
+                                  >
+                                    Use {hint.broaden.name} instead
+                                  </button>{" "}
+                                  to accept any of them.
+                                </p>
+                              )}
+                            </div>
+                          );
+                        })()}
+
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+                          {external ? (
+                            <Badge variant="secondary">External — added by hand</Badge>
+                          ) : pumpable ? (
+                            <label className="flex items-center gap-2">
+                              <Switch
+                                checked={line.manual}
+                                onCheckedChange={(v) => patchLine(index, { manual: v })}
+                              />
+                              <span className="text-muted-foreground">Add by hand</span>
+                            </label>
+                          ) : (
+                            <Badge variant="secondary">
+                              {line.unit === "pcs" ? "Garnish" : "Below the pump's range"} — added
+                              by hand
+                            </Badge>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  {/* At the end of the list, where the next one goes. A button
                     in the header adds rows out of sight once a recipe is more
                     than a few lines long. */}
-                <button
-                  type="button"
-                  onClick={() => patch({ ingredients: [...draft.ingredients, newLine()] })}
-                  className="bg-card flex w-full items-center justify-center gap-1.5 rounded-md border border-dashed py-3 text-sm text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
-                >
-                  <Plus className="h-4 w-4" />
-                  {draft.ingredients.length === 0
-                    ? "Add the first ingredient"
-                    : "Add an ingredient"}
-                </button>
-              </CardContent>
-            </Card>
+                  <button
+                    type="button"
+                    onClick={() => patch({ ingredients: [...draft.ingredients, newLine()] })}
+                    className="bg-card flex w-full items-center justify-center gap-1.5 rounded-md border border-dashed py-3 text-sm text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+                  >
+                    <Plus className="h-4 w-4" />
+                    {draft.ingredients.length === 0
+                      ? "Add the first ingredient"
+                      : "Add an ingredient"}
+                  </button>
+                </section>
 
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0">
-                <CardTitle className="text-base">Method</CardTitle>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => patch({ steps: [...draft.steps, { text: "" }] })}
-                >
-                  <Plus className="mr-1 h-3.5 w-3.5" />
-                  Add step
-                </Button>
-              </CardHeader>
-              <CardContent className="space-y-2">
-                {draft.steps.length === 0 && (
-                  <p className="py-4 text-center text-sm text-muted-foreground">
-                    No method. The bot pours everything and hands it over.
-                  </p>
-                )}
-                {draft.steps.map((step, index) => (
-                  <Fragment key={index}>
-                    {index === draft.steps_before_pour && (
-                      <PourMarker
-                        at={draft.steps_before_pour}
-                        total={draft.steps.length}
-                        onMove={movePour}
-                      />
-                    )}
-                    <div className="flex items-start gap-2">
-                      <span className="mt-2 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium">
-                        {index + 1}
-                      </span>
-                      <Textarea
-                        rows={2}
-                        value={step.text}
-                        aria-label={`Step ${index + 1}`}
-                        placeholder="Stir well until the cocktail is chilled."
-                        onChange={(e) =>
-                          patch({
-                            steps: draft.steps.map((s, i) =>
-                              i === index ? { text: e.target.value } : s
-                            ),
-                          })
-                        }
-                      />
-                      <div className="flex shrink-0 flex-col">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-7 w-7"
-                          aria-label={`Move step ${index + 1} up`}
-                          disabled={index === 0}
-                          onClick={() => moveStep(index, -1)}
-                        >
-                          <ArrowUp className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-7 w-7"
-                          aria-label={`Move step ${index + 1} down`}
-                          disabled={index === draft.steps.length - 1}
-                          onClick={() => moveStep(index, 1)}
-                        >
-                          <ArrowDown className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-7 w-7"
-                          aria-label={`Remove step ${index + 1}`}
-                          onClick={() => removeStep(index)}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
+                <section className="space-y-2">
+                  <div className="flex flex-row items-center justify-between">
+                    <h3 className="text-sm font-medium text-muted-foreground">Method</h3>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => patch({ steps: [...draft.steps, { text: "" }] })}
+                    >
+                      <Plus className="mr-1 h-3.5 w-3.5" />
+                      Add step
+                    </Button>
+                  </div>
+                  {draft.steps.length === 0 && (
+                    <p className="py-4 text-center text-sm text-muted-foreground">
+                      No method. The bot pours everything and hands it over.
+                    </p>
+                  )}
+                  {draft.steps.map((step, index) => (
+                    <Fragment key={index}>
+                      {index === draft.steps_before_pour && (
+                        <PourMarker
+                          at={draft.steps_before_pour}
+                          total={draft.steps.length}
+                          onMove={movePour}
+                        />
+                      )}
+                      <div className="flex items-start gap-2">
+                        <span className="mt-2 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium">
+                          {index + 1}
+                        </span>
+                        <Textarea
+                          rows={2}
+                          value={step.text}
+                          aria-label={`Step ${index + 1}`}
+                          placeholder="Stir well until the cocktail is chilled."
+                          onChange={(e) =>
+                            patch({
+                              steps: draft.steps.map((s, i) =>
+                                i === index ? { text: e.target.value } : s
+                              ),
+                            })
+                          }
+                        />
+                        <div className="flex shrink-0 flex-col">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7"
+                            aria-label={`Move step ${index + 1} up`}
+                            disabled={index === 0}
+                            onClick={() => moveStep(index, -1)}
+                          >
+                            <ArrowUp className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7"
+                            aria-label={`Move step ${index + 1} down`}
+                            disabled={index === draft.steps.length - 1}
+                            onClick={() => moveStep(index, 1)}
+                          >
+                            <ArrowDown className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7"
+                            aria-label={`Remove step ${index + 1}`}
+                            onClick={() => removeStep(index)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
                       </div>
-                    </div>
-                  </Fragment>
-                ))}
-                {/* The pour comes last when nothing follows it: a drink built
+                    </Fragment>
+                  ))}
+                  {/* The pour comes last when nothing follows it: a drink built
                     in the glass, where the whole method is setting up. */}
-                {draft.steps.length > 0 && draft.steps_before_pour >= draft.steps.length && (
-                  <PourMarker
-                    at={draft.steps_before_pour}
-                    total={draft.steps.length}
-                    onMove={movePour}
-                  />
-                )}
+                  {draft.steps.length > 0 && draft.steps_before_pour >= draft.steps.length && (
+                    <PourMarker
+                      at={draft.steps_before_pour}
+                      total={draft.steps.length}
+                      onMove={movePour}
+                    />
+                  )}
 
-                {/* Shown, not stored. The recipe's garnishes already say this,
+                  {/* Shown, not stored. The recipe's garnishes already say this,
                     and a step written out here would go stale the moment one of
                     them changed. Write a garnish step by hand and this makes
                     way for it. */}
-                {draftGarnish && (
-                  <p className="bg-card rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
-                    <span className="font-medium">{draftGarnish}</span>
-                    <span className="block pt-0.5 text-xs">
-                      Added automatically from the garnishes above.
-                    </span>
-                  </p>
-                )}
+                  {draftGarnish && (
+                    <p className="bg-card rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
+                      <span className="font-medium">{draftGarnish}</span>
+                      <span className="block pt-0.5 text-xs">
+                        Added automatically from the garnishes above.
+                      </span>
+                    </p>
+                  )}
+                </section>
               </CardContent>
             </Card>
 
