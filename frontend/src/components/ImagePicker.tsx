@@ -4,10 +4,10 @@ import { Sun, Moon, Upload, Trash2, Link2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import ImageCropper from "@/components/ImageCropper";
 import { originalImage } from "@/api";
-
-type Mode = "light" | "dark";
+import { sharedPicture, soleMode, type Mode } from "@/lib/pictures";
 
 interface Props {
   /** Blank until the row has been saved and has an id to attach a file to. */
@@ -23,15 +23,21 @@ interface Props {
 }
 
 /**
- * Two pictures, one per theme.
+ * One picture, or one per theme.
  *
- * A bottle shot cut out on white vanishes against a dark card, so each row can
- * carry a variant for each theme. Neither is required -- whichever exists is
- * used in both themes when its counterpart is missing.
+ * A bottle shot cut out on white vanishes against a dark card, so a row can
+ * carry a variant for each theme. A cut-out on nothing does not: it reads on
+ * either card, and asking for it twice is asking somebody to upload the same
+ * file to two boxes -- which is what the switch is for.
  *
- * Each is shown and nothing else: the picture is the button, and replacing it,
- * fetching one from the web, moving it in its frame and throwing it away all
- * happen in the dialog it opens.
+ * It settles nothing on the machine. One picture in one slot has always been
+ * drawn in both themes (`themedImage` falls back to whichever exists), so the
+ * switch says what is already true rather than storing a third fact that could
+ * disagree with the two.
+ *
+ * Each box shows its picture and nothing else: the picture is the button, and
+ * replacing it, fetching one from the web, moving it in its frame and throwing
+ * it away all happen in the dialog it opens.
  */
 export default function ImagePicker({
   disabled,
@@ -42,26 +48,88 @@ export default function ImagePicker({
   onRemove,
   onChange,
 }: Props) {
+  const shared = sharedPicture(light, dark);
+  const [one, setOne] = useState(shared);
+  // Follow the row rather than the press: opening another drink, or adding a
+  // second picture, decides this again. A press between those is left alone,
+  // which is what makes "off" mean "I am about to add the other one".
+  const [stored, setStored] = useState(shared);
+  if (stored !== shared) {
+    setStored(shared);
+    setOne(shared);
+  }
+
+  const [busy, setBusy] = useState(false);
+  const only = soleMode(light, dark);
+
+  // Turning it on throws the other picture away, because the switch has to be
+  // true the moment it is pressed: leaving a dark picture on disk would leave
+  // the dark screens showing it, under a switch saying there is only one.
+  const merge = async () => {
+    if (!light || !dark) return setOne(true);
+    setBusy(true);
+    try {
+      await onRemove("dark");
+      onChange("dark", "");
+      setOne(true);
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      <Slot
-        mode="light"
-        url={light}
-        disabled={disabled}
-        onUpload={onUpload}
-        onFromUrl={onFromUrl}
-        onRemove={onRemove}
-        onChange={onChange}
-      />
-      <Slot
-        mode="dark"
-        url={dark}
-        disabled={disabled}
-        onUpload={onUpload}
-        onFromUrl={onFromUrl}
-        onRemove={onRemove}
-        onChange={onChange}
-      />
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-4">
+        <Label htmlFor="one-picture" className="text-xs font-normal">
+          One picture for both themes
+          {/* The consequence, beside the switch, and only when there is one to
+              have. A cut-out needs no second version; a photograph on a white
+              background does, and this is where somebody loses it. */}
+          {light && dark && <span className="text-muted-foreground"> — removes the dark one</span>}
+        </Label>
+        <Switch
+          id="one-picture"
+          checked={one}
+          disabled={disabled || busy}
+          onCheckedChange={(on) => (on ? void merge() : setOne(false))}
+        />
+      </div>
+
+      {one ? (
+        <Slot
+          mode={only}
+          url={light || dark}
+          alone
+          disabled={disabled}
+          onUpload={onUpload}
+          onFromUrl={onFromUrl}
+          onRemove={onRemove}
+          onChange={onChange}
+        />
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Slot
+            mode="light"
+            url={light}
+            disabled={disabled}
+            onUpload={onUpload}
+            onFromUrl={onFromUrl}
+            onRemove={onRemove}
+            onChange={onChange}
+          />
+          <Slot
+            mode="dark"
+            url={dark}
+            disabled={disabled}
+            onUpload={onUpload}
+            onFromUrl={onFromUrl}
+            onRemove={onRemove}
+            onChange={onChange}
+          />
+        </div>
+      )}
     </div>
   );
 }
@@ -69,9 +137,11 @@ export default function ImagePicker({
 type SlotProps = Pick<Props, "disabled" | "onUpload" | "onFromUrl" | "onRemove" | "onChange"> & {
   mode: Mode;
   url: string;
+  /** The only box there is, standing in for both themes. */
+  alone?: boolean;
 };
 
-function Slot({ mode, url, disabled, onUpload, onFromUrl, onRemove, onChange }: SlotProps) {
+function Slot({ mode, url, alone, disabled, onUpload, onFromUrl, onRemove, onChange }: SlotProps) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [showUrl, setShowUrl] = useState(false);
@@ -115,7 +185,9 @@ function Slot({ mode, url, disabled, onUpload, onFromUrl, onRemove, onChange }: 
       const { url: next } = await onUpload(file, mode, source?.file);
       onChange(mode, next);
       close();
-      toast.success(`${mode === "dark" ? "Dark" : "Light"} picture saved`);
+      toast.success(
+        alone ? "Picture saved" : `${mode === "dark" ? "Dark" : "Light"} picture saved`
+      );
     } catch (err) {
       toast.error((err as Error).message);
     } finally {
@@ -189,31 +261,55 @@ function Slot({ mode, url, disabled, onUpload, onFromUrl, onRemove, onChange }: 
 
   const Icon = mode === "dark" ? Moon : Sun;
   const which = mode === "dark" ? "Dark" : "Light";
+  const named = alone ? "Picture" : which.toLowerCase() + " picture";
 
   return (
     <div className="space-y-2">
       <Label className="flex items-center gap-1.5 text-xs">
-        <Icon className="h-3.5 w-3.5" />
-        {mode === "dark" ? "Dark mode" : "Light mode"}
+        {alone ? (
+          <>
+            <Sun className="h-3.5 w-3.5" />
+            <Moon className="h-3.5 w-3.5" />
+            Both themes
+          </>
+        ) : (
+          <>
+            <Icon className="h-3.5 w-3.5" />
+            {mode === "dark" ? "Dark mode" : "Light mode"}
+          </>
+        )}
       </Label>
 
       {/* The picture is the control. What was here was a preview with a row of
           buttons under it and a third row for the address box -- three lines of
           furniture per slot, six on a card with two, for jobs nobody does twice
-          a night. Everything they did is in the dialog the picture opens. */}
+          a night. Everything they did is in the dialog the picture opens.
+
+          Square, and the same square the menu draws: a picture judged in a
+          wide bar is judged in a shape it will never appear in, which is how
+          something reads fine here and sits in a tall glass of margin there.
+
+          Standing on both card colours when it is standing in for both, which
+          is the whole question being asked of it: a cut-out reads on either
+          side of the line, and a photograph on a white background disappears
+          into one of them while you watch. The dark half is an element rather
+          than a gradient, because a gradient is one paint across the whole box
+          and every edge of it has to come out right; a box with a half laid
+          over it has one edge, and it is the one the overflow already clips. */}
       <button
         type="button"
         disabled={disabled || busy}
         onClick={() => void adjust()}
-        aria-label={url ? `${which} picture — change it` : `Add the ${mode} picture`}
-        className={`flex h-24 w-full items-center justify-center rounded-md border border-dashed transition hover:border-foreground/30 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 ${
-          mode === "dark" ? "bg-neutral-900" : "bg-neutral-50"
+        aria-label={url ? `${named} — change it` : `Add the ${named.toLowerCase()}`}
+        className={`relative mx-auto flex aspect-square w-full max-w-44 items-center justify-center overflow-hidden rounded-md border border-dashed transition hover:border-foreground/30 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 ${
+          alone || mode === "light" ? "bg-neutral-50" : "bg-neutral-900"
         }`}
       >
+        {alone && <span aria-hidden className="absolute inset-y-0 right-0 w-1/2 bg-neutral-900" />}
         {url ? (
-          <img src={url} alt="" className="max-h-20 max-w-full object-contain" />
+          <img src={url} alt="" className="relative h-full w-full object-contain" />
         ) : (
-          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <span className="relative flex items-center gap-1.5 text-xs text-muted-foreground">
             <Upload className="h-3.5 w-3.5" />
             Add a picture
           </span>
@@ -232,7 +328,7 @@ function Slot({ mode, url, disabled, onUpload, onFromUrl, onRemove, onChange }: 
         <ImageCropper
           src={source.src}
           name={source.name}
-          title={`${which} picture`}
+          title={alone ? "Picture" : `${which} picture`}
           empty="Upload one, or fetch it from a web address"
           onCancel={close}
           onDone={store}
