@@ -1679,7 +1679,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Ping every pump that should be there, and say which one did not answer. */
+        /**
+         * Ask every pump that should be there to say something, and report the first that will not.
+         * @description Asked rather than pinged, and the difference is the whole worth of this button: a ping is answered by one byte, the byte meaning yes is 0x00, and an empty port reads as zeros. So this used to pass on a machine with nothing plugged into it at all -- which is the one occasion somebody presses it. See `RouterDriver.answers`.
+         */
         post: operations["post__ws_test"];
         delete?: never;
         options?: never;
@@ -2903,6 +2906,11 @@ export interface components {
             sort_order: number;
             /** Steps */
             steps: components["schemas"]["DrinkStep"][];
+            /**
+             * Steps Before Pour
+             * @default 0
+             */
+            steps_before_pour: number;
             /**
              * Style
              * @default
@@ -4899,6 +4907,11 @@ export interface components {
             name: string;
             /** Steps */
             steps?: components["schemas"]["DraftStep"][];
+            /**
+             * Steps Before Pour
+             * @default 0
+             */
+            steps_before_pour?: number;
             /**
              * Style
              * @default

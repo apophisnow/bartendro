@@ -26,6 +26,21 @@ class Drink(db.Model):
     image_dark = Column(UnicodeText, default='')
     popular = Column(Boolean)
     available = Column(Boolean)
+    # How many of this recipe's steps happen before the machine pours.
+    #
+    # A recipe is a procedure and the pour is one step in it. Everything above
+    # this is preparation -- put a shaker under the spout, fill it with ice,
+    # add the egg white -- and everything below it is finishing.
+    #
+    # A count rather than a pointer at the step it follows: a count cannot
+    # dangle when a step is deleted, and the recipe editor already moves steps
+    # and fixes up ingredient references by position, so a count is the same
+    # currency it already deals in.
+    #
+    # 0 means the machine pours first, which is what every recipe did before
+    # this column existed and is what they all still say.
+    steps_before_pour = Column(Integer, nullable=False, default=0,
+                               server_default='0')
 
     # Not for storing in the DB, but for telling the UI if a drink is lucky
     am_lucky = 0

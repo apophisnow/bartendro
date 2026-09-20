@@ -370,6 +370,10 @@ def _drink_json(drink, dispensers, pour_counts):
         'image_dark': drink.image_dark or '',
         'ingredients': lines,
         'steps': [s.json() for s in drink.steps],
+        # How far down that list the machine's own turn comes. Sent rather than
+        # worked out from the steps, because it is a fact about the recipe and
+        # nothing in a step says it.
+        'steps_before_pour': drink.steps_before_pour or 0,
     }
 
 
@@ -826,25 +830,49 @@ def _apply_recipe(drink, draft, catalogue):
         db.session.delete(old)
     db.session.flush()
 
+    # Blank lines are dropped, which puts the list the browser sent and the
+    # list actually stored on different numbering -- and two things point at a
+    # step by its place in the sent one. So the map is kept as they are
+    # written, and both of them go through it.
+    #
+    # `seq` is dense for the same reason. It used to be the draft index, so a
+    # blank line left a gap; ordering survived that, but it meant no two of the
+    # three numberings here agreed.
     steps = []
+    kept = {}
     for i, step in enumerate(draft.steps):
         if not step.text.strip():
             continue
-        row = DrinkStep(drink=drink, seq=i + 1, text=step.text)
+        kept[i] = len(steps)
+        row = DrinkStep(drink=drink, seq=len(steps) + 1, text=step.text)
         db.session.add(row)
         steps.append(row)
     db.session.flush()
+
+    # Where the machine pours, counted past the blanks that went. A marker
+    # sitting after the first three lines of a draft whose second line was
+    # empty belongs after two stored steps, and storing the three would put a
+    # step somebody wrote as preparation after the drink was made -- silently,
+    # and for as long as the recipe lasts.
+    #
+    # Also the clamp: counting what survived cannot exceed what was stored, so
+    # a payload naming a marker past the end lands at the end.
+    drink.steps_before_pour = sum(1 for i in kept if i < draft.steps_before_pour)
 
     for item in draft.ingredients:
         ingredient = catalogue.get(item.ingredient_id)
         if ingredient is None:
             raise BadRequest("Unknown ingredient: %s" % item.ingredient_id)
 
-        # A line can outlive the step it was attached to, so an index past the
-        # end falls back to the implicit dispensing step rather than refusing
+        # Through the same map, because this index is into the list the browser
+        # sent. Indexing the stored list with it attached the line to whatever
+        # happened to be in that slot after the blanks went, or to nothing at
+        # all once enough of them had.
+        #
+        # A line can outlive the step it was attached to, so a step that is not
+        # there falls back to the implicit dispensing step rather than refusing
         # the save.
-        step = (steps[item.step] if item.step is not None
-                and 0 <= item.step < len(steps) else None)
+        step = steps[kept[item.step]] if item.step in kept else None
 
         db.session.add(DrinkIngredient(
             drink=drink, ingredient=ingredient, value=item.value,

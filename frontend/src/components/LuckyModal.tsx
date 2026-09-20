@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { pourDrink } from "@/api";
+import { methodSplit } from "@/lib/method";
 import { garnishStep, planPour, sizeLadder, themedImage } from "@/formula";
 import { useTheme } from "@/context/ThemeContext";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
@@ -74,8 +75,18 @@ export default function LuckyModal({
     () => (drink ? garnishStep(drink.ingredients, drink.steps) : null),
     [drink]
   );
+  // Split at the pour like the card and the finishing modal, so all three of
+  // them agree -- see `FinishingSteps`. Lucky never offers a drink that has to
+  // be set up first, because the page filters those out of what it picks from,
+  // so `before` is always empty here. Splitting anyway keeps this component
+  // right on its own terms rather than right because of a filter in another
+  // file, which is the kind of agreement that quietly stops holding.
+  const method = useMemo(
+    () => (drink ? methodSplit(drink, plan?.byHand ?? []) : null),
+    [drink, plan?.byHand]
+  );
   const toFinish = Boolean(
-    drink && ((plan?.byHand.length ?? 0) > 0 || drink.steps.length > 0 || garnish)
+    drink && ((method?.afterByHand.length ?? 0) > 0 || (method?.after.length ?? 0) > 0 || garnish)
   );
 
   const title = isMurray ? "Tequila" : (drink?.name ?? "A drink");
@@ -210,8 +221,8 @@ export default function LuckyModal({
                       You finish it
                     </p>
                     <FinishingSteps
-                      steps={drink.steps}
-                      byHand={plan?.byHand ?? []}
+                      steps={method?.after ?? []}
+                      byHand={method?.afterByHand ?? []}
                       garnish={garnish}
                     />
                   </div>

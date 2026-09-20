@@ -12,6 +12,7 @@ import {
   themedImage,
   STD_DRINK_ML,
 } from "@/formula";
+import { methodSplit } from "@/lib/method";
 import FinishingSteps from "@/components/FinishingSteps";
 import { Card, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -169,10 +170,15 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
 
   // A recipe the machine cannot contribute anything to is not a pour.
   const nothingToPour = plan.pours.length === 0;
+  // The method, either side of the machine's turn.
+  const method = useMemo(() => methodSplit(drink, plan.byHand), [drink, plan.byHand]);
+  // Whether this one starts with a person doing something -- a shaker under
+  // the spout, ice in it -- before the machine can pour at all.
+  const toSetUp = method.before.length > 0 || method.beforeByHand.length > 0;
   // Whether this one ends with a person doing something. The garnish counts:
   // it is derived rather than written down, but a wedge of lime still has to
   // be cut and put on the glass by somebody.
-  const toFinish = plan.byHand.length > 0 || drink.steps.length > 0 || Boolean(garnish);
+  const toFinish = method.afterByHand.length > 0 || method.after.length > 0 || Boolean(garnish);
 
   useEffect(() => {
     if (pourState.phase !== "countdown") return;
@@ -480,13 +486,31 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
               </div>
             ) : null}
 
+            {/* Set-up first, and on the card rather than only in the prompt,
+                because this is where somebody decides whether they fancy a
+                drink that wants a shaker fetched -- while the choice is still
+                theirs, rather than with their thumb on the button. */}
+            {toSetUp && (
+              <div className="rounded-md border bg-muted/40 p-3">
+                <p className="mb-2 flex items-center gap-1.5 text-sm font-medium">
+                  <Hand className="h-3.5 w-3.5" />
+                  You set up
+                </p>
+                <FinishingSteps steps={method.before} byHand={method.beforeByHand} garnish={null} />
+              </div>
+            )}
+
             {toFinish && (
               <div className="rounded-md border bg-muted/40 p-3">
                 <p className="mb-2 flex items-center gap-1.5 text-sm font-medium">
                   <Hand className="h-3.5 w-3.5" />
                   You finish it
                 </p>
-                <FinishingSteps steps={drink.steps} byHand={plan.byHand} garnish={garnish} />
+                <FinishingSteps
+                  steps={method.after}
+                  byHand={method.afterByHand}
+                  garnish={garnish}
+                />
               </div>
             )}
           </CardContent>

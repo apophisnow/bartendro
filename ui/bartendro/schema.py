@@ -1479,6 +1479,10 @@ class Drink(BaseModel):
     image_dark: str = ""
     ingredients: List[DrinkIngredient] = Field(default_factory=list)
     steps: List[DrinkStep] = Field(default_factory=list)
+    #: How many of the steps above happen before the machine pours. Those are
+    #: preparation -- a shaker under the spout, ice in it -- and the rest are
+    #: finishing. 0 means it pours first, which is what most drinks do.
+    steps_before_pour: int = 0
 
 
 class DrinkStyle(BaseModel):
@@ -1929,6 +1933,10 @@ class RecipeDraft(BaseModel):
     image_dark: str = ""
     steps: List[DraftStep] = Field(default_factory=list)
     ingredients: List[DraftIngredient] = Field(default_factory=list)
+    #: Where the machine pours, counted in steps of the list above. Counted
+    #: against the list as sent: blank steps are dropped on the way in, and
+    #: this is renumbered to match what was actually stored.
+    steps_before_pour: int = 0
 
 
 class RecipeChanges(BaseModel):

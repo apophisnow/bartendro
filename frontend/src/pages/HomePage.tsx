@@ -18,8 +18,10 @@ import MainNav from "@/components/MainNav";
 import CutOffModal from "@/components/CutOffModal";
 import OverfillModal from "@/components/OverfillModal";
 import FinishModal from "@/components/FinishModal";
+import PrepModal from "@/components/PrepModal";
 import { useSound } from "@/hooks/useSound";
 import { garnishStep } from "@/formula";
+import { methodSplit, needsPreparation } from "@/lib/method";
 import { overflows, scaledToFit, totalMl, type Pour } from "@/lib/fill";
 import { useAuth } from "@/context/AuthContext";
 import Waiting from "@/components/Waiting";
@@ -88,6 +90,11 @@ export default function HomePage() {
   // resized pour is sent from this page and never goes back through the card
   // at all.
   const [finish, setFinish] = useState<{ drink: Drink; byHand: ByHand } | null>(null);
+  // A drink waiting for somebody to say the right thing is under the spout.
+  // Held here for the same reason as the two above, and it has to be here
+  // rather than on the card: the resized pour that comes out of `tooBig` never
+  // goes back through the card, and it needs setting up just as much.
+  const [prep, setPrep] = useState<{ drink: Drink; pours: Pour[]; byHand: ByHand } | null>(null);
 
   /**
    * The menu. Re-read after every pour, because pouring changes it.
@@ -138,6 +145,28 @@ export default function HomePage() {
       setTooBig({ drink, pours, byHand });
       return;
     }
+    await askThenPour(drink, pours, byHand);
+  };
+
+  /**
+   * Set-up first, if the recipe has any, then the pour.
+   *
+   * Between the size question and the pumps, and in that order on purpose: the
+   * overfill modal changes *what gets poured*, so asking whether the shaker is
+   * under the spout and then shrinking the drink would be putting the
+   * questions the wrong way round.
+   *
+   * Both callers come through here rather than each deciding for itself --
+   * `handlePour` for an ordinary pour and the overfill modal for a resized one
+   * -- because two paths to the pumps is two chances for one of them to skip
+   * the setup, and the one that skips it is the one that pours into a glass
+   * the drink was never going into.
+   */
+  const askThenPour = async (drink: Drink, pours: Pour[], byHand: ByHand) => {
+    if (needsPreparation(drink)) {
+      setPrep({ drink, pours, byHand });
+      return;
+    }
     await sendPour(drink, pours, byHand);
   };
 
@@ -149,10 +178,16 @@ export default function HomePage() {
       // something left to do with it. A drink the machine finishes by itself
       // gets nothing: a modal that says "nothing to do" is how people learn to
       // dismiss the one that matters.
+      //
+      // Asked of what comes after the pour, not of the whole method. A recipe
+      // that is all set-up -- built in the glass, and poured last -- is
+      // finished the moment the pumps stop, and would otherwise be handed an
+      // empty modal as its reward.
+      const method = methodSplit(drink, byHand);
       if (
-        byHand.length > 0 ||
-        drink.steps.length > 0 ||
-        garnishStep(drink.ingredients, drink.steps)
+        method.afterByHand.length > 0 ||
+        method.after.length > 0 ||
+        garnishStep(drink.ingredients, method.after)
       )
         setFinish({ drink, byHand });
       // What is left has moved, and with it what is still on the menu.
@@ -195,7 +230,20 @@ export default function HomePage() {
   }, [drinks, query, showUnavailable, haystacks]);
 
   const hiddenCount = drinks.filter((d) => !d.available).length;
-  const pourable = useMemo(() => drinks.filter((d) => d.available), [drinks]);
+  // What "I'm feeling lucky" may offer.
+  //
+  // Not the drinks that need setting up first. Lucky is for somebody who wants
+  // the machine to choose, and a drink that turns out to need a shaker fetched
+  // and iced is not a surprise anybody wanted sprung on them -- they would be
+  // reading instructions for a drink they did not pick.
+  //
+  // Filtered here rather than in the modal, so the button's own "is there
+  // anything to offer" test uses the same list it will pick from. A bar of
+  // nothing but hand-crafted drinks shows no button instead of an empty one.
+  const pourable = useMemo(
+    () => drinks.filter((d) => d.available && !needsPreparation(d)),
+    [drinks]
+  );
   const searching = query.trim().length > 0;
 
   // Popular gets in the way of results, so it stands down while searching.
@@ -288,24 +336,58 @@ export default function HomePage() {
           fits={scaledToFit(tooBig.pours, session.glass_capacity_ml)}
           onPour={(pours) => {
             setTooBig(null);
-            void sendPour(tooBig.drink, pours, tooBig.byHand);
+            // Through the setup question, not straight to the pumps: a drink
+            // resized to fit still wants its shaker under the spout.
+            void askThenPour(tooBig.drink, pours, tooBig.byHand);
           }}
           onClose={() => setTooBig(null)}
         />
       )}
 
+      {/* What has to be true before the pumps run, which only the person
+          standing there can say. Waits for a press: the countdown on the card
+          already covers an accidental one, and this is the different question
+          of whether the machine is pouring into the right thing. */}
+      {prep &&
+        (() => {
+          const method = methodSplit(prep.drink, prep.byHand);
+          return (
+            <PrepModal
+              drinkName={prep.drink.name}
+              steps={method.before}
+              byHand={method.beforeByHand}
+              onPour={() => {
+                setPrep(null);
+                void sendPour(prep.drink, prep.pours, prep.byHand);
+              }}
+              onCancel={() => setPrep(null)}
+            />
+          );
+        })()}
+
       {/* The half of the drink the machine cannot make, said at the one moment
           it is about the glass in somebody's hand. The card carries the same
           instructions, but behind a tap nobody has to make to pour. */}
-      {finish && (
-        <FinishModal
-          drinkName={finish.drink.name}
-          steps={finish.drink.steps}
-          byHand={finish.byHand}
-          garnish={garnishStep(finish.drink.ingredients, finish.drink.steps)}
-          onClose={() => setFinish(null)}
-        />
-      )}
+      {finish &&
+        (() => {
+          // Only what comes after the pour. Without the split, a recipe's
+          // set-up instructions would be repeated here over a finished drink
+          // -- "put a shaker under the spout", to somebody holding one.
+          const method = methodSplit(finish.drink, finish.byHand);
+          return (
+            <FinishModal
+              drinkName={finish.drink.name}
+              steps={method.after}
+              byHand={method.afterByHand}
+              // The whole method, not just this half: `garnishStep` stands
+              // down when a step already mentions a garnish, and a recipe that
+              // garnishes during setup would otherwise be told to do it again
+              // at the end.
+              garnish={garnishStep(finish.drink.ingredients, finish.drink.steps)}
+              onClose={() => setFinish(null)}
+            />
+          );
+        })()}
 
       {/* The bar's own limit, declining kindly. The server has already
           refused; this is what stops that reading as a fault. */}

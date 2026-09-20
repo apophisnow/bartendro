@@ -1,7 +1,17 @@
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, Fragment } from "react";
 import { toast } from "sonner";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
-import { Plus, Trash2, Search, ArrowUp, ArrowDown, List, PenLine, Rows3 } from "lucide-react";
+import {
+  Plus,
+  Trash2,
+  Search,
+  ArrowUp,
+  ArrowDown,
+  Droplets,
+  List,
+  PenLine,
+  Rows3,
+} from "lucide-react";
 import type {
   Drink,
   DrinkStyle,
@@ -93,6 +103,9 @@ function newDraft(): RecipeDraftState {
     image_dark: "",
     steps: [],
     ingredients: [],
+    // The machine pours first until somebody says otherwise, which is what
+    // every recipe written before this did.
+    steps_before_pour: 0,
   };
 }
 
@@ -109,6 +122,7 @@ function draftFrom(drink: Drink): RecipeDraftState {
     image_light: drink.image_light,
     image_dark: drink.image_dark,
     steps: drink.steps.map((s) => ({ text: s.text })),
+    steps_before_pour: drink.steps_before_pour,
     ingredients: drink.ingredients.map((i) => ({
       ingredient_id: i.ingredient_id,
       value: i.value,
@@ -303,6 +317,12 @@ export default function DrinksPage() {
         ? {
             ...d,
             steps: d.steps.filter((_, i) => i !== index),
+            // The pour marker counts the steps above it, so deleting one of
+            // those has to bring it up with them. Left alone, the boundary
+            // would stay on its number and quietly swallow the step that had
+            // been the first one after the pour.
+            steps_before_pour:
+              index < d.steps_before_pour ? d.steps_before_pour - 1 : d.steps_before_pour,
             ingredients: d.ingredients.map((line) => ({
               ...line,
               step:
@@ -312,6 +332,25 @@ export default function DrinksPage() {
                     ? line.step - 1
                     : line.step,
             })),
+          }
+        : d
+    );
+
+  /**
+   * Move where the machine pours, in steps.
+   *
+   * The marker sits between two steps rather than on one, so moving it is
+   * arithmetic on the count and nothing else has to follow. `moveStep` needs
+   * no equivalent: swapping two steps across the boundary leaves the boundary
+   * on its number and exchanges which side each step is on, which is what
+   * dragging a step across a line should do.
+   */
+  const movePour = (delta: number) =>
+    setDraft((d) =>
+      d
+        ? {
+            ...d,
+            steps_before_pour: Math.max(0, Math.min(d.steps.length, d.steps_before_pour + delta)),
           }
         : d
     );
@@ -848,56 +887,74 @@ export default function DrinksPage() {
                   </p>
                 )}
                 {draft.steps.map((step, index) => (
-                  <div key={index} className="flex items-start gap-2">
-                    <span className="mt-2 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium">
-                      {index + 1}
-                    </span>
-                    <Textarea
-                      rows={2}
-                      value={step.text}
-                      aria-label={`Step ${index + 1}`}
-                      placeholder="Stir well until the cocktail is chilled."
-                      onChange={(e) =>
-                        patch({
-                          steps: draft.steps.map((s, i) =>
-                            i === index ? { text: e.target.value } : s
-                          ),
-                        })
-                      }
-                    />
-                    <div className="flex shrink-0 flex-col">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-7 w-7"
-                        aria-label={`Move step ${index + 1} up`}
-                        disabled={index === 0}
-                        onClick={() => moveStep(index, -1)}
-                      >
-                        <ArrowUp className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-7 w-7"
-                        aria-label={`Move step ${index + 1} down`}
-                        disabled={index === draft.steps.length - 1}
-                        onClick={() => moveStep(index, 1)}
-                      >
-                        <ArrowDown className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-7 w-7"
-                        aria-label={`Remove step ${index + 1}`}
-                        onClick={() => removeStep(index)}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
+                  <Fragment key={index}>
+                    {index === draft.steps_before_pour && (
+                      <PourMarker
+                        at={draft.steps_before_pour}
+                        total={draft.steps.length}
+                        onMove={movePour}
+                      />
+                    )}
+                    <div className="flex items-start gap-2">
+                      <span className="mt-2 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium">
+                        {index + 1}
+                      </span>
+                      <Textarea
+                        rows={2}
+                        value={step.text}
+                        aria-label={`Step ${index + 1}`}
+                        placeholder="Stir well until the cocktail is chilled."
+                        onChange={(e) =>
+                          patch({
+                            steps: draft.steps.map((s, i) =>
+                              i === index ? { text: e.target.value } : s
+                            ),
+                          })
+                        }
+                      />
+                      <div className="flex shrink-0 flex-col">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-7 w-7"
+                          aria-label={`Move step ${index + 1} up`}
+                          disabled={index === 0}
+                          onClick={() => moveStep(index, -1)}
+                        >
+                          <ArrowUp className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-7 w-7"
+                          aria-label={`Move step ${index + 1} down`}
+                          disabled={index === draft.steps.length - 1}
+                          onClick={() => moveStep(index, 1)}
+                        >
+                          <ArrowDown className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-7 w-7"
+                          aria-label={`Remove step ${index + 1}`}
+                          onClick={() => removeStep(index)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
                     </div>
-                  </div>
+                  </Fragment>
                 ))}
+                {/* The pour comes last when nothing follows it: a drink built
+                    in the glass, where the whole method is setting up. */}
+                {draft.steps.length > 0 && draft.steps_before_pour >= draft.steps.length && (
+                  <PourMarker
+                    at={draft.steps_before_pour}
+                    total={draft.steps.length}
+                    onMove={movePour}
+                  />
+                )}
 
                 {/* Shown, not stored. The recipe's garnishes already say this,
                     and a step written out here would go stale the moment one of
@@ -979,6 +1036,55 @@ function Stat({ label, value, sub }: { label: string; value: string; sub: string
       <dt className="text-xs tracking-wide text-muted-foreground uppercase">{label}</dt>
       <dd className="mt-1 text-lg font-semibold tabular-nums">{value}</dd>
       <dd className="text-xs text-muted-foreground">{sub}</dd>
+    </div>
+  );
+}
+
+/**
+ * Where the machine takes its turn, shown among the steps it sits between.
+ *
+ * A recipe is one procedure and the pour is one step in it, so this is a row
+ * in the same list rather than a heading over two lists. Everything above it
+ * is asked of the guest before the pumps run -- a shaker under the spout, ice
+ * in it -- and everything below it is asked once the drink is poured.
+ *
+ * It moves with the same arrows the steps do. Nothing else has to follow,
+ * because it sits between steps rather than on one: moving a step across it
+ * changes which side that step is on, and the count stays where it was.
+ */
+function PourMarker({
+  at,
+  total,
+  onMove,
+}: {
+  at: number;
+  total: number;
+  onMove: (delta: number) => void;
+}) {
+  return (
+    <div className="flex items-center gap-2 rounded-md border border-primary/40 bg-primary/5 px-2 py-1.5">
+      <Droplets className="h-4 w-4 shrink-0 text-primary" aria-hidden />
+      <span className="flex-1 text-sm font-medium">Bartendro pours</span>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="h-7 w-7"
+        aria-label="Pour earlier"
+        disabled={at === 0}
+        onClick={() => onMove(-1)}
+      >
+        <ArrowUp className="h-3.5 w-3.5" />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="h-7 w-7"
+        aria-label="Pour later"
+        disabled={at >= total}
+        onClick={() => onMove(1)}
+      >
+        <ArrowDown className="h-3.5 w-3.5" />
+      </Button>
     </div>
   );
 }

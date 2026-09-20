@@ -1328,6 +1328,11 @@
             "title": "Steps",
             "type": "array"
           },
+          "steps_before_pour": {
+            "default": 0,
+            "title": "Steps Before Pour",
+            "type": "integer"
+          },
           "style": {
             "default": "",
             "title": "Style",
@@ -1368,6 +1373,7 @@
           "pour_count",
           "sort_order",
           "steps",
+          "steps_before_pour",
           "style",
           "style_id",
           "style_rank",
@@ -3991,6 +3997,11 @@
             },
             "title": "Steps",
             "type": "array"
+          },
+          "steps_before_pour": {
+            "default": 0,
+            "title": "Steps Before Pour",
+            "type": "integer"
           },
           "style": {
             "default": "",
@@ -9232,7 +9243,7 @@
     },
     "/ws/test": {
       "post": {
-        "description": "",
+        "description": "Asked rather than pinged, and the difference is the whole worth of this button: a ping is answered by one byte, the byte meaning yes is 0x00, and an empty port reads as zeros. So this used to pass on a machine with nothing plugged into it at all -- which is the one occasion somebody presses it. See `RouterDriver.answers`.",
         "operationId": "post__ws_test",
         "parameters": [],
         "responses": {
@@ -9257,7 +9268,7 @@
             "description": "Unprocessable Content"
           }
         },
-        "summary": "Ping every pump that should be there, and say which one did not answer.",
+        "summary": "Ask every pump that should be there to say something, and report the first that will not.",
         "tags": []
       }
     },
