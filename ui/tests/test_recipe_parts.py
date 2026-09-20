@@ -105,3 +105,39 @@ def test_the_pumps_pour_the_whole_serving(sour):
     poured = sum(i['ml'] for i in got.values() if i['role'] == 'machine')
 
     assert poured == 120
+
+
+# --- the order a recipe is written in ----------------------------------------
+
+def test_the_order_ingredients_are_written_in_is_the_order_they_come_back(client):
+    """What the editor's drag handles move, and the drink page reads.
+
+    Nothing about pouring depends on it -- the pumps are told what to pour, not
+    in what order -- so this is entirely about how a recipe reads. Which is why
+    it is worth a test: nothing else would notice it going wrong.
+    """
+    from bartendro import db
+    from bartendro.model.drink import Drink
+    from bartendro.model.ingredient import Ingredient
+
+    for id, name in ((1, 'Whiskey'), (2, 'Syrup'), (3, 'Lemon')):
+        row = Ingredient(name=name, desc='')
+        row.id = id
+        db.session.add(row)
+    db.session.commit()
+
+    def save(order):
+        res = client.post('/ws/recipe/save', json={
+            'id': 0 if order[0] == 1 else 1,
+            'name': 'Sour', 'desc': '', 'sugg_size': 120,
+            'ingredients': [{'ingredient_id': i, 'value': 1, 'unit': 'parts'}
+                            for i in order],
+        })
+        assert res.status_code == 200, res.get_data(as_text=True)
+        db.session.expire_all()
+        drink = db.session.get(Drink, res.get_json()['id'])
+        return [line.ingredient.name for line in drink.ingredients]
+
+    assert save([1, 2, 3]) == ['Whiskey', 'Syrup', 'Lemon']
+    # Dragged about, saved again, and read back the way it now reads.
+    assert save([3, 1, 2]) == ['Lemon', 'Whiskey', 'Syrup']

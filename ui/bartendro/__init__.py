@@ -99,7 +99,15 @@ from bartendro.model.device import Device, PairingCode
 Drink.name = relationship(DrinkName, backref=backref("drink"))
 Drink.style = relationship(DrinkStyle, backref=backref("drinks"))
 
-Drink.ingredients = relationship(DrinkIngredient, backref=backref("drink"))
+# In the order the recipe was written, which is the order it is read in -- on
+# the card, on the drink page, and in the editor somebody dragged them into.
+# `_apply_recipe` deletes every line and writes them back in the order it was
+# sent, so the ids ascend in that order and sorting by them is sorting by the
+# recipe. Said out loud because without it this was whatever SQLite happened to
+# return, which is the same answer for a different reason and only until it
+# is not.
+Drink.ingredients = relationship(DrinkIngredient, backref=backref("drink"),
+                                 order_by=DrinkIngredient.id)
 Drink.steps = relationship(DrinkStep, backref=backref("drink"),
                            order_by=DrinkStep.seq)
 DrinkIngredient.step = relationship(DrinkStep, backref=backref("ingredients"))

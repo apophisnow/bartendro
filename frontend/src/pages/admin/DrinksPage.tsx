@@ -1,13 +1,30 @@
-import { useState, useEffect, useMemo, useCallback, Fragment } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { toast } from "sonner";
+import {
+  DndContext,
+  type DragEndEvent,
+  KeyboardSensor,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  arrayMove,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { POUR_ROW, methodRows, movedTo, readMethod } from "@/lib/recipeOrder";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import {
   Plus,
   Trash2,
   Search,
-  ArrowUp,
-  ArrowDown,
   Droplets,
+  GripVertical,
   Hand,
   List,
   PenLine,
@@ -294,22 +311,52 @@ export default function DrinksPage() {
         : d
     );
 
-  const moveStep = (index: number, delta: number) =>
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  );
+
+  /**
+   * The order ingredients are written in, which is the order they are read in.
+   *
+   * Nothing else depends on it -- the pumps are told what to pour, not in what
+   * order -- so this is purely how the recipe reads, on the card and on the
+   * drink page.
+   */
+  const dropIngredient = ({ active, over }: DragEndEvent) =>
     setDraft((d) => {
-      if (!d) return d;
-      const to = index + delta;
-      if (to < 0 || to >= d.steps.length) return d;
-      const steps = [...d.steps];
-      [steps[index], steps[to]] = [steps[to], steps[index]];
-      // Ingredients reference steps by position, so they follow the move.
-      const ingredients = d.ingredients.map((line) =>
-        line.step === index
-          ? { ...line, step: to }
-          : line.step === to
-            ? { ...line, step: index }
-            : line
-      );
-      return { ...d, steps, ingredients };
+      if (!d || !over || active.id === over.id) return d;
+      const ids = d.ingredients.map((_, i) => `ingredient:${i}`);
+      const from = ids.indexOf(String(active.id));
+      const to = ids.indexOf(String(over.id));
+      if (from < 0 || to < 0) return d;
+      return { ...d, ingredients: arrayMove(d.ingredients, from, to) };
+    });
+
+  /**
+   * The method, and the machine's turn in it, which are one list to drag.
+   *
+   * Dragging a step below the pour and dragging the pour above a step are the
+   * same gesture, and both come back from `readMethod` as one answer. The
+   * lines that name a step by its position follow it -- see `movedTo`, and
+   * `removeStep` below, which has the same job when one goes.
+   */
+  const dropMethod = ({ active, over }: DragEndEvent) =>
+    setDraft((d) => {
+      if (!d || !over || active.id === over.id) return d;
+      const rows = methodRows(d.steps.length, d.steps_before_pour);
+      const from = rows.indexOf(String(active.id));
+      const to = rows.indexOf(String(over.id));
+      if (from < 0 || to < 0) return d;
+
+      const { order, stepsBeforePour } = readMethod(arrayMove(rows, from, to));
+      const where = movedTo(order);
+      return {
+        ...d,
+        steps: order.map((was) => d.steps[was]),
+        steps_before_pour: stepsBeforePour,
+        ingredients: d.ingredients.map((line) => ({ ...line, step: where(line.step) })),
+      };
     });
 
   const removeStep = (index: number) =>
@@ -333,25 +380,6 @@ export default function DrinksPage() {
                     ? line.step - 1
                     : line.step,
             })),
-          }
-        : d
-    );
-
-  /**
-   * Move where the machine pours, in steps.
-   *
-   * The marker sits between two steps rather than on one, so moving it is
-   * arithmetic on the count and nothing else has to follow. `moveStep` needs
-   * no equivalent: swapping two steps across the boundary leaves the boundary
-   * on its number and exchanges which side each step is on, which is what
-   * dragging a step across a line should do.
-   */
-  const movePour = (delta: number) =>
-    setDraft((d) =>
-      d
-        ? {
-            ...d,
-            steps_before_pour: Math.max(0, Math.min(d.steps.length, d.steps_before_pour + delta)),
           }
         : d
     );
@@ -667,195 +695,214 @@ export default function DrinksPage() {
               <CardContent className="space-y-6">
                 <section className="space-y-3">
                   <h3 className="text-sm font-medium text-muted-foreground">Ingredients</h3>
-                  {draft.ingredients.map((line, index) => {
-                    // Never going through a pump whatever the line says: the
-                    // mixer skips these outright.
-                    const external = Boolean(
-                      catalogue.find((i) => i.id === line.ingredient_id)?.external
-                    );
-                    const pumpable = !external && !NON_DISPENSABLE_UNITS.includes(line.unit);
-                    const hint = lineHint(line.ingredient_id);
-                    // What the machine will really do with this line, in the
-                    // order somebody scanning the list needs to know it: a
-                    // line nothing can pour is a fault, what it is built from
-                    // is a surprise, and what it pours is the everyday answer.
-                    const blocked = Boolean(pumpable && hint && !hint.madeFrom && !hint.pours);
-                    const status = !hint
-                      ? ""
-                      : pumpable && hint.madeFrom?.length
-                        ? `Made from ${hint.madeFrom.join(", ")}`
-                        : pumpable && !hint.madeFrom
-                          ? hint.pours
-                            ? `Pours ${hint.pours.name}${
-                                hint.pours.id !== line.ingredient_id ? " right now" : ""
-                              }`
-                            : "Nothing loaded can make this"
-                          : "";
-                    // The rest of what the old three-line hint said. Kept, but
-                    // where it costs no height: a row somebody is reading past
-                    // should not spend four lines telling them it is fine.
-                    const detail = [
-                      hint?.accepts.length ? `Any of: ${hint.accepts.join(", ")}` : "",
-                      status,
-                      hint?.broaden
-                        ? `Sits under ${hint.broaden.name} \u2014 choose that instead to accept any of them.`
-                        : "",
-                    ]
-                      .filter(Boolean)
-                      .join("\n");
-                    return (
-                      <div
-                        key={index}
-                        className="bg-card flex items-center gap-2 rounded-md border px-2 py-1.5"
-                      >
-                        <div className="min-w-0 flex-1 sm:max-w-[15rem]">
-                          <Combobox
-                            items={ingredientNames}
-                            value={nameById.get(line.ingredient_id) ?? ""}
-                            onValueChange={(name: string | null) => {
-                              const match = catalogue.find((i) => i.name === name);
-                              const wasExternal = external;
-                              const isExternal = Boolean(match?.external);
-                              patchLine(index, {
-                                ingredient_id: match?.id ?? 0,
-                                // Only touched when the answer changes, so a line
-                                // deliberately marked by hand stays that way.
-                                ...(isExternal
-                                  ? { manual: true }
-                                  : wasExternal
-                                    ? { manual: false }
-                                    : {}),
-                              });
-                            }}
-                          >
-                            <ComboboxInput
-                              placeholder="Choose an ingredient"
-                              aria-label={`Ingredient ${index + 1}`}
-                            />
-                            <ComboboxContent>
-                              <ComboboxEmpty>No ingredient found.</ComboboxEmpty>
-                              <ComboboxList>
-                                {(name: string) => {
-                                  const item = catalogue.find((i) => i.name === name);
-                                  const where = item ? pathOf(catalogue, item.id) : [];
-                                  return (
-                                    <ComboboxItem key={name} value={name}>
-                                      <span className="flex w-full items-baseline justify-between gap-3">
-                                        <span
-                                          className={
-                                            item && childrenOf(catalogue, item.id).length > 0
-                                              ? "font-medium"
-                                              : undefined
-                                          }
-                                        >
-                                          {name}
-                                        </span>
-                                        {where.length > 0 && (
-                                          <span className="truncate text-xs text-muted-foreground">
-                                            {where.map((n) => n.name).join(" / ")}
-                                          </span>
-                                        )}
-                                      </span>
-                                    </ComboboxItem>
-                                  );
-                                }}
-                              </ComboboxList>
-                            </ComboboxContent>
-                          </Combobox>
-                        </div>
+                  <DndContext
+                    sensors={sensors}
+                    collisionDetection={closestCenter}
+                    onDragEnd={dropIngredient}
+                  >
+                    <SortableContext
+                      items={draft.ingredients.map((_, i) => `ingredient:${i}`)}
+                      strategy={verticalListSortingStrategy}
+                    >
+                      <div className="space-y-2">
+                        {draft.ingredients.map((line, index) => {
+                          // Never going through a pump whatever the line says: the
+                          // mixer skips these outright.
+                          const external = Boolean(
+                            catalogue.find((i) => i.id === line.ingredient_id)?.external
+                          );
+                          const pumpable = !external && !NON_DISPENSABLE_UNITS.includes(line.unit);
+                          const hint = lineHint(line.ingredient_id);
+                          // What the machine will really do with this line, in the
+                          // order somebody scanning the list needs to know it: a
+                          // line nothing can pour is a fault, what it is built from
+                          // is a surprise, and what it pours is the everyday answer.
+                          const blocked = Boolean(
+                            pumpable && hint && !hint.madeFrom && !hint.pours
+                          );
+                          const status = !hint
+                            ? ""
+                            : pumpable && hint.madeFrom?.length
+                              ? `Made from ${hint.madeFrom.join(", ")}`
+                              : pumpable && !hint.madeFrom
+                                ? hint.pours
+                                  ? `Pours ${hint.pours.name}${
+                                      hint.pours.id !== line.ingredient_id ? " right now" : ""
+                                    }`
+                                  : "Nothing loaded can make this"
+                                : "";
+                          // The rest of what the old three-line hint said. Kept, but
+                          // where it costs no height: a row somebody is reading past
+                          // should not spend four lines telling them it is fine.
+                          const detail = [
+                            hint?.accepts.length ? `Any of: ${hint.accepts.join(", ")}` : "",
+                            status,
+                            hint?.broaden
+                              ? `Sits under ${hint.broaden.name} \u2014 choose that instead to accept any of them.`
+                              : "",
+                          ]
+                            .filter(Boolean)
+                            .join("\n");
+                          return (
+                            <SortableRow
+                              key={index}
+                              id={`ingredient:${index}`}
+                              label={`Move ingredient ${index + 1}`}
+                              className="bg-card flex items-center gap-2 rounded-md border px-2 py-1.5"
+                            >
+                              <div className="min-w-0 flex-1 sm:max-w-[15rem]">
+                                <Combobox
+                                  items={ingredientNames}
+                                  value={nameById.get(line.ingredient_id) ?? ""}
+                                  onValueChange={(name: string | null) => {
+                                    const match = catalogue.find((i) => i.name === name);
+                                    const wasExternal = external;
+                                    const isExternal = Boolean(match?.external);
+                                    patchLine(index, {
+                                      ingredient_id: match?.id ?? 0,
+                                      // Only touched when the answer changes, so a line
+                                      // deliberately marked by hand stays that way.
+                                      ...(isExternal
+                                        ? { manual: true }
+                                        : wasExternal
+                                          ? { manual: false }
+                                          : {}),
+                                    });
+                                  }}
+                                >
+                                  <ComboboxInput
+                                    placeholder="Choose an ingredient"
+                                    aria-label={`Ingredient ${index + 1}`}
+                                  />
+                                  <ComboboxContent>
+                                    <ComboboxEmpty>No ingredient found.</ComboboxEmpty>
+                                    <ComboboxList>
+                                      {(name: string) => {
+                                        const item = catalogue.find((i) => i.name === name);
+                                        const where = item ? pathOf(catalogue, item.id) : [];
+                                        return (
+                                          <ComboboxItem key={name} value={name}>
+                                            <span className="flex w-full items-baseline justify-between gap-3">
+                                              <span
+                                                className={
+                                                  item && childrenOf(catalogue, item.id).length > 0
+                                                    ? "font-medium"
+                                                    : undefined
+                                                }
+                                              >
+                                                {name}
+                                              </span>
+                                              {where.length > 0 && (
+                                                <span className="truncate text-xs text-muted-foreground">
+                                                  {where.map((n) => n.name).join(" / ")}
+                                                </span>
+                                              )}
+                                            </span>
+                                          </ComboboxItem>
+                                        );
+                                      }}
+                                    </ComboboxList>
+                                  </ComboboxContent>
+                                </Combobox>
+                              </div>
 
-                        {/* Truncated, with the whole of it on the title: the
+                              {/* Truncated, with the whole of it on the title: the
                             row stays one line and nothing that was said before
                             has stopped being available. */}
-                        <p
-                          className={`hidden min-w-0 flex-1 truncate text-xs lg:block ${
-                            blocked ? "text-destructive" : "text-muted-foreground"
-                          }`}
-                          title={detail || undefined}
-                        >
-                          {status}
-                        </p>
+                              <p
+                                className={`hidden min-w-0 flex-1 truncate text-xs lg:block ${
+                                  blocked ? "text-destructive" : "text-muted-foreground"
+                                }`}
+                                title={detail || undefined}
+                              >
+                                {status}
+                              </p>
 
-                        <Input
-                          className="w-20 shrink-0"
-                          type="number"
-                          min={0}
-                          step={0.25}
-                          value={line.value}
-                          aria-label={`Amount for ingredient ${index + 1}`}
-                          onChange={(e) => patchLine(index, { value: Number(e.target.value) })}
-                        />
+                              <Input
+                                className="w-20 shrink-0"
+                                type="number"
+                                min={0}
+                                step={0.25}
+                                value={line.value}
+                                aria-label={`Amount for ingredient ${index + 1}`}
+                                onChange={(e) =>
+                                  patchLine(index, { value: Number(e.target.value) })
+                                }
+                              />
 
-                        <Select
-                          value={line.unit}
-                          onValueChange={(v: string | null) =>
-                            patchLine(index, { unit: (v as UnitName) ?? "parts" })
-                          }
-                        >
-                          <SelectTrigger
-                            className="w-24 shrink-0"
-                            aria-label={`Unit for ingredient ${index + 1}`}
-                          >
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {UNIT_NAMES.map((u) => (
-                              <SelectItem key={u} value={u}>
-                                {u}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                              <Select
+                                value={line.unit}
+                                onValueChange={(v: string | null) =>
+                                  patchLine(index, { unit: (v as UnitName) ?? "parts" })
+                                }
+                              >
+                                <SelectTrigger
+                                  className="w-24 shrink-0"
+                                  aria-label={`Unit for ingredient ${index + 1}`}
+                                >
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {UNIT_NAMES.map((u) => (
+                                    <SelectItem key={u} value={u}>
+                                      {u}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
 
-                        {/* One control, three meanings, and a tooltip for
+                              {/* One control, three meanings, and a tooltip for
                             which: the machine pours this, you pour it because
                             the recipe says so, or nobody had a choice. */}
-                        {pumpable ? (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-pressed={line.manual}
-                            aria-label={`Add ingredient ${index + 1} by hand`}
-                            title={line.manual ? "Added by hand" : "Poured by the machine"}
-                            className={`shrink-0 ${
-                              line.manual ? "text-primary" : "text-muted-foreground"
-                            }`}
-                            onClick={() => patchLine(index, { manual: !line.manual })}
-                          >
-                            <Hand className="h-4 w-4" />
-                          </Button>
-                        ) : (
-                          <span
-                            className="flex size-9 shrink-0 items-center justify-center text-muted-foreground"
-                            title={
-                              external
-                                ? "On the bar, not plumbed in \u2014 always added by hand"
-                                : line.unit === "pcs"
-                                  ? "A garnish \u2014 always added by hand"
-                                  : "Below the pump's range \u2014 always added by hand"
-                            }
-                          >
-                            <Hand className="h-4 w-4" aria-hidden />
-                            <span className="sr-only">Always added by hand</span>
-                          </span>
-                        )}
+                              {pumpable ? (
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  aria-pressed={line.manual}
+                                  aria-label={`Add ingredient ${index + 1} by hand`}
+                                  title={line.manual ? "Added by hand" : "Poured by the machine"}
+                                  className={`shrink-0 ${
+                                    line.manual ? "text-primary" : "text-muted-foreground"
+                                  }`}
+                                  onClick={() => patchLine(index, { manual: !line.manual })}
+                                >
+                                  <Hand className="h-4 w-4" />
+                                </Button>
+                              ) : (
+                                <span
+                                  className="flex size-9 shrink-0 items-center justify-center text-muted-foreground"
+                                  title={
+                                    external
+                                      ? "On the bar, not plumbed in \u2014 always added by hand"
+                                      : line.unit === "pcs"
+                                        ? "A garnish \u2014 always added by hand"
+                                        : "Below the pump's range \u2014 always added by hand"
+                                  }
+                                >
+                                  <Hand className="h-4 w-4" aria-hidden />
+                                  <span className="sr-only">Always added by hand</span>
+                                </span>
+                              )}
 
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="shrink-0 text-muted-foreground"
-                          aria-label={`Remove ingredient ${index + 1}`}
-                          onClick={() =>
-                            patch({
-                              ingredients: draft.ingredients.filter((_, i) => i !== index),
-                            })
-                          }
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="shrink-0 text-muted-foreground"
+                                aria-label={`Remove ingredient ${index + 1}`}
+                                onClick={() =>
+                                  patch({
+                                    ingredients: draft.ingredients.filter((_, i) => i !== index),
+                                  })
+                                }
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </SortableRow>
+                          );
+                        })}
                       </div>
-                    );
-                  })}
+                    </SortableContext>
+                  </DndContext>
 
                   {/* At the end of the list, where the next one goes. A button
                     in the header adds rows out of sight once a recipe is more
@@ -873,91 +920,88 @@ export default function DrinksPage() {
                 </section>
 
                 <section className="space-y-2">
-                  <div className="flex flex-row items-center justify-between">
-                    <h3 className="text-sm font-medium text-muted-foreground">Method</h3>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => patch({ steps: [...draft.steps, { text: "" }] })}
-                    >
-                      <Plus className="mr-1 h-3.5 w-3.5" />
-                      Add step
-                    </Button>
-                  </div>
+                  <h3 className="text-sm font-medium text-muted-foreground">Method</h3>
                   {draft.steps.length === 0 && (
                     <p className="py-4 text-center text-sm text-muted-foreground">
                       No method. The bot pours everything and hands it over.
                     </p>
                   )}
-                  {draft.steps.map((step, index) => (
-                    <Fragment key={index}>
-                      {index === draft.steps_before_pour && (
-                        <PourMarker
-                          at={draft.steps_before_pour}
-                          total={draft.steps.length}
-                          onMove={movePour}
-                        />
-                      )}
-                      <div className="flex items-start gap-2">
-                        <span className="mt-2 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium">
-                          {index + 1}
-                        </span>
-                        <Textarea
-                          rows={2}
-                          value={step.text}
-                          aria-label={`Step ${index + 1}`}
-                          placeholder="Stir well until the cocktail is chilled."
-                          onChange={(e) =>
-                            patch({
-                              steps: draft.steps.map((s, i) =>
-                                i === index ? { text: e.target.value } : s
-                              ),
-                            })
+                  <DndContext
+                    sensors={sensors}
+                    collisionDetection={closestCenter}
+                    onDragEnd={dropMethod}
+                  >
+                    <SortableContext
+                      items={methodRows(draft.steps.length, draft.steps_before_pour)}
+                      strategy={verticalListSortingStrategy}
+                    >
+                      <div className="space-y-2">
+                        {methodRows(draft.steps.length, draft.steps_before_pour).map((row) => {
+                          if (row === POUR_ROW) {
+                            return (
+                              <SortableRow
+                                key={row}
+                                id={row}
+                                label="Move where Bartendro pours"
+                                className="flex items-center gap-2 rounded-md border border-primary/40 bg-primary/5 px-2 py-1.5"
+                              >
+                                <PourMarker />
+                              </SortableRow>
+                            );
                           }
-                        />
-                        <div className="flex shrink-0 flex-col">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-7 w-7"
-                            aria-label={`Move step ${index + 1} up`}
-                            disabled={index === 0}
-                            onClick={() => moveStep(index, -1)}
-                          >
-                            <ArrowUp className="h-3.5 w-3.5" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-7 w-7"
-                            aria-label={`Move step ${index + 1} down`}
-                            disabled={index === draft.steps.length - 1}
-                            onClick={() => moveStep(index, 1)}
-                          >
-                            <ArrowDown className="h-3.5 w-3.5" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-7 w-7"
-                            aria-label={`Remove step ${index + 1}`}
-                            onClick={() => removeStep(index)}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
-                        </div>
+
+                          const index = Number(row.slice("step:".length));
+                          return (
+                            <SortableRow
+                              key={row}
+                              id={row}
+                              label={`Move step ${index + 1}`}
+                              className="bg-card flex items-start gap-2 rounded-md border px-2 py-1.5"
+                            >
+                              <span className="mt-1.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium">
+                                {index + 1}
+                              </span>
+                              <Textarea
+                                rows={2}
+                                value={draft.steps[index].text}
+                                aria-label={`Step ${index + 1}`}
+                                placeholder="Stir well until the cocktail is chilled."
+                                onChange={(e) =>
+                                  patch({
+                                    steps: draft.steps.map((s, i) =>
+                                      i === index ? { text: e.target.value } : s
+                                    ),
+                                  })
+                                }
+                              />
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="shrink-0 text-muted-foreground"
+                                aria-label={`Remove step ${index + 1}`}
+                                onClick={() => removeStep(index)}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </SortableRow>
+                          );
+                        })}
                       </div>
-                    </Fragment>
-                  ))}
-                  {/* The pour comes last when nothing follows it: a drink built
-                    in the glass, where the whole method is setting up. */}
-                  {draft.steps.length > 0 && draft.steps_before_pour >= draft.steps.length && (
-                    <PourMarker
-                      at={draft.steps_before_pour}
-                      total={draft.steps.length}
-                      onMove={movePour}
-                    />
-                  )}
+                    </SortableContext>
+                  </DndContext>
+
+                  {/* The same row as the ingredients have, in the same place.
+                      One was a dashed row at the foot of its list and the
+                      other a button in a heading, which made adding a step and
+                      adding an ingredient look like different kinds of act. */}
+                  <button
+                    type="button"
+                    onClick={() => patch({ steps: [...draft.steps, { text: "" }] })}
+                    className="bg-card flex w-full items-center justify-center gap-1.5 rounded-md border border-dashed py-3 text-sm text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+                  >
+                    <Plus className="h-4 w-4" />
+                    {draft.steps.length === 0 ? "Add the first step" : "Add a step"}
+                  </button>
 
                   {/* Shown, not stored. The recipe's garnishes already say this,
                     and a step written out here would go stale the moment one of
@@ -1045,6 +1089,61 @@ function Stat({ label, value, sub }: { label: string; value: string; sub: string
 }
 
 /**
+ * A row with a handle on it, around whatever the row happens to be.
+ *
+ * The ingredient row and the step row have nothing in common to look at, so
+ * this wraps rather than replaces them: the handle, the lift and the drop are
+ * here, and what is being dragged stays where it was written. A component per
+ * kind of row would have meant hoisting half the editor's closures out with
+ * it.
+ *
+ * The handle is a button, and the keyboard sensor is wired below, so this is
+ * still reorderable without a pointer -- which is what the arrows used to be
+ * for and the reason they could not simply be deleted.
+ */
+function SortableRow({
+  id,
+  label,
+  className = "",
+  children,
+}: {
+  id: string;
+  label: string;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id });
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      className={`${className} ${isDragging ? "opacity-40" : ""}`}
+    >
+      <button
+        type="button"
+        ref={setActivatorNodeRef}
+        {...attributes}
+        {...listeners}
+        aria-label={label}
+        className="shrink-0 cursor-grab touch-none rounded p-1 text-muted-foreground hover:text-foreground active:cursor-grabbing"
+      >
+        <GripVertical className="h-4 w-4" />
+      </button>
+      {children}
+    </div>
+  );
+}
+
+/**
  * Where the machine takes its turn, shown among the steps it sits between.
  *
  * A recipe is one procedure and the pour is one step in it, so this is a row
@@ -1056,39 +1155,11 @@ function Stat({ label, value, sub }: { label: string; value: string; sub: string
  * because it sits between steps rather than on one: moving a step across it
  * changes which side that step is on, and the count stays where it was.
  */
-function PourMarker({
-  at,
-  total,
-  onMove,
-}: {
-  at: number;
-  total: number;
-  onMove: (delta: number) => void;
-}) {
+function PourMarker() {
   return (
-    <div className="flex items-center gap-2 rounded-md border border-primary/40 bg-primary/5 px-2 py-1.5">
+    <span className="flex flex-1 items-center gap-2 text-sm font-medium">
       <Droplets className="h-4 w-4 shrink-0 text-primary" aria-hidden />
-      <span className="flex-1 text-sm font-medium">Bartendro pours</span>
-      <Button
-        variant="ghost"
-        size="icon"
-        className="h-7 w-7"
-        aria-label="Pour earlier"
-        disabled={at === 0}
-        onClick={() => onMove(-1)}
-      >
-        <ArrowUp className="h-3.5 w-3.5" />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        className="h-7 w-7"
-        aria-label="Pour later"
-        disabled={at >= total}
-        onClick={() => onMove(1)}
-      >
-        <ArrowDown className="h-3.5 w-3.5" />
-      </Button>
-    </div>
+      Bartendro pours
+    </span>
   );
 }
