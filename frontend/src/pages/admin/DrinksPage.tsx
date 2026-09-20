@@ -67,7 +67,7 @@ import RecipeBulkList from "./RecipeBulkList";
 import MenuArranger from "./MenuArranger";
 import ImagePicker from "@/components/ImagePicker";
 import Thumb from "@/components/Thumb";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input, FIELD_CLASS } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -100,59 +100,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import Waiting from "@/components/Waiting";
-
-const EMPTY_LINE: DraftIngredientState = {
-  ingredient_id: 0,
-  value: 1,
-  unit: "parts",
-  step: null,
-  manual: false,
-};
-
-function newDraft(): RecipeDraftState {
-  return {
-    id: 0,
-    name: "",
-    desc: "",
-    style_id: 0,
-    sugg_size: 120,
-    available: true,
-    image_light: "",
-    image_dark: "",
-    steps: [],
-    ingredients: [],
-    // The machine pours first until somebody says otherwise, which is what
-    // every recipe written before this did.
-    steps_before_pour: 0,
-  };
-}
-
-/** A saved drink, back into the shape the editor and the save endpoint use. */
-function draftFrom(drink: Drink): RecipeDraftState {
-  const stepIndex = new Map(drink.steps.map((s, i) => [s.id, i]));
-  return {
-    id: drink.id,
-    name: drink.name,
-    desc: drink.desc,
-    style_id: drink.style_id,
-    sugg_size: drink.sugg_size,
-    available: drink.available,
-    image_light: drink.image_light,
-    image_dark: drink.image_dark,
-    steps: drink.steps.map((s) => ({ text: s.text })),
-    steps_before_pour: drink.steps_before_pour,
-    ingredients: drink.ingredients.map((i) => ({
-      ingredient_id: i.ingredient_id,
-      value: i.value,
-      unit: i.unit,
-      step: i.step_id !== null ? (stepIndex.get(i.step_id) ?? null) : null,
-      // `manual` on the wire means "nobody is pumping this", which is also true
-      // when an ingredient simply is not loaded. Only the deliberate flag
-      // belongs in the draft.
-      manual: i.manual && !NON_DISPENSABLE_UNITS.includes(i.unit) && i.dispensed,
-    })),
-  };
-}
+import { EMPTY_LINE, draftFrom, newDraft } from "@/lib/recipeDraft";
 
 export default function DrinksPage() {
   const { options: display } = useDisplayOptions();
@@ -596,6 +544,24 @@ export default function DrinksPage() {
             <Card>
               <CardHeader>
                 <CardTitle className="text-base">Details</CardTitle>
+                {/* Up here because it is the one thing on this card somebody
+                    opens the recipe to do and nothing else: taking a drink off
+                    the menu for the night is not editing the recipe, and it
+                    was under the pictures, a scroll away, behind everything
+                    that is. */}
+                <CardAction>
+                  <Label
+                    htmlFor="r-available"
+                    className="flex items-center gap-2 text-sm font-normal"
+                  >
+                    On the menu
+                    <Switch
+                      id="r-available"
+                      checked={draft.available}
+                      onCheckedChange={(v) => patch({ available: v })}
+                    />
+                  </Label>
+                </CardAction>
               </CardHeader>
               <CardContent className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
@@ -695,14 +661,6 @@ export default function DrinksPage() {
                       Save the recipe first, then add pictures.
                     </p>
                   )}
-                </div>
-                <div className="flex items-center justify-between sm:col-span-2">
-                  <Label htmlFor="r-available">On the menu</Label>
-                  <Switch
-                    id="r-available"
-                    checked={draft.available}
-                    onCheckedChange={(v) => patch({ available: v })}
-                  />
                 </div>
               </CardContent>
             </Card>

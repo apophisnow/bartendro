@@ -565,7 +565,10 @@ function DrinkRow({ id, drink, readOnly }: { id: string; drink?: Drink; readOnly
       )}
       <Thumb item={drink} size={28} />
       <span className="min-w-0 flex-1 truncate">{drink.name}</span>
-      {!drink.available && <span className="text-xs text-muted-foreground">off menu</span>}
+      {/* The stored flag, not `available`, which says whether the bottles are
+          loaded to pour it tonight. This said "off menu" about a drink that
+          was on the menu and merely out of gin. */}
+      {!drink.on_menu && <span className="text-xs text-muted-foreground">off menu</span>}
     </div>
   );
 }
