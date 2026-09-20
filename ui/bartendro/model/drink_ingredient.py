@@ -62,45 +62,23 @@ class DrinkIngredient(db.Model):
 
         return (self.ingredient.type or 0) == TYPE_GARNISH
 
-    @property
-    def shares_the_parts(self):
-        """Whether this line takes a share of what the pumps build.
-
-        Parts are a ratio between the liquids the machine puts in the glass.
-        Something that is never going through a pump is not one of them, and a
-        share spent on it is a share the pumps do not pour: an egg white
-        written as one part of a twenty-nine part whiskey sour took four of the
-        drink's hundred and twenty millilitres, so the machine built a hundred
-        and sixteen and the card asked for "4 ml Egg White".
-
-        Never-pumped is the ingredient's own `external` -- on the bar but not
-        plumbed in -- rather than anything about tonight's plumbing, so a
-        recipe's proportions do not shift when somebody loads a bottle.
-
-        `manual` is deliberately not here. That is a measured liquid a person
-        pours because this recipe says so, and it is still part of the ratio.
-
-        An absolute amount is unaffected either way: "30 ml cream" is a real
-        volume whoever pours it, and still takes its room out of the serving
-        size so the drink comes out the size it claims.
-        """
-        return not self.is_garnish and not self.ingredient.external
-
     def volume_ml(self, total_ml=None, total_parts=None):
         """Absolute volume for this line, or None where it has none.
 
         Absolute units answer on their own. Parts need the drink's total volume
-        and the sum of its parts, since a part means nothing by itself -- and a
-        line that took no share of those parts cannot be given a slice of them,
-        so it answers nothing and the amount is left to the person adding it.
+        and the sum of its parts, since a part means nothing by itself.
+
+        Who pours it does not come into it. A line written as one part of four
+        is a quarter of the drink whether a pump delivers it or somebody is
+        asked to, which is what keeps the amount right when a bottle is put on
+        a pump -- or taken off one.
         """
         if self.is_garnish:
             return None
         absolute = units.to_ml(self.value, self.unit)
         if absolute is not None:
             return absolute
-        if (self.unit == units.UNIT_PARTS and self.shares_the_parts
-                and total_ml and total_parts):
+        if self.unit == units.UNIT_PARTS and total_ml and total_parts:
             return total_ml * (float(self.value) / total_parts)
         return None
 

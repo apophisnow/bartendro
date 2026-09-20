@@ -69,11 +69,15 @@ def lines(client):
 
 
 def test_a_garnish_takes_no_share_of_the_parts(sour):
-    """Three parts of liquid, not four. The drink is its whole serving size."""
+    """Four parts of drink, not five: whiskey, syrup and the egg white.
+
+    The cherry is outside the reckoning entirely, so the other three divide
+    the whole hundred and twenty between them at thirty a part.
+    """
     got = lines(sour)
 
-    assert got['Whiskey']['ml'] == 80
-    assert got['Simple Syrup']['ml'] == 40
+    assert got['Whiskey']['ml'] == 60
+    assert got['Simple Syrup']['ml'] == 30
 
 
 def test_a_garnish_is_not_offered_as_millilitres(sour):
@@ -89,22 +93,31 @@ def test_a_garnish_is_still_a_line_of_the_recipe(sour):
     assert got['Luxardo Cherry']['role'] == 'hand'
 
 
-def test_something_never_plumbed_in_takes_no_share_either(sour):
-    """The egg white: a mixer by type, so no garnish rule reaches it.
+def test_something_never_plumbed_in_still_takes_its_share(sour):
+    """`external` says the drink can be made without it, and nothing else.
 
-    `external` is the ingredient's own "on the bar, not plumbed in" -- a fact
-    about the thing rather than about tonight's plumbing, so a recipe's
-    proportions do not shift when somebody loads a bottle.
+    A line written as one part of four is a quarter of the drink whether a
+    pump delivers it or somebody is asked to. Keeping the share is what keeps
+    the amount right: the person is told how much, and the same recipe poured
+    on a machine that has the bottle loaded comes out the same drink.
     """
-    assert lines(sour)['Egg White']['ml'] is None
+    egg = lines(sour)['Egg White']
+
+    assert egg['role'] == 'hand'
+    assert egg['ml'] == 30
 
 
-def test_the_pumps_pour_the_whole_serving(sour):
-    """Which is the point of all of it: 2:1 over 120 ml, and nothing missing."""
+def test_the_drink_adds_up_to_what_it_says_it_is(sour):
+    """Pumps and person together, which is the invariant that matters.
+
+    Ninety millilitres out of the machine and thirty of egg white by hand is
+    the hundred and twenty this recipe claims to be. A share lost anywhere in
+    here is a drink that quietly comes out short.
+    """
     got = lines(sour)
-    poured = sum(i['ml'] for i in got.values() if i['role'] == 'machine')
 
-    assert poured == 120
+    assert sum(i['ml'] for i in got.values() if i['role'] == 'machine') == 90
+    assert sum(i['ml'] or 0 for i in got.values()) == 120
 
 
 # --- the order a recipe is written in ----------------------------------------
@@ -141,3 +154,43 @@ def test_the_order_ingredients_are_written_in_is_the_order_they_come_back(client
     assert save([1, 2, 3]) == ['Whiskey', 'Syrup', 'Lemon']
     # Dragged about, saved again, and read back the way it now reads.
     assert save([3, 1, 2]) == ['Lemon', 'Whiskey', 'Syrup']
+
+
+# --- what external means, which is one thing ---------------------------------
+#
+# "On the bar but not plumbed in." It says what happens when nothing is
+# holding the ingredient -- a person pours it and the drink is still makeable
+# -- and nothing whatever about what happens when something is.
+#
+# It used to mean "never pumped", in five places. A bottle of something marked
+# external could stand on a pump all night and never be reached, and the only
+# way to make the machine pour it was to find the ingredient and untick a box.
+
+def test_a_drink_is_makeable_without_the_bottle_nobody_plumbed(sour):
+    """The half of the flag that was always right."""
+    drinks = sour.get('/ws/drinks').get_json()
+
+    assert drinks[0]['available'] is True
+    assert 'Egg White' not in drinks[0]['unavailable_because']
+
+
+def test_the_machine_pours_it_once_somebody_plumbs_it(sour):
+    """The half that was not.
+
+    Nothing about the recipe changes -- the egg white is still one part of
+    four, still thirty millilitres. What changes is who pours it, which is the
+    only thing putting a bottle on a pump should change.
+    """
+    from bartendro import db
+    from bartendro.model.dispenser import Dispenser
+    from bartendro.model.ingredient import Ingredient
+
+    pump = Dispenser(db.session.get(Ingredient, 4))
+    pump.id = 3
+    db.session.add(pump)
+    db.session.commit()
+
+    egg = lines(sour)['Egg White']
+
+    assert egg['role'] == 'machine'
+    assert egg['ml'] == 30

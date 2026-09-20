@@ -736,14 +736,22 @@ export default function DrinksPage() {
                           const external = Boolean(
                             catalogue.find((i) => i.id === line.ingredient_id)?.external
                           );
-                          const pumpable = !external && !NON_DISPENSABLE_UNITS.includes(line.unit);
+                          // The unit is what decides this, and `external` no
+                          // longer comes into it: that says the drink can be made
+                          // without the bottle, not that a pump may never hold one.
+                          const pumpable = !NON_DISPENSABLE_UNITS.includes(line.unit);
                           const hint = lineHint(line.ingredient_id);
                           // What the machine will really do with this line, in the
                           // order somebody scanning the list needs to know it: a
                           // line nothing can pour is a fault, what it is built from
                           // is a surprise, and what it pours is the everyday answer.
+                          //
+                          // Except where nothing was ever going to pour it. An
+                          // external ingredient with no bottle behind it is the
+                          // recipe working as written, so it is stated rather than
+                          // complained about.
                           const blocked = Boolean(
-                            pumpable && hint && !hint.madeFrom && !hint.pours
+                            pumpable && !external && hint && !hint.madeFrom && !hint.pours
                           );
                           const status = !hint
                             ? ""
@@ -754,7 +762,9 @@ export default function DrinksPage() {
                                   ? `Pours ${hint.pours.name}${
                                       hint.pours.id !== line.ingredient_id ? " right now" : ""
                                     }`
-                                  : "Nothing loaded can make this"
+                                  : external
+                                    ? "Added by hand, unless a pump is given one"
+                                    : "Nothing loaded can make this"
                                 : "";
                           // The rest of what the old three-line hint said. Kept, but
                           // where it costs no height: a row somebody is reading past

@@ -257,25 +257,30 @@ def _line_json(line, total_ml, total_parts, dispensers):
     only "not dispensed" does -- makes a missing bottle look like a garnish.
     """
     ml = line.volume_ml(total_ml=total_ml, total_parts=total_parts)
-    # The mixer skips external ingredients outright, whatever the line says, so
-    # reporting one as pumpable would have the editor calling a drink
-    # unmakeable while the menu was still offering it.
+    # On the bar rather than plumbed in. It says what happens when nothing is
+    # loaded -- a person pours it and the drink is still makeable -- and
+    # nothing about what happens when something is. A bottle of it standing on
+    # a pump is a bottle on a pump.
     external = bool(line.ingredient.external)
     # A plan rather than a single answer, because an ingredient can be made
     # from others: one recipe line becomes several pours in proportion.
     plan = composition.plan(line.ingredient, dispensers, ml or 0) \
-        if line.is_dispensable and not external else None
+        if line.is_dispensable else None
     dispensed = plan is not None
     made = dispensed and len(plan) > 1
     poured = plan[0][0] if dispensed else None
     substituted = dispensed and not made and poured.id != line.ingredient_id
 
-    if external or not line.is_dispensable:
-        # A garnish, a dash, or something that was never going through a pump:
-        # always a person's job, never a shortfall.
+    if not line.is_dispensable:
+        # A garnish or a dash: below what a pump can meter, so always a
+        # person's job and never a shortfall.
         role = ROLE_HAND
     elif dispensed:
         role = ROLE_MACHINE
+    elif external:
+        # Nothing loaded can pour it, and nothing was ever meant to. That is
+        # the whole of what the flag says, and the only place it is asked.
+        role = ROLE_HAND
     elif ml is not None and ml < units.MIN_BLOCKING_ML:
         # Too little to be worth blocking a drink over; ask for it by hand.
         role = ROLE_HAND
@@ -330,15 +335,15 @@ def _drink_json(drink, dispensers, pour_counts):
     # recipe mixing "2 oz whiskey" with "1 part syrup" would report a drink
     # substantially larger than its serving size.
     #
-    # Only what the pumps build takes a share of the parts -- see
-    # `shares_the_parts`. A cherry and an egg white written as one part each of
-    # a thirty-part whiskey sour held eight of its hundred and twenty
-    # millilitres between them, so the machine poured a hundred and twelve and
-    # offered the guest four millilitres of cherry.
+    # A garnish takes no share of either: it contributes nothing to the drink
+    # but the look and smell of it, so a part spent on one is a part the pumps
+    # do not pour. A cherry written as one part of a thirty-part whiskey sour
+    # held four of its hundred and twenty millilitres, and the card offered
+    # them to the guest as millilitres of cherry.
     #
-    # An absolute amount still takes its room, whoever pours it: "30 ml cream"
-    # is a real volume, and leaving it out of the reckoning would fill the
-    # glass to its serving size and then add the cream on top.
+    # Everything else takes its share whoever ends up pouring it. "30 ml cream"
+    # is a real volume, and one part of four is a quarter of the drink, whether
+    # that is a pump's job tonight or a person's.
     absolute_ml = 0.0
     total_parts = 0.0
     for line in drink.ingredients:
@@ -347,7 +352,7 @@ def _drink_json(drink, dispensers, pour_counts):
         ml = units.to_ml(line.value, line.unit)
         if ml is not None:
             absolute_ml += ml
-        elif line.unit == units.UNIT_PARTS and line.shares_the_parts:
+        elif line.unit == units.UNIT_PARTS:
             total_parts += line.value
 
     total_ml = max(0.0, serving_ml - absolute_ml)

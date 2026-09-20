@@ -350,18 +350,18 @@ class Mixer(object):
         recipe = {}
         size = 0
         log_lines = {}
-        sql = text("SELECT id FROM ingredient WHERE external = 1")
-        ext_ingredient_list = db.session.query(text("id")).from_statement(sql).all()
-        ext_ingredients = {}
-        for ingredient in ext_ingredient_list:
-            ext_ingredients[ingredient[0]] = 1
 
+        # Nothing here asks whether an ingredient is external. It used to skip
+        # every one of them outright, which made the flag mean "never pumped"
+        # rather than "need not be pumped" -- so a bottle of something marked
+        # external could stand on a pump all night and never be reached.
+        #
+        # What arrives here is what the pour endpoint was asked for, and that
+        # is built from the lines the machine said it could pour. An external
+        # ingredient nothing is holding never reaches this loop, because it was
+        # never offered as one of them.
         dispensers = db.session.query(Dispenser).order_by(Dispenser.id).all()
         for ingredient_id in sorted(self.recipe.data.keys()):
-            # Skip external ingredients
-            if ingredient_id in ext_ingredients:
-                continue
-
             i = self._choose_dispenser(dispensers, ingredient_id)
             disp = dispensers[i]
 
