@@ -1,15 +1,26 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, type ReactNode } from "react";
 import Thumb from "@/components/Thumb";
 import UnitBadge from "@/components/UnitBadge";
 import { toast } from "sonner";
-import { Trash2, Search, Tags } from "lucide-react";
+import { Trash2, Search, Tags, ChevronUp, ChevronDown, ChevronsUpDown } from "lucide-react";
 import type { Drink } from "@/types";
 import { bulkUpdateRecipes, bulkDeleteRecipes } from "@/api";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
+import {
+  NOTHING_NARROWED,
+  narrowDrinks,
+  nextSort,
+  sortDrinks,
+  troubles,
+  type Narrow,
+  type Sort,
+  type SortKey,
+} from "@/lib/recipeTable";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -37,14 +48,69 @@ interface Props {
   onEdit: (drink: Drink) => void;
 }
 
+/**
+ * One column heading, which is also the control that sorts by it.
+ *
+ * `aria-sort` on the cell rather than a label on the button, because that is
+ * the one a screen reader announces while reading the column, and a sorted
+ * table that only says so visually is a table whose order came from nowhere.
+ */
+function Heading({
+  column,
+  sort,
+  press,
+  right,
+  className = "",
+  children,
+}: {
+  column: SortKey;
+  sort: Sort | null;
+  press: (key: SortKey) => void;
+  right?: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  const on = sort?.key === column ? sort : null;
+
+  return (
+    <th
+      className={`p-2 font-medium ${right ? "text-right" : "text-left"} ${className}`}
+      aria-sort={on ? (on.desc ? "descending" : "ascending") : "none"}
+    >
+      <button
+        type="button"
+        onClick={() => press(column)}
+        className={`inline-flex items-center gap-1 rounded hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${
+          on ? "" : "text-muted-foreground"
+        }`}
+      >
+        {children}
+        {/* Faint and always there, so a column that can be sorted looks like
+            one before it has been. */}
+        {on ? (
+          on.desc ? (
+            <ChevronDown className="h-3.5 w-3.5" />
+          ) : (
+            <ChevronUp className="h-3.5 w-3.5" />
+          )
+        ) : (
+          <ChevronsUpDown className="h-3 w-3 opacity-40" />
+        )}
+      </button>
+    </th>
+  );
+}
+
 export default function RecipeBulkList({ drinks, onChanged, onEdit }: Props) {
   // What the bar calls the drinks in no section, which is the heading the menu
   // shows them under and the operator's to change.
   const { options: display } = useDisplayOptions();
   const unfiled = display.unfiled_label;
   const [selected, setSelected] = useState<Set<number>>(new Set());
-  const [query, setQuery] = useState("");
-  const [styleFilter, setStyleFilter] = useState<string | null>(null);
+  const [narrow, setNarrow] = useState<Narrow>(NOTHING_NARROWED);
+  // Nothing, until somebody presses a heading: the order the machine sends is
+  // the order these sit in on the menu, and that is worth being able to see.
+  const [sort, setSort] = useState<Sort | null>(null);
   const [newStyle, setNewStyle] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -58,14 +124,16 @@ export default function RecipeBulkList({ drinks, onChanged, onEdit }: Props) {
     return [...counts.entries()].sort((a, b) => b[1] - a[1]);
   }, [drinks]);
 
-  const visible = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return drinks.filter((d) => {
-      if (styleFilter !== null && (d.style || UNFILED_KEY) !== styleFilter) return false;
-      if (!q) return true;
-      return `${d.name} ${d.style}`.toLowerCase().includes(q);
-    });
-  }, [drinks, query, styleFilter]);
+  // Counted over everything rather than over what is shown, because these are
+  // what somebody opens this screen to find: a nought beside "missing stock"
+  // is the answer to the question, and hiding the chip would only mean asking
+  // it again.
+  const trouble = useMemo(() => troubles(drinks), [drinks]);
+
+  const visible = useMemo(
+    () => sortDrinks(narrowDrinks(drinks, narrow), sort),
+    [drinks, narrow, sort]
+  );
 
   const visibleIds = visible.map((d) => d.id);
   const allShown = visibleIds.length > 0 && visibleIds.every((id) => selected.has(id));
@@ -87,6 +155,41 @@ export default function RecipeBulkList({ drinks, onChanged, onEdit }: Props) {
     });
 
   const ids = [...selected];
+
+  const press = (key: SortKey) => setSort((was) => nextSort(was, key));
+
+  /**
+   * A row flipped on or off the menu, until the list has been read back.
+   *
+   * The list is the parent's, and the write answers with a count rather than
+   * the row, so there is nothing to put straight back into it. Without this the
+   * switch stays where it was until the refetch lands, which on a switch reads
+   * as a switch that does not work.
+   */
+  const [flipping, setFlipping] = useState<Map<number, boolean>>(new Map());
+  const onMenu = (d: Drink) => flipping.get(d.id) ?? d.on_menu;
+
+  const settle = (id: number) =>
+    setFlipping((prev) => {
+      const next = new Map(prev);
+      next.delete(id);
+      return next;
+    });
+
+  // No toast: the switch moving is the answer, and one per flip while going
+  // down a list of eighty is a column of toasts nobody asked for. A refusal
+  // still says so, because that is the case where the switch goes back.
+  const setOnMenu = async (d: Drink, on: boolean) => {
+    setFlipping((prev) => new Map(prev).set(d.id, on));
+    try {
+      await bulkUpdateRecipes([d.id], { available: on });
+      await onChanged();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      settle(d.id);
+    }
+  };
 
   const run = async (label: string, fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -119,8 +222,8 @@ export default function RecipeBulkList({ drinks, onChanged, onEdit }: Props) {
           <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            value={narrow.query}
+            onChange={(e) => setNarrow((was) => ({ ...was, query: e.target.value }))}
             placeholder="Filter recipes"
             aria-label="Filter recipes"
             className="pl-9"
@@ -129,8 +232,8 @@ export default function RecipeBulkList({ drinks, onChanged, onEdit }: Props) {
         <div className="flex flex-wrap gap-1">
           <Button
             size="sm"
-            variant={styleFilter === null ? "secondary" : "ghost"}
-            onClick={() => setStyleFilter(null)}
+            variant={narrow.style === null ? "secondary" : "ghost"}
+            onClick={() => setNarrow((was) => ({ ...was, style: null }))}
           >
             All {drinks.length}
           </Button>
@@ -138,13 +241,36 @@ export default function RecipeBulkList({ drinks, onChanged, onEdit }: Props) {
             <Button
               key={style}
               size="sm"
-              variant={styleFilter === style ? "secondary" : "ghost"}
-              onClick={() => setStyleFilter(style)}
+              variant={narrow.style === style ? "secondary" : "ghost"}
+              onClick={() => setNarrow((was) => ({ ...was, style }))}
             >
               {style || unfiled} {count}
             </Button>
           ))}
         </div>
+      </div>
+
+      {/* The two questions this screen is opened to answer, next to their own
+          answers. A section chip picks one of many and these two are each
+          either asked or not, so they stay switched on beside it rather than
+          replacing it: unpourable, within classics, is a fair question. */}
+      <div className="flex flex-wrap gap-1">
+        <Button
+          size="sm"
+          variant={narrow.missing ? "secondary" : "ghost"}
+          aria-pressed={narrow.missing}
+          onClick={() => setNarrow((was) => ({ ...was, missing: !was.missing }))}
+        >
+          Missing stock {trouble.missing}
+        </Button>
+        <Button
+          size="sm"
+          variant={narrow.offMenu ? "secondary" : "ghost"}
+          aria-pressed={narrow.offMenu}
+          onClick={() => setNarrow((was) => ({ ...was, offMenu: !was.offMenu }))}
+        >
+          Off menu {trouble.offMenu}
+        </Button>
       </div>
 
       {/* actions, only once something is selected */}
@@ -229,11 +355,27 @@ export default function RecipeBulkList({ drinks, onChanged, onEdit }: Props) {
                   className="h-4 w-4 align-middle accent-primary"
                 />
               </th>
-              <th className="p-2 text-left font-medium">Name</th>
-              <th className="p-2 text-left font-medium">Style</th>
-              <th className="hidden p-2 text-right font-medium sm:table-cell">Ingredients</th>
-              <th className="p-2 text-right font-medium">On menu</th>
-              <th className="p-2 text-right font-medium">Pourable</th>
+              <Heading sort={sort} press={press} column="name">
+                Name
+              </Heading>
+              <Heading sort={sort} press={press} column="style">
+                Style
+              </Heading>
+              <Heading
+                sort={sort}
+                press={press}
+                column="ingredients"
+                right
+                className="hidden sm:table-cell"
+              >
+                Ingredients
+              </Heading>
+              <Heading sort={sort} press={press} column="on_menu" right>
+                On menu
+              </Heading>
+              <Heading sort={sort} press={press} column="available" right>
+                Pourable
+              </Heading>
             </tr>
           </thead>
           <tbody>
@@ -273,12 +415,20 @@ export default function RecipeBulkList({ drinks, onChanged, onEdit }: Props) {
                 <td className="hidden p-2 text-right tabular-nums sm:table-cell">
                   {d.ingredients.length}
                 </td>
+                {/* The one thing on this screen that is a decision rather
+                    than a fact. Taking a drink off for the night is a switch
+                    in the row, not a trip through the editor -- the column
+                    said "hidden" and left you to work out where to change
+                    it. Everything beside it is still what the machine
+                    reports, and stays text. */}
                 <td className="p-2 text-right">
-                  {d.on_menu ? (
-                    <span className="text-muted-foreground">yes</span>
-                  ) : (
-                    <Badge variant="outline">hidden</Badge>
-                  )}
+                  <Switch
+                    size="sm"
+                    checked={onMenu(d)}
+                    disabled={busy}
+                    onCheckedChange={(v) => void setOnMenu(d, v)}
+                    aria-label={`${d.name} on the menu`}
+                  />
                 </td>
                 <td className="p-2 text-right">
                   {d.available ? (
