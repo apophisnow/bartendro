@@ -1057,11 +1057,15 @@ function IngredientFields({
           writes down the answer at the moment it pours, so buying the next
           bottle at a different price is simply typing the new one here. */}
       <div className="flex gap-4">
-        <Field label="Bottle" unit={units.unit}>
+        {/* Millilitres whatever the bar reads: 750 is printed on the bottle,
+            and 25.4 oz is a figure nobody has ever seen on one. */}
+        <Field label="Bottle" unit="ml">
           <VolumeInput
             min={0}
+            alwaysMl
             value={editing.bottle_ml ?? 0}
             onCommit={(bottle_ml) => set({ bottle_ml })}
+            aria-label="Bottle, in ml"
             className="w-24"
           />
         </Field>

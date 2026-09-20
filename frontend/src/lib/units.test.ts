@@ -40,6 +40,22 @@ describe("volumes", () => {
     expect(formatLargeVolume(4500, false)).toBe("152 oz");
   });
 
+  it("cannot express a bottle size in ounces", () => {
+    // Why the bottle-size fields are pinned to millilitres -- see `alwaysMl`
+    // on VolumeInput. A 750 shows as 25.4, and 25.4 is 751: the number on the
+    // label cannot be typed at all, and what can be typed is not it.
+    expect(toDisplayVolume(750, false)).toBe(25.4);
+    expect(volumeEdit(25.4, 0, false)).toBe(751);
+
+    expect(volumeEdit(toDisplayVolume(375, false), 0, false)).toBe(376);
+    expect(volumeEdit(toDisplayVolume(700, false), 0, false)).toBe(701);
+
+    // In millilitres it is the number on the label, there and back.
+    for (const ml of [750, 1000, 375, 700]) {
+      expect(volumeEdit(toDisplayVolume(ml, true), 0, true)).toBe(ml);
+    }
+  });
+
   it("can be asked for a tenth of an ounce", () => {
     // One 44 ml pour is 1.49 oz, and a whole-ounce "1 oz" beside a bottle
     // nobody has measured reads as the last of it.

@@ -22,6 +22,7 @@ export default function VolumeInput({
   onCommit,
   id,
   min,
+  alwaysMl,
   className,
   "aria-label": ariaLabel,
 }: {
@@ -31,11 +32,22 @@ export default function VolumeInput({
   onCommit: (ml: number) => void;
   id?: string;
   min?: number;
+  /**
+   * Type this one in millilitres whatever the bar reads.
+   *
+   * For the size of a bought bottle, which is a number printed on the label:
+   * 750, 1000, 375. In ounces those are 25.4, 33.8 and 12.7 -- figures nobody
+   * has ever seen on a bottle, that have to be rounded to be typed, and that
+   * round back to 751 and 999. The unit setting is about how the bar reads a
+   * drink; this is a fact about a bottle, and it is metric everywhere.
+   */
+  alwaysMl?: boolean;
   className?: string;
   "aria-label"?: string;
 }) {
   const units = useUnits();
-  const shown = toDisplayVolume(value, units.metric);
+  const metric = alwaysMl || units.metric;
+  const shown = toDisplayVolume(value, metric);
 
   return (
     <NumberInput
@@ -48,7 +60,7 @@ export default function VolumeInput({
       // 5.1 oz.
       onChange={() => undefined}
       onCommit={(typed) => {
-        const next = volumeEdit(typed, value, units.metric);
+        const next = volumeEdit(typed, value, metric);
         if (next !== null) onCommit(next);
       }}
       className={cn(FIELD_CLASS, className)}

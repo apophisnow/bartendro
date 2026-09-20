@@ -97,13 +97,16 @@ export default function BottleDialog({
             <label className="block flex-1 space-y-1">
               <span className="text-sm font-medium">Bottle</span>
               <div className="flex items-center gap-2">
+                {/* Millilitres whatever the bar reads -- see `alwaysMl`. The
+                    size of a bought bottle is a number off its label. */}
                 <VolumeInput
                   min={0}
+                  alwaysMl
                   value={ml}
-                  aria-label={`Bottle, in ${units.unit}`}
+                  aria-label="Bottle, in ml"
                   onCommit={(next) => setSize(String(next))}
                 />
-                <span className="text-xs text-muted-foreground">{units.unit}</span>
+                <span className="text-xs text-muted-foreground">ml</span>
               </div>
             </label>
             <label className="block flex-1 space-y-1">
