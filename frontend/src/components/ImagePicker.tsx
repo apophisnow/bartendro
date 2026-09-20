@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import ImageCropper from "@/components/ImageCropper";
+import { originalImage } from "@/api";
 
 type Mode = "light" | "dark";
 
@@ -13,7 +14,8 @@ interface Props {
   disabled?: boolean;
   light: string;
   dark: string;
-  onUpload: (file: File, mode: Mode) => Promise<{ url: string }>;
+  /** `original` travels only when the picture is a newly chosen file. */
+  onUpload: (file: File, mode: Mode, original?: File) => Promise<{ url: string }>;
   /** Fetch the picture from a web address instead of uploading a file. */
   onFromUrl?: (url: string, mode: Mode) => Promise<{ url: string }>;
   onRemove: (mode: Mode) => Promise<unknown>;
@@ -74,8 +76,21 @@ function Slot({ mode, url, disabled, onUpload, onFromUrl, onRemove, onChange }: 
   const [busy, setBusy] = useState(false);
   const [showUrl, setShowUrl] = useState(false);
   const [urlValue, setUrlValue] = useState("");
-  /** What the open frame is showing. `held` marks an object URL. */
-  const [source, setSource] = useState<{ src: string; name: string; held: boolean } | null>(null);
+  /**
+   * What the open frame is showing.
+   *
+   * `held` marks an object URL, which has to be let go of. `file` is the
+   * picture as it was chosen, which travels with the crop so the machine can
+   * keep it; `was` marks a frame opened on a picture already stored, where the
+   * machine has the original already and must not be sent a crop as one.
+   */
+  const [source, setSource] = useState<{
+    src: string;
+    name: string;
+    held: boolean;
+    file?: File;
+    was?: "original" | "stored";
+  } | null>(null);
   const open = source !== null;
 
   // A picked file is read through an object URL, which is a reference into
@@ -97,7 +112,7 @@ function Slot({ mode, url, disabled, onUpload, onFromUrl, onRemove, onChange }: 
   const store = async (file: File) => {
     setBusy(true);
     try {
-      const { url: next } = await onUpload(file, mode);
+      const { url: next } = await onUpload(file, mode, source?.file);
       onChange(mode, next);
       close();
       toast.success(`${mode === "dark" ? "Dark" : "Light"} picture saved`);
@@ -121,7 +136,8 @@ function Slot({ mode, url, disabled, onUpload, onFromUrl, onRemove, onChange }: 
       onChange(mode, next);
       setUrlValue("");
       setShowUrl(false);
-      setSource({ src: next, name: "picture", held: false });
+      // Stored as both, so what the frame takes up is the original.
+      setSource({ src: next, name: "picture", held: false, was: "original" });
     } catch (err) {
       toast.error((err as Error).message);
     } finally {
@@ -132,7 +148,30 @@ function Slot({ mode, url, disabled, onUpload, onFromUrl, onRemove, onChange }: 
   const pick = (file?: File) => {
     if (input.current) input.current.value = "";
     if (!file) return;
-    setSource({ src: URL.createObjectURL(file), name: file.name, held: true });
+    setSource({ src: URL.createObjectURL(file), name: file.name, held: true, file });
+  };
+
+  /**
+   * Open the frame on the picture it was cut from, where the machine kept one.
+   *
+   * Cropping is subtraction, so framing a crop again could only ever take more
+   * away -- three adjustments and a bottle is a label. Anything stored before
+   * originals were kept has none, and is framed as it is.
+   */
+  const adjust = async () => {
+    if (!url) return setSource({ src: "", name: "picture", held: false });
+    setBusy(true);
+    try {
+      const original = await originalImage(url).catch(() => "");
+      setSource({
+        src: original || url,
+        name: "picture",
+        held: false,
+        was: original ? "original" : "stored",
+      });
+    } finally {
+      setBusy(false);
+    }
   };
 
   const clear = async () => {
@@ -164,8 +203,8 @@ function Slot({ mode, url, disabled, onUpload, onFromUrl, onRemove, onChange }: 
           a night. Everything they did is in the dialog the picture opens. */}
       <button
         type="button"
-        disabled={disabled}
-        onClick={() => setSource({ src: url, name: "picture", held: false })}
+        disabled={disabled || busy}
+        onClick={() => void adjust()}
         aria-label={url ? `${which} picture — change it` : `Add the ${mode} picture`}
         className={`flex h-24 w-full items-center justify-center rounded-md border border-dashed transition hover:border-foreground/30 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 ${
           mode === "dark" ? "bg-neutral-900" : "bg-neutral-50"
@@ -199,6 +238,18 @@ function Slot({ mode, url, disabled, onUpload, onFromUrl, onRemove, onChange }: 
           onDone={store}
           tools={
             <div className="space-y-2">
+              {/* Why the framing is not where it was left. Both cases need
+                  saying: one explains a crop that looks undone, the other is
+                  the machine admitting it cannot give the picture back. */}
+              {source.was === "original" && (
+                <p className="text-xs text-muted-foreground">Framing the picture as it arrived.</p>
+              )}
+              {source.was === "stored" && (
+                <p className="text-xs text-muted-foreground">
+                  No original was kept for this one, so it can only be cropped further.
+                </p>
+              )}
+
               <div className="flex gap-2">
                 <Button
                   size="sm"

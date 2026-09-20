@@ -285,7 +285,8 @@ def ws_ingredient_image_upload(ingredient_id):
                                    source_url)
     else:
         url = images.save_upload('ingredients', ingredient_id, mode,
-                                 request.files.get('file'))
+                                 request.files.get('file'),
+                                 original=request.files.get('original'))
     if mode == 'dark':
         ingredient.image_dark = url
     else:

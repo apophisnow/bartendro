@@ -7455,6 +7455,37 @@
         "tags": []
       }
     },
+    "/ws/image/original": {
+      "get": {
+        "description": "Answers with the address of the original beside a stored picture, or with an empty one where there is none -- everything stored before originals were kept, which is most of what is on a machine that has been running a while.\n\nTakes the picture's own address rather than a row id and a theme, because the four places that store a picture name theirs four different ways and all four end up holding the address. The address is checked against the image store before anything is looked for: what arrives here was typed by a browser, and `drinks/../../etc/passwd` is a perfectly ordinary-looking path.",
+        "operationId": "get__ws_image_original",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageSaved"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "The uncropped picture behind a stored one, for framing it again.",
+        "tags": []
+      }
+    },
     "/ws/ingredient/{ingredient_id}/image": {
       "delete": {
         "description": "",

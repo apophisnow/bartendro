@@ -50,6 +50,9 @@ READS = {
     '/ws/email',
     '/ws/glass-types',
     '/ws/glasses',
+    # Says whether the picture at an address was cut from a larger one, and
+    # where that one is. Looks in the image store and writes nothing.
+    '/ws/image/original',
     '/ws/ingredients',
     '/ws/liquidlevel',
     '/ws/network',

@@ -1046,7 +1046,8 @@ def ws_drink_image_upload(drink_id):
     if source_url:
         url = images.save_from_url('drinks', drink_id, mode, source_url)
     else:
-        url = images.save_upload('drinks', drink_id, mode, request.files.get('file'))
+        url = images.save_upload('drinks', drink_id, mode, request.files.get('file'),
+                                 original=request.files.get('original'))
     if mode == 'dark':
         drink.image_dark = url
     else:

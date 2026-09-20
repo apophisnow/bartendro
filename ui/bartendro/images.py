@@ -41,6 +41,16 @@ log = logging.getLogger('bartendro')
 ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'webp'}
 MODES = ('light', 'dark')
 
+# The picture as it arrived, kept beside the one that is shown.
+#
+# Cropping only ever throws pixels away, so a crop saved over the only copy is
+# a decision taken once and never revisited: "widen that a little" means
+# finding the file again, and for a picture fetched from the web a year ago it
+# means finding the web address again. Keeping both costs a second file under
+# the same ceiling and makes the crop something that can be changed its mind
+# about.
+ORIGINAL = '_original'
+
 # The menu draws these at 200px wide. 800 leaves room for a high-density
 # screen and for showing one larger later, while turning a 3000px phone photo
 # into something the machine can actually serve over its own 802.11g access
@@ -73,25 +83,45 @@ def _allowed(filename):
             and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS)
 
 
-def save_upload(subdir, key, mode, file_storage, max_edge=None):
+def save_upload(subdir, key, mode, file_storage, max_edge=None, original=None):
     """Save one uploaded picture and return the URL it is served from.
 
     `subdir` is the folder under static/images -- "drinks" or "ingredients" --
     and `key` the row id, so re-uploading replaces rather than accumulating.
+
+    `original` is the picture the crop was taken from, when the browser has
+    one. Given nothing it leaves whatever original is already there alone,
+    which is what lets a crop be taken again from the same picture without the
+    second crop eating the thing it was taken from.
     """
     if mode not in MODES:
         raise BadRequest("mode must be one of: %s" % ", ".join(MODES))
     if file_storage is None or not file_storage.filename:
         raise BadRequest("No file provided")
-    if not _allowed(file_storage.filename):
+
+    ext = _extension(file_storage.filename)
+    keeping = original if original is not None and original.filename else None
+    # Both names are checked before either file is written, so a refusal is a
+    # refusal of the whole upload rather than of its second half.
+    original_ext = _extension(keeping.filename) if keeping else None
+
+    # The picture first. `_shrink` is where a file that is not a picture is
+    # found out, and a refusal there should leave what was already stored
+    # exactly as it was rather than beside an original of something else.
+    url = _store(subdir, key, mode, file_storage, ext, max_edge)
+    if keeping:
+        _store(subdir, key, mode, keeping, original_ext, max_edge, original=True)
+    return url
+
+
+def _extension(filename):
+    if not _allowed(filename):
         raise BadRequest("Invalid file type. Allowed: %s"
                          % ", ".join(sorted(ALLOWED_EXTENSIONS)))
-
-    ext = file_storage.filename.rsplit('.', 1)[1].lower()
-    return _store(subdir, key, mode, file_storage, ext, max_edge)
+    return filename.rsplit('.', 1)[1].lower()
 
 
-def _store(subdir, key, mode, source, ext, max_edge=None):
+def _store(subdir, key, mode, source, ext, max_edge=None, original=False):
     """Shrink, name and write one picture. Returns the URL it is served from."""
 
     directory = os.path.join(STATIC_IMAGE_ROOT, subdir)
@@ -100,12 +130,13 @@ def _store(subdir, key, mode, source, ext, max_edge=None):
 
     data, ext = _shrink(source, ext, max_edge)
 
-    filename = secure_filename("%d_%s.%s" % (key, mode, ext))
+    stem = "%d_%s%s" % (key, mode, ORIGINAL if original else "")
+    filename = secure_filename("%s.%s" % (stem, ext))
 
     # Clear any other extension for this same picture first. The name carries
     # the extension, so re-uploading a .jpeg over a .jpg used to leave the
     # original orphaned on disk, referenced by nothing and never cleaned up.
-    _remove_other_variants(directory, key, mode, filename)
+    _remove_other_variants(directory, stem, filename)
 
     with open(os.path.join(directory, filename), 'wb') as fh:
         fh.write(data)
@@ -190,14 +221,25 @@ def save_from_url(subdir, key, mode, url, max_edge=None):
         raise BadRequest("No address provided")
 
     data, ext = fetch_url(url.strip())
-    holder = io.BytesIO(data)
-    # _shrink reads .filename when reporting what it could not process.
-    holder.filename = "%d_%s.%s" % (key, mode, ext)
-    return _store(subdir, key, mode, holder, ext, max_edge)
+
+    def holding():
+        holder = io.BytesIO(data)
+        # _shrink reads .filename when reporting what it could not process.
+        holder.filename = "%d_%s.%s" % (key, mode, ext)
+        return holder
+
+    # Both, and from the same bytes. The browser never sees this picture -- it
+    # hands over an address and the machine does the downloading -- so a crop
+    # taken later is taken against what was stored, and this is the only copy
+    # there will ever be of what arrived.
+    _store(subdir, key, mode, holding(), ext, max_edge, original=True)
+    return _store(subdir, key, mode, holding(), ext, max_edge)
 
 
-def _remove_other_variants(directory, key, mode, keep):
-    for path in glob.glob(os.path.join(directory, "%d_%s.*" % (key, mode))):
+def _remove_other_variants(directory, stem, keep):
+    # The dot is what keeps this off the original beside it: `7_light.*` does
+    # not match `7_light_original.png`.
+    for path in glob.glob(os.path.join(directory, "%s.*" % stem)):
         if os.path.basename(path) != keep:
             try:
                 os.remove(path)
@@ -258,17 +300,68 @@ def _fingerprint(data):
     return hashlib.sha1(data).hexdigest()[:8]
 
 
-def remove_upload(url):
-    """Delete a stored picture. Missing files are not an error."""
+def _stored_path(url):
+    """Where a stored address lives on disk, or None if it is not one of ours.
+
+    A folder and a filename and nothing else. The addresses this is normally
+    given were written by `_store`, but `original_of` is handed one by a
+    browser, and `subdir/../../etc/passwd` is a two-component path too.
+    """
     if not url or not url.startswith("/static/images/"):
-        return
+        return None
+    # Stored addresses carry a ?v= fingerprint; the file on disk does not.
+    name = url.split('?', 1)[0][len("/static/images/"):]
+    parts = name.split('/')
+    if len(parts) != 2 or not all(parts):
+        return None
+    if any(part in ('.', '..') or part != secure_filename(part) for part in parts):
+        return None
     # Off the same root the picture was written under, rather than rebuilt from
     # the module's location a second time: two ways of naming one directory is
     # one way too many.
-    # Stored addresses carry a ?v= fingerprint; the file on disk does not.
-    name = url.split('?', 1)[0][len("/static/images/"):]
-    path = os.path.join(STATIC_IMAGE_ROOT, *name.split('/'))
-    try:
-        os.remove(path)
-    except OSError:
-        pass
+    return os.path.join(STATIC_IMAGE_ROOT, *parts)
+
+
+def original_of(url):
+    """The uncropped picture behind a stored one, or '' where there is none.
+
+    Found by name rather than recorded anywhere: the crop and the picture it
+    came from differ by one suffix and share a folder, so there is nothing to
+    keep in step and nothing to go stale. Pictures stored before this existed
+    simply have no original, and answer as much.
+    """
+    path = _stored_path(url)
+    if path is None:
+        return ""
+
+    directory, filename = os.path.split(path)
+    stem = os.path.splitext(filename)[0]
+    for found in sorted(glob.glob(os.path.join(directory, "%s%s.*" % (stem, ORIGINAL)))):
+        try:
+            with open(found, 'rb') as fh:
+                data = fh.read()
+        except OSError:
+            continue
+        subdir = os.path.basename(directory)
+        return "/static/images/%s/%s?v=%s" % (subdir, os.path.basename(found),
+                                              _fingerprint(data))
+    return ""
+
+
+def remove_upload(url):
+    """Delete a stored picture, and the original it was cut from.
+
+    Both, because the original is only of use for cropping this picture again
+    and a picture that has been thrown away is not going to be.
+    """
+    path = _stored_path(url)
+    if path is None:
+        return
+
+    directory, filename = os.path.split(path)
+    stem = os.path.splitext(filename)[0]
+    for doomed in [path] + glob.glob(os.path.join(directory, "%s%s.*" % (stem, ORIGINAL))):
+        try:
+            os.remove(doomed)
+        except OSError:
+            pass

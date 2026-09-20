@@ -469,7 +469,8 @@ def ws_me_photo():
         raise Unauthorized("Swipe a glass first")
 
     url = images.save_upload('guests', current_user.id, 'light',
-                             request.files.get('file'))
+                             request.files.get('file'),
+                             original=request.files.get('original'))
     # The old one goes: people re-take a photo because they did not like the
     # first, and keeping it leaves a face nobody chose on the disk.
     if current_user.photo and current_user.photo != url:

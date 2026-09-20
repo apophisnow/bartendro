@@ -8,14 +8,14 @@ import logging
 from werkzeug.exceptions import (ServiceUnavailable, InternalServerError,
                                  BadRequest, Unauthorized)
 from bartendro import (app, db, changes, stepup, SQLALCHEMY_DATABASE_FILE,
-                       fsm, STATIC_FOLDER)
+                       fsm, images, STATIC_FOLDER)
 from flask import Flask, request, Response, stream_with_context
 from spectree import Response as Spec
 from bartendro.spec import api
 from bartendro.auth import admin_required, staff_required
 from bartendro.schema import (Ok, Outcome, Status, Session, Restarting,
-                              Credentials)
-from flask_login import login_user, logout_user, current_user
+                              Credentials, ImageSaved)
+from flask_login import login_user, logout_user, login_required, current_user
 from bartendro.model.drink import Drink
 from bartendro.model.user import ROLE_GUEST
 from bartendro.auth import authenticate
@@ -383,3 +383,24 @@ def ws_restart():
 
     threading.Thread(target=worker, name="bartendro-restart", daemon=True).start()
     return Restarting()
+
+
+@app.route('/ws/image/original')
+@login_required
+@api.validate(resp=Spec(HTTP_200=ImageSaved))
+def ws_image_original():
+    """The uncropped picture behind a stored one, for framing it again.
+
+    Answers with the address of the original beside a stored picture, or with
+    an empty one where there is none -- everything stored before originals
+    were kept, which is most of what is on a machine that has been running a
+    while.
+
+    Takes the picture's own address rather than a row id and a theme, because
+    the four places that store a picture name theirs four different ways and
+    all four end up holding the address. The address is checked against the
+    image store before anything is looked for: what arrives here was typed by
+    a browser, and `drinks/../../etc/passwd` is a perfectly ordinary-looking
+    path.
+    """
+    return ImageSaved(url=images.original_of(request.args.get('url', '')))

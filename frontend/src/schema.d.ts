@@ -836,6 +836,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ws/image/original": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The uncropped picture behind a stored one, for framing it again.
+         * @description Answers with the address of the original beside a stored picture, or with an empty one where there is none -- everything stored before originals were kept, which is most of what is on a machine that has been running a while.
+         *
+         *     Takes the picture's own address rather than a row id and a theme, because the four places that store a picture name theirs four different ways and all four end up holding the address. The address is checked against the image store before anything is looked for: what arrives here was typed by a browser, and `drinks/../../etc/passwd` is a perfectly ordinary-looking path.
+         */
+        get: operations["get__ws_image_original"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ws/ingredient/{ingredient_id}/image": {
         parameters: {
             query?: never;
@@ -7576,6 +7598,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScanResult"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    get__ws_image_original: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageSaved"];
                 };
             };
             /** @description Unprocessable Content */

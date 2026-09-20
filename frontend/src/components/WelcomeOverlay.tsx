@@ -98,7 +98,10 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
   const [photo, setPhoto] = useState<File | null>(null);
   //: The shot just taken, until it has been placed in its circle. The claim is
   //: what creates the guest, so the picture waits here either way.
-  const [crop, setCrop] = useState<{ src: string; name: string } | null>(null);
+  const [crop, setCrop] = useState<{ src: string; name: string; file: File } | null>(null);
+  //: And the shot itself, which travels with the circle so it can be framed
+  //: again later -- cropping is subtraction, and the machine keeps both.
+  const [taken, setTaken] = useState<File | null>(null);
   //: Which the guest says they are holding, when the bar has both kinds on.
   const [kind, setKind] = useState<ClaimableKind>("glass");
   const [pin, setPin] = useState("");
@@ -288,7 +291,7 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
       // a reason to undo somebody's evening, so it only warns.
       if (photo) {
         try {
-          await uploadMyPhoto(photo);
+          await uploadMyPhoto(photo, taken ?? undefined);
         } catch (err) {
           toast.error((err as Error).message);
         }
@@ -449,7 +452,7 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
                   onChange={(e) => {
                     const file = e.target.files?.[0];
                     e.target.value = "";
-                    if (file) setCrop({ src: URL.createObjectURL(file), name: file.name });
+                    if (file) setCrop({ src: URL.createObjectURL(file), name: file.name, file });
                   }}
                 />
                 <Button
@@ -475,6 +478,7 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
                     onCancel={closeCrop}
                     onDone={(file) => {
                       setPhoto(file);
+                      setTaken(crop.file);
                       closeCrop();
                     }}
                   />

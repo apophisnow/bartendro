@@ -499,9 +499,10 @@ export async function releaseGlass(glassId: number): Promise<ScanResult> {
  * form /ws/users/<id>/photo would let anybody replace anybody's, and a tablet
  * on a bar is not a device with one owner.
  */
-export async function uploadMyPhoto(file: File): Promise<{ url: string }> {
+export async function uploadMyPhoto(file: File, original?: File): Promise<{ url: string }> {
   const formData = new FormData();
   formData.append("file", file);
+  if (original) formData.append("original", original);
   const res = await fetch(`${API_BASE}/ws/users/me/photo`, {
     method: "POST",
     body: formData,
@@ -1069,17 +1070,41 @@ export async function deleteRecipe(id: number): Promise<void> {
   if (!res.ok) throw new Error(`Failed to delete recipe: ${res.status}`);
 }
 
+/**
+ * Send a picture, and where asked the picture it was cut from.
+ *
+ * `original` travels only when there is a new one -- a freshly chosen file.
+ * Cropping something already stored sends the crop alone, and the machine
+ * leaves the original it already has where it is, which is what stops each
+ * adjustment being taken from the last one.
+ */
 async function uploadImage(
   path: string,
   file: File,
-  mode: "light" | "dark"
+  mode: "light" | "dark",
+  original?: File
 ): Promise<{ url: string }> {
   const formData = new FormData();
   formData.append("file", file);
   formData.append("mode", mode);
+  if (original) formData.append("original", original);
   const res = await fetch(`${API_BASE}${path}`, { method: "POST", body: formData });
   if (!res.ok) throw new Error(`Image upload failed: ${res.status}`);
   return res.json();
+}
+
+/**
+ * The uncropped picture behind a stored one, or "" where there is none.
+ *
+ * Asked before opening the frame on something already saved, so adjusting a
+ * crop widens it rather than narrowing what is left. Anything stored before
+ * originals were kept answers with nothing, which is not an error.
+ */
+export async function originalImage(url: string): Promise<string> {
+  const res = await fetch(`${API_BASE}/ws/image/original?url=${encodeURIComponent(url)}`);
+  if (!res.ok) throw new Error(`Could not look up the original: ${res.status}`);
+  const body: { url: string } = await res.json();
+  return body.url;
 }
 
 /**
@@ -1105,14 +1130,22 @@ async function deleteImage(path: string, mode: "light" | "dark"): Promise<void> 
   if (!res.ok) throw new Error(`Could not remove picture: ${res.status}`);
 }
 
-export const uploadDrinkImage = (id: number, file: File, mode: "light" | "dark" = "light") =>
-  uploadImage(`/ws/drink/${id}/image`, file, mode);
+export const uploadDrinkImage = (
+  id: number,
+  file: File,
+  mode: "light" | "dark" = "light",
+  original?: File
+) => uploadImage(`/ws/drink/${id}/image`, file, mode, original);
 
 export const removeDrinkImage = (id: number, mode: "light" | "dark") =>
   deleteImage(`/ws/drink/${id}/image`, mode);
 
-export const uploadIngredientImage = (id: number, file: File, mode: "light" | "dark" = "light") =>
-  uploadImage(`/ws/ingredient/${id}/image`, file, mode);
+export const uploadIngredientImage = (
+  id: number,
+  file: File,
+  mode: "light" | "dark" = "light",
+  original?: File
+) => uploadImage(`/ws/ingredient/${id}/image`, file, mode, original);
 
 export const drinkImageFromUrl = (id: number, url: string, mode: "light" | "dark" = "light") =>
   imageFromUrl(`/ws/drink/${id}/image`, url, mode);

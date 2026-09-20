@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { fetchMe, saveProfile, uploadMyPhoto } from "@/api";
+import { fetchMe, originalImage, saveProfile, uploadMyPhoto } from "@/api";
 import { useAuth } from "@/context/AuthContext";
 import PinGate from "@/components/PinGate";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
@@ -15,7 +15,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Camera } from "lucide-react";
+import { Camera, Crop } from "lucide-react";
 import Waiting from "@/components/Waiting";
 
 /**
@@ -52,8 +52,18 @@ export default function ProfilePage() {
   const [pin, setPin] = useState("");
   const [pinAgain, setPinAgain] = useState("");
   const [busy, setBusy] = useState(false);
-  /** The photo just taken, waiting to be positioned in its circle. */
-  const [crop, setCrop] = useState<{ src: string; name: string } | null>(null);
+  /**
+   * The photo waiting to be positioned in its circle: one just taken, or the
+   * one behind the saved circle, being framed again. `file` travels with the
+   * crop so the machine can keep it, which is what makes the second case
+   * possible at all.
+   */
+  const [crop, setCrop] = useState<{
+    src: string;
+    name: string;
+    held: boolean;
+    file?: File;
+  } | null>(null);
   const camera = useRef<HTMLInputElement>(null);
   const { refresh } = useAuth();
   const { options: display } = useDisplayOptions();
@@ -98,15 +108,34 @@ export default function ProfilePage() {
 
   // The object URL is a reference into this document, so it is let go of
   // whichever way the dialog leaves rather than only when the photo is kept.
+  // Only a photo just taken has one; a stored one is an ordinary address.
   const closeCrop = () => {
-    if (crop) URL.revokeObjectURL(crop.src);
+    if (crop?.held) URL.revokeObjectURL(crop.src);
     setCrop(null);
+  };
+
+  /**
+   * Frame the photo already saved, starting from the one that was taken.
+   *
+   * Cropping is subtraction, so adjusting the stored circle could only ever
+   * take more of the face away. Anything saved before originals were kept has
+   * none, and is framed as it is.
+   */
+  const adjustPhoto = async () => {
+    if (!me?.photo) return;
+    setBusy(true);
+    try {
+      const original = await originalImage(me.photo).catch(() => "");
+      setCrop({ src: original || me.photo, name: "photo", held: false });
+    } finally {
+      setBusy(false);
+    }
   };
 
   const takePhoto = async (file: File) => {
     setBusy(true);
     try {
-      await uploadMyPhoto(file);
+      await uploadMyPhoto(file, crop?.file);
       closeCrop();
       load();
       // The session carries the photo so the nav can show it; without this the
@@ -243,19 +272,31 @@ export default function ProfilePage() {
             className="hidden"
             onChange={(e) => {
               const file = e.target.files?.[0];
-              if (file) setCrop({ src: URL.createObjectURL(file), name: file.name });
+              if (file)
+                setCrop({ src: URL.createObjectURL(file), name: file.name, held: true, file });
               e.target.value = "";
             }}
           />
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={busy}
-            onClick={() => camera.current?.click()}
-          >
-            <Camera className="mr-2 h-4 w-4" />
-            {me.photo ? "Retake photo" : "Take a photo"}
-          </Button>
+          <div className="flex gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={busy}
+              onClick={() => camera.current?.click()}
+            >
+              <Camera className="mr-2 h-4 w-4" />
+              {me.photo ? "Retake photo" : "Take a photo"}
+            </Button>
+            {/* Taking it again is a different thing from moving the one that
+                was taken, and the circle is small enough that moving it is
+                usually all anybody wanted. */}
+            {me.photo && (
+              <Button variant="ghost" size="sm" disabled={busy} onClick={() => void adjustPhoto()}>
+                <Crop className="mr-2 h-4 w-4" />
+                Adjust
+              </Button>
+            )}
+          </div>
 
           {/* A phone selfie is a tall rectangle and the avatar is a circle, so
               something is always being thrown away. This is where somebody
