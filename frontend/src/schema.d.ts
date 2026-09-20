@@ -2973,10 +2973,10 @@ export interface components {
             amount: string;
             /**
              * Character
-             * @default unknown
+             * @default none
              * @enum {string}
              */
-            character: "alcohol" | "sweet" | "tart" | "bitter" | "unknown";
+            character: "alcohol" | "sweet" | "tart" | "bitter" | "none";
             /**
              * Dispensed
              * @default false

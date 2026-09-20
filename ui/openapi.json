@@ -1397,13 +1397,13 @@
             "type": "string"
           },
           "character": {
-            "default": "unknown",
+            "default": "none",
             "enum": [
               "alcohol",
               "sweet",
               "tart",
               "bitter",
-              "unknown"
+              "none"
             ],
             "title": "Character",
             "type": "string"

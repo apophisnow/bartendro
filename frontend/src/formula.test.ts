@@ -2,6 +2,14 @@ import { describe, it, expect } from "vitest";
 import { baseSpirits, garnishStep, measurableAmount, planPour, recipeStrength } from "./formula";
 import type { DrinkIngredient } from "./types";
 
+/**
+ * One recipe line.
+ *
+ * `abv` is what makes a line alcoholic -- not its flavour, which is a separate
+ * axis and the point of several tests below. A spirit is spelled as a strength
+ * with no flavour, because that is what a bottle of gin is: nothing on the
+ * palate axis is meant to reach for it.
+ */
 const line = (
   name: string,
   ml: number,
@@ -13,12 +21,12 @@ const line = (
   short_name: name,
   poured_as: null,
   made_from: null,
-  abv: character === "alcohol" ? 40 : 0,
+  abv: 0,
   character,
   // What kind of bottle it is, which is a different question -- and the one a
   // garnish is decided by. Every line here that is not overridden is simply a
   // thing the machine pours.
-  type: character === "alcohol" ? "alcohol" : "mixer",
+  type: "mixer",
   external: false,
   value: ml,
   unit: "ml",
@@ -42,22 +50,30 @@ const line = (
 const byHand = (name: string, ml: number, character: DrinkIngredient["character"]) =>
   line(name, ml, character, { external: true, role: "hand", dispensed: false, manual: true });
 
+/** A bottle of spirit: a strength, and nothing the palate axis should touch. */
+const spirit = (name: string, ml: number, rest: Partial<DrinkIngredient> = {}) =>
+  line(name, ml, "none", { abv: 40, type: "alcohol", ...rest });
+
+/** A spirit on the bar rather than on a pump. */
+const spiritByHand = (name: string, ml: number) =>
+  spirit(name, ml, { external: true, role: "hand", dispensed: false, manual: true });
+
 describe("an ingredient nobody pumps still counts", () => {
   it("can be the base spirit", () => {
-    const drink = [byHand("Chartreuse", 45, "alcohol"), line("Lime", 20, "tart")];
+    const drink = [spiritByHand("Chartreuse", 45), line("Lime", 20, "tart")];
     expect(baseSpirits(drink).map((i) => i.name)).toEqual(["Chartreuse"]);
   });
 
   it("carries its alcohol into the drink's strength", () => {
     const abv = new Map([[3, 40]]);
-    const pumped = recipeStrength([line("Gin", 45, "alcohol")], 65, abv);
-    const handed = recipeStrength([byHand("Gin", 45, "alcohol")], 65, abv);
+    const pumped = recipeStrength([spirit("Gin", 45)], 65, abv);
+    const handed = recipeStrength([spiritByHand("Gin", 45)], 65, abv);
     expect(handed.effectiveAbv).toBeCloseTo(pumped.effectiveAbv, 5);
     expect(handed.effectiveAbv).toBeGreaterThan(0);
   });
 
   it("is doubled by the strength control like any other base spirit", () => {
-    const drink = [byHand("Chartreuse", 45, "alcohol"), line("Lime", 20, "tart")];
+    const drink = [spiritByHand("Chartreuse", 45), line("Lime", 20, "tart")];
     const plan = planPour(drink, { strength: 2 });
     // Nobody pumps it, so the instruction is what changes -- and it has to
     // say 90, or the person pouring makes a single while the screen says
@@ -67,14 +83,59 @@ describe("an ingredient nobody pumps still counts", () => {
   });
 
   it("does not drag a mixer along with it", () => {
-    const drink = [byHand("Chartreuse", 45, "alcohol"), line("Lime", 20, "tart")];
+    const drink = [spiritByHand("Chartreuse", 45), line("Lime", 20, "tart")];
     const plan = planPour(drink, { strength: 2 });
     expect(plan.pours.find((p) => p.name === "Lime")?.ml).toBeCloseTo(20, 5);
   });
 
   it("is not a base spirit when it is not alcohol", () => {
-    const drink = [line("Gin", 45, "alcohol"), byHand("Egg White", 30, "unknown")];
+    const drink = [spirit("Gin", 45), byHand("Egg White", 30, "none")];
     expect(baseSpirits(drink).map((i) => i.name)).toEqual(["Gin"]);
+  });
+});
+
+describe("a bottle can be sweet and alcoholic at once", () => {
+  /**
+   * The pair of facts that could not both be told.
+   *
+   * Alcohol used to be one of the flavours, so a liqueur had to pick: marked
+   * Alcohol the sweetness control could not reach it, and marked Sweet the
+   * machine believed there was no alcohol in it. The strength now comes off
+   * `abv` and the flavour off the flavour, so both are simply true.
+   */
+  const sweetLiqueur = (name: string, ml: number) =>
+    line(name, ml, "sweet", { abv: 40, type: "alcohol" });
+
+  it("counts as a spirit while still saying what it tastes of", () => {
+    const drink = [sweetLiqueur("Chartreuse", 45), line("Lime", 20, "tart")];
+
+    expect(baseSpirits(drink).map((i) => i.name)).toEqual(["Chartreuse"]);
+    expect(drink[0].character).toBe("sweet");
+  });
+
+  it("is scaled by the strength control", () => {
+    // What the old rule cost: an equal-parts drink built on a sweet liqueur
+    // had no base at all, so asking for a double changed nothing.
+    const drink = [sweetLiqueur("Amaretto", 45), line("Lemon", 20, "tart")];
+    const plan = planPour(drink, { strength: 2 });
+
+    expect(plan.pours.find((p) => p.name === "Amaretto")?.ml).toBeCloseTo(90, 5);
+    expect(plan.pours.find((p) => p.name === "Lemon")?.ml).toBeCloseTo(20, 5);
+  });
+
+  it("carries its alcohol into the drink's strength", () => {
+    const sweet = sweetLiqueur("Cointreau", 45);
+    const strength = recipeStrength([sweet], 65, new Map([[sweet.ingredient_id, 40]]));
+
+    expect(strength.effectiveAbv).toBeGreaterThan(0);
+  });
+
+  it("leaves a sweet bottle with no alcohol in it alone", () => {
+    // Simple syrup is sweet and is not a spirit. The flavour says nothing
+    // either way about that -- the strength does.
+    const drink = [spirit("Bourbon", 60), line("Simple Syrup", 20, "sweet")];
+
+    expect(baseSpirits(drink).map((i) => i.name)).toEqual(["Bourbon"]);
   });
 });
 
@@ -88,7 +149,7 @@ describe("bitters", () => {
    * so it is not a base spirit, and it rides the size scale like any mixer.
    */
   const oldFashioned = () => [
-    line("Bourbon", 60, "alcohol", { ingredient_id: 1, abv: 45 }),
+    spirit("Bourbon", 60, { ingredient_id: 1, abv: 45 }),
     line("Simple Syrup", 10, "sweet", { ingredient_id: 2 }),
     line("Angostura", 1.84, "bitter", { ingredient_id: 3, abv: 44, unit: "dash", value: 2 }),
   ];
@@ -126,7 +187,7 @@ describe("bitters", () => {
 
   it("can still be pumped when a recipe asks for it in millilitres", () => {
     const inMl = [
-      line("Bourbon", 60, "alcohol", { ingredient_id: 1, abv: 45 }),
+      spirit("Bourbon", 60, { ingredient_id: 1, abv: 45 }),
       line("Angostura", 5, "bitter", { ingredient_id: 3, abv: 44 }),
     ];
     const plan = planPour(inMl);
@@ -135,25 +196,25 @@ describe("bitters", () => {
 });
 
 describe("the closing garnish instruction", () => {
-  const wheel = line("Lime Wheel", 0, "unknown", {
+  const wheel = line("Lime Wheel", 0, "none", {
     type: "garnish",
     unit: "pcs",
     value: 1,
     ml: null,
   });
-  const mint = line("Mint Sprig", 0, "unknown", {
+  const mint = line("Mint Sprig", 0, "none", {
     type: "garnish",
     unit: "pcs",
     value: 1,
     ml: null,
   });
-  const cherries = line("Cherry", 0, "unknown", {
+  const cherries = line("Cherry", 0, "none", {
     type: "garnish",
     unit: "pcs",
     value: 2,
     ml: null,
   });
-  const gin = line("Gin", 45, "alcohol");
+  const gin = spirit("Gin", 45);
 
   it("says nothing when there is nothing to garnish with", () => {
     expect(garnishStep([gin], [])).toBeNull();
@@ -199,7 +260,7 @@ describe("planPour and the amounts that are not volumes", () => {
   // One egg white, two cherries. Quantized: there is no half of one, and the
   // server sends no millilitres for them -- see `shares_the_parts`.
   const quantized = (name: string, unit: "pcs" | "parts") =>
-    line(name, 0, "unknown", {
+    line(name, 0, "none", {
       external: true,
       unit,
       value: 1,
@@ -214,7 +275,7 @@ describe("planPour and the amounts that are not volumes", () => {
     // The sliders move millilitres. A line with none is untouched by them,
     // which is why an egg white needs no rule of its own to stay one egg.
     for (const unit of ["pcs", "parts"] as const) {
-      const drink = [line("Whiskey", 60, "alcohol"), quantized("Egg White", unit)];
+      const drink = [spirit("Whiskey", 60), quantized("Egg White", unit)];
 
       for (const targetMl of [45, 120, 180]) {
         const plan = planPour(drink, { targetMl, strength: 2 });
@@ -233,7 +294,7 @@ describe("planPour and the amounts that are not volumes", () => {
   it("leaves the whole glass to the pumps", () => {
     // Nothing is held back for it, because the recipe never said how much it
     // is -- that is the guest's judgement, and the drink is still its size.
-    const drink = [line("Whiskey", 60, "alcohol"), quantized("Egg White", "pcs")];
+    const drink = [spirit("Whiskey", 60), quantized("Egg White", "pcs")];
     const plan = planPour(drink, { targetMl: 120 });
 
     expect(plan.pours.find((p) => p.name === "Whiskey")?.ml).toBeCloseTo(120, 5);

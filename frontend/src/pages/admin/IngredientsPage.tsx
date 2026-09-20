@@ -1115,10 +1115,17 @@ function IngredientFields({
             className={FIELD_CLASS.replace("w-full", "w-24")}
           />
         </Field>
-        {/* What kind of bottle it is, which is the shelf's answer, and what
-            it tastes of, which is the palate's. Two questions because they
-            have always been two: Campari tastes bitter and is a perfectly
-            good shot, while two dashes of Angostura is a seasoning. */}
+        {/* Three questions, and they were two for a long time. How strong it
+            is, which is a number. What kind of bottle it is, which is the
+            shelf's answer -- Campari tastes bitter and is a perfectly good
+            shot, while two dashes of Angostura is a seasoning. And what it
+            tastes of, which is the palate's.
+
+            Alcohol used to be one of the tastes, which made every bottle
+            carrying it choose between two true things: marked Alcohol a sweet
+            liqueur was a spirit nothing could sweeten, and marked Sweet it
+            was a bottle the machine thought had no alcohol in it. The ABV
+            beside these answers that on its own. */}
         <Field label="Kind">
           <select
             value={editing.type ?? 0}
@@ -1140,6 +1147,9 @@ function IngredientFields({
             ))}
           </select>
         </Field>
+        {/* Blank is a decision, not a gap: it says the sweetness and tartness
+            adjustments are to leave this bottle alone. Hence "None" rather
+            than "Unknown" -- everybody knows what Cointreau tastes like. */}
         <Field label="Tastes of">
           <select
             value={editing.character ?? 0}

@@ -177,14 +177,19 @@ export const SEXES: { value: Sex; label: string }[] = [
  * Read by the arithmetic that sizes a pour -- sweet and tart are the two the
  * sweetness and tartness adjustments move -- and by nothing else.
  *
- * Two numbers are missing on purpose. 4 meant External until that became a
- * column of its own; 6 meant Garnish until that became a kind of bottle rather
- * than a flavour. Reusing either would make a database stepped back a version
- * read something as what it is not.
+ * "None" rather than "Unknown", because it is not ignorance: everybody knows
+ * what Cointreau tastes like, and leaving this unset says the sweetness
+ * control should not reach for that bottle. That is a decision, and the
+ * ordinary one.
+ *
+ * Three numbers are missing on purpose. 1 meant Alcohol, which is not a
+ * flavour and is now read off `abv` -- see `isAlcoholic`; 4 meant External
+ * until that became a column of its own; 6 meant Garnish until that became a
+ * kind of bottle. Reusing any of them would make a database stepped back a
+ * version read something as what it is not.
  */
 export const INGREDIENT_CHARACTERS: Record<number, string> = {
-  0: "Unknown",
-  1: "Alcohol",
+  0: "None",
   2: "Tart",
   3: "Sweet",
   5: "Bitter",

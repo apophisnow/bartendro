@@ -45,6 +45,11 @@ ROLE_MACHINE = 'machine'
 ROLE_HAND = 'hand'
 ROLE_MISSING = 'missing'
 
+#: What the menu calls each flavour. `alcohol` is still spelled here, and only
+#: here: it is a retired value, and a database that has not run the migration
+#: which clears it should still be described accurately rather than have its
+#: spirits reported as tasting of nothing. What actually carries alcohol is
+#: `abv`, on every line.
 CHARACTER_NAMES = {
     CHARACTER_ALCOHOL: 'alcohol',
     CHARACTER_TART: 'tart',
@@ -307,7 +312,7 @@ def _line_json(line, total_ml, total_parts, dispensers):
         'abv': _plan_abv(plan, ml) if dispensed else (line.ingredient.abv or 0),
         # What it tastes of, and whether anyone pumps it: two questions, and
         # an egg white that is also a spirit has to be able to answer both.
-        'character': CHARACTER_NAMES.get(line.ingredient.character, 'unknown'),
+        'character': CHARACTER_NAMES.get(line.ingredient.character, 'none'),
         'type': TYPE_NAMES.get(line.ingredient.type or TYPE_UNKNOWN, 'unknown'),
         'external': external,
         'value': line.value,

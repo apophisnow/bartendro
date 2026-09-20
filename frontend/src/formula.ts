@@ -47,7 +47,7 @@ export function calculatePourVolumes(
   return ingredients.map((ing) => {
     let ml = baseMl * (ing.parts / totalParts);
 
-    if (isDouble && ing.character === "alcohol") {
+    if (isDouble && isAlcoholic(ing)) {
       ml *= 2;
     }
 
@@ -192,6 +192,24 @@ export const MIN_BASE_ML = 15;
 export const BASE_SHARE = 0.8;
 
 /**
+ * Whether there is alcohol in this, which is a fact about the bottle.
+ *
+ * Read off `abv` rather than off what the line tastes of. Alcohol used to be
+ * one of the flavours, which made every bottle carrying it choose: Cointreau
+ * marked Alcohol was a spirit no sweetness control could reach, and marked
+ * Sweet it was a bottle the machine believed had no alcohol in it. Twenty-five
+ * bottles on the bar this was written for were in the second state, the
+ * vermouths and Campari among them.
+ *
+ * A number cannot be in two minds, and this is the same number the
+ * blood-alcohol estimate has always read, so the two now agree about what is
+ * alcoholic.
+ */
+export function isAlcoholic(line: { abv?: number }): boolean {
+  return (line.abv ?? 0) > 0;
+}
+
+/**
  * The spirits a drink is built on.
  *
  * Usually one, but equal-parts drinks genuinely have several, and treating
@@ -200,11 +218,11 @@ export const BASE_SHARE = 0.8;
  *
  * Deliberately blind to anything small: a dash of absinthe or a bitters rinse
  * is a seasoning, and promoting a rinse to a base would be a rude surprise.
+ * That threshold is what keeps the honest reading of "alcoholic" above from
+ * dragging in two dashes of Angostura, which is 45% and a seasoning.
  */
 export function baseSpirits(ingredients: DrinkIngredient[]): DrinkIngredient[] {
-  const spirits = ingredients.filter(
-    (i) => i.character === "alcohol" && (i.ml ?? 0) >= MIN_BASE_ML
-  );
+  const spirits = ingredients.filter((i) => isAlcoholic(i) && (i.ml ?? 0) >= MIN_BASE_ML);
   if (spirits.length === 0) return [];
   const largest = Math.max(...spirits.map((i) => i.ml ?? 0));
   return spirits.filter((i) => (i.ml ?? 0) >= largest * BASE_SHARE);

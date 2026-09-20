@@ -194,8 +194,12 @@ export default function IngredientRow({
           >
             <Plus className="h-3.5 w-3.5" />
           </button>
+          {/* The fallback covers a retired number -- Alcohol, before it
+              stopped being a flavour -- on a database the migration has not
+              reached. "None" is what such a row now means: a bottle the
+              sweetness control is not to reach for. */}
           <Badge variant="secondary" className="hidden sm:inline-flex">
-            {INGREDIENT_CHARACTERS[item.character] || "Unknown"}
+            {INGREDIENT_CHARACTERS[item.character] || "None"}
           </Badge>
         </span>
       </div>

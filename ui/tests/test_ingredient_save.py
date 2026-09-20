@@ -90,12 +90,17 @@ def test_a_garnish_is_always_added_by_hand(tree):
 
 
 def test_anything_else_keeps_the_answer_it_was_given(tree):
-    from bartendro.model.ingredient import CHARACTER_ALCOHOL
+    """A sweet liqueur, which is the pair of facts that could not both be told.
+
+    Its strength is in `abv` and its flavour in `character`, and neither says
+    anything about who pours it -- so `external` is left exactly as sent.
+    """
+    from bartendro.model.ingredient import CHARACTER_SWEET
 
     save(tree, {"id": 11, "name": "Chartreuse", "brand": "", "desc": "", "abv": 55,
-                "character": CHARACTER_ALCOHOL, "external": True})
+                "character": CHARACTER_SWEET, "external": True})
     assert get(11).external is True
 
     save(tree, {"id": 11, "name": "Chartreuse", "brand": "", "desc": "", "abv": 55,
-                "character": CHARACTER_ALCOHOL, "external": False})
+                "character": CHARACTER_SWEET, "external": False})
     assert get(11).external is False

@@ -3,14 +3,23 @@ from bartendro import db
 from sqlalchemy import (Column, Float, Integer, UnicodeText, UniqueConstraint,
                         Index, Boolean, ForeignKey)
 
-# What an ingredient tastes of, and whether it carries alcohol. Read by the
-# arithmetic that sizes a pour: `sweet` and `tart` are what the sweetness and
-# tartness adjustments move, so this is a flavour axis and nothing else.
+# What an ingredient tastes of: a flavour axis and nothing else. `sweet` and
+# `tart` are what the sweetness and tartness adjustments move.
 #
-# What kind of bottle it is -- the thing a bar decides by looking at its own
-# shelf -- is TYPE_ below. The two were one field for a long time and could not
-# both be answered by it; see `view/ws/drink.py` on Campari.
-CHARACTER_UNKNOWN = 0
+# Nothing here answers what kind of bottle it is -- the thing a bar decides by
+# looking at its own shelf -- which is TYPE_ below. The two were one field for
+# a long time and could not both be answered by it; see `view/ws/drink.py` on
+# Campari.
+#
+# `None` rather than `Unknown`, because it is not ignorance. Everybody knows
+# what Cointreau tastes like; leaving this unset says the sweetness control
+# should not reach for it, which is a decision and the ordinary one.
+CHARACTER_NONE = 0
+#: Retired. Alcohol is not a flavour, and putting it on this axis made every
+#: bottle choose: a sweet liqueur marked Alcohol could not be moved by the
+#: sweetness control, and marked Sweet it stopped counting as a spirit. What
+#: carries alcohol is `abv`, which says so in a number and cannot be in two
+#: minds. Left retired rather than reused, like 4 and 6 below.
 CHARACTER_ALCOHOL = 1
 CHARACTER_TART = 2
 CHARACTER_SWEET = 3
@@ -23,8 +32,7 @@ CHARACTER_BITTER = 5
 # past 0023 must not read a mixer as something nobody pumps.
 CHARACTER_GARNISH = 6
 ingredient_characters = [
-               (0, "Unknown"),
-               (1, "Alcohol"),
+               (0, "None"),
                (2, "Tart"),
                (3, "Sweet"),
                (5, "Bitter"),

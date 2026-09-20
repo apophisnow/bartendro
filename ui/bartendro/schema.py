@@ -1433,9 +1433,12 @@ class DrinkIngredient(BaseModel):
     #: things are different facts about a drink.
     made_from: Optional[List[MadeFrom]] = None
     abv: float = 0
-    #: What it tastes of; not whether anyone pumps it. Read by the arithmetic
-    #: that sizes a pour.
-    character: Literal["alcohol", "sweet", "tart", "bitter", "unknown"] = "unknown"
+    #: What it tastes of; not whether anyone pumps it, and not whether there
+    #: is alcohol in it -- that is `abv`, above. Read by the arithmetic that
+    #: sizes a pour. "none" means nothing is to adjust this line, which is the
+    #: ordinary answer; "alcohol" is a retired value that only an unmigrated
+    #: database still reports.
+    character: Literal["alcohol", "sweet", "tart", "bitter", "none"] = "none"
     #: What kind of bottle it is. "garnish" is the one the card acts on: it is
     #: listed apart from what the machine pours.
     type: IngredientType = "unknown"
