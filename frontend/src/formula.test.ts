@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { baseSpirits, garnishStep, planPour, recipeStrength } from "./formula";
+import { baseSpirits, garnishStep, measurableAmount, planPour, recipeStrength } from "./formula";
 import type { DrinkIngredient } from "./types";
 
 const line = (
@@ -192,5 +192,50 @@ describe("the closing garnish instruction", () => {
   it("is not fooled by a piece that is not a garnish", () => {
     const sugarCube = line("Sugar Cube", 0, "sweet", { unit: "pcs", value: 1, ml: null });
     expect(garnishStep([gin, sugarCube], [])).toBeNull();
+  });
+});
+
+describe("planPour and the amounts that are not volumes", () => {
+  // One egg white, two cherries. Quantized: there is no half of one, and the
+  // server sends no millilitres for them -- see `shares_the_parts`.
+  const quantized = (name: string, unit: "pcs" | "parts") =>
+    line(name, 0, "unknown", {
+      external: true,
+      unit,
+      value: 1,
+      ml: null,
+      amount: unit === "pcs" ? "1" : "1 part",
+      role: "hand",
+      dispensed: false,
+      manual: true,
+    });
+
+  it("does not resize what has no size", () => {
+    // The sliders move millilitres. A line with none is untouched by them,
+    // which is why an egg white needs no rule of its own to stay one egg.
+    for (const unit of ["pcs", "parts"] as const) {
+      const drink = [line("Whiskey", 60, "alcohol"), quantized("Egg White", unit)];
+
+      for (const targetMl of [45, 120, 180]) {
+        const plan = planPour(drink, { targetMl, strength: 2 });
+        expect(plan.byHand.find((i) => i.name === "Egg White")?.scaledMl).toBe(0);
+      }
+    }
+  });
+
+  it("asks for it in the recipe's own words rather than in millilitres", () => {
+    // What the card shows. "0 ml Egg White" would be worse than saying
+    // nothing, and a share of the parts would be worse still.
+    expect(measurableAmount(quantized("Egg White", "pcs"), 0)).toBe("1");
+    expect(measurableAmount(quantized("Egg White", "parts"), 0)).toBe("1 part");
+  });
+
+  it("leaves the whole glass to the pumps", () => {
+    // Nothing is held back for it, because the recipe never said how much it
+    // is -- that is the guest's judgement, and the drink is still its size.
+    const drink = [line("Whiskey", 60, "alcohol"), quantized("Egg White", "pcs")];
+    const plan = planPour(drink, { targetMl: 120 });
+
+    expect(plan.pours.find((p) => p.name === "Whiskey")?.ml).toBeCloseTo(120, 5);
   });
 });

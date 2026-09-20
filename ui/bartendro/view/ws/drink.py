@@ -329,13 +329,25 @@ def _drink_json(drink, dispensers, pour_counts):
     # is left. Letting parts claim the whole serving would double-count, so a
     # recipe mixing "2 oz whiskey" with "1 part syrup" would report a drink
     # substantially larger than its serving size.
+    #
+    # Only what the pumps build takes a share of the parts -- see
+    # `shares_the_parts`. A cherry and an egg white written as one part each of
+    # a thirty-part whiskey sour held eight of its hundred and twenty
+    # millilitres between them, so the machine poured a hundred and twelve and
+    # offered the guest four millilitres of cherry.
+    #
+    # An absolute amount still takes its room, whoever pours it: "30 ml cream"
+    # is a real volume, and leaving it out of the reckoning would fill the
+    # glass to its serving size and then add the cream on top.
     absolute_ml = 0.0
     total_parts = 0.0
     for line in drink.ingredients:
+        if line.is_garnish:
+            continue
         ml = units.to_ml(line.value, line.unit)
         if ml is not None:
             absolute_ml += ml
-        elif line.unit == units.UNIT_PARTS:
+        elif line.unit == units.UNIT_PARTS and line.shares_the_parts:
             total_parts += line.value
 
     total_ml = max(0.0, serving_ml - absolute_ml)
