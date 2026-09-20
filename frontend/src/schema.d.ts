@@ -2618,6 +2618,11 @@ export interface components {
              */
             bac_cutoff: number;
             /**
+             * Bac Warn
+             * @default 0
+             */
+            bac_warn: number;
+            /**
              * Background Blur
              * @default 3
              */
@@ -4114,6 +4119,11 @@ export interface components {
              */
             bac_cutoff?: number;
             /**
+             * Bac Warn
+             * @default 0
+             */
+            bac_warn?: number;
+            /**
              * Background Blur
              * @default 3
              */
@@ -5312,6 +5322,11 @@ export interface components {
              * @default 0.15
              */
             bac_cutoff: number;
+            /**
+             * Bac Warn
+             * @default 0
+             */
+            bac_warn: number;
             /**
              * Background Blur
              * @default 3

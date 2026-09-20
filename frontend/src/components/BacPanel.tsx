@@ -2,7 +2,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { fetchMyBac } from "@/api";
 import { useUnits } from "@/hooks/useUnits";
-import { assumptionNote, band, hoursUntilUnder } from "@/lib/bac";
+import { assumptionNote, band, hoursUntilUnder, warningFor } from "@/lib/bac";
 import { formatBac, formatSoberIn } from "@/lib/units";
 import type { BacEstimate } from "@/types";
 import { Button } from "@/components/ui/button";
@@ -44,6 +44,7 @@ export default function BacPanel() {
   const tone = estimate ? band(estimate.bac) : null;
   const cutoff = Number(display.bac_cutoff ?? 0);
   const wait = estimate ? hoursUntilUnder(estimate, cutoff) : null;
+  const warned = estimate ? warningFor(estimate.bac, Number(display.bac_warn ?? 0), cutoff) : null;
   const assumed = estimate ? assumptionNote(estimate, units.weight(estimate.weight_lb)) : null;
 
   return (
@@ -77,6 +78,15 @@ export default function BacPanel() {
                   <p className="pt-1 text-sm text-muted-foreground">{tone.effect}</p>
                 )}
               </div>
+
+              {/* The bar's warning level, where it has been passed. Only one
+                  of these two can ever show: past the cutoff there is a wait
+                  to report and the warning gives way to it. */}
+              {warned !== null && (
+                <p className="rounded-md border border-dashed bg-card p-3 text-center text-sm">
+                  {warned}
+                </p>
+              )}
 
               {/* Said here as well as at the moment of refusal, so somebody can
                 see it coming rather than only discover it. */}

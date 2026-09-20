@@ -247,6 +247,17 @@ export default function ExperiencePage() {
             checked={options.ask_for_sex}
             onChange={(v) => commit("ask_for_sex", v)}
           />
+          {/* Warn first, refuse second, which is also the order they are read
+              in. Both are independent: a bar may set either, or both, and 0
+              switches one off. */}
+          <NumberRow
+            label="Warn a guest at"
+            hint="Told the figure and served anyway. 0 says nothing."
+            step={0.01}
+            value={options.bac_warn}
+            onChange={(v) => update("bac_warn", v)}
+            onCommit={(v) => commit("bac_warn", v)}
+          />
           <NumberRow
             label="Stop serving a guest at"
             hint="0 never refuses. Guests only -- staff are never locked out mid-service."
@@ -255,6 +266,18 @@ export default function ExperiencePage() {
             onChange={(v) => update("bac_cutoff", v)}
             onCommit={(v) => commit("bac_cutoff", v)}
           />
+          {/* The one arrangement where a setting does nothing, said where it
+              is set rather than left to be discovered. Not prevented: both
+              numbers are the bar's, and somebody halfway through changing the
+              pair should not be argued with. */}
+          {options.bac_warn > 0 &&
+            options.bac_cutoff > 0 &&
+            options.bac_warn >= options.bac_cutoff && (
+              <p className="bg-card rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
+                The warning sits at or above the cutoff, so nobody will ever see it — they are
+                refused first.
+              </p>
+            )}
           {!options.show_bac && (options.ask_for_weight || options.ask_for_sex) && (
             <p className="bg-card rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
               Nothing is showing the estimate, so these two are being collected and never used.

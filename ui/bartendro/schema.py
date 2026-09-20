@@ -411,6 +411,7 @@ class SystemOptions(BaseModel):
     #: only -- staff typed a password to get in, and a bartender locked out
     #: mid-service is a worse failure than the one this prevents.
     bac_cutoff: float = 0.15
+    bac_warn: float = 0.0
     #: How long a guest known only by their glass stays logged in without
     #: touching anything. Seconds; 0 never logs them out. Staff and admins are
     #: exempt -- they typed a password to get in.
@@ -607,6 +608,7 @@ class DisplayOptions(BaseModel):
     #: Where the machine stops serving a guest, so the screen can say so
     #: before somebody presses a button that will refuse them. 0 is off.
     bac_cutoff: float = 0.15
+    bac_warn: float = 0.0
     #: Seconds a guest may stand there doing nothing before the machine forgets
     #: them. 0 never does.
     guest_idle_seconds: int = 60

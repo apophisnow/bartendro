@@ -57,6 +57,7 @@ DISPLAY_OPTIONS = (
     'ask_for_sex',
     'show_bac',
     'bac_cutoff',
+    'bac_warn',
     'guest_idle_seconds',
     # The welcome screen has to know what a tap can mean before it can ask.
     'nfc_enabled',

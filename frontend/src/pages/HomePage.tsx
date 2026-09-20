@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { fetchDrinks, fetchMyBac, fetchTrending, pourDrink } from "@/api";
 import { pickLuckyOutcome } from "@/lib/lucky";
+import { useBacWarning } from "@/hooks/useBacWarning";
 import { useMayPour } from "@/hooks/useMayPour";
 import type { LuckyChoice } from "@/lib/lucky";
 import LuckyModal from "@/components/LuckyModal";
@@ -58,6 +59,8 @@ function searchText(drink: Drink): string {
 export default function HomePage() {
   const { options: display } = useDisplayOptions();
   const { session } = useAuth();
+  // Where the estimate has got to, said after a pour when the bar asked.
+  const warnIfPastTheLevel = useBacWarning();
   // Whether this screen may pour, and why not. The cards drop their buttons on
   // the same answer; this page is where the reason gets said out loud.
   const { may: mayPour, why: whyNot, refusal } = useMayPour();
@@ -195,6 +198,7 @@ export default function HomePage() {
         setFinish({ drink, byHand });
       // What is left has moved, and with it what is still on the menu.
       load(true);
+      void warnIfPastTheLevel();
     } catch (err) {
       // A refusal might be the bar's own limit rather than a fault, and that
       // deserves a better answer than a red toast. Asked rather than parsed

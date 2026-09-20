@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
 import { Martini, Sparkles } from "lucide-react";
 import { fetchShots, pourShot } from "@/api";
+import { useBacWarning } from "@/hooks/useBacWarning";
 import { useAuth } from "@/context/AuthContext";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import { useSound } from "@/hooks/useSound";
@@ -57,6 +58,8 @@ export default function ShotsPage() {
   const { resolved: theme } = useTheme();
   const units = useUnits();
   const shotSound = useSound(String(display.sound_shot ?? ""));
+  // Where the estimate has got to, said after a pour when the bar asked.
+  const warnIfPastTheLevel = useBacWarning();
 
   /** What is plumbed in and how much a shot is. Re-read after every pour. */
   const load = useCallback((quietly = false) => {
@@ -90,6 +93,8 @@ export default function ShotsPage() {
       setLastPoured(shot.ingredient_id);
       shotSound();
       toast.success(`${shot.name} poured!`);
+      // A shot is a drink for this purpose. Same rule, same hook.
+      void warnIfPastTheLevel();
     } catch (err) {
       toast.error((err as Error).message);
     } finally {

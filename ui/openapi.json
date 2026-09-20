@@ -926,6 +926,11 @@
             "title": "Bac Cutoff",
             "type": "number"
           },
+          "bac_warn": {
+            "default": 0.0,
+            "title": "Bac Warn",
+            "type": "number"
+          },
           "background_blur": {
             "default": 3,
             "title": "Background Blur",
@@ -1159,6 +1164,7 @@
           "ask_for_sex",
           "ask_for_weight",
           "bac_cutoff",
+          "bac_warn",
           "background_blur",
           "background_darken",
           "background_image",
@@ -2971,6 +2977,11 @@
             "title": "Bac Cutoff",
             "type": "number"
           },
+          "bac_warn": {
+            "default": 0.0,
+            "title": "Bac Warn",
+            "type": "number"
+          },
           "background_blur": {
             "default": 3,
             "title": "Background Blur",
@@ -4543,6 +4554,11 @@
             "title": "Bac Cutoff",
             "type": "number"
           },
+          "bac_warn": {
+            "default": 0.0,
+            "title": "Bac Warn",
+            "type": "number"
+          },
           "background_blur": {
             "default": 3,
             "title": "Background Blur",
@@ -4848,6 +4864,7 @@
           "ask_for_sex",
           "ask_for_weight",
           "bac_cutoff",
+          "bac_warn",
           "background_blur",
           "background_darken",
           "background_image",

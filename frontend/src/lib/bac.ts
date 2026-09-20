@@ -153,3 +153,25 @@ export function assumptionNote(
   if (assumed_weight) return `Assuming ${weightLabel}, because you have not said.`;
   return `Assuming ${estimate.sex}, because you have not said.`;
 }
+
+/**
+ * Whether the bar's warning level has been passed, and what to say about it.
+ *
+ * Two independent numbers, and the order between them is not enforced
+ * anywhere -- so this is where it has to be handled. Past the cutoff there is
+ * nothing to warn about: the pour was refused, the refusal already says the
+ * figure, and a warning on top of it would be the machine saying the same
+ * thing twice in a softer voice.
+ *
+ * The wording states the figure and the line it crossed, and stops. No advice
+ * and no reassurance: the same rule the bands follow, and it matters more
+ * here, because this one arrives unprompted next to a drink somebody is
+ * already holding. What the stage is said to do to a person is `band`, which
+ * the caller shows alongside -- descriptive, from the published chart, and
+ * still not a recommendation.
+ */
+export function warningFor(bac: number, warn: number, cutoff: number): string | null {
+  if (warn <= 0 || bac < warn) return null;
+  if (cutoff > 0 && bac >= cutoff) return null;
+  return `Estimated at ${bac.toFixed(3)}, past the bar's warning level of ${warn.toFixed(3)}.`;
+}

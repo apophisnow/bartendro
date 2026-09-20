@@ -96,6 +96,22 @@ bartendro_options = {
     # them, and a bartender locked out of their own machine halfway through
     # service is a worse failure than the one this prevents.
     'bac_cutoff': 0.15,
+    # Where the machine says something rather than stopping. The guest is told
+    # where the estimate has got to and is served anyway, which is the half of
+    # this a bar can offer without deciding anybody's evening for them.
+    #
+    # Off by default, unlike the cutoff. A cutoff is the bar's own policy about
+    # its own service and ships set to something sensible; a warning is the
+    # machine speaking to a guest about their body, and at a number like 0.08
+    # -- the one everybody reads as the driving limit -- an unasked-for warning
+    # would be this thing offering a judgement it says on its own screens it
+    # cannot make. So the bar turns it on and picks the number.
+    #
+    # Above the cutoff it never fires, because the pour is refused first. That
+    # is left to fall out rather than be validated away: the two are
+    # independent settings and a bar mid-way through changing both should not
+    # be argued with.
+    'bac_warn': 0.0,
     # How long a guest identified only by their glass stays logged in without
     # touching anything. Somebody wanting to know whose glass this is taps it,
     # reads the answer and walks off -- and the next person at the machine

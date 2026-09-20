@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { band, assumptionNote, hoursUntilUnder, LIMIT } from "./bac";
+import { band, assumptionNote, hoursUntilUnder, warningFor, LIMIT } from "./bac";
 
 describe("describing a figure", () => {
   it("never tells anybody they are safe, sober, or able to drive", () => {
@@ -128,5 +128,51 @@ describe("waiting out a cutoff", () => {
 
   it("never divides by a zero estimate", () => {
     expect(hoursUntilUnder({ bac: 0, sober_in_hours: 0 }, 0.2)).toBeNull();
+  });
+});
+
+describe("the bar's warning level", () => {
+  it("says nothing until it is passed", () => {
+    expect(warningFor(0.05, 0.08, 0.15)).toBeNull();
+    expect(warningFor(0.079, 0.08, 0.15)).toBeNull();
+  });
+
+  it("speaks at the level itself, as the cutoff does", () => {
+    // Both thresholds are "at or over", so a bar setting 0.08 gets a warning
+    // at 0.08 rather than at 0.081.
+    expect(warningFor(0.08, 0.08, 0.15)).toContain("0.080");
+    expect(warningFor(0.08, 0.08, 0.15)).toContain("Estimated at 0.080");
+  });
+
+  it("is silent when nobody set a level", () => {
+    expect(warningFor(0.2, 0, 0.15)).toBeNull();
+  });
+
+  it("gives way to the refusal", () => {
+    // Past the cutoff the pour did not happen and the refusal already says
+    // the figure. A warning on top would say it again, more softly.
+    expect(warningFor(0.15, 0.08, 0.15)).toBeNull();
+    expect(warningFor(0.2, 0.08, 0.15)).toBeNull();
+  });
+
+  it("still warns when there is no cutoff to give way to", () => {
+    // A bar may set one, the other, or both.
+    expect(warningFor(0.3, 0.08, 0)).toContain("0.300");
+  });
+
+  it("warns above a cutoff that sits below it, since nothing else will", () => {
+    // Set the wrong way round -- warn 0.15, cut off 0.08 -- the cutoff
+    // refuses first and this is unreachable. Below its own cutoff it stays
+    // quiet, which is the only sane reading of the pair.
+    expect(warningFor(0.1, 0.15, 0.08)).toBeNull();
+  });
+
+  it("says no more than the figure and the line", () => {
+    // No advice, no reassurance, and nothing about driving. See `band` on why
+    // the wording lives here rather than in a component.
+    const said = warningFor(0.09, 0.08, 0.15) ?? "";
+    for (const word of ["slow", "drive", "safe", "fine", "should", "water"]) {
+      expect(said.toLowerCase()).not.toContain(word);
+    }
   });
 });

@@ -49,6 +49,9 @@ const DEFAULTS: DisplayOptions = {
   // Matching the machine. A screen that cannot reach it assumes the bar does
   // cut people off, which fails towards refusing rather than towards serving.
   bac_cutoff: 0.15,
+  // Off until a bar asks for it -- see options.py on why the cutoff ships set
+  // and this does not.
+  bac_warn: 0,
   // Silence until the machine says otherwise. These fall back to the shipped
   // clips on any real machine; a browser that cannot reach the options at all
   // should be quiet rather than guessing.
