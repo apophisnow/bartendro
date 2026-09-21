@@ -466,21 +466,94 @@ export default function DispensersPage() {
     const vesselId = Number(String(active.id).replace("vessel-", ""));
     const target = String(over.id);
     const from = dispensers.find((d) => d.container?.id === vesselId);
+    const vessel = from?.container ?? putDown.find((v) => v.id === vesselId);
+    if (!vessel) return;
 
-    if (target === "shelf") {
-      // Already there, or it is the shelf being dropped on itself.
-      if (!from) return;
-      await handleAction("On the shelf, still holding what was in it", () =>
-        unloadDispenser(from.id)
-      );
+    // 0 is the shelf, which is the one target that is not a pump.
+    const pumpId = target === "shelf" ? 0 : Number(target.replace("pump-", ""));
+    if (target !== "shelf" && !pumpId) return;
+    // Dropped back where it came from, or onto the shelf from the shelf.
+    if (pumpId ? from?.id === pumpId : !from) return;
+
+    // Refused here as well as by the server, which is the one that decides.
+    // Not to save the request -- to save the *flicker*: the move below happens
+    // before anyone is asked, so letting this one through would put the jug on
+    // pump 4, take it back, and explain why, in that order.
+    const inTheWay = dispensers.find((d) => d.id === pumpId)?.container;
+    if (inTheWay?.nfc_uid) {
+      toast.error(`Dispenser ${pumpId} already has a bottle on it. Take that one off first.`);
       return;
     }
 
-    const pumpId = Number(target.replace("pump-", ""));
-    if (!pumpId || from?.id === pumpId) return;
-    await handleAction(`On dispenser ${pumpId}, still holding what was in it`, () =>
-      loadDispenser(pumpId, { container_id: vesselId })
+    // What to put back if the machine says no.
+    const wereDispensers = dispensers;
+    const werePutDown = putDown;
+
+    // The move, on screen, now. A drag that waits for a round trip before the
+    // thing being dragged arrives reads as a drag that did not work, and the
+    // second attempt is what actually goes wrong.
+    //
+    // The vessel carries its own figures, so the bar and the millilitres are
+    // right in the same frame. The status *word* on the receiving pump is the
+    // one thing left to the read-back: it is the machine's answer, worked out
+    // from whether this bar has sensors, which this page is not told.
+    setDispensers((prev) =>
+      prev.map((d) => {
+        if (from && d.id === from.id) {
+          return {
+            ...d,
+            container: null,
+            ingredient_id: 0,
+            ingredient_name: "",
+            // A pump with nothing on it is the one level nothing can be wrong
+            // about, and it is what the machine answers for a bare pump.
+            level_state: LEVEL_OK,
+          };
+        }
+        if (pumpId && d.id === pumpId) {
+          return {
+            ...d,
+            container: { ...vessel, dispenser_id: pumpId },
+            ingredient_id: vessel.ingredient_id,
+            ingredient_name: vessel.ingredient_name,
+          };
+        }
+        return d;
+      })
     );
+    setPutDown((prev) =>
+      pumpId
+        ? prev.filter((v) => v.id !== vesselId)
+        : [...prev.filter((v) => v.id !== vesselId), { ...vessel, dispenser_id: 0 }]
+    );
+
+    setInFlight((n) => n + 1);
+    try {
+      if (pumpId) {
+        // Out of the answer rather than out of a second request, so the card
+        // is right before any refetch lands and right if one never does.
+        const moved = await loadDispenser(pumpId, { container_id: vesselId });
+        setDispensers((prev) =>
+          prev.map((d) => (d.id === pumpId ? { ...d, container: moved } : d))
+        );
+        toast.success(`On dispenser ${pumpId}, still holding what was in it`);
+      } else {
+        await unloadDispenser(from!.id);
+        toast.success("On the shelf, still holding what was in it");
+      }
+      setSavedAt(Date.now());
+    } catch (err) {
+      // Both halves go back together: the jug was taken off one place and put
+      // on another, and half of that undone is a jug in two places or none.
+      setDispensers(wereDispensers);
+      setPutDown(werePutDown);
+      toast.error((err as Error).message);
+    } finally {
+      setInFlight((n) => n - 1);
+      // Quietly, and whatever happened. A failure part way through is exactly
+      // when the screen and the machine are most likely to disagree.
+      load();
+    }
   };
 
   const toggle = (id: number) =>
