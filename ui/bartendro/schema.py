@@ -1911,6 +1911,11 @@ class PourRequest(BaseModel):
     #: A batch is a deliberate request for a lot of liquid and is exempt from
     #: the everyday per-ingredient ceiling. mixer.MAX_DISPENSE still applies.
     batch: bool = False
+    #: Run the pumps at full speed whatever the bar has set, for a pour where
+    #: accuracy is not the point -- the glass of water handed to somebody who
+    #: has been turned down. It trades a tick's worth of overshoot for time
+    #: and can do nothing else; see mixer._pour_speed.
+    fast: bool = False
 
 
 # --- Recipes ----------------------------------------------------------------

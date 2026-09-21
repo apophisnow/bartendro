@@ -61,7 +61,7 @@ def bar(tree, options, globals_stub, client, monkeypatch):
     # guessed and happened to be right".
     served = {EAGLE_RARE: 1, TITOS: 2}
 
-    def make_drink(drink_arg, recipe):
+    def make_drink(drink_arg, recipe, fast=False):
         handed.append(drink_arg)
         return {i: served[i] for i in recipe if i in served}
 
@@ -104,7 +104,7 @@ def test_the_machine_is_told_which_drink_it_is_pouring(bar):
 
 
 def test_a_pour_that_never_happened_is_not_recorded(bar, monkeypatch):
-    def refuse(drink_arg, recipe):
+    def refuse(drink_arg, recipe, fast=False):
         raise BartendroCantPourError("nope")
 
     monkeypatch.setattr(app.mixer, 'make_drink', refuse)

@@ -645,7 +645,7 @@ def ws_drink_pour(drink_id):
     try:
         # What comes back is which pump served each ingredient, which only the
         # mixer knows -- see _record_pour.
-        served_by = app.mixer.make_drink(poured, recipe)
+        served_by = app.mixer.make_drink(poured, recipe, fast=order.fast)
     except mixer.BartendroCantPourError as err:
         raise BadRequest(err)
     except mixer.BartendroBrokenError as err:

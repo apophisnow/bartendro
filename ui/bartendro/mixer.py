@@ -93,6 +93,9 @@ class Recipe(object):
     ''' Define everything related to dispensing one or more liquids at the same time '''
     def __init__(self):
         self.data = {}
+        # Run the pumps at full speed for this one, whatever the bar has set.
+        # See _pour_speed: asked for where accuracy is not the point.
+        self.fast = False
         self.drink = None   # Use for dispensing drinks
         self.ingredient = None  # Use for dispensing single shots of one ingredient
         # Set only when a particular pump was asked for by name, as the test
@@ -158,10 +161,11 @@ class Mixer(object):
             self.do_event(fsm.EVENT_TEST_DISPENSE)
         return r.served_by
 
-    def make_drink(self, drink, recipe):
+    def make_drink(self, drink, recipe, fast=False):
         r = Recipe()
         r.data = recipe
         r.drink = drink
+        r.fast = fast
 
         # `drink` is for the record of what was poured -- the log line, and
         # the name in it. Writing the Pour is the caller's job: it knows
@@ -700,7 +704,7 @@ class Mixer(object):
 
         return ll_state
 
-    def _pour_speed(self, ml):
+    def _pour_speed(self, ml, fast=False):
         """How fast to run a pump for this much liquid.
 
         A pump overshoots by roughly what it travels between one tick and the
@@ -708,12 +712,35 @@ class Mixer(object):
         spends that accuracy where it is cheapest -- on the larger amounts,
         where a tick's worth of overshoot is a smaller share of the pour --
         and still creeps through anything small. Normal creeps throughout.
+
+        `fast` is one pour asking for the same trade whatever the bar has set,
+        and it is asked for where accuracy is not the point: a glass of water
+        handed to somebody who has been turned down. Nobody is measuring it,
+        and they are standing there while it creeps out of the pump. It still
+        creeps through a small amount, because that rule is about overshoot
+        rather than about haste.
         """
-        if not app.options.turbo_mode:
+        if not (app.options.turbo_mode or fast):
             return HALF_SPEED
         if ml < SLOW_DISPENSE_THRESHOLD:
             return HALF_SPEED
         return FULL_SPEED
+
+    def _speed_for(self, ml):
+        """The speed for this much of the pour that is happening now.
+
+        A method rather than the expression inline, so the link between a
+        request asking for full speed and a pump being given it is something a
+        test can hold: what is left at the call site is one call with no
+        decision in it.
+
+        A mixer between pours has no recipe at all -- the slot is filled inside
+        the lock when one starts -- and the pumps can be run without one, which
+        is how every test of what happens when a pump stops answering reaches
+        this. No recipe asks for nothing, which is the machine's own setting.
+        """
+        pour = getattr(self, 'recipe', None)
+        return self._pour_speed(ml, getattr(pour, 'fast', False))
 
     def _dispense_recipe(self, recipe):
         """Run the pumps and wait for them to finish.
@@ -767,7 +794,7 @@ class Mixer(object):
             # very slightly short and a mix shared between pumps lost a little
             # from each part.
             ticks = int(round(recipe[disp] * TICKS_PER_ML))
-            speed = self._pour_speed(recipe[disp])
+            speed = self._speed_for(recipe[disp])
 
             self.driver.set_motor_direction(disp, MOTOR_DIRECTION_FORWARD)
             # Counted as running before the command is judged: a dispense whose

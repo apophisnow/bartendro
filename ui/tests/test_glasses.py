@@ -278,7 +278,7 @@ def test_a_pour_lands_on_whoever_is_holding_the_glass(bar, options, globals_stub
     db.session.add(dispenser)
     db.session.commit()
     monkeypatch.setattr(app, 'mixer',
-                        SimpleNamespace(make_drink=lambda drink, recipe: None),
+                        SimpleNamespace(make_drink=lambda drink, recipe, fast=False: None),
                         raising=False)
 
     gid = glass_id('04A224B1')
@@ -303,7 +303,7 @@ def test_a_pour_nobody_claimed_belongs_to_nobody(bar, options, globals_stub,
     db.session.add(dispenser)
     db.session.commit()
     monkeypatch.setattr(app, 'mixer',
-                        SimpleNamespace(make_drink=lambda drink, recipe: None),
+                        SimpleNamespace(make_drink=lambda drink, recipe, fast=False: None),
                         raising=False)
 
     assert bar.post('/ws/drink/0/pour', json={'volumes': {'3': 44}}).status_code == 200

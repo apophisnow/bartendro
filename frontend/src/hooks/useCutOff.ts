@@ -92,8 +92,13 @@ export function useCutOff() {
       // 237 ml tumbler is not the glass of water anybody meant. The size is
       // already held to `glass_capacity_ml`, which is the server's own
       // ceiling with the headroom already taken off.
+      // Fast, too: a glass of water is not being measured by anybody, and the
+      // person it is for has just been turned down and is standing there while
+      // it creeps out of the pump. The recipe branch above is left alone --
+      // that one has proportions, and they are the point of it.
       await pourDrink(0, [{ ingredient_id: choice.id, ml: glassOf(capacity, drinkSize) }], {
         batch: true,
+        fast: true,
       });
 
       // Named off the menu if any recipe happens to use it, which is the only

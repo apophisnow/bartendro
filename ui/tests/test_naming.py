@@ -105,7 +105,8 @@ def test_a_client_can_still_pour_by_the_readable_name(tree, options, globals_stu
 
     poured = []
     monkeypatch.setattr(app, 'mixer', SimpleNamespace(
-        make_drink=lambda drink, recipe: poured.append(recipe)), raising=False)
+        make_drink=lambda drink, recipe, fast=False: poured.append(recipe)),
+        raising=False)
 
     for spelling in ('Lemon Juice', 'Lemon', 'Lemon {Juice}'):
         assert tree.post('/ws/drink/0/pour',

@@ -871,15 +871,23 @@ export async function fetchDrinks(opts: { all?: boolean } = {}): Promise<Drink[]
 export async function pourDrink(
   drinkId: number,
   pourVolumes: { ingredient_id: number; ml: number }[],
-  /** A batch is exempt from the everyday per-ingredient ceiling. */
-  opts: { batch?: boolean } = {}
+  opts: {
+    /** A batch is exempt from the everyday per-ingredient ceiling. */
+    batch?: boolean;
+    /** Full speed whatever the bar has set, for a pour nobody is measuring. */
+    fast?: boolean;
+  } = {}
 ): Promise<string> {
   // Keyed by id: a name stops matching the moment an ingredient is renamed.
   const volumes: PourRequest["volumes"] = {};
   for (const v of pourVolumes) {
     volumes[String(v.ingredient_id)] = Math.round(v.ml);
   }
-  const order: PourRequest = opts.batch ? { volumes, batch: true } : { volumes };
+  const order: PourRequest = {
+    volumes,
+    ...(opts.batch ? { batch: true } : {}),
+    ...(opts.fast ? { fast: true } : {}),
+  };
   const res = await fetch(`${API_BASE}/ws/drink/${drinkId}/pour`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

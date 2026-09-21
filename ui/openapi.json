@@ -3803,6 +3803,11 @@
             "title": "Batch",
             "type": "boolean"
           },
+          "fast": {
+            "default": false,
+            "title": "Fast",
+            "type": "boolean"
+          },
           "volumes": {
             "additionalProperties": {
               "type": "number"

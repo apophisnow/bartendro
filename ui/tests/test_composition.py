@@ -226,7 +226,8 @@ def sour_on_the_menu(bar, options, globals_stub, monkeypatch):
 
     poured_recipes = []
     monkeypatch.setattr(app, 'mixer', SimpleNamespace(
-        make_drink=lambda drink_id, recipe: poured_recipes.append(recipe)), raising=False)
+        make_drink=lambda drink_id, recipe, fast=False: poured_recipes.append(recipe)),
+        raising=False)
     return SimpleNamespace(client=bar, drink_id=drink.id, poured=poured_recipes)
 
 

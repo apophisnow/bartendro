@@ -69,7 +69,7 @@ def bar(tree, options, globals_stub, client, monkeypatch):
     poured = []
     monkeypatch.setattr(
         app, 'mixer',
-        SimpleNamespace(make_drink=lambda drink_arg, recipe: poured.append(recipe)),
+        SimpleNamespace(make_drink=lambda drink_arg, recipe, fast=False: poured.append(recipe)),
         raising=False)
 
     yield SimpleNamespace(client=client, drink_id=drink.id, poured=poured)

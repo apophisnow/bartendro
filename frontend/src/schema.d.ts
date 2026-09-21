@@ -4786,6 +4786,11 @@ export interface components {
              * @default false
              */
             batch?: boolean;
+            /**
+             * Fast
+             * @default false
+             */
+            fast?: boolean;
             /** Volumes */
             volumes: {
                 [key: string]: number;
