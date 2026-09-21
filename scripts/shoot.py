@@ -5,7 +5,10 @@
     uv run scripts/shoot.py /admin/dispensers
 
 Writes a PNG and prints where it went. `--text` prints what the page says as
-well, which is what a check in a terminal actually reads.
+well, which is what a check in a terminal actually reads, and `--click` opens
+something first:
+
+    uv run scripts/shoot.py /admin/dispensers --click "Dispenser 1"
 
 Why it exists: a screen is the one thing about this app that cannot be checked
 by reasoning about the code that produces it. Every layout mistake worth
@@ -96,6 +99,14 @@ def shoot(args):
         # screenshot taken mid-flight is a photograph of a spinner.
         page.wait_for_timeout(args.settle)
 
+        # Half of what is worth looking at is behind a click: a card that
+        # expands, a dialog, a tab. Given as text -- `--click "Dispenser 1"` --
+        # because that is what a person would aim at, and a CSS path into
+        # generated class names is a thing to maintain.
+        for label in args.click:
+            page.get_by_text(label, exact=False).first.click()
+            page.wait_for_timeout(600)
+
         if args.text:
             print(page.inner_text('body'))
         page.screenshot(path=str(out), full_page=args.full)
@@ -119,6 +130,8 @@ def main():
     ap.add_argument('--db', help="the throwaway database --make-admin writes to")
     ap.add_argument('--width', type=int, default=1000)
     ap.add_argument('--height', type=int, default=1200)
+    ap.add_argument('--click', action='append', default=[], metavar='TEXT',
+                    help="click something with this text first; repeatable")
     ap.add_argument('--full', action='store_true', help="the whole scrolling page")
     ap.add_argument('--text', action='store_true', help="also print what it says")
     ap.add_argument('--settle', type=int, default=2500,

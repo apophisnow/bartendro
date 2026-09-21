@@ -43,10 +43,16 @@ uv run scripts/shoot.py --make-admin --db /tmp/shot.db /admin/dispensers
 ```
 
 `shoot.py` logs in, waits for the page to finish fetching, and writes a PNG;
-`--text` prints what it says, `--full` takes the whole scrolling page. It
-drives **the Chrome already on the machine** (`channel="chrome"`), so there is
-no `playwright install` and no browser download -- `uv sync` is the whole
-setup.
+`--text` prints what it says, `--full` takes the whole scrolling page, and
+`--click "Dispenser 1"` opens something first -- half of what is worth looking
+at is behind a click. It drives **the Chrome already on the machine**
+(`channel="chrome"`), so there is no `playwright install` and no browser
+download -- `uv sync` is the whole setup.
+
+A state the data does not happen to contain is worth forcing rather than
+skipping. `page.route` over `/ws/dispensers` with `connected: false` on one row
+is how the "No pump" case above was checked on a machine where every pump
+answers.
 
 A copy of the database, never `ui/bartendro.db`: `--make-admin` resets a
 password to get past the login, and `shoot.py` refuses to do that to the real
