@@ -201,6 +201,37 @@ def _what_that_much_costs(container, volume_ml):
     return float(volume_ml) * per_ml
 
 
+def holds_now(container, ingredient_id):
+    """Say what this vessel holds, and re-price it for the new liquid.
+
+    The price on a vessel is a stamp taken at the moment it was filled, and a
+    repurposed jug that keeps it is not merely carrying a stale figure: it is
+    carrying the price of somebody else's drink. A jug of vodka turned over to
+    tap water went on charging what the vodka cost -- eight pence a millilitre
+    -- and the orders page added a glass of water into the evening's takings
+    without a murmur.
+
+    Nothing else moves the stamp, and nothing else should: a catalogue
+    re-price reaches the next fill and never what is already standing on a
+    pump, which is what keeps last month's history still costing what last
+    month cost. That is exactly why the liquid changing has to be handled
+    here. It is the one event that makes the old stamp describe the wrong
+    thing rather than an out-of-date version of the right one.
+
+    Hence the guard. Re-stamping on every save would quietly hand the vessel
+    the catalogue's current rate, which is the rule above undone by accident.
+
+    0 where the new ingredient has no price, which `cost_per_ml` reads back as
+    "nobody has said" rather than "free" -- the true answer for tap water, and
+    the one that keeps it off a total instead of in it at zero.
+    """
+    was = container.ingredient_id or None
+    container.ingredient_id = ingredient_id or None
+    if container.ingredient_id == was:
+        return
+    container.cost = _what_that_much_costs(container, container.filled_ml) or 0
+
+
 def _fill_up(container, dispenser, now, volume_ml=None, cost=None):
     """Say this vessel has been filled, and write down that somebody said so.
 
@@ -478,7 +509,7 @@ def ws_container_save(vessel_id):
         if draft.ingredient_id and db.session.get(
                 Ingredient, draft.ingredient_id) is None:
             raise BadRequest("No such ingredient")
-        container.ingredient_id = draft.ingredient_id or None
+        holds_now(container, draft.ingredient_id)
         # The pump follows the bottle. Somebody who has just said this jug
         # holds cranberry has said what pump 4 pours, and leaving those
         # disagreeing is how a machine starts serving the wrong thing.

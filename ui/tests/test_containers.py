@@ -961,6 +961,30 @@ def test_changing_what_a_pump_holds_changes_what_its_vessel_holds(bar):
     assert vessels(bar)[0]['ingredient_id'] == 11
 
 
+def test_repurposing_it_drops_the_old_liquid_s_price_at_once(bar):
+    """Not at the next fill -- at once. The stamp is what the vodka cost, and
+    a jug of water wearing it bills water at vodka's rate for every pour
+    between the repurposing and whenever somebody next tops it up."""
+    scan(bar, '04A1', dispenser_id=1)
+    assert vessels(bar)[0]['cost'] == 30
+
+    bar.post('/ws/dispensers/save', json=[{'id': 1, 'ingredient_id': 11}])
+
+    assert vessels(bar)[0]['cost'] == 0
+
+
+def test_the_bottles_page_repurposes_a_jug_the_same_way(bar):
+    """The other end of the same act. Somebody who says this jug holds
+    cranberry has repurposed it just as surely as somebody who said it on the
+    pump, and the price has to follow from either direction."""
+    scan(bar, '04A1', dispenser_id=1)
+    [vessel] = vessels(bar)
+
+    bar.post('/ws/containers/%d' % vessel['id'], json={'ingredient_id': 11})
+
+    assert vessels(bar)[0]['cost'] == 0
+
+
 def test_and_the_next_fill_is_priced_at_the_new_one(bar):
     """Which is the point: Eagle Rare is 750 at 30, and pump 2's ingredient
     has no catalogue bottle at all, so repurposing to it fills for nothing

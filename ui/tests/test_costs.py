@@ -429,3 +429,58 @@ def test_repricing_the_vessel_leaves_what_was_poured_alone(pumps):
 
     assert before == pytest.approx(60 * 30 / 750)
     assert after == pytest.approx(60 * 60 / 750)
+
+
+# --- the jug that was something else last week --------------------------------
+#
+# A vessel's price is a stamp taken when it was filled, and repurposing a pump
+# on the dispensers page moved the ingredient without moving the stamp. The jug
+# went on charging for the vodka it used to hold: a glass of tap water came off
+# pump 1 at eight pence a millilitre and the orders page totalled it, cheerfully
+# and to two decimal places.
+
+def pour_of(ingredient_id, pump_id, ml=60.0):
+    from bartendro.view.ws.drink import _record_pour
+
+    with app.test_request_context():
+        _record_pour(None, {ingredient_id: ml}, ml, {ingredient_id: pump_id},
+                     when=NOW)
+    return db.session.query(PourIngredient).order_by(
+        PourIngredient.id.desc()).first()
+
+
+def test_a_repurposed_jug_stops_charging_for_what_it_used_to_hold(pumps):
+    """Gin out, tonic in. Tonic has no catalogue price, so the answer is that
+    there is no answer -- not the gin's rate applied to tonic."""
+    put_on(1, cost=30)
+    login(pumps, 'karl')
+
+    pumps.post('/ws/dispensers/save', json=[{'id': 1, 'ingredient_id': 2}])
+
+    assert pour_of(2, 1).cost is None
+
+
+def test_and_the_orders_page_says_so_rather_than_inventing_a_total(pumps):
+    """The screen this was reported from. Unpriced has to reach it as a gap,
+    because a figure there is one somebody will add up."""
+    put_on(1, cost=30)
+    login(pumps, 'karl')
+    pumps.post('/ws/dispensers/save', json=[{'id': 1, 'ingredient_id': 2}])
+    pour_of(2, 1)
+
+    body = pumps.get('/ws/pours').get_json()
+    assert body['pours'][0]['cost_known'] is False
+
+
+def test_repricing_the_catalogue_still_leaves_a_standing_jug_alone(pumps):
+    """The rule the fix must not break. A vessel is re-stamped when the liquid
+    in it changes and at no other time, or last month's gin quietly becomes
+    this month's -- so a save that changes nothing must change nothing."""
+    put_on(1, cost=30)
+    login(pumps, 'karl')
+    db.session.get(Ingredient, 1).bottle_cost = 48
+    db.session.commit()
+
+    pumps.post('/ws/dispensers/save', json=[{'id': 1, 'ingredient_id': 1}])
+
+    assert pour_of(1, 1).cost == pytest.approx(60 * 30 / 750)

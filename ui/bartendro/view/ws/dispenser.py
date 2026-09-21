@@ -95,9 +95,17 @@ def ws_dispensers_save():
             # reverse direction is `_stand_on` in container.py; this is the
             # same rule from the other end.
             if d.glass_id:
+                # Imported here rather than at the top: container.py imports
+                # this module for the lights, so the pair can only be ordered
+                # from inside a function.
+                from bartendro.view.ws.container import holds_now
+
                 vessel = db.session.get(Glass, d.glass_id)
                 if vessel is not None:
-                    vessel.ingredient_id = item.ingredient_id or None
+                    # Its price goes with it -- see `holds_now`. This line
+                    # used to set the ingredient alone, and the jug kept the
+                    # rate of what it used to hold.
+                    holds_now(vessel, item.ingredient_id)
     db.session.commit()
 
     try:
