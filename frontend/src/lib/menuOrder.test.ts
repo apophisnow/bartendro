@@ -24,17 +24,20 @@ const drinks: MenuDrink[] = [
   { id: 13, name: "Something New", style_id: 0, sort_order: 0 },
 ];
 
-/** Where the two of them start life: one above every section, one below. */
+/** Where they start life: Popular above every section, Other below every one,
+ *  and the two worked out from the recipes between the sections and Other. */
 const dynamic: DynamicSections = {
   popular: { name: "Popular", sort_order: -1 },
   unfiled: { name: "Other", sort_order: 1000 },
+  virgin: { name: "Virgin", sort_order: 900 },
+  handcrafted: { name: "Hand Crafted", sort_order: 901 },
 };
 
 const sections = (over: Partial<DynamicSections> = {}) =>
   menuSections(styles, { ...dynamic, ...over });
 
 const lay = (over: Partial<DynamicSections> = {}, poured: MenuDrink[] = []) =>
-  flattenMenu(sections(over), drinks, poured);
+  flattenMenu(sections(over), drinks, { popular: poured });
 
 const shape = (rows: ReturnType<typeof flattenMenu>) =>
   rows.map((r) =>
@@ -44,22 +47,45 @@ const shape = (rows: ReturnType<typeof flattenMenu>) =>
   );
 
 describe("every heading the menu has", () => {
-  it("merges the two the machine works out with the ones somebody made", () => {
-    expect(sections().map((s) => s.name)).toEqual(["Popular", "Classics", "Tiki", "Other"]);
+  it("merges the ones the machine works out with the ones somebody made", () => {
+    expect(sections().map((s) => s.name)).toEqual([
+      "Popular",
+      "Classics",
+      "Tiki",
+      "Virgin",
+      "Hand Crafted",
+      "Other",
+    ]);
   });
 
   it("puts them wherever they have been arranged, not first and last", () => {
     // The whole point: a section somebody made can sit above Popular, which is
     // how a bar gets a Featured section without anybody writing one.
     const moved = sections({ popular: { name: "Popular", sort_order: 1.5 } });
-    expect(moved.map((s) => s.name)).toEqual(["Classics", "Tiki", "Popular", "Other"]);
+    expect(moved.map((s) => s.name)).toEqual([
+      "Classics",
+      "Tiki",
+      "Popular",
+      "Virgin",
+      "Hand Crafted",
+      "Other",
+    ]);
   });
 
   it("says which of them can hold a drink", () => {
     const holds = Object.fromEntries(sections().map((s) => [s.name, s.accepts]));
     // Other accepts one because dropping there takes a drink out of a section
-    // rather than putting it in one. Popular has nowhere to put anything.
-    expect(holds).toEqual({ Popular: false, Classics: true, Tiki: true, Other: true });
+    // rather than putting it in one. The three worked-out headings have
+    // nowhere to put anything: a drink is in Virgin because of what is in it,
+    // and the way to take it out is to put gin in it.
+    expect(holds).toEqual({
+      Popular: false,
+      Classics: true,
+      Tiki: true,
+      Virgin: false,
+      "Hand Crafted": false,
+      Other: true,
+    });
   });
 });
 
@@ -72,6 +98,8 @@ describe("laying the menu out", () => {
       "  Negroni",
       "# Tiki",
       "  Mai Tai",
+      "# Virgin",
+      "# Hand Crafted",
       "# Other",
       "  Something New",
     ]);
@@ -85,15 +113,57 @@ describe("laying the menu out", () => {
     expect(rows.filter((r) => r.kind === "drink" && r.drink.id === 10)).toHaveLength(1);
   });
 
-  it("keeps both dynamic headings even with nothing under them", () => {
+  it("keeps every dynamic heading even with nothing under it", () => {
     // The switch and the name live on the row, so a heading that disappears on
     // a quiet machine is a setting nobody can reach.
     expect(shape(flattenMenu(sections(), []))).toEqual([
       "# Popular",
       "# Classics",
       "# Tiki",
+      "# Virgin",
+      "# Hand Crafted",
       "# Other",
     ]);
+  });
+
+  it("previews each worked-out heading from its own list", () => {
+    // Three headings whose membership is a rule rather than a column, and the
+    // arranger has to show the operator what is in each before they decide
+    // where to put it.
+    const rows = flattenMenu(sections(), drinks, {
+      popular: [drinks[0]],
+      virgin: [drinks[3]],
+      handcrafted: [drinks[0], drinks[3]],
+    });
+
+    expect(shape(rows)).toEqual([
+      "# Popular",
+      "~ Martini",
+      "# Classics",
+      "  Martini",
+      "  Negroni",
+      "# Tiki",
+      "  Mai Tai",
+      "# Virgin",
+      "~ Something New",
+      "# Hand Crafted",
+      "~ Martini",
+      "~ Something New",
+      "# Other",
+      "  Something New",
+    ]);
+  });
+
+  it("lets one drink sit under two of them at once", () => {
+    // A virgin drink that is shaken is in both, and two rows may not share a
+    // key -- which is why a preview key carries the heading as well.
+    const rows = flattenMenu(sections(), [], {
+      virgin: [drinks[3]],
+      handcrafted: [drinks[3]],
+    });
+    const keys = rows.map((r) => r.key);
+
+    expect(new Set(keys).size).toBe(keys.length);
   });
 
   it("treats a drink filed under a section that is gone as unfiled", () => {
@@ -104,6 +174,8 @@ describe("laying the menu out", () => {
       "# Popular",
       "# Classics",
       "# Tiki",
+      "# Virgin",
+      "# Hand Crafted",
       "# Other",
       "  Orphan",
     ]);
@@ -113,7 +185,9 @@ describe("laying the menu out", () => {
     const counts = lay({}, [drinks[0]])
       .filter((r) => r.kind === "style")
       .map((r) => (r as never as { count: number }).count);
-    expect(counts).toEqual([1, 2, 1, 1]);
+    // Popular, Classics, Tiki, Virgin, Hand Crafted, Other. The two new ones
+    // hold nothing here: nothing was handed to them to preview.
+    expect(counts).toEqual([1, 2, 1, 0, 0, 1]);
   });
 });
 
@@ -136,6 +210,8 @@ describe("dropping a drink", () => {
       "  Martini",
       "  Negroni",
       "# Tiki",
+      "# Virgin",
+      "# Hand Crafted",
       "# Other",
       "  Something New",
     ]);
@@ -207,6 +283,8 @@ describe("folding a section up", () => {
       "# Classics",
       "# Tiki",
       "  Mai Tai",
+      "# Virgin",
+      "# Hand Crafted",
       "# Other",
       "  Something New",
     ]);
@@ -219,7 +297,14 @@ describe("folding a section up", () => {
   it("can put every drink away and leave the running order", () => {
     // Which is the point of folding: a dozen headings buried in eighty drinks.
     const only = visibleRows(rows, new Set([POPULAR_ID, 1, 2, UNFILED_ID]));
-    expect(shape(only)).toEqual(["# Popular", "# Classics", "# Tiki", "# Other"]);
+    expect(shape(only)).toEqual([
+      "# Popular",
+      "# Classics",
+      "# Tiki",
+      "# Virgin",
+      "# Hand Crafted",
+      "# Other",
+    ]);
   });
 
   it("keeps what is hidden in the arithmetic", () => {
@@ -237,6 +322,19 @@ describe("folding a section up", () => {
   });
 });
 
+describe("dropping onto a worked-out heading", () => {
+  it("is refused, because there is nothing to write down", () => {
+    // A drink is in Virgin because of what is in it. The way to take it out is
+    // to put gin in it, not to drag it somewhere else.
+    const rows = flattenMenu(sections(), drinks, { virgin: [drinks[3]] });
+    const virgin = rows.find((r) => r.kind === "style" && r.section.dynamic === "virgin")!;
+
+    const { writes } = planMove(rows, rowKey("drink", 12), virgin.key);
+
+    expect(writes).toEqual([]);
+  });
+});
+
 describe("moving a section", () => {
   it("swaps it with its neighbour and renumbers from zero", () => {
     const moved = moveSection(sections(), 2, -1);
@@ -244,7 +342,9 @@ describe("moving a section", () => {
       ["Popular", 0],
       ["Tiki", 1],
       ["Classics", 2],
-      ["Other", 3],
+      ["Virgin", 3],
+      ["Hand Crafted", 4],
+      ["Other", 5],
     ]);
   });
 
@@ -254,23 +354,16 @@ describe("moving a section", () => {
       "Classics",
       "Popular",
       "Tiki",
+      "Virgin",
+      "Hand Crafted",
       "Other",
     ]);
   });
 
   it("does nothing at the ends", () => {
-    expect(moveSection(sections(), POPULAR_ID, -1).map((s) => s.name)).toEqual([
-      "Popular",
-      "Classics",
-      "Tiki",
-      "Other",
-    ]);
-    expect(moveSection(sections(), UNFILED_ID, 1).map((s) => s.name)).toEqual([
-      "Popular",
-      "Classics",
-      "Tiki",
-      "Other",
-    ]);
+    const asArranged = ["Popular", "Classics", "Tiki", "Virgin", "Hand Crafted", "Other"];
+    expect(moveSection(sections(), POPULAR_ID, -1).map((s) => s.name)).toEqual(asArranged);
+    expect(moveSection(sections(), UNFILED_ID, 1).map((s) => s.name)).toEqual(asArranged);
   });
 });
 
@@ -280,6 +373,8 @@ describe("what gets saved", () => {
       { id: 0, name: "Popular", sort_order: -1, dynamic: "popular" },
       { id: 1, name: "Classics", sort_order: 0, dynamic: "" },
       { id: 2, name: "Tiki", sort_order: 1, dynamic: "" },
+      { id: 0, name: "Virgin", sort_order: 900, dynamic: "virgin" },
+      { id: 0, name: "Hand Crafted", sort_order: 901, dynamic: "handcrafted" },
       { id: 0, name: "Other", sort_order: 1000, dynamic: "unfiled" },
     ]);
   });

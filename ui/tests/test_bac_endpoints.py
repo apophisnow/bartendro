@@ -12,6 +12,7 @@ import time
 import pytest
 
 from bartendro import app, bac, db
+from bartendro.model.dispenser import Dispenser
 from bartendro.model.ingredient import Ingredient
 from bartendro.model.pour import Pour, PourIngredient
 from bartendro.model.user import User, ROLE_ADMIN, ROLE_GUEST, ROLE_STAFF
@@ -305,8 +306,25 @@ def test_nobody_swiped_means_nobody_to_cut_off(cutoff):
     assert cut_off(None) is None
 
 
-def test_the_machine_refuses_to_pour_for_somebody_over_the_line(cutoff):
+def plumb_the_gin(options):
+    """Put the gin on a pump.
+
+    The refusal is about what is in the glass, so the machine has to be able
+    to fill one: the cutoff is asked once, at the point where what would pour
+    is known, and a drink nobody has plumbed never gets that far. Without this
+    these two would pass on "not loaded" and prove nothing about the limit.
+    """
+    options.use_liquid_level_sensors = False
+    dispenser = Dispenser(db.session.query(Ingredient).filter_by(id=1).one())
+    dispenser.id = 1
+    dispenser.level_state = 1
+    db.session.add(dispenser)
+    db.session.commit()
+
+
+def test_the_machine_refuses_to_pour_for_somebody_over_the_line(cutoff, options):
     client, _ = cutoff
+    plumb_the_gin(options)
     login(client, 'sam', 'x')
     res = client.post('/ws/shots/1')
     assert res.status_code == 403
@@ -316,10 +334,11 @@ def test_the_machine_refuses_to_pour_for_somebody_over_the_line(cutoff):
     assert re.search(r'0\.\d{3}', res.get_data(as_text=True))
 
 
-def test_a_drink_is_refused_as_well_as_a_shot(cutoff):
+def test_a_drink_is_refused_as_well_as_a_shot(cutoff, options):
     """Both customer-facing pour paths, because one of them being guarded is
     the same as neither."""
     client, _ = cutoff
+    plumb_the_gin(options)
     login(client, 'sam', 'x')
     res = client.post('/ws/drink/1/pour', json={'volumes': {'1': 44}})
     assert res.status_code == 403

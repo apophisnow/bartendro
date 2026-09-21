@@ -412,6 +412,8 @@ class SystemOptions(BaseModel):
     #: mid-service is a worse failure than the one this prevents.
     bac_cutoff: float = 0.15
     bac_warn: float = 0.0
+    cutoff_pour: Literal["no", "told", "quiet"] = "no"
+    cutoff_pour_choice: str = ""
     #: How long a guest known only by their glass stays logged in without
     #: touching anything. Seconds; 0 never logs them out. Staff and admins are
     #: exempt -- they typed a password to get in.
@@ -459,6 +461,13 @@ class SystemOptions(BaseModel):
     #: can call this heading whatever they like.
     unfiled_label: str = "Other"
     unfiled_rank: int = 1000
+    show_virgin: bool = False
+    virgin_label: str = "Virgin"
+    virgin_rank: int = 900
+    virgin_allows_bitters: bool = True
+    show_handcrafted: bool = False
+    handcrafted_label: str = "Hand Crafted"
+    handcrafted_rank: int = 901
     background_image: str = ""
     #: Percent of black over it, and pixels of blur under it -- a photograph at
     #: full contrast behind a menu is unreadable.
@@ -609,6 +618,8 @@ class DisplayOptions(BaseModel):
     #: before somebody presses a button that will refuse them. 0 is off.
     bac_cutoff: float = 0.15
     bac_warn: float = 0.0
+    cutoff_pour: Literal["no", "told", "quiet"] = "no"
+    cutoff_pour_choice: str = ""
     #: Seconds a guest may stand there doing nothing before the machine forgets
     #: them. 0 never does.
     guest_idle_seconds: int = 60
@@ -637,6 +648,13 @@ class DisplayOptions(BaseModel):
     show_unfiled: bool = True
     unfiled_label: str = "Other"
     unfiled_rank: int = 1000
+    show_virgin: bool = False
+    virgin_label: str = "Virgin"
+    virgin_rank: int = 900
+    virgin_allows_bitters: bool = True
+    show_handcrafted: bool = False
+    handcrafted_label: str = "Hand Crafted"
+    handcrafted_rank: int = 901
     background_image: str = ""
     background_darken: int = 45
     background_blur: int = 3
@@ -1976,7 +1994,7 @@ class StyleDraft(BaseModel):
     #: of them: "popular" or "unfiled". They have no row, so there is no id --
     #: the name and the position are kept as settings instead, and this says
     #: which pair. Blank is an ordinary section.
-    dynamic: Literal["", "popular", "unfiled"] = ""
+    dynamic: Literal["", "popular", "unfiled", "virgin", "handcrafted"] = ""
 
 
 class StyleDrafts(ArrayBody, RootModel[List[StyleDraft]]):

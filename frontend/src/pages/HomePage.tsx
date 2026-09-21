@@ -2,15 +2,16 @@ import { useNavigate } from "react-router-dom";
 import { useCallback, useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
 import { FlaskConical, Search, Sparkles, X } from "lucide-react";
-import type { BacEstimate, Drink, DrinkIngredient } from "@/types";
+import type { Drink, DrinkIngredient } from "@/types";
 import DrinkCard from "@/components/DrinkCard";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { fetchDrinks, fetchMyBac, fetchTrending, pourDrink } from "@/api";
+import { fetchDrinks, fetchTrending, pourDrink } from "@/api";
 import { pickLuckyOutcome } from "@/lib/lucky";
 import { useBacWarning } from "@/hooks/useBacWarning";
+import { useCutOff, type CutOff } from "@/hooks/useCutOff";
 import { useMayPour } from "@/hooks/useMayPour";
 import type { LuckyChoice } from "@/lib/lucky";
 import LuckyModal from "@/components/LuckyModal";
@@ -20,7 +21,6 @@ import CutOffModal from "@/components/CutOffModal";
 import OverfillModal from "@/components/OverfillModal";
 import FinishModal from "@/components/FinishModal";
 import PrepModal from "@/components/PrepModal";
-import { useSound } from "@/hooks/useSound";
 import { garnishStep } from "@/formula";
 import { methodSplit, needsPreparation } from "@/lib/method";
 import { overflows, scaledToFit, totalMl, type Pour } from "@/lib/fill";
@@ -28,6 +28,7 @@ import { useAuth } from "@/context/AuthContext";
 import Waiting from "@/components/Waiting";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { popularDrinks, recentCounts, TRENDING_HOURS } from "@/lib/popular";
+import { isHandCrafted, isVirgin } from "@/lib/sections";
 import { UNFILED_ID } from "@/lib/menuOrder";
 
 /**
@@ -61,6 +62,7 @@ export default function HomePage() {
   const { session } = useAuth();
   // Where the estimate has got to, said after a pour when the bar asked.
   const warnIfPastTheLevel = useBacWarning();
+  const lookIntoRefusal = useCutOff();
   // Whether this screen may pour, and why not. The cards drop their buttons on
   // the same answer; this page is where the reason gets said out loud.
   const { may: mayPour, why: whyNot, refusal } = useMayPour();
@@ -74,10 +76,7 @@ export default function HomePage() {
   // What the last press of "feeling lucky" turned out to mean. The modal owns
   // the pour from here: putting a card on the menu and leaving it there made a
   // surprise into an errand.
-  const [cutOff, setCutOff] = useState<BacEstimate | null>(null);
-  //: Being turned down in front of a room is the moment the tone matters
-  //: most, and the modal's tone only reaches whoever is looking at it.
-  const cutOffSound = useSound(String(display.sound_bac_cutoff ?? ""));
+  const [cutOff, setCutOff] = useState<CutOff | null>(null);
   const [lucky, setLucky] = useState<LuckyChoice<Drink> | null>(null);
   // A drink that is bigger than the glass in somebody's hand, held back until
   // they have said what to do about it. `byHand` rides along untouched: the
@@ -205,22 +204,12 @@ export default function HomePage() {
       // out of the message: the server decides, and the question is only put
       // when a pour has already failed, so it costs nothing in the normal
       // case. If it turns out not to be that, the toast happens as before.
-      if (await showCutOffIfThatWasIt()) return;
+      // The bar's own limit is not a fault, and a glass of water poured in
+      // its place is not one either. Anything else is.
+      const refused = await lookIntoRefusal();
+      if (refused === "handled") return;
+      if (refused) return setCutOff(refused);
       toast.error(`Pour failed: ${(err as Error).message}`);
-    }
-  };
-
-  const showCutOffIfThatWasIt = async () => {
-    const cutoff = Number(display.bac_cutoff ?? 0);
-    if (cutoff <= 0 || !session.authenticated) return false;
-    try {
-      const estimate = await fetchMyBac();
-      if (estimate.bac < cutoff) return false;
-      setCutOff(estimate);
-      cutOffSound();
-      return true;
-    } catch {
-      return false;
     }
   };
 
@@ -288,6 +277,37 @@ export default function HomePage() {
       rank: display.popular_rank,
       drinks: popular,
     });
+  }
+
+  // Two more the machine works out, from what a recipe is rather than from
+  // what has been poured or from what nobody filed. Like Popular, a drink in
+  // one of these is still in its own section: a Virgin heading that emptied
+  // the soft drinks out of the section somebody curated would be rearranging
+  // their menu for them.
+  //
+  // Both stand down while searching, for the reason Popular does -- a heading
+  // full of near-misses is in the way of the thing that was typed.
+  if (!searching && display.show_virgin) {
+    const soft = visible.filter((d) => isVirgin(d, display.virgin_allows_bitters));
+    if (soft.length > 0) {
+      shelves.push({
+        key: "virgin",
+        title: display.virgin_label,
+        rank: display.virgin_rank,
+        drinks: soft,
+      });
+    }
+  }
+  if (!searching && display.show_handcrafted) {
+    const made = visible.filter(isHandCrafted);
+    if (made.length > 0) {
+      shelves.push({
+        key: "handcrafted",
+        title: display.handcrafted_label,
+        rank: display.handcrafted_rank,
+        drinks: made,
+      });
+    }
   }
   for (const [id, styleDrinks] of byStyle) {
     if (id === UNFILED_ID) {
@@ -400,7 +420,8 @@ export default function HomePage() {
           refused; this is what stops that reading as a fault. */}
       {cutOff && (
         <CutOffModal
-          estimate={cutOff}
+          estimate={cutOff.estimate}
+          instead={cutOff.instead}
           cutoff={Number(display.bac_cutoff ?? 0)}
           onClose={() => setCutOff(null)}
         />

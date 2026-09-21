@@ -927,6 +927,17 @@ export async function pourShot(ingredientId: number): Promise<void> {
   await act(`/ws/shots/${ingredientId}`);
 }
 
+/**
+ * A glass of water, for somebody the bar has stopped serving.
+ *
+ * Its own endpoint because it is the one pour that has to work for the person
+ * every other pour is refusing. Throws when no pump holds water, which is how
+ * a screen told to offer it quietly finds out that it could not.
+ */
+export async function pourWater(): Promise<void> {
+  await act(`/ws/water`);
+}
+
 export async function fetchOptions(): Promise<SystemOptions> {
   const res = await fetch(`${API_BASE}/ws/options`);
   if (!res.ok) throw new Error(`Failed to fetch options: ${res.status}`);

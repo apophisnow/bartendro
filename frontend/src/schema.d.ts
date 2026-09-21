@@ -2658,6 +2658,17 @@ export interface components {
              */
             currency_symbol: string;
             /**
+             * Cutoff Pour
+             * @default no
+             * @enum {string}
+             */
+            cutoff_pour: "no" | "told" | "quiet";
+            /**
+             * Cutoff Pour Choice
+             * @default
+             */
+            cutoff_pour_choice: string;
+            /**
              * Drink Size
              * @default 150
              */
@@ -2677,6 +2688,16 @@ export interface components {
              * @default true
              */
             guests_may_add_glasses: boolean;
+            /**
+             * Handcrafted Label
+             * @default Hand Crafted
+             */
+            handcrafted_label: string;
+            /**
+             * Handcrafted Rank
+             * @default 901
+             */
+            handcrafted_rank: number;
             /**
              * Machine Name
              * @default Bender 9000
@@ -2755,6 +2776,11 @@ export interface components {
              */
             show_feeling_lucky: boolean;
             /**
+             * Show Handcrafted
+             * @default false
+             */
+            show_handcrafted: boolean;
+            /**
              * Show Popular
              * @default true
              */
@@ -2779,6 +2805,11 @@ export interface components {
              * @default true
              */
             show_unfiled: boolean;
+            /**
+             * Show Virgin
+             * @default false
+             */
+            show_virgin: boolean;
             /**
              * Sound Bac Cutoff
              * @default /sounds/cutoff.mp3
@@ -2844,6 +2875,21 @@ export interface components {
              * @default false
              */
             use_shotbot_ui: boolean;
+            /**
+             * Virgin Allows Bitters
+             * @default true
+             */
+            virgin_allows_bitters: boolean;
+            /**
+             * Virgin Label
+             * @default Virgin
+             */
+            virgin_label: string;
+            /**
+             * Virgin Rank
+             * @default 900
+             */
+            virgin_rank: number;
         };
         /**
          * DraftIngredient
@@ -4159,6 +4205,17 @@ export interface components {
              */
             currency_symbol?: string;
             /**
+             * Cutoff Pour
+             * @default no
+             * @enum {string}
+             */
+            cutoff_pour?: "no" | "told" | "quiet";
+            /**
+             * Cutoff Pour Choice
+             * @default
+             */
+            cutoff_pour_choice?: string;
+            /**
              * Devices Must Be Paired
              * @default false
              */
@@ -4183,6 +4240,16 @@ export interface components {
              * @default true
              */
             guests_may_add_glasses?: boolean;
+            /**
+             * Handcrafted Label
+             * @default Hand Crafted
+             */
+            handcrafted_label?: string;
+            /**
+             * Handcrafted Rank
+             * @default 901
+             */
+            handcrafted_rank?: number;
             /**
              * Machine Name
              * @default Bender 9000
@@ -4264,6 +4331,11 @@ export interface components {
              */
             show_feeling_lucky?: boolean;
             /**
+             * Show Handcrafted
+             * @default false
+             */
+            show_handcrafted?: boolean;
+            /**
              * Show Popular
              * @default true
              */
@@ -4288,6 +4360,11 @@ export interface components {
              * @default true
              */
             show_unfiled?: boolean;
+            /**
+             * Show Virgin
+             * @default false
+             */
+            show_virgin?: boolean;
             /**
              * Simulate Hardware
              * @default false
@@ -4398,6 +4475,21 @@ export interface components {
              * @default false
              */
             use_shotbot_ui?: boolean;
+            /**
+             * Virgin Allows Bitters
+             * @default true
+             */
+            virgin_allows_bitters?: boolean;
+            /**
+             * Virgin Label
+             * @default Virgin
+             */
+            virgin_label?: string;
+            /**
+             * Virgin Rank
+             * @default 900
+             */
+            virgin_rank?: number;
             /**
              * Wall Shows Names
              * @default true
@@ -5248,7 +5340,7 @@ export interface components {
              * @default
              * @enum {string}
              */
-            dynamic?: "" | "popular" | "unfiled";
+            dynamic?: "" | "popular" | "unfiled" | "virgin" | "handcrafted";
             /**
              * Id
              * @default 0
@@ -5363,6 +5455,17 @@ export interface components {
              */
             currency_symbol: string;
             /**
+             * Cutoff Pour
+             * @default no
+             * @enum {string}
+             */
+            cutoff_pour: "no" | "told" | "quiet";
+            /**
+             * Cutoff Pour Choice
+             * @default
+             */
+            cutoff_pour_choice: string;
+            /**
              * Devices Must Be Paired
              * @default false
              */
@@ -5387,6 +5490,16 @@ export interface components {
              * @default true
              */
             guests_may_add_glasses: boolean;
+            /**
+             * Handcrafted Label
+             * @default Hand Crafted
+             */
+            handcrafted_label: string;
+            /**
+             * Handcrafted Rank
+             * @default 901
+             */
+            handcrafted_rank: number;
             /**
              * Machine Name
              * @default Bender 9000
@@ -5468,6 +5581,11 @@ export interface components {
              */
             show_feeling_lucky: boolean;
             /**
+             * Show Handcrafted
+             * @default false
+             */
+            show_handcrafted: boolean;
+            /**
              * Show Popular
              * @default true
              */
@@ -5492,6 +5610,11 @@ export interface components {
              * @default true
              */
             show_unfiled: boolean;
+            /**
+             * Show Virgin
+             * @default false
+             */
+            show_virgin: boolean;
             /**
              * Simulate Hardware
              * @default false
@@ -5602,6 +5725,21 @@ export interface components {
              * @default false
              */
             use_shotbot_ui: boolean;
+            /**
+             * Virgin Allows Bitters
+             * @default true
+             */
+            virgin_allows_bitters: boolean;
+            /**
+             * Virgin Label
+             * @default Virgin
+             */
+            virgin_label: string;
+            /**
+             * Virgin Rank
+             * @default 900
+             */
+            virgin_rank: number;
             /**
              * Wall Shows Names
              * @default true

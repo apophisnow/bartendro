@@ -64,6 +64,22 @@ ingredient_types = [
               ]
 
 
+def pourable_when_cutoff(ingredient):
+    """Whether this may be poured for somebody the bar has stopped serving.
+
+    Nothing but the strength, which is the whole of the rule: a cutoff is
+    about alcohol, and a bottle with none in it is not what anybody was cut
+    off from. An allow-list was written here first and thrown away -- it could
+    only have said "no" to something the cutoff had no reason to refuse, and
+    every juice on the machine would have had to be ticked before a virgin
+    drink could be poured.
+
+    This also cannot be turned into a way round a cutoff: there is no flag to
+    set on the gin.
+    """
+    return ingredient is not None and not (ingredient.abv or 0) > 0
+
+
 class Ingredient(db.Model):
     """
     Information about a ingredient. e.g. water, vodka, grandine, bailies, oj

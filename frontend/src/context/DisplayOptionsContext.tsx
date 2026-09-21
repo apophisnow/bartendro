@@ -52,6 +52,9 @@ const DEFAULTS: DisplayOptions = {
   // Off until a bar asks for it -- see options.py on why the cutoff ships set
   // and this does not.
   bac_warn: 0,
+  // Nothing offered in place of a refusal until a bar asks for it.
+  cutoff_pour: "no",
+  cutoff_pour_choice: "",
   // Silence until the machine says otherwise. These fall back to the shipped
   // clips on any real machine; a browser that cannot reach the options at all
   // should be quiet rather than guessing.
@@ -81,6 +84,18 @@ const DEFAULTS: DisplayOptions = {
   show_unfiled: true,
   unfiled_label: "Other",
   unfiled_rank: 1000,
+  // Off to start with, unlike the two above: these are headings no machine has
+  // ever drawn, and switching them on by default would rearrange every bar's
+  // menu to answer a question nobody there had asked.
+  show_virgin: false,
+  virgin_label: "Virgin",
+  virgin_rank: 900,
+  // What a bar means by the word. Off is for somebody who is not asking about
+  // the dose -- see options.py.
+  virgin_allows_bitters: true,
+  show_handcrafted: false,
+  handcrafted_label: "Hand Crafted",
+  handcrafted_rank: 901,
   // Matching the machine's own default. If it cannot be reached, a guest is
   // still forgotten after a minute rather than left logged in forever on a
   // tablet nobody is standing at.

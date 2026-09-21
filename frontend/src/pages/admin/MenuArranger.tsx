@@ -35,10 +35,12 @@ import {
   planMove,
   sectionDrafts,
   visibleRows,
+  type DynamicKind,
   type MenuRow,
   type MenuSection,
 } from "@/lib/menuOrder";
 import { popularDrinks, recentCounts, TRENDING_HOURS } from "@/lib/popular";
+import { isHandCrafted, isVirgin } from "@/lib/sections";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import Thumb from "@/components/Thumb";
 import { Button } from "@/components/ui/button";
@@ -63,6 +65,24 @@ import { Switch } from "@/components/ui/switch";
  */
 
 const COLLAPSED_KEY = "barbot.menuSections.collapsed";
+
+/**
+ * The setting behind each worked-out heading's switch.
+ *
+ * A table rather than a chain of comparisons, so adding a heading is adding a
+ * line -- which is how Virgin and Hand Crafted arrived without touching the
+ * switch, the arrows or the renaming.
+ */
+const SHOWN: Record<
+  DynamicKind,
+  "show_popular" | "show_unfiled" | "show_virgin" | "show_handcrafted" | ""
+> = {
+  "": "",
+  popular: "show_popular",
+  unfiled: "show_unfiled",
+  virgin: "show_virgin",
+  handcrafted: "show_handcrafted",
+};
 
 /** Which sections are folded up. A convenience, so refused storage is fine. */
 function readCollapsed(): Set<number> {
@@ -120,14 +140,38 @@ export default function MenuArranger({
     () => ({
       popular: { name: display.popular_label, sort_order: display.popular_rank },
       unfiled: { name: display.unfiled_label, sort_order: display.unfiled_rank },
+      virgin: { name: display.virgin_label, sort_order: display.virgin_rank },
+      handcrafted: {
+        name: display.handcrafted_label,
+        sort_order: display.handcrafted_rank,
+      },
     }),
-    [display.popular_label, display.popular_rank, display.unfiled_label, display.unfiled_rank]
+    [
+      display.popular_label,
+      display.popular_rank,
+      display.unfiled_label,
+      display.unfiled_rank,
+      display.virgin_label,
+      display.virgin_rank,
+      display.handcrafted_label,
+      display.handcrafted_rank,
+    ]
   );
   const sections = useMemo(() => menuSections(styles, dynamic), [styles, dynamic]);
-  const popular = useMemo(() => popularDrinks(drinks, recent), [drinks, recent]);
+  // What goes under each worked-out heading, shown to the operator so they
+  // can see what a heading holds before deciding where to put it. The same
+  // rules the guest's menu uses, from the same two modules.
+  const previews = useMemo(
+    () => ({
+      popular: popularDrinks(drinks, recent),
+      virgin: drinks.filter((d) => isVirgin(d, display.virgin_allows_bitters)),
+      handcrafted: drinks.filter(isHandCrafted),
+    }),
+    [drinks, recent, display.virgin_allows_bitters]
+  );
   const laidOut = useMemo(
-    () => flattenMenu(sections, drinks, popular),
-    [sections, drinks, popular]
+    () => flattenMenu(sections, drinks, previews),
+    [sections, drinks, previews]
   );
 
   // Held locally so a drop can be shown before the machine has agreed to it,
@@ -206,17 +250,21 @@ export default function MenuArranger({
     commitSections(sections.map((s) => (s.id === section.id ? { ...s, name } : s)));
 
   /** One setting, with nothing to renumber, so it goes the ordinary way. */
-  const setShownOnMenu = async (section: MenuSection, on: boolean) => {
-    const key = section.dynamic === "popular" ? "show_popular" : "show_unfiled";
+  const setOption = async (key: string, value: boolean) => {
     setBusy(true);
     try {
-      await saveOptions({ [key]: on });
+      await saveOptions({ [key]: value });
       reloadDisplay();
     } catch (err) {
       toast.error((err as Error).message);
     } finally {
       setBusy(false);
     }
+  };
+
+  const setShownOnMenu = (section: MenuSection, on: boolean) => {
+    const key = SHOWN[section.dynamic];
+    if (key) void setOption(key, on);
   };
 
   const remove = async (id: number, name: string) => {
@@ -262,8 +310,10 @@ export default function MenuArranger({
   const order = sections.map((s) => s.id);
   const draggedDrink =
     dragging?.startsWith("drink:") && rows.find((r) => r.kind === "drink" && r.key === dragging);
-  const drawn = (section: MenuSection) =>
-    section.dynamic === "popular" ? display.show_popular : display.show_unfiled;
+  const drawn = (section: MenuSection) => {
+    const key = SHOWN[section.dynamic];
+    return key ? Boolean(display[key]) : true;
+  };
 
   return (
     <div className="space-y-4">
@@ -342,6 +392,8 @@ export default function MenuArranger({
                   onMove={(delta) => move(row.section.id, delta)}
                   onRename={(name) => rename(row.section, name)}
                   onShowOnMenu={(on) => setShownOnMenu(row.section, on)}
+                  allowsBitters={display.virgin_allows_bitters}
+                  onAllowBitters={(on) => setOption("virgin_allows_bitters", on)}
                   onFold={() =>
                     setCollapsed((prev) => {
                       const next = new Set(prev);
@@ -380,6 +432,11 @@ export default function MenuArranger({
 const AUTOMATIC: Record<string, string> = {
   popular: "The most-poured drinks of the last week.",
   unfiled: "Every recipe you have not put in a section.",
+  virgin: "Every recipe with no alcohol in it.",
+  // Said precisely, because the near miss is the one people expect: a recipe
+  // whose only extra is a cherry is not in here. The menu already offers that
+  // on its own for every drink that has one.
+  handcrafted: "Every recipe with a step in its method. A garnish alone is not one.",
 };
 
 function SectionHeader({
@@ -390,6 +447,8 @@ function SectionHeader({
   first,
   last,
   shownOnMenu,
+  allowsBitters,
+  onAllowBitters,
   folded,
   onMove,
   onRename,
@@ -404,6 +463,9 @@ function SectionHeader({
   first: boolean;
   last: boolean;
   shownOnMenu: boolean;
+  /** Only a Virgin heading has these: whether a dash of bitters is allowed. */
+  allowsBitters?: boolean;
+  onAllowBitters?: (on: boolean) => void;
   folded: boolean;
   onMove: (delta: number) => void;
   onRename: (name: string) => void;
@@ -461,21 +523,38 @@ function SectionHeader({
       <span className="text-xs tabular-nums text-muted-foreground">{count}</span>
 
       {automatic && (
-        <span className="text-xs text-muted-foreground">
-          <span className="mr-1.5 rounded border px-1.5 py-0.5 text-[10px] tracking-wide uppercase">
+        <span className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span className="rounded border px-1.5 py-0.5 text-[10px] tracking-wide uppercase">
             Automatic
           </span>
           {AUTOMATIC[section.dynamic]}
+          {/* Beside the rule it changes, because it is a clause of that rule
+              rather than a setting of its own -- and the only place somebody
+              reading "every recipe with no alcohol in it" can find out what
+              the machine does about a dash of Angostura. */}
+          {section.dynamic === "virgin" && onAllowBitters && (
+            <label className="flex items-center gap-1.5">
+              <Switch
+                size="sm"
+                checked={allowsBitters}
+                disabled={busy}
+                onCheckedChange={onAllowBitters}
+                aria-label="Allow a dash of bitters in a virgin drink"
+              />
+              Allow a dash of bitters
+            </label>
+          )}
         </span>
       )}
 
       <span className="ml-auto flex items-center gap-0.5">
         {automatic && (
           <span className="mr-2 flex items-center gap-2">
-            {/* Only Other's drinks leave the menu when it is off -- Popular's
-                are on it under their own sections either way. Said as a count
-                because an operator turning this off is entitled to know what
-                goes with it. */}
+            {/* Only Other's drinks leave the menu when it is off. The worked
+                out headings are second homes: their drinks are on the menu
+                under their own sections either way. Said as a count because
+                an operator turning this off is entitled to know what goes
+                with it. */}
             {section.dynamic === "unfiled" && !shownOnMenu && count > 0 && (
               <span className="text-xs text-muted-foreground">
                 {count} {count === 1 ? "drink is" : "drinks are"} off the menu

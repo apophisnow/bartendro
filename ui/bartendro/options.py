@@ -112,6 +112,42 @@ bartendro_options = {
     # independent settings and a bar mid-way through changing both should not
     # be argued with.
     'bac_warn': 0.0,
+    # What a guest who has been turned down is offered instead, out of
+    # whichever pump the bar has marked `allow_when_cutoff`.
+    #
+    #   'no'     nothing. The refusal is the whole answer.
+    #   'told'   a glass of water, and the machine says so.
+    #   'quiet'  a glass of water, and nothing is said about why.
+    #
+    # One setting rather than two flags and a sentence about which wins: the
+    # three arrangements are three states, and a control that can only be in
+    # one of them cannot be in a fourth that has to be explained away.
+    #
+    # Nothing happens in any mode until a pump is marked, so this setting on
+    # its own changes nothing -- which is the safe direction for a default.
+    #
+    # 'quiet' is the mode worth being careful about. The machine pours and
+    # confirms that something poured, and it does not claim to have made the
+    # drink that was asked for -- a bar that wants to avoid a scene can have
+    # that, and a machine that says "Cosmopolitan poured" over a glass of
+    # water is a machine that lies to somebody in no state to check.
+    'cutoff_pour': 'no',
+    # What that is: one bottle, or one recipe. "ingredient:90" or "drink:12",
+    # and empty for nothing, which is what every machine starts with and what
+    # leaves the two modes above with nothing to pour.
+    #
+    # One value because it is one control and one decision -- "if I have to
+    # turn somebody down, give them this". Two id settings with a rule about
+    # which of them wins would be three states pretending to be four.
+    #
+    # A bottle fills the glass in front of them, less whatever headroom the
+    # bar leaves; a recipe is made at its own size, like any other drink. The
+    # browser works both out, because both are sums it already does for every
+    # card on the menu -- and pours them through the ordinary pour endpoint,
+    # where a cutoff lets through anything with no alcohol in it. Which is
+    # also the rail under this setting: point it at a gin and the pour is
+    # refused exactly as the drink it replaced was.
+    'cutoff_pour_choice': "",
     # How long a guest identified only by their glass stays logged in without
     # touching anything. Somebody wanting to know whose glass this is taps it,
     # reads the answer and walks off -- and the next person at the machine
@@ -150,6 +186,42 @@ bartendro_options = {
     # is the operator's to change.
     'unfiled_label': "Other",
     'unfiled_rank': 1000,
+    # Two more the menu can work out, and neither is on to start with.
+    #
+    # The rule above cuts the other way for these: Popular and Other default on
+    # because they are what the menu already did, and these two are headings no
+    # machine has ever drawn. Switching them on by default would rearrange
+    # every bar's menu to answer a question nobody there had asked.
+    #
+    # Virgin is every recipe with no alcohol in any line of it -- the same
+    # question the cutoff asks of a pour, so a bar that turns this on is
+    # showing its guests exactly the shelf a cut-off guest is still served
+    # from.
+    'show_virgin': False,
+    'virgin_label': "Virgin",
+    'virgin_rank': 900,
+    # Whether a dash of bitters is allowed in one.
+    #
+    # On, because it is what a bar means by the word: two dashes of Angostura
+    # is under a millilitre of 45%, and nobody has ever got drunk on virgin
+    # drinks. A section that threw out every recipe seasoned with bitters
+    # would be a stricter list than the one the operator thought they were
+    # switching on.
+    #
+    # Off is the reason it is a setting at all. Somebody avoiding alcohol for
+    # religious reasons is not asking about the dose, and a heading that says
+    # Virgin is the one place on the menu they should not have to ask. The
+    # bar's own kind column decides what a bitters is -- see TYPE_BITTERS,
+    # which is the shelf's answer and exactly this question.
+    'virgin_allows_bitters': True,
+    # Hand Crafted is every recipe with a written step in its method: the ones
+    # where somebody shakes, stirs, muddles or strains. A recipe that only
+    # carries a garnish is not one of them -- the menu offers "add the cherry"
+    # on its own, and a section of drinks that need nothing but a cherry is a
+    # section about garnishes rather than about craft.
+    'show_handcrafted': False,
+    'handcrafted_label': "Hand Crafted",
+    'handcrafted_rank': 901,
     # A picture behind the drinks menu, and the two knobs that make one
     # usable as a background rather than as decoration competing with the text.
     # The URL of an uploaded image; blank is the plain background.

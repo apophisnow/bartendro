@@ -27,9 +27,24 @@ export const UNFILED_ID = 0;
  * refuses an unknown style id, which is what it would look like.
  */
 export const POPULAR_ID = -1;
+/** Every recipe with no alcohol in it. Negative for the same reason. */
+export const VIRGIN_ID = -2;
+/** Every recipe with a written step in its method. */
+export const HANDCRAFTED_ID = -3;
 
-/** "" for a section somebody made, otherwise which of the two the menu works out. */
-export type DynamicKind = "" | "popular" | "unfiled";
+/** "" for a section somebody made, otherwise which one the menu works out. */
+export type DynamicKind = "" | "popular" | "unfiled" | "virgin" | "handcrafted";
+
+/**
+ * The headings whose membership is worked out rather than stored.
+ *
+ * Nothing can be dropped on one of these and nothing can be dragged out: a
+ * drink is in Virgin because of what it is made of, and the way to take it
+ * out is to put gin in it. Unfiled is the exception and is not here -- a drop
+ * there means "take this out of its section", which is a real thing to write
+ * down.
+ */
+export const COMPUTED: DynamicKind[] = ["popular", "virgin", "handcrafted"];
 
 /** A section the operator made: a drink_style row. */
 export interface MenuStyle {
@@ -65,6 +80,8 @@ export interface MenuSection {
 export interface DynamicSections {
   popular: { name: string; sort_order: number };
   unfiled: { name: string; sort_order: number };
+  virgin: { name: string; sort_order: number };
+  handcrafted: { name: string; sort_order: number };
 }
 
 /** A section as `POST /ws/styles/save` takes it. `id: 0` with no kind creates. */
@@ -129,6 +146,22 @@ export function menuSections(styles: MenuStyle[], dynamic: DynamicSections): Men
       accepts: false,
     },
     {
+      id: VIRGIN_ID,
+      name: dynamic.virgin.name,
+      sort_order: dynamic.virgin.sort_order ?? 0,
+      dynamic: "virgin",
+      // Worked out from the recipe, so there is nothing to drop in: a drink
+      // is here because of what is in it.
+      accepts: false,
+    },
+    {
+      id: HANDCRAFTED_ID,
+      name: dynamic.handcrafted.name,
+      sort_order: dynamic.handcrafted.sort_order ?? 0,
+      dynamic: "handcrafted",
+      accepts: false,
+    },
+    {
       id: UNFILED_ID,
       name: dynamic.unfiled.name,
       sort_order: dynamic.unfiled.sort_order ?? 0,
@@ -154,7 +187,7 @@ export function menuSections(styles: MenuStyle[], dynamic: DynamicSections): Men
 export function flattenMenu(
   sections: MenuSection[],
   drinks: MenuDrink[],
-  popular: MenuDrink[] = []
+  previews: Partial<Record<DynamicKind, MenuDrink[]>> = {}
 ): MenuRow[] {
   const ordered = [...sections].sort(byRank);
   // Only sections somebody made can hold a drink's `style_id`, so a drink
@@ -163,10 +196,18 @@ export function flattenMenu(
 
   const rows: MenuRow[] = [];
   for (const section of ordered) {
-    if (section.dynamic === "popular") {
-      rows.push({ kind: "style", key: sectionKey(section), section, count: popular.length });
-      for (const drink of popular) {
-        rows.push({ kind: "preview", key: rowKey("preview", drink.id), drink });
+    if (COMPUTED.includes(section.dynamic)) {
+      const shown = previews[section.dynamic] ?? [];
+      rows.push({ kind: "style", key: sectionKey(section), section, count: shown.length });
+      for (const drink of shown) {
+        // Namespaced by the heading as well as the drink: one drink can sit
+        // under two of these at once -- a virgin drink that is shaken is in
+        // both -- and two rows may not share a key.
+        rows.push({
+          kind: "preview",
+          key: `${section.dynamic}:${rowKey("preview", drink.id)}`,
+          drink,
+        });
       }
       continue;
     }
@@ -286,10 +327,10 @@ export function planMove(
     position += 1;
   }
 
-  // Counts move with the drinks. Popular's is its own, since nothing was
-  // dropped into it and nothing came out.
+  // Counts move with the drinks. A computed heading keeps its own, since
+  // nothing was dropped into it and nothing came out.
   const counted = next.map((row) =>
-    row.kind === "style" && row.section.dynamic !== "popular"
+    row.kind === "style" && !COMPUTED.includes(row.section.dynamic)
       ? {
           ...row,
           count: next.filter((r) => r.kind === "drink" && r.styleId === row.section.id).length,

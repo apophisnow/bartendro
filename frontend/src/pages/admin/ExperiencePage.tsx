@@ -1,12 +1,19 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { backgroundFromUrl, clearBackground, uploadBackground } from "@/api";
+import {
+  backgroundFromUrl,
+  clearBackground,
+  fetchDrinks,
+  fetchIngredients,
+  uploadBackground,
+} from "@/api";
 import { useLiveOptions } from "@/hooks/useLiveOptions";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { SwitchRow, NumberRow, ColorRow, SaveStatus } from "@/components/OptionRows";
+import { SwitchRow, NumberRow, ChoiceRow, ColorRow, SaveStatus } from "@/components/OptionRows";
 import { Image as ImageIcon, Link2, Ruler } from "lucide-react";
+import type { Drink, Ingredient } from "@/types";
 import Waiting from "@/components/Waiting";
 import PageShell from "@/components/PageShell";
 import { Input, FIELD_CLASS } from "@/components/ui/input";
@@ -266,6 +273,38 @@ export default function ExperiencePage() {
             onChange={(v) => update("bac_cutoff", v)}
             onCommit={(v) => commit("bac_cutoff", v)}
           />
+          {/* Both of these are about what a cutoff does, so neither is shown
+              where there is no cutoff to do it. */}
+          {options.bac_cutoff > 0 && (
+            <>
+              {/* One control rather than a switch and a second switch about
+                  whether to mention it: three arrangements are three states,
+                  and a control that can only be in one of them needs no
+                  sentence explaining which of two flags wins.
+
+                  "Quietly" pours and says only that something poured. It
+                  never claims the drink asked for was made -- see
+                  options.py. */}
+              <ChoiceRow
+                label="When a guest is cut off"
+                value={(options.cutoff_pour ?? "no") as "no" | "told" | "quiet"}
+                choices={[
+                  { value: "no", label: "Just refuse" },
+                  { value: "told", label: "Pour, and say so" },
+                  { value: "quiet", label: "Pour, quietly" },
+                ]}
+                onChange={(v) => commit("cutoff_pour", v)}
+              />
+
+              {options.cutoff_pour !== "no" && (
+                <InsteadRow
+                  value={String(options.cutoff_pour_choice ?? "")}
+                  onChange={(v) => commit("cutoff_pour_choice", v)}
+                />
+              )}
+            </>
+          )}
+
           {/* The one arrangement where a setting does nothing, said where it
               is set rather than left to be discovered. Not prevented: both
               numbers are the bar's, and somebody halfway through changing the
@@ -448,5 +487,68 @@ export default function ExperiencePage() {
 
       <SaveStatus saving={saving} savedAt={savedAt} />
     </PageShell>
+  );
+}
+
+/**
+ * What a cut-off guest gets instead: one bottle, or one recipe.
+ *
+ * Both in one list, because it is one decision. A bottle fills the glass in
+ * front of them; a recipe is made at its own size, so a bar can answer a
+ * refused cocktail with a Shirley Temple rather than with a glass of water.
+ *
+ * Only what has no alcohol in it is offered. Something stronger would be
+ * refused by the cutoff it is standing in for -- see `pourable_when_cutoff` --
+ * so offering it here would be offering a setting that cannot work.
+ */
+function InsteadRow({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [drinks, setDrinks] = useState<Drink[]>([]);
+  const [ingredients, setIngredients] = useState<Ingredient[]>([]);
+
+  useEffect(() => {
+    fetchDrinks({ all: true })
+      .then(setDrinks)
+      .catch(() => undefined);
+    fetchIngredients()
+      .then(setIngredients)
+      .catch(() => undefined);
+  }, []);
+
+  const soft = ingredients.filter((i) => (i.abv ?? 0) <= 0);
+  // A recipe qualifies the same way the pour itself does: every line of it.
+  const virgin = drinks.filter(
+    (d) => d.ingredients.length > 0 && d.ingredients.every((line) => (line.abv ?? 0) <= 0)
+  );
+
+  return (
+    <div className="flex items-start justify-between gap-4">
+      <span className="text-sm">They get</span>
+      <select
+        aria-label="What a cut-off guest gets instead"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={FIELD_CLASS.replace("w-full", "max-w-[60%]")}
+      >
+        <option value="">Nothing — just the notice</option>
+        {soft.length > 0 && (
+          <optgroup label="A bottle, filling their glass">
+            {soft.map((i) => (
+              <option key={`ingredient:${i.id}`} value={`ingredient:${i.id}`}>
+                {i.name}
+              </option>
+            ))}
+          </optgroup>
+        )}
+        {virgin.length > 0 && (
+          <optgroup label="A recipe, at its own size">
+            {virgin.map((d) => (
+              <option key={`drink:${d.id}`} value={`drink:${d.id}`}>
+                {d.name}
+              </option>
+            ))}
+          </optgroup>
+        )}
+      </select>
+    </div>
   );
 }

@@ -966,6 +966,21 @@
             "title": "Currency Symbol",
             "type": "string"
           },
+          "cutoff_pour": {
+            "default": "no",
+            "enum": [
+              "no",
+              "told",
+              "quiet"
+            ],
+            "title": "Cutoff Pour",
+            "type": "string"
+          },
+          "cutoff_pour_choice": {
+            "default": "",
+            "title": "Cutoff Pour Choice",
+            "type": "string"
+          },
           "drink_size": {
             "default": 150,
             "title": "Drink Size",
@@ -985,6 +1000,16 @@
             "default": true,
             "title": "Guests May Add Glasses",
             "type": "boolean"
+          },
+          "handcrafted_label": {
+            "default": "Hand Crafted",
+            "title": "Handcrafted Label",
+            "type": "string"
+          },
+          "handcrafted_rank": {
+            "default": 901,
+            "title": "Handcrafted Rank",
+            "type": "integer"
           },
           "machine_name": {
             "default": "Bender 9000",
@@ -1065,6 +1090,11 @@
             "title": "Show Feeling Lucky",
             "type": "boolean"
           },
+          "show_handcrafted": {
+            "default": false,
+            "title": "Show Handcrafted",
+            "type": "boolean"
+          },
           "show_popular": {
             "default": true,
             "title": "Show Popular",
@@ -1088,6 +1118,11 @@
           "show_unfiled": {
             "default": true,
             "title": "Show Unfiled",
+            "type": "boolean"
+          },
+          "show_virgin": {
+            "default": false,
+            "title": "Show Virgin",
             "type": "boolean"
           },
           "sound_bac_cutoff": {
@@ -1154,6 +1189,21 @@
             "default": false,
             "title": "Use Shotbot Ui",
             "type": "boolean"
+          },
+          "virgin_allows_bitters": {
+            "default": true,
+            "title": "Virgin Allows Bitters",
+            "type": "boolean"
+          },
+          "virgin_label": {
+            "default": "Virgin",
+            "title": "Virgin Label",
+            "type": "string"
+          },
+          "virgin_rank": {
+            "default": 900,
+            "title": "Virgin Rank",
+            "type": "integer"
           }
         },
         "required": [
@@ -1172,10 +1222,14 @@
           "bill_murray_chance",
           "card_opacity",
           "currency_symbol",
+          "cutoff_pour",
+          "cutoff_pour_choice",
           "drink_size",
           "exact_glass_sizes",
           "guest_idle_seconds",
           "guests_may_add_glasses",
+          "handcrafted_label",
+          "handcrafted_rank",
           "machine_name",
           "manual_pump_control",
           "max_dispense_ml",
@@ -1192,11 +1246,13 @@
           "show_bac",
           "show_double",
           "show_feeling_lucky",
+          "show_handcrafted",
           "show_popular",
           "show_size",
           "show_strength",
           "show_taster",
           "show_unfiled",
+          "show_virgin",
           "sound_bac_cutoff",
           "sound_glass_claimed",
           "sound_glass_scanned",
@@ -1209,7 +1265,10 @@
           "tequila_ingredient_id",
           "unfiled_label",
           "unfiled_rank",
-          "use_shotbot_ui"
+          "use_shotbot_ui",
+          "virgin_allows_bitters",
+          "virgin_label",
+          "virgin_rank"
         ],
         "title": "DisplayOptions",
         "type": "object"
@@ -3017,6 +3076,21 @@
             "title": "Currency Symbol",
             "type": "string"
           },
+          "cutoff_pour": {
+            "default": "no",
+            "enum": [
+              "no",
+              "told",
+              "quiet"
+            ],
+            "title": "Cutoff Pour",
+            "type": "string"
+          },
+          "cutoff_pour_choice": {
+            "default": "",
+            "title": "Cutoff Pour Choice",
+            "type": "string"
+          },
           "devices_must_be_paired": {
             "default": false,
             "title": "Devices Must Be Paired",
@@ -3041,6 +3115,16 @@
             "default": true,
             "title": "Guests May Add Glasses",
             "type": "boolean"
+          },
+          "handcrafted_label": {
+            "default": "Hand Crafted",
+            "title": "Handcrafted Label",
+            "type": "string"
+          },
+          "handcrafted_rank": {
+            "default": 901,
+            "title": "Handcrafted Rank",
+            "type": "integer"
           },
           "machine_name": {
             "default": "Bender 9000",
@@ -3122,6 +3206,11 @@
             "title": "Show Feeling Lucky",
             "type": "boolean"
           },
+          "show_handcrafted": {
+            "default": false,
+            "title": "Show Handcrafted",
+            "type": "boolean"
+          },
           "show_popular": {
             "default": true,
             "title": "Show Popular",
@@ -3145,6 +3234,11 @@
           "show_unfiled": {
             "default": true,
             "title": "Show Unfiled",
+            "type": "boolean"
+          },
+          "show_virgin": {
+            "default": false,
+            "title": "Show Virgin",
             "type": "boolean"
           },
           "simulate_hardware": {
@@ -3256,6 +3350,21 @@
             "default": false,
             "title": "Use Shotbot Ui",
             "type": "boolean"
+          },
+          "virgin_allows_bitters": {
+            "default": true,
+            "title": "Virgin Allows Bitters",
+            "type": "boolean"
+          },
+          "virgin_label": {
+            "default": "Virgin",
+            "title": "Virgin Label",
+            "type": "string"
+          },
+          "virgin_rank": {
+            "default": 900,
+            "title": "Virgin Rank",
+            "type": "integer"
           },
           "wall_shows_names": {
             "default": true,
@@ -4477,7 +4586,9 @@
             "enum": [
               "",
               "popular",
-              "unfiled"
+              "unfiled",
+              "virgin",
+              "handcrafted"
             ],
             "title": "Dynamic",
             "type": "string"
@@ -4594,6 +4705,21 @@
             "title": "Currency Symbol",
             "type": "string"
           },
+          "cutoff_pour": {
+            "default": "no",
+            "enum": [
+              "no",
+              "told",
+              "quiet"
+            ],
+            "title": "Cutoff Pour",
+            "type": "string"
+          },
+          "cutoff_pour_choice": {
+            "default": "",
+            "title": "Cutoff Pour Choice",
+            "type": "string"
+          },
           "devices_must_be_paired": {
             "default": false,
             "title": "Devices Must Be Paired",
@@ -4618,6 +4744,16 @@
             "default": true,
             "title": "Guests May Add Glasses",
             "type": "boolean"
+          },
+          "handcrafted_label": {
+            "default": "Hand Crafted",
+            "title": "Handcrafted Label",
+            "type": "string"
+          },
+          "handcrafted_rank": {
+            "default": 901,
+            "title": "Handcrafted Rank",
+            "type": "integer"
           },
           "machine_name": {
             "default": "Bender 9000",
@@ -4699,6 +4835,11 @@
             "title": "Show Feeling Lucky",
             "type": "boolean"
           },
+          "show_handcrafted": {
+            "default": false,
+            "title": "Show Handcrafted",
+            "type": "boolean"
+          },
           "show_popular": {
             "default": true,
             "title": "Show Popular",
@@ -4722,6 +4863,11 @@
           "show_unfiled": {
             "default": true,
             "title": "Show Unfiled",
+            "type": "boolean"
+          },
+          "show_virgin": {
+            "default": false,
+            "title": "Show Virgin",
             "type": "boolean"
           },
           "simulate_hardware": {
@@ -4834,6 +4980,21 @@
             "title": "Use Shotbot Ui",
             "type": "boolean"
           },
+          "virgin_allows_bitters": {
+            "default": true,
+            "title": "Virgin Allows Bitters",
+            "type": "boolean"
+          },
+          "virgin_label": {
+            "default": "Virgin",
+            "title": "Virgin Label",
+            "type": "string"
+          },
+          "virgin_rank": {
+            "default": 900,
+            "title": "Virgin Rank",
+            "type": "integer"
+          },
           "wall_shows_names": {
             "default": true,
             "title": "Wall Shows Names",
@@ -4872,11 +5033,15 @@
           "bill_murray_chance",
           "card_opacity",
           "currency_symbol",
+          "cutoff_pour",
+          "cutoff_pour_choice",
           "devices_must_be_paired",
           "drink_size",
           "exact_glass_sizes",
           "guest_idle_seconds",
           "guests_may_add_glasses",
+          "handcrafted_label",
+          "handcrafted_rank",
           "machine_name",
           "manual_pump_control",
           "max_ingredient_ml",
@@ -4893,11 +5058,13 @@
           "show_bac",
           "show_double",
           "show_feeling_lucky",
+          "show_handcrafted",
           "show_popular",
           "show_size",
           "show_strength",
           "show_taster",
           "show_unfiled",
+          "show_virgin",
           "simulate_hardware",
           "smtp_from",
           "smtp_host",
@@ -4920,6 +5087,9 @@
           "unfiled_rank",
           "use_liquid_level_sensors",
           "use_shotbot_ui",
+          "virgin_allows_bitters",
+          "virgin_label",
+          "virgin_rank",
           "wall_shows_names",
           "wifi_hidden",
           "wifi_mode",

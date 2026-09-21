@@ -4,6 +4,8 @@ import { useNavigate } from "react-router-dom";
 import { Martini, Sparkles } from "lucide-react";
 import { fetchShots, pourShot } from "@/api";
 import { useBacWarning } from "@/hooks/useBacWarning";
+import { useCutOff, type CutOff } from "@/hooks/useCutOff";
+import CutOffModal from "@/components/CutOffModal";
 import { useAuth } from "@/context/AuthContext";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import { useSound } from "@/hooks/useSound";
@@ -60,6 +62,8 @@ export default function ShotsPage() {
   const shotSound = useSound(String(display.sound_shot ?? ""));
   // Where the estimate has got to, said after a pour when the bar asked.
   const warnIfPastTheLevel = useBacWarning();
+  const lookIntoRefusal = useCutOff();
+  const [cutOff, setCutOff] = useState<CutOff | null>(null);
 
   /** What is plumbed in and how much a shot is. Re-read after every pour. */
   const load = useCallback((quietly = false) => {
@@ -96,6 +100,16 @@ export default function ShotsPage() {
       // A shot is a drink for this purpose. Same rule, same hook.
       void warnIfPastTheLevel();
     } catch (err) {
+      // The bar's own limit is not a fault, and never was on this page: a
+      // shot was refused with the same red toast as a broken pump. The menu
+      // has explained itself since the cutoff existed, and there is no reason
+      // a shot should not.
+      const refused = await lookIntoRefusal();
+      if (refused === "handled") return setPouring(0);
+      if (refused) {
+        setCutOff(refused);
+        return setPouring(0);
+      }
       toast.error((err as Error).message);
     } finally {
       setPouring(0);
@@ -264,6 +278,17 @@ export default function ShotsPage() {
           </ul>
         )}
       </div>
+
+      {/* The bar's own limit, declining kindly -- the same card the menu
+          shows, because it is the same refusal. */}
+      {cutOff && (
+        <CutOffModal
+          estimate={cutOff.estimate}
+          instead={cutOff.instead}
+          cutoff={Number(display.bac_cutoff ?? 0)}
+          onClose={() => setCutOff(null)}
+        />
+      )}
     </>
   );
 }

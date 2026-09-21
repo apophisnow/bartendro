@@ -20,10 +20,13 @@ import { GlassWater } from "lucide-react";
 export default function CutOffModal({
   estimate,
   cutoff,
+  instead,
   onClose,
 }: {
   estimate: BacEstimate;
   cutoff: number;
+  /** What was poured in its place, by name, or "" when nothing was. */
+  instead?: string;
   onClose: () => void;
 }) {
   const wait = hoursUntilUnder(estimate, cutoff);
@@ -37,7 +40,13 @@ export default function CutOffModal({
 
           <div className="space-y-2">
             <h2 className="text-2xl font-bold">Easy there friend</h2>
-            <p className="text-lg text-muted-foreground">May I suggest a glass of water?</p>
+            {/* What actually poured, named, because the bar chooses it and
+                may well have chosen ginger ale. The suggestion is what is
+                left when nothing was: the sentence this card has always
+                carried. */}
+            <p className="text-lg text-muted-foreground">
+              {instead ? `Here is a ${instead}.` : "May I suggest a glass of water?"}
+            </p>
           </div>
 
           <div className="space-y-1 rounded-lg border bg-card p-3">

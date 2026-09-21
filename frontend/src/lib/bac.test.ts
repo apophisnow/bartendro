@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { band, assumptionNote, hoursUntilUnder, warningFor, LIMIT } from "./bac";
+import { afterRefusal, assumptionNote, band, hoursUntilUnder, warningFor, LIMIT } from "./bac";
 
 describe("describing a figure", () => {
   it("never tells anybody they are safe, sober, or able to drive", () => {
@@ -174,5 +174,31 @@ describe("the bar's warning level", () => {
     for (const word of ["slow", "drive", "safe", "fine", "should", "water"]) {
       expect(said.toLowerCase()).not.toContain(word);
     }
+  });
+});
+
+describe("what to do about a refusal", () => {
+  it("leaves an ordinary failure alone", () => {
+    // An empty bottle, a full glass, a pump that did not answer. Most
+    // refusals are one of these and want the error on screen as usual.
+    expect(afterRefusal(0.02, 0.15, "no", false)).toBe("elsewhere");
+    expect(afterRefusal(0.3, 0, "no", false)).toBe("elsewhere");
+  });
+
+  it("tells somebody when the limit is what stopped them", () => {
+    expect(afterRefusal(0.15, 0.15, "no", false)).toBe("tell");
+    expect(afterRefusal(0.2, 0.15, "told", true)).toBe("tell");
+  });
+
+  it("says nothing only when the water actually poured", () => {
+    expect(afterRefusal(0.2, 0.15, "quiet", true)).toBe("quiet");
+    // Asked for quiet, and no pump holds water: the press would otherwise
+    // appear to do nothing at all.
+    expect(afterRefusal(0.2, 0.15, "quiet", false)).toBe("tell");
+  });
+
+  it("still explains itself when the bar asked for water and a notice", () => {
+    expect(afterRefusal(0.2, 0.15, "told", true)).toBe("tell");
+    expect(afterRefusal(0.2, 0.15, "told", false)).toBe("tell");
   });
 });

@@ -175,3 +175,28 @@ export function warningFor(bac: number, warn: number, cutoff: number): string | 
   if (cutoff > 0 && bac >= cutoff) return null;
   return `Estimated at ${bac.toFixed(3)}, past the bar's warning level of ${warn.toFixed(3)}.`;
 }
+
+/** What the bar does for somebody it has just turned down. */
+export type WaterMode = "no" | "told" | "quiet";
+
+/**
+ * What to do about a pour the machine refused.
+ *
+ * "elsewhere" means it was not the limit at all and the error belongs on
+ * screen as usual, which is most refusals: an empty bottle, a full glass, a
+ * pump that did not answer.
+ *
+ * "quiet" is the only case that says nothing about why. It needs the water to
+ * have actually poured -- a bar that asked for water and has none plumbed gets
+ * the notice instead, because the alternative is a press that appears to do
+ * nothing at all.
+ */
+export function afterRefusal(
+  bac: number,
+  cutoff: number,
+  mode: WaterMode,
+  watered: boolean
+): "elsewhere" | "quiet" | "tell" {
+  if (cutoff <= 0 || bac < cutoff) return "elsewhere";
+  return mode === "quiet" && watered ? "quiet" : "tell";
+}

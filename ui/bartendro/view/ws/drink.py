@@ -35,7 +35,7 @@ from bartendro.model.drink_style import DrinkStyle
 from bartendro.model.ingredient import (
     Ingredient, CHARACTER_ALCOHOL, CHARACTER_TART, CHARACTER_SWEET,
     CHARACTER_BITTER, TYPE_ALCOHOL, TYPE_BITTERS, TYPE_GARNISH, TYPE_MIXER,
-    TYPE_UNKNOWN)
+    TYPE_UNKNOWN, pourable_when_cutoff)
 from bartendro import levels
 from bartendro.mixer import LEVEL_OUT
 from bartendro import substitution, composition
@@ -488,8 +488,21 @@ def ws_drinks_list():
     return [DrinkOut(**_drink_json(d, dispensers, counts)) for d in drinks]
 
 
-def _refuse_if_cut_off():
+def _refuse_if_cut_off(recipe=None):
     """Stop serving somebody the bar's own limit says has had enough.
+
+    Asked about the drink as well as the person. A cutoff is about alcohol, so
+    a pour with none in it was never what anybody was cut off from: a glass of
+    water, a soda, a virgin drink built entirely out of things that carry no
+    alcohol all go through. Somebody who has had enough can still order for
+    themselves, which is a better thing than a machine that answers every
+    press with a refusal until they walk away.
+
+    `recipe` is what the pumps are about to be given, after substitutions and
+    after a mix is broken into its parts, so the strengths read here are the
+    strengths of what will actually be in the glass. Called without one -- by
+    anything that does not yet know -- it falls back to refusing, which is
+    what it always did.
 
     Imported here rather than at the top: the blood-alcohol views import this
     module's neighbours, and the two would otherwise have to be ordered by
@@ -504,6 +517,12 @@ def _refuse_if_cut_off():
     over = cut_off(current_user)
     if over is None:
         return
+
+    if recipe:
+        pouring = [db.session.get(Ingredient, i) for i in recipe]
+        if all(pourable_when_cutoff(i) for i in pouring):
+            return
+
     raise Forbidden(
         "The bar has stopped serving you for now -- you are estimated at "
         "%.3f. Have some water; it comes down on its own." % over['bac'])
@@ -557,7 +576,6 @@ def ws_drink_pour(drink_id):
     """
     if app.options.must_login_to_dispense and not current_user.is_authenticated:
         raise Unauthorized("Log in to pour")
-    _refuse_if_cut_off()
 
     order = request.context.json
 
@@ -598,6 +616,12 @@ def ws_drink_pour(drink_id):
 
     if not recipe:
         raise BadRequest("Nothing to pour")
+
+    # Here rather than at the top of the handler, because the cutoff asks what
+    # is about to be poured and this is the first moment that is known: keyed
+    # by the ingredient that will actually pour, after substitutions, with a
+    # mix already broken into its parts.
+    _refuse_if_cut_off(recipe)
 
     # A batch is a deliberate request for a lot of liquid, so it is exempt from
     # the everyday ceiling. It is still bounded by mixer.MAX_DISPENSE, which is
@@ -737,12 +761,16 @@ def ws_shots_list():
 def ws_shots(ingredient_id):
     if app.options.must_login_to_dispense and not current_user.is_authenticated:
         raise Unauthorized("Log in to pour")
-    _refuse_if_cut_off()
 
     dispenser = (db.session.query(Dispenser)
                  .filter(Dispenser.ingredient_id == ingredient_id).first())
     if not dispenser:
         return Outcome(ok=False, message="Nothing on the machine holds that.")
+
+    # A shot of something with no alcohol in it is not what anybody was cut
+    # off from. The shots list is spirits, so this is nearly always a refusal
+    # -- but the rule belongs to the pour and not to the list that led to it.
+    _refuse_if_cut_off({ingredient_id: app.options.shot_size})
 
     ml = app.options.shot_size
     # A shot goes in the same glass a drink would. Rarely a problem -- a shot
@@ -1083,13 +1111,15 @@ def ws_drink_image_delete(drink_id):
 
 # --- menu sections ---------------------------------------------------------
 
-#: The two headings the menu works out for itself, and the settings that stand
+#: The headings the menu works out for itself, and the settings that stand
 #: in for the row they do not have: what each is called, and where it sits
 #: among the sections. Whether to draw them is a third setting each, written
 #: from the switch on the heading rather than by arranging anything.
 DYNAMIC_SECTIONS = {
     'popular': ('popular_label', 'popular_rank'),
     'unfiled': ('unfiled_label', 'unfiled_rank'),
+    'virgin': ('virgin_label', 'virgin_rank'),
+    'handcrafted': ('handcrafted_label', 'handcrafted_rank'),
 }
 
 
