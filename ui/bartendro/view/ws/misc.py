@@ -9,6 +9,7 @@ from werkzeug.exceptions import (ServiceUnavailable, InternalServerError,
                                  BadRequest, Unauthorized)
 from bartendro import (app, db, changes, stepup, SQLALCHEMY_DATABASE_FILE,
                        fsm, images, STATIC_FOLDER)
+from bartendro.build import app_build
 from flask import Flask, request, Response, stream_with_context
 from spectree import Response as Spec
 from bartendro.spec import api
@@ -152,6 +153,7 @@ def ws_status():
             dispensers=0,
             software_only=bool(getattr(app, 'software_only', 0)),
             revision=changes.revision(),
+            build=app_build(),
         )
 
     try:
@@ -179,6 +181,7 @@ def ws_status():
         # saying, or the toggle looks broken: it can ask for hardware all it
         # likes while a file in /etc/default insists otherwise.
         simulate_forced=bool(int(os.environ.get('BARTENDRO_SOFTWARE_ONLY') or 0)),
+        build=app_build(),
     )
 
 

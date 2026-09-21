@@ -5295,6 +5295,11 @@ export interface components {
          * @description Whether the machine can pour right now, and why not if it cannot.
          */
         Status: {
+            /**
+             * Build
+             * @default
+             */
+            build: string;
             /** Busy */
             busy: boolean;
             /**

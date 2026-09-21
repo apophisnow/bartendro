@@ -4518,6 +4518,11 @@
       "Status": {
         "description": "Whether the machine can pour right now, and why not if it cannot.",
         "properties": {
+          "build": {
+            "default": "",
+            "title": "Build",
+            "type": "string"
+          },
           "busy": {
             "title": "Busy",
             "type": "boolean"
@@ -4566,6 +4571,7 @@
           }
         },
         "required": [
+          "build",
           "busy",
           "dispensers",
           "message",

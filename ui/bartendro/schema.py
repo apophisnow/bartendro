@@ -66,6 +66,12 @@ class Status(BaseModel):
     #: Simulation forced by BARTENDRO_SOFTWARE_ONLY in the environment, which
     #: the setting cannot override. Worth saying, or the toggle looks broken.
     simulate_forced: bool = False
+    #: Which build of the browser app this machine is serving. A screen that
+    #: sees a different one from the build it started with is a version behind
+    #: and reloads itself. "" means this machine is not serving a built app --
+    #: a development server -- and screens leave themselves alone. See
+    #: bartendro/build.py.
+    build: str = ""
     #: How many times anything on the machine has been written. Nothing to do
     #: with the hardware, and here because this is the one request every screen
     #: already makes on a timer: a screen watching this number learns that

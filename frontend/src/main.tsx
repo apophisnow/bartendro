@@ -8,6 +8,7 @@ import { ThemeProvider } from "@/context/ThemeContext";
 import { StatusProvider } from "@/context/StatusContext";
 import { ChangesProvider } from "@/context/ChangesContext";
 import { DisplayOptionsProvider } from "@/context/DisplayOptionsContext";
+import { useAppUpdate } from "@/hooks/useAppUpdate";
 import AppLayout from "@/components/AppLayout";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import HomePage from "@/pages/HomePage";
@@ -336,6 +337,17 @@ const router = createBrowserRouter([
   },
 ]);
 
+/**
+ * Reloads the page when the machine starts serving a different build.
+ *
+ * A component rather than a call inside the tree above, because a hook has to
+ * live in one, and this one draws nothing.
+ */
+function AppUpdater() {
+  useAppUpdate();
+  return null;
+}
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ThemeProvider>
@@ -346,6 +358,10 @@ createRoot(document.getElementById("root")!).render(
         <ChangesProvider>
           <DisplayOptionsProvider>
             <AuthProvider>
+              {/* Inside the status provider, whose poll carries the build this
+                  machine is serving, and outside the router, so one screen
+                  watches for a deploy rather than every page doing it. */}
+              <AppUpdater />
               <RouterProvider router={router} />
               <Toaster />
             </AuthProvider>
