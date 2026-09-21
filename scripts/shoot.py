@@ -81,6 +81,16 @@ def shoot(args):
             # something to squint at and guess.
             device_scale_factor=2,
         )
+        # Set before the first paint, so the page comes up in the theme asked
+        # for rather than flipping to it a moment later -- a screenshot taken
+        # during that is a photograph of the wrong one. The key is
+        # ThemeContext's; "system" is what an unset browser resolves to, and
+        # headless Chrome's system is light.
+        if args.theme != 'system':
+            page.add_init_script(
+                "try { localStorage.setItem('barbot-theme', %r) } catch (e) {}"
+                % args.theme)
+
         page.goto(args.base + args.path, wait_until='networkidle')
         page.wait_for_timeout(1200)
 
@@ -132,6 +142,8 @@ def main():
     ap.add_argument('--height', type=int, default=1200)
     ap.add_argument('--click', action='append', default=[], metavar='TEXT',
                     help="click something with this text first; repeatable")
+    ap.add_argument('--theme', default='system', choices=('system', 'light', 'dark'),
+                    help="which theme to photograph it in")
     ap.add_argument('--full', action='store_true', help="the whole scrolling page")
     ap.add_argument('--text', action='store_true', help="also print what it says")
     ap.add_argument('--settle', type=int, default=2500,

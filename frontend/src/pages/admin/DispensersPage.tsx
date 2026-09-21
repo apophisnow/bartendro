@@ -219,7 +219,11 @@ function VesselBlock({
   const full = percentFull(vessel);
 
   return (
-    <div className="space-y-2 rounded-md border border-dashed px-3 py-2">
+    // Solid and filled, not a dashed outline. Dashes read as a placeholder --
+    // a slot waiting for something, which is what the shelf's empty state is
+    // -- and this is the opposite: the one thing on the card somebody can put
+    // their hands on and carry away.
+    <div className="space-y-2 rounded-md border bg-muted/40 px-3 py-2">
       <div className="flex items-center gap-2">
         {/* Only a tagged one. An untagged bottle has no identity off the pump
             it stands on, so dragging it anywhere would not move it -- it
@@ -239,21 +243,31 @@ function VesselBlock({
           className="group flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md text-left"
           aria-label={`Details of the ${lead} on dispenser ${vessel.dispenser_id}`}
         >
-          <Cylinder
-            className="h-4 w-4 shrink-0 text-muted-foreground group-hover:text-foreground"
-            aria-hidden
-          />
-          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground group-hover:text-foreground">
-            {vessel.capacity_ml > 0 ? `${units.volume(vessel.capacity_ml)} ${lead}` : lead}
-            {/* A vessel with a size but no fill has nothing to report as left,
+          <Cylinder className="h-4 w-4 shrink-0 text-foreground/70" aria-hidden />
+          {/* The vessel's own name carries the block, at the weight of a
+              heading rather than of a footnote. It was one grey line of the
+              same size as everything under it -- which said the jug was an
+              annotation on the pump, when the whole of this change is that it
+              is the thing the pump is an attachment to.
+
+              Its figures stay small beside it. How much is left and when it
+              was filled are facts *about* the jug, and reading them at the
+              same weight as its name was most of why none of it stood out. */}
+          <span className="min-w-0 flex-1 truncate">
+            <span className="text-sm font-medium group-hover:underline">
+              {vessel.capacity_ml > 0 ? `${units.volume(vessel.capacity_ml)} ${lead}` : lead}
+            </span>
+            <span className="text-xs text-muted-foreground">
+              {/* A vessel with a size but no fill has nothing to report as left,
               and "0 oz left" reads as empty rather than as unanswered -- so it
               says what it holds and stops there.
 
               The millilitres and not the percentage: the bar beside the pump's
               label is the percentage, and better at it than a number here. */}
-            {full !== null && <> · {units.volume(vessel.remaining_ml)} left</>}
-            {" · "}
-            {filledAgo(vessel.filled_at)}
+              {full !== null && <> · {units.volume(vessel.remaining_ml)} left</>}
+              {" · "}
+              {filledAgo(vessel.filled_at)}
+            </span>
           </span>
         </button>
       </div>
