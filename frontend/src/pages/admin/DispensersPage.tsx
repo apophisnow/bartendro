@@ -10,7 +10,9 @@ import {
   saveContainer,
   scanContainer,
   watchScans,
-  saveDispensers,
+  loadDispenser,
+  unloadDispenser,
+  listContainers,
   pointAtDispenser,
   dispenserOn,
   dispenserReverse,
@@ -30,7 +32,7 @@ import BottleDialog from "@/components/BottleDialog";
 import PartialFillDialog from "@/components/PartialFillDialog";
 import ContainerDialog from "@/components/ContainerDialog";
 import { reparentOrphans } from "@/lib/ingredientTree";
-import { filledAgo, percentFull, vesselNames } from "@/lib/vessels";
+import { filledAgo, isDescribed, percentFull, vesselNames } from "@/lib/vessels";
 import Waiting from "@/components/Waiting";
 import PageShell from "@/components/PageShell";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
@@ -93,7 +95,9 @@ function LevelBar({ vessel, state }: { vessel: Container; state: number }) {
  * comes back to the same pump all night.
  */
 type Mode =
-  null | { kind: "refill" } | { kind: "stand"; dispenserId: number; ingredientId: number };
+  | null
+  | { kind: "refill" }
+  | { kind: "stand"; dispenserId: number; ingredientId: number; asFound?: boolean };
 
 /**
  * Which vessel is standing on this pump: what it is, and how much is in it.
@@ -167,6 +171,9 @@ export default function DispensersPage() {
   //: leaving nothing to show.
   const [details, setDetails] = useState<number | null>(null);
   const [dispensers, setDispensers] = useState<DispenserInfo[]>([]);
+  //: The vessels that are off a pump and still hold something. Empty on every
+  //: bar that has never taken one off, which is why the card hides itself.
+  const [putDown, setPutDown] = useState<Container[]>([]);
   const [ingredientList, setIngredientList] = useState<Ingredient[]>([]);
   //: The shapes a vessel can be, for the dropdown on each pump carrying one.
   const [shapes, setShapes] = useState<GlassType[]>([]);
@@ -197,12 +204,15 @@ export default function DispensersPage() {
       })
       .catch((err) => toast.error(err.message))
       .finally(() => setLoading(false));
-    // The vessels themselves need no request: every one this page shows is
-    // standing on a pump and arrives with it. There was a second listing them
-    // all again, for a card that described each a scroll below its own pump.
+    // The vessels on the pumps need no request: every one arrives with its
+    // pump. The ones *beside* them do -- a jug taken off pump 3 still holds
+    // two litres of juice, and it is on no pump to arrive with.
     //
-    // Quietly, like that one: a bar that names no shapes should not see an
-    // error about a list it never uses.
+    // Quietly, like the shapes below: the usual answer is none, and a bar that
+    // has never taken a jug off should not be told about a list it never uses.
+    listContainers("shelf")
+      .then(setPutDown)
+      .catch(() => undefined);
     fetchGlassTypes()
       .then(setShapes)
       .catch(() => undefined);
@@ -234,13 +244,18 @@ export default function DispensersPage() {
         const result = await scanContainer(
           uid,
           now.kind === "stand" ? now.dispenserId : 0,
-          now.kind === "stand" ? now.ingredientId : 0
+          now.kind === "stand" ? now.ingredientId : 0,
+          now.kind === "stand" && Boolean(now.asFound)
         );
         const vessel = result.container;
         toast.success(
-          now.kind === "stand"
-            ? `${vessel?.ingredient_name || "That bottle"} is on dispenser ${now.dispenserId}`
-            : `${vessel?.ingredient_name || "That bottle"} is full again`
+          now.kind !== "stand"
+            ? `${vessel?.ingredient_name || "That bottle"} is full again`
+            : now.asFound
+              ? `${vessel?.ingredient_name || "That bottle"} is back on dispenser ${
+                  now.dispenserId
+                }, still holding what was in it`
+              : `${vessel?.ingredient_name || "That bottle"} is on dispenser ${now.dispenserId}`
         );
         setTally((n) => n + 1);
         load();
@@ -251,13 +266,20 @@ export default function DispensersPage() {
   }, [load, tagsOnBottles]);
 
   /**
-   * Assign a bottle to a dispenser and write it straight away.
+   * Say what is on a dispenser, and write it straight away.
    *
    * Stocking the machine is a physical act: you plug a bottle in, then say so
    * here. A save button leaves the screen disagreeing with the hardware until
    * someone remembers to press it, and what it would guard against does not
-   * apply -- the endpoint updates dispensers by id, so one row can be sent on
-   * its own without touching the others.
+   * apply -- one pump is named in the path, so saying what is on it cannot
+   * disturb another.
+   *
+   * One click, an ingredient, and nothing else: this is the whole of stocking
+   * a machine that tags nothing and counts nothing, and it is deliberately
+   * still one click. What it writes underneath is a vessel rather than a field
+   * on the pump -- see `loadDispenser` -- which is what stops a pump being
+   * told it holds water while a jug of vodka stands on it. A bar that does not
+   * care never learns the difference.
    */
   const assign = useCallback(
     async (dispenserId: number, ingredientId: number) => {
@@ -272,7 +294,7 @@ export default function DispensersPage() {
       setInFlight((n) => n + 1);
 
       try {
-        await saveDispensers([{ id: dispenserId, ingredient_id: ingredientId }]);
+        await loadDispenser(dispenserId, { ingredient_id: ingredientId });
         setSavedAt(Date.now());
         // The machine re-reads its levels when a dispenser changes hands, so
         // the reading shown here is stale the moment it is reassigned.
@@ -369,7 +391,9 @@ export default function DispensersPage() {
                   key={d.id}
                   size="sm"
                   variant={
-                    mode?.kind === "stand" && mode.dispenserId === d.id ? "default" : "secondary"
+                    mode?.kind === "stand" && mode.dispenserId === d.id && !mode.asFound
+                      ? "default"
+                      : "secondary"
                   }
                   onClick={() =>
                     pick({ kind: "stand", dispenserId: d.id, ingredientId: d.ingredient_id })
@@ -379,6 +403,44 @@ export default function DispensersPage() {
                 </Button>
               ))}
             </div>
+
+            {/* The same row again, meaning "and it is not full".
+
+                Its own row rather than a switch beside the one above, because
+                the two are picked at different moments by somebody holding
+                different things: a fresh bottle goes on the pump full, and
+                this is the jug that came off half an hour ago. A switch would
+                also be a setting that stays where it was left, and the wrong
+                answer here silently reports two litres that are not there.
+
+                Only offered once something is on the shelf, because until
+                then there is nothing it could mean. */}
+            {putDown.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs text-muted-foreground">Put back as it was</span>
+                {dispensers.map((d) => (
+                  <Button
+                    key={d.id}
+                    size="sm"
+                    variant={
+                      mode?.kind === "stand" && mode.dispenserId === d.id && mode.asFound
+                        ? "default"
+                        : "secondary"
+                    }
+                    onClick={() =>
+                      pick({
+                        kind: "stand",
+                        dispenserId: d.id,
+                        ingredientId: d.ingredient_id,
+                        asFound: true,
+                      })
+                    }
+                  >
+                    {d.id}
+                  </Button>
+                ))}
+              </div>
+            )}
 
             {/* A pump nobody has stocked has nothing for the vessel to
                 inherit, and the machine refuses the tap rather than recording
@@ -481,7 +543,14 @@ export default function DispensersPage() {
                     />
                   </div>
                 </div>
-                {d.container && <VesselRow vessel={d.container} onOpen={() => setDetails(d.id)} />}
+                {/* Only once somebody has said something about it. Every pump
+                    holding anything has a vessel under it now, including on
+                    the bar that stocked by picking an ingredient and wants
+                    none of this -- and a row drawn for one of those is a bare
+                    "never filled" on all fifteen cards. See `isDescribed`. */}
+                {d.container && isDescribed(d.container) && (
+                  <VesselRow vessel={d.container} onOpen={() => setDetails(d.id)} />
+                )}
                 {/* Not a fault, but worth saying: a drink pours the amount it
                     asked for from one of them, not that amount from each.
                     Indented to the text column above rather than the card, so
@@ -548,13 +617,13 @@ export default function DispensersPage() {
                   disabled={!d.ingredient_id}
                   title={
                     d.ingredient_id
-                      ? d.container
+                      ? d.container && isDescribed(d.container)
                         ? `Fill it to the top with ${d.ingredient_name}`
                         : "Record what this bottle cost, for drinks poured from here on"
                       : "Nothing loaded in this dispenser"
                   }
                   onClick={() =>
-                    d.container
+                    d.container && isDescribed(d.container)
                       ? handleAction(`${d.ingredient_name || "That vessel"} is full`, async () => {
                           // No body: an empty fill means to the top, which is
                           // the only thing this button has ever meant.
@@ -573,7 +642,7 @@ export default function DispensersPage() {
                       : setPricing(d.id)
                   }
                 >
-                  {d.container ? "Fill it up" : "New bottle"}
+                  {d.container && isDescribed(d.container) ? "Fill it up" : "New bottle"}
                 </Button>
                 {/* Beside it rather than inside it. The full one is the
                     everyday act and asks nothing; this is for the time there
@@ -584,7 +653,7 @@ export default function DispensersPage() {
                     the count where it was -- near zero, after the jug ran dry
                     -- and a pump reading empty drops its ingredient off the
                     menu with two litres of it standing on the machine. */}
-                {d.container && (
+                {d.container && isDescribed(d.container) && (
                   <Button
                     size="sm"
                     variant="ghost"
@@ -655,6 +724,55 @@ export default function DispensersPage() {
         ))}
       </div>
 
+      {/* What is off the pumps and still holding something.
+
+          Hidden until there is one, which on most bars is never: a machine
+          that does not tag its bottles has nothing that can be put down and
+          found again, and should not be told about a shelf it cannot use.
+
+          Here rather than on the glassware page, which is where these used to
+          land. A four-litre jug of orange juice listed among the tumblers is
+          filed by what it is made of rather than by what it is for, and the
+          one question worth asking about it -- how much is left -- is not
+          asked on that page. */}
+      {putDown.length > 0 && (
+        <Card className="mt-4">
+          <CardHeader>
+            <CardTitle className="text-base">On the shelf</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {putDown.map((vessel) => {
+              const { lead, trail } = vesselNames(vessel);
+              return (
+                <div key={vessel.id} className="flex items-center gap-3 text-sm">
+                  <Cylinder className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                  <span className="min-w-0 flex-1 truncate">
+                    {vessel.ingredient_name || "Something"}
+                    <span className="ml-2 text-xs text-muted-foreground">
+                      {vessel.capacity_ml > 0
+                        ? `${units.volume(vessel.capacity_ml)} ${lead}`
+                        : lead}
+                      {trail && ` · ${trail}`}
+                      {percentFull(vessel) !== null && (
+                        <> · {units.volume(vessel.remaining_ml)} left</>
+                      )}
+                    </span>
+                  </span>
+                </div>
+              );
+            })}
+            {/* Said once for the card rather than on every row. Putting one
+                back is a tap, and the row of pump numbers above is where that
+                is aimed -- so this points at it instead of repeating it. */}
+            <p className="pt-1 text-xs text-muted-foreground">
+              {tagsOnBottles
+                ? "Tap one onto a pump with Put back as it was, above, to keep what is in it."
+                : "Turn tags on to put one back without declaring it full."}
+            </p>
+          </CardContent>
+        </Card>
+      )}
+
       {dispensers.length > 0 && <SaveStatus saving={inFlight > 0} savedAt={savedAt} />}
 
       {dispensers.length === 0 && (
@@ -701,9 +819,22 @@ export default function DispensersPage() {
               onSetLevels={(levels) =>
                 handleAction("Warnings set", () => saveContainer(id, levels))
               }
+              ingredients={ingredientList}
+              // The pump follows the jug, which is the direction that is safe:
+              // the thing being repurposed is the thing somebody is looking at.
+              onSetIngredient={(ingredientId) =>
+                handleAction("What it holds", () =>
+                  saveContainer(id, { ingredient_id: ingredientId })
+                )
+              }
               // Closed here rather than left to unmount itself when the pump
               // comes back empty, because `details` outliving the dialog would
               // hold the live refresh off for the rest of the evening.
+              onTakeOff={() =>
+                handleAction("On the shelf, still holding what was in it", () =>
+                  unloadDispenser(pump.id)
+                ).then(() => setDetails(null))
+              }
               onRetire={() =>
                 handleAction("Out of use. Its tag is free again.", () => retireContainer(id)).then(
                   () => setDetails(null)

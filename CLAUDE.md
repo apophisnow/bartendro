@@ -92,7 +92,7 @@ column on its way out.
 Verify with `.schema` afterwards against a populated database rather than an
 empty schema.
 
-### There is one migration, and it consumes what it reads
+### The first migration consumes what it reads
 
 `0001` takes the 2013 schema to this one, or writes this one out when it finds
 an empty database. `bartendro.db.default` is still at the old schema -- its
@@ -100,13 +100,57 @@ an empty database. `bartendro.db.default` is still at the old schema -- its
 database read as un-migrated so the migration picks it up. Stamping it would
 skip the very thing it is for.
 
-It has no downgrade and nothing to chain onto, so the way to check a change to
-it is to run it against a copy of the seed database and compare the result with
-what the machine already has. That is what caught every mistake in writing it:
-a missing `type` classification, two option rows, four constraint spellings and
-an index on the wrong columns -- none of which any test would have failed on,
-because the tests build their schema from the models with `create_all` and
-never touch a migration at all.
+It has no downgrade, so the way to check a change to it is to run it against a
+copy of the seed database and compare the result with what the machine already
+has. That is what caught every mistake in writing it: a missing `type`
+classification, two option rows, four constraint spellings and an index on the
+wrong columns.
+
+**None of which any test would have failed on**, and that is the part to
+remember for every migration since. The tests build their schema from the
+models with `create_all` and never run one. A green suite says nothing about
+whether a migration works, so check it the same way: against a copy of a real
+database, comparing before with after.
+
+The chain is `0001` → `0007` and ordinary alembic from `0002` on.
+
+## A pump does not hold an ingredient, it holds a bottle
+
+`dispenser.ingredient_id` is still there and the whole pour path still reads
+it -- `_choose_dispenser`, `_is_loaded_but_empty`, the shot lookup -- but it is
+a **copy** of what is standing on the pump, and `loaded_with` in
+`view/ws/container.py` is the only thing that may write it. Anything that
+changes what is on a pump goes through there: load, unload, scan, retire, a
+vessel's ingredient being corrected.
+
+The reason is a jug of vodka that was relabelled water from the dispensers
+page. It kept its price stamp, so a glass of tap water was billed at eight
+pence a millilitre, and it kept the vodka -- 169 ml of 40% recorded as 0% abv,
+into the BAC estimate. A pump that can be told what it holds is a pump that
+can lie about the thing standing on it.
+
+Two shapes of vessel, and the difference is only whether a `tag` row points at
+it. A **tagged** one can be picked up and put down: it comes off onto the
+shelf keeping its ingredient, its remaining volume and its price stamp, and
+goes back on. An **untagged** one is what a bar with no reader loads by
+picking an ingredient; its identity is the pump, so taking it off retires it.
+
+Two things follow that are easy to get wrong:
+
+- **Loading refuses over a tagged vessel** (409). Saying what a tagged jug
+  holds is an act about the jug, done in `ContainerDialog` where the jug is
+  what the screen is about. Without that rule the original bug is back.
+- **The old workflow must not acquire a concept.** Every loaded pump has a
+  vessel now, including on the machine that tags nothing and counts nothing.
+  That vessel is invisible: `levels.counting()` wants a capacity and returns
+  `None` without one, and `isDescribed` in `lib/vessels.ts` keeps every row,
+  bar and button off a card until somebody has supplied a size, a shape or a
+  tag. The same shape of rule as `showCost = priced > 0` on the orders page.
+  A feature nobody has told anything hides itself.
+
+Watch the level trap when writing anything that creates a vessel: `level_for`
+with a capacity and **no fill** returns `LEVEL_OUT`, not "unknown". Give a
+backfilled vessel a size and you empty the menu on every pump at once.
 
 ## A write that changes the screen has to be read back
 

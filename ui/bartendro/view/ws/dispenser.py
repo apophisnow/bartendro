@@ -7,12 +7,11 @@ from time import sleep
 from werkzeug.exceptions import (ServiceUnavailable, InternalServerError,
                                  BadRequest, Forbidden, Unauthorized)
 from bartendro import app, db, levels, mixer, naming
-from flask import Flask, request
+from flask import Flask
 from flask_login import current_user
 from bartendro.model.drink import Drink
 from bartendro.model.ingredient import Ingredient
 from bartendro.model.dispenser import Dispenser
-from bartendro.model.glass import Glass
 from bartendro import fsm
 from bartendro.error import BartendroBusyError, BartendroBrokenError, BartendroCantPourError, BartendroCurrentSenseError
 from bartendro.router import driver
@@ -20,8 +19,8 @@ from bartendro.router.driver import MOTOR_DIRECTION_FORWARD, MOTOR_DIRECTION_BAC
 from spectree import Response as Spec
 from bartendro.spec import api
 from bartendro.auth import admin_required, staff_required
-from bartendro.schema import (Ok, Outcome, DispenserInfo, DispenserPointedAt,
-                              DispenserTicks, LedsApplied, DispenserSettings)
+from bartendro.schema import (Outcome, DispenserInfo, DispenserPointedAt,
+                              DispenserTicks, LedsApplied)
 
 log = logging.getLogger('bartendro')
 
@@ -71,54 +70,12 @@ def ws_dispensers_list():
     ]
 
 
-@app.route('/ws/dispensers/save', methods=['POST'])
-@admin_required
-@api.validate(json=DispenserSettings, resp=Spec(HTTP_200=Ok))
-def ws_dispensers_save():
-    """What is in each bottle.
-
-    A row carries only what it means to change -- `model_fields_set` is the
-    difference between a field set to its default and one that was not
-    mentioned, which a model full of defaults would flatten into each other.
-    """
-    for item in request.context.json.root:
-        d = db.session.query(Dispenser).filter_by(id=item.id).first()
-        if not d:
-            continue
-        sent = item.model_fields_set
-        if 'ingredient_id' in sent:
-            d.ingredient_id = item.ingredient_id
-            # The vessel standing on it follows. Changing what a pump holds is
-            # how a jug gets repurposed -- orange juice out, lemonade in -- and
-            # the two disagreeing is a jug that goes on being priced at what it
-            # used to hold and a pump the levels are counted for wrongly. The
-            # reverse direction is `_stand_on` in container.py; this is the
-            # same rule from the other end.
-            if d.glass_id:
-                # Imported here rather than at the top: container.py imports
-                # this module for the lights, so the pair can only be ordered
-                # from inside a function.
-                from bartendro.view.ws.container import holds_now
-
-                vessel = db.session.get(Glass, d.glass_id)
-                if vessel is not None:
-                    # Its price goes with it -- see `holds_now`. This line
-                    # used to set the ingredient alone, and the jug kept the
-                    # rate of what it used to hold.
-                    holds_now(vessel, item.ingredient_id)
-    db.session.commit()
-
-    try:
-        app.mc.delete("top_drinks")
-        app.mc.delete("other_drinks")
-        app.mc.delete("available_drink_list")
-    except Exception:
-        pass
-    try:
-        app.mixer.check_levels()
-    except Exception:
-        pass
-    return Ok()
+# What is in each bottle used to be written here, straight onto the dispenser
+# row, and that was the bug: a pump could be told it held water while a jug of
+# vodka stood on it, and the jug went on charging vodka prices. What a pump
+# holds is now a copy of what is standing on it and is written in exactly one
+# place -- `loaded_with` in container.py. Loading and unloading a pump live
+# beside it, with the vessel they are really about.
 
 
 # Running a pump by hand, stopping it, reading its ticks: bar-side maintenance

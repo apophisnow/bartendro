@@ -1025,6 +1025,10 @@ class ContainerScan(BaseModel):
     #: only when neither the pump nor the vessel already says, and then it
     #: wins over both: being told outright beats either inference.
     ingredient_id: int = 0
+    #: Put it back holding what it held, rather than declaring it full. For the
+    #: jug that came off half an hour ago and is going back on. Ignored for a
+    #: tag the machine has not seen, which has nothing to put back.
+    as_found: bool = False
 
 
 #: What a tag stands for. One number means one thing; see model/tag.py.
@@ -2118,18 +2122,28 @@ class ComponentDrafts(ArrayBody, RootModel[List[ComponentDraft]]):
 
 # --- Dispensers -------------------------------------------------------------
 
-class DispenserSetting(BaseModel):
-    """What is in one bottle.
+class DispenserLoad(BaseModel):
+    """A bottle going on a pump.
 
-    Each row carries only what it means to change; the rest is left alone.
+    An ingredient on its own is a complete answer and the everyday one: that is
+    what the dropdown beside each pump sends, and what a bar that tags nothing
+    and counts nothing ever sends. The rest is the same act saying more.
+
+    There is no price here. The rate is the catalogue's and nothing else's, so
+    loading an unpriced ingredient gives an unpriced vessel -- which is the
+    honest answer, and the one that keeps a guess out of a total.
     """
 
-    id: int
+    #: What is going on it. 0 empties the pump.
     ingredient_id: int = 0
-
-
-class DispenserSettings(ArrayBody, RootModel[List[DispenserSetting]]):
-    pass
+    #: How much it holds when full. Left out, an ingredient with a catalogue
+    #: bottle lends its size and anything else stays unmeasured -- which counts
+    #: nothing, and is what a machine with no sensors always did.
+    capacity_ml: int = 0
+    #: Whether it is going on full. A fill is what starts the count, so this is
+    #: the difference between a pump that tracks its level and one that does
+    #: not.
+    fill: bool = False
 
 
 # --- Options ----------------------------------------------------------------

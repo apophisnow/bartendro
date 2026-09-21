@@ -44,13 +44,30 @@ def bar(tree, options):
     return tree
 
 
-def scan(bar, uid, dispenser_id=0, ingredient_id=0):
+def scan(bar, uid, dispenser_id=0, ingredient_id=0, as_found=False):
     body = {'nfc_uid': uid}
     if dispenser_id:
         body['dispenser_id'] = dispenser_id
     if ingredient_id:
         body['ingredient_id'] = ingredient_id
+    if as_found:
+        body['as_found'] = True
     return bar.post('/ws/containers/scan', json=body)
+
+
+def load(bar, number, ingredient_id, **rest):
+    """Put something on a pump by hand, which is what the dropdown beside each
+    one does. An ingredient alone is the whole of the everyday answer."""
+    return bar.post('/ws/dispenser/%d/load' % number,
+                    json=dict(ingredient_id=ingredient_id, **rest))
+
+
+def unload(bar, number):
+    return bar.post('/ws/dispenser/%d/unload' % number)
+
+
+def shelf(bar):
+    return bar.get('/ws/containers?scope=shelf').get_json()['containers']
 
 
 def unstock(number):
@@ -236,6 +253,97 @@ def test_a_tag_nobody_has_entered_has_to_be_told_which_too(bar):
     refused = scan(bar, '04FF')
     assert refused.status_code == 400
     assert vessels(bar) == []
+
+
+# --- off the pump for a while, and back ---------------------------------------
+#
+# The act that did not exist. Retiring was the only way to get a vessel off a
+# pump and it means thrown away, so a jug coming off half full for an hour had
+# nowhere to be. What actually happens behind a bar is that it goes on a shelf
+# and comes back with the same two litres of juice in it.
+
+def test_a_tagged_jug_comes_off_with_everything_still_in_it(bar):
+    scan(bar, '04A1', dispenser_id=1)
+    db.session.get(Glass, vessels(bar)[0]['id']).remaining_ml = 300
+    db.session.commit()
+
+    unload(bar, 1)
+
+    [put_down] = shelf(bar)
+    assert put_down['remaining_ml'] == 300
+    assert put_down['ingredient_id'] == 3
+    assert put_down['cost'] == 30, "and what the fill cost, for the next pour"
+
+
+def test_and_the_pump_it_left_is_empty(bar):
+    """Not still claiming the ingredient. A pump with nothing on it pours
+    nothing, and the menu losing the drink is the true answer."""
+    scan(bar, '04A1', dispenser_id=1)
+    unload(bar, 1)
+
+    assert pump(1).glass_id is None
+    assert pump(1).ingredient_id == 0
+
+
+def test_putting_it_back_as_it_was_keeps_what_is_in_it(bar):
+    """The other half. A tap that declares a half-full jug full is how two
+    litres of juice became four, and the bar finds out mid-drink."""
+    scan(bar, '04A1', dispenser_id=1)
+    db.session.get(Glass, vessels(bar)[0]['id']).remaining_ml = 300
+    db.session.commit()
+    unload(bar, 1)
+
+    assert scan(bar, '04A1', dispenser_id=1, as_found=True).status_code == 200
+
+    assert vessels(bar)[0]['remaining_ml'] == 300
+
+
+def test_while_an_ordinary_tap_still_says_it_is_full(bar):
+    """Because that is what putting a bottle on a pump usually means, and the
+    one-handed refill is the whole point of doing this by tag."""
+    scan(bar, '04A1', dispenser_id=1)
+    db.session.get(Glass, vessels(bar)[0]['id']).remaining_ml = 300
+    db.session.commit()
+    unload(bar, 1)
+
+    scan(bar, '04A1', dispenser_id=1)
+
+    assert vessels(bar)[0]['remaining_ml'] == 750
+
+
+def test_a_jug_put_back_nearly_empty_says_so(bar):
+    """The level follows what is in it rather than being forced to OK. A jug
+    that came off nearly empty going back on reading full is the same lie in a
+    smaller place."""
+    scan(bar, '04A1', dispenser_id=1)
+    db.session.get(Glass, vessels(bar)[0]['id']).remaining_ml = 5
+    db.session.commit()
+    unload(bar, 1)
+
+    scan(bar, '04A1', dispenser_id=1, as_found=True)
+
+    assert pump(1).level_state == levels.LEVEL_OUT
+
+
+def test_as_found_means_nothing_for_a_tag_never_seen(bar):
+    """There is nothing to put back. Honouring it would stand a brand-new
+    bottle on a pump reading empty."""
+    assert scan(bar, '04B7', dispenser_id=1, as_found=True).status_code == 200
+
+    assert vessels(bar)[0]['remaining_ml'] == 750
+
+
+def test_an_untagged_bottle_taken_off_is_gone(bar):
+    """Its identity was the pump it was standing on. Off the pump there is
+    nothing to point at, so tracking what was in it stops -- which is the deal
+    a bar makes by not putting a sticker on the bottle."""
+    load(bar, 1, 3, capacity_ml=750, fill=True)
+    assert vessels(bar)[0]['capacity_ml'] == 750
+
+    unload(bar, 1)
+
+    assert vessels(bar) == []
+    assert shelf(bar) == [], "not on the shelf either -- there is no it"
 
 
 # --- moving a bottle ----------------------------------------------------------
@@ -558,14 +666,32 @@ def test_retiring_takes_it_off_the_pump(bar):
 
 
 def test_and_lets_the_sticker_go(bar):
-    """A number belongs to tags that still answer. See migration 0021."""
+    """A number belongs to tags that still answer. See migration 0021.
+
+    The ingredient has to be said again, where it used to be inherited: a
+    thrown-away bottle leaves the pump holding nothing, and a pump holding
+    nothing has nothing to lend the next vessel. Which is the honest answer --
+    there is no vodka on pump 1 until somebody puts some there.
+    """
     scan(bar, '04A1', dispenser_id=1)
     [vessel] = vessels(bar)
     bar.delete('/ws/containers/%d' % vessel['id'])
 
-    again = scan(bar, '04A1', dispenser_id=1)
+    again = scan(bar, '04A1', dispenser_id=1, ingredient_id=3)
     assert again.status_code == 200
     assert len(vessels(bar)) == 1
+
+
+def test_retiring_a_bottle_empties_the_pump_it_was_on(bar):
+    """The menu shrinking is the point, not a side effect. A pump whose bottle
+    went in the bin has nothing to pour, and saying otherwise is how a machine
+    offers a drink it cannot make."""
+    scan(bar, '04A1', dispenser_id=1)
+    [vessel] = vessels(bar)
+
+    bar.delete('/ws/containers/%d' % vessel['id'])
+
+    assert pump(1).ingredient_id == 0
 
 
 def test_a_retired_bottle_is_not_a_bottle_at_the_reader(bar):
@@ -641,6 +767,28 @@ def test_and_staff_may(locked):
     assert scan(locked, '04A1', dispenser_id=1).status_code == 200
 
 
+def test_loading_a_pump_is_staff_work_too(locked):
+    """It was admin, because it used to be a write to the dispenser row, which
+    is a settings-shaped thing to be. What it actually is is somebody putting a
+    bottle on a machine -- and every other control on that page, down to
+    running the pump by hand, is already staff. A bartender who cannot restock
+    mid-service has to go and find whoever owns the password."""
+    locked.post('/ws/session', json={'name': 'jo', 'password': 'pouring'})
+
+    assert load(locked, 1, 3).status_code == 200
+    assert unload(locked, 1).status_code == 200
+
+
+def test_but_not_for_somebody_who_is_not_logged_in(locked):
+    # Proving the premise first: staff bypass most gates by design, so a client
+    # still quietly logged in would pass this whatever the endpoint did.
+    locked.delete('/ws/session')
+    assert locked.get('/ws/session').get_json()['authenticated'] is False
+
+    assert load(locked, 1, 3).status_code in (401, 403)
+    assert unload(locked, 1).status_code in (401, 403)
+
+
 # --- what the dispensers page shows ------------------------------------------
 
 def test_the_pump_listing_says_which_bottle_is_on_it(bar):
@@ -691,16 +839,32 @@ def test_a_vessel_on_a_pump_is_not_listed_with_the_glasses(bar):
     assert bar.get('/ws/glasses').get_json() == []
 
 
-def test_a_jug_taken_off_its_pump_goes_back_to_the_glassware_page(bar):
-    """Where it is standing, not what it once held. A jug nothing is drawing
-    from is a vessel on a shelf, and the glassware page is the one with
-    somewhere to put it."""
-    scan(bar, '04A1', dispenser_id=1)
-    hold = pump(1)
-    hold.glass_id = None
-    db.session.commit()
+def test_a_jug_taken_off_its_pump_stays_with_the_bottles(bar):
+    """What it holds, not where it is standing.
 
-    assert vessels(bar) == []
+    This used to go the other way, on the argument that a jug nothing is
+    drawing from is a vessel on a shelf. What that missed is that it is still
+    full of orange juice: two litres of stock vanished from the only page that
+    counts stock the moment somebody lifted it, and turned up among the
+    tumblers, where nothing asks how much is in it.
+    """
+    scan(bar, '04A1', dispenser_id=1)
+    unload(bar, 1)
+
+    assert vessels(bar) == [], "not on a pump"
+    assert [v['nfc_uid'] for v in shelf(bar)] == ['04A1'], "but still a bottle"
+    assert bar.get('/ws/glasses').get_json() == [], "and not a tumbler"
+
+
+def test_an_emptied_jug_is_a_glass_again(bar):
+    """The rule read from the other side. Clearing what it holds is what makes
+    a mason jar a mason jar again, and it is the only thing that does."""
+    scan(bar, '04A1', dispenser_id=1)
+    [vessel] = vessels(bar)
+    unload(bar, 1)
+    bar.post('/ws/containers/%d' % vessel['id'], json={'ingredient_id': 0})
+
+    assert shelf(bar) == []
     assert [g['nfc_uid'] for g in bar.get('/ws/glasses').get_json()] == ['04A1']
 
 
@@ -950,15 +1114,21 @@ def test_an_unpriced_ingredient_still_fills_for_nothing(bar):
     assert vessel['cost'] == 0
 
 
-def test_changing_what_a_pump_holds_changes_what_its_vessel_holds(bar):
-    """The jug is repurposed by saying so on the pump, which is the only place
-    it is said now. The two disagreeing would price the next fill at what the
-    jug used to hold and count the levels for the wrong thing."""
+def test_a_pump_will_not_be_loaded_over_a_tagged_vessel(bar):
+    """The whole of the bug, refused at the door.
+
+    Somebody said pump 1 held water while a tagged jug of vodka stood on it.
+    The jug was not emptied, not taken off, and not asked -- it simply woke up
+    called something else, still priced as vodka. A tagged vessel is a thing
+    that can be picked up and put down, so saying what it holds is an act about
+    the vessel, done where the vessel is.
+    """
     scan(bar, '04A1', dispenser_id=1)
 
-    bar.post('/ws/dispensers/save', json=[{'id': 1, 'ingredient_id': 11}])
+    refused = load(bar, 1, 11)
 
-    assert vessels(bar)[0]['ingredient_id'] == 11
+    assert refused.status_code == 409
+    assert vessels(bar)[0]['ingredient_id'] == 3, "still what it was"
 
 
 def test_repurposing_it_drops_the_old_liquid_s_price_at_once(bar):
@@ -966,11 +1136,24 @@ def test_repurposing_it_drops_the_old_liquid_s_price_at_once(bar):
     a jug of water wearing it bills water at vodka's rate for every pour
     between the repurposing and whenever somebody next tops it up."""
     scan(bar, '04A1', dispenser_id=1)
-    assert vessels(bar)[0]['cost'] == 30
+    [vessel] = vessels(bar)
+    assert vessel['cost'] == 30
 
-    bar.post('/ws/dispensers/save', json=[{'id': 1, 'ingredient_id': 11}])
+    bar.post('/ws/containers/%d' % vessel['id'], json={'ingredient_id': 11})
 
     assert vessels(bar)[0]['cost'] == 0
+
+
+def test_and_the_pump_follows_the_jug(bar):
+    """The mirror, from the end somebody actually touches. What a pump holds
+    is a copy of what is standing on it, so correcting the jug corrects the
+    menu rather than leaving the two to disagree."""
+    scan(bar, '04A1', dispenser_id=1)
+    [vessel] = vessels(bar)
+
+    bar.post('/ws/containers/%d' % vessel['id'], json={'ingredient_id': 11})
+
+    assert pump(1).ingredient_id == 11
 
 
 def test_the_bottles_page_repurposes_a_jug_the_same_way(bar):
@@ -990,9 +1173,8 @@ def test_and_the_next_fill_is_priced_at_the_new_one(bar):
     has no catalogue bottle at all, so repurposing to it fills for nothing
     rather than for Eagle Rare's money."""
     scan(bar, '04A1', dispenser_id=1)
-    bar.post('/ws/dispensers/save', json=[{'id': 1, 'ingredient_id': 11}])
-
     [vessel] = vessels(bar)
+    bar.post('/ws/containers/%d' % vessel['id'], json={'ingredient_id': 11})
     bar.post('/ws/containers/%d/refill' % vessel['id'], json={})
 
     assert vessels(bar)[0]['cost'] == 0

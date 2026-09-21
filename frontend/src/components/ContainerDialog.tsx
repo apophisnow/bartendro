@@ -1,9 +1,10 @@
 import { useState } from "react";
-import type { Container, GlassType } from "@/types";
+import type { Container, GlassType, Ingredient } from "@/types";
 import { useUnits } from "@/hooks/useUnits";
 import { Button } from "@/components/ui/button";
 import VolumeInput from "@/components/VolumeInput";
 import ShapeSelect from "@/components/ShapeSelect";
+import IngredientSelect from "@/components/IngredientSelect";
 import { filledAgo, percentFull, stampedRate, vesselNames } from "@/lib/vessels";
 import {
   AlertDialog,
@@ -32,19 +33,29 @@ import {
 export default function ContainerDialog({
   vessel,
   shapes,
+  ingredients,
   onSetLevels,
   onSetShape,
+  onSetIngredient,
   onShapesChanged,
+  onTakeOff,
   onRetire,
   onClose,
 }: {
   vessel: Container;
   shapes: GlassType[];
+  /** The catalogue, for saying what this jug has been turned over to. */
+  ingredients: Ingredient[];
   /** Where this one reads low and empty. 0 on either goes back to the house rule. */
   onSetLevels: (levels: { low_ml: number; out_ml: number }) => Promise<unknown>;
   /** What shape of thing it is, which fills in any figure nobody has given. */
   onSetShape: (typeId: number) => Promise<unknown>;
+  /** What it holds now. Re-prices it, and the pump follows. */
+  onSetIngredient: (ingredientId: number) => Promise<unknown>;
   onShapesChanged: () => void;
+  /** Off the pump, onto the shelf, still holding whatever is in it. */
+  onTakeOff: () => Promise<unknown>;
+  /** Out of use for good, which is a different thing and now says so. */
   onRetire: () => Promise<unknown>;
   onClose: () => void;
 }) {
@@ -88,7 +99,6 @@ export default function ContainerDialog({
           <p className="text-xs text-muted-foreground">
             {vessel.dispenser_id ? `On dispenser ${vessel.dispenser_id}` : "Not on a pump"}
             {trail && <> · tagged {trail}</>}
-            {vessel.ingredient_name && <> · holding {vessel.ingredient_name}</>}
           </p>
 
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
@@ -124,8 +134,26 @@ export default function ContainerDialog({
             )}
           </dl>
 
-          {/* First, because it is the answer that fills in the other two. A
-              shape's figures are stamped on where this jug has none of its
+          {/* What it holds, and the only place it can be said for a tagged
+              vessel. The dispensers page will not repurpose one from the pump
+              -- that is how a jug of vodka came to be called water while it
+              was still full of vodka -- so the act happens here, where the
+              thing being repurposed is what the screen is about.
+
+              Re-prices it as it goes. A stamp taken when the jug was filled
+              with vodka describes vodka, and keeping it over water is not a
+              stale figure but somebody else's. */}
+          <label className="block space-y-1">
+            <span className="text-sm font-medium">Holding</span>
+            <IngredientSelect
+              list={ingredients}
+              value={vessel.ingredient_id}
+              aria-label="What this vessel holds"
+              onChange={(id) => void commit(() => onSetIngredient(id))}
+            />
+          </label>
+
+          {/* A shape's figures are stamped on where this jug has none of its
               own; a size somebody measured is left alone. */}
           <label className="block space-y-1">
             <span className="text-sm font-medium">Shape</span>
@@ -181,18 +209,41 @@ export default function ContainerDialog({
             {units.volume(vessel.low_at_ml)}, empty at {units.volume(vessel.out_at_ml)}.
           </p>
 
-          <div className="border-t pt-3">
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy}
-              onClick={() => void commit(onRetire)}
-            >
-              Take it off
-            </Button>
-            <span className="ml-3 text-xs text-muted-foreground">
-              Off the pump and out of use. Its tag is free for the next vessel.
-            </span>
+          {/* Two buttons, because they were one and it meant the destructive
+              one. "Take it off" used to retire the vessel -- tag freed, count
+              zeroed, out of use -- so a jug coming off the pump for an hour
+              had nowhere to be, and the only way to put it down was to throw
+              it away. What a bar actually does is put it on the shelf. */}
+          <div className="space-y-3 border-t pt-3">
+            {vessel.dispenser_id > 0 && (
+              <div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => void commit(onTakeOff)}
+                >
+                  Take it off
+                </Button>
+                <span className="ml-3 text-xs text-muted-foreground">
+                  Onto the shelf, still holding {units.volume(vessel.remaining_ml)}. Tap it back on
+                  when it goes back.
+                </span>
+              </div>
+            )}
+            <div>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={() => void commit(onRetire)}
+              >
+                Out of use
+              </Button>
+              <span className="ml-3 text-xs text-muted-foreground">
+                It broke or it went in the bin. Its tag is free for the next vessel.
+              </span>
+            </div>
           </div>
         </div>
         <AlertDialogFooter>

@@ -171,8 +171,12 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Every vessel standing on a pump.
-         * @description The pumps' half of the vessel table and not the whole of it -- see `standing_on_a_pump` in glass.py. A bar with forty tagged tumblers keeps them on the glassware page, where there is something to be done with them.
+         * The vessels the dispensers page is about.
+         * @description `?scope=` picks which: `pump` for the ones standing on a pump, which is what this always answered and stays the default; `shelf` for the ones that have come off one and still hold something; `all` for both.
+         *
+         *     The shelf is the half that had nowhere to be listed. A jug taken off pump 3 keeps its two litres of orange juice -- the model has always said so -- but every query here filtered on `standing_on_a_pump`, so the moment it came off it vanished from the page that knows what a vessel holds and reappeared among the tumblers on the glassware page.
+         *
+         *     `holds_something` is what splits the two pages now. A vessel with an ingredient in it belongs to the pumps whether or not it is on one; a vessel without is glassware. That is one rule rather than two, and it is the same rule read from either side.
          */
         get: operations["get__ws_containers"];
         put?: never;
@@ -202,7 +206,7 @@ export interface paths {
          *
          *     The one thing it will stop to ask is what is going on a pump nobody has stocked yet, because then neither half knows: a pump set to nothing pours nothing, and a vessel entered against it records nothing about what it holds either. `ingredient_id` is the screen answering that, and being told outright beats either inference, so it wins over both.
          *
-         *     Assigning fills up as well, because putting a bottle on a pump is what somebody does with a full one. A part-full vessel being moved is the exception, and the containers page is where its count gets corrected.
+         *     Assigning fills up as well, because putting a bottle on a pump is what somebody does with a full one -- unless `as_found` says otherwise. That is the jug that came off pump 3 half full an hour ago and is going back on: the machine already knows what is in it, and declaring it full is how two litres of juice became four. A vessel it has never seen has nothing to preserve and is filled whatever the flag says.
          */
         post: operations["post__ws_containers_scan"];
         delete?: never;
@@ -384,6 +388,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ws/dispenser/{disp}/load": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say what is on this pump.
+         * @description The everyday act, and the one the ingredient dropdown on the dispensers page performs: a bottle goes on pump 3 and somebody says which bottle. No tag, no size, no price -- an ingredient and nothing else is a complete answer, and leaves the machine behaving exactly as it did before any of this existed.
+         *
+         *     Size and fill are the same act saying more, for a bar that wants its levels counted. Neither is required and neither is asked for twice: an ingredient with a catalogue bottle lends its size when nobody gives one.
+         *
+         *     A price is not among them. The rate is the catalogue's and nothing else's -- see `_what_that_much_costs` -- so loading an unpriced ingredient leaves an unpriced vessel, which is the correct answer rather than a gap.
+         */
+        post: operations["post__ws_dispenser_{disp}_load"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ws/dispenser/{disp}/off": {
         parameters: {
             query?: never;
@@ -475,6 +503,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ws/dispenser/{disp}/unload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take whatever is on this pump off it.
+         * @description The act that did not exist. Retiring was the only way to get a vessel off a pump, and it means *thrown away* -- service gone, count zeroed, tag freed -- so a jug coming off half full for an hour had nowhere to be. What actually happens behind a bar is that it goes on the shelf and comes back.
+         *
+         *     A tagged vessel keeps everything: what it holds, what is left, what the fill cost. That is already how the model works -- see model/glass.py, "a jug taken off pump 3 still has two litres of orange juice in it" -- and all that was missing was somewhere to say it.
+         *
+         *     An untagged one is retired instead, because there is nothing to bring back. Its identity was the pump, and off the pump it is an anonymous row nobody can point at. Retired rather than deleted: the fills it took are real and `Refill.glass_id` is not nullable.
+         */
+        post: operations["post__ws_dispenser_{disp}_unload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ws/dispensers": {
         parameters: {
             query?: never;
@@ -508,26 +560,6 @@ export interface paths {
          *     Also the way out of `point_at_dispenser` below, which is what its timer calls.
          */
         post: operations["post__ws_dispensers_leds"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/ws/dispensers/save": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * What is in each bottle.
-         * @description A row carries only what it means to change -- `model_fields_set` is the difference between a field set to its default and one that was not mentioned, which a model full of defaults would flatten into each other.
-         */
-        post: operations["post__ws_dispensers_save"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2314,6 +2346,11 @@ export interface components {
          */
         ContainerScan: {
             /**
+             * As Found
+             * @default false
+             */
+            as_found?: boolean;
+            /**
              * Dispenser Id
              * @default 0
              */
@@ -2527,6 +2564,35 @@ export interface components {
         /** DispenserInfoList */
         DispenserInfoList: components["schemas"]["DispenserInfo"][];
         /**
+         * DispenserLoad
+         * @description A bottle going on a pump.
+         *
+         *     An ingredient on its own is a complete answer and the everyday one: that is
+         *     what the dropdown beside each pump sends, and what a bar that tags nothing
+         *     and counts nothing ever sends. The rest is the same act saying more.
+         *
+         *     There is no price here. The rate is the catalogue's and nothing else's, so
+         *     loading an unpriced ingredient gives an unpriced vessel -- which is the
+         *     honest answer, and the one that keeps a guess out of a total.
+         */
+        DispenserLoad: {
+            /**
+             * Capacity Ml
+             * @default 0
+             */
+            capacity_ml?: number;
+            /**
+             * Fill
+             * @default false
+             */
+            fill?: boolean;
+            /**
+             * Ingredient Id
+             * @default 0
+             */
+            ingredient_id?: number;
+        };
+        /**
          * DispenserPointedAt
          * @description Which pump is being singled out, and for how long.
          */
@@ -2542,23 +2608,6 @@ export interface components {
              */
             seconds: number;
         };
-        /**
-         * DispenserSetting
-         * @description What is in one bottle.
-         *
-         *     Each row carries only what it means to change; the rest is left alone.
-         */
-        DispenserSetting: {
-            /** Id */
-            id: number;
-            /**
-             * Ingredient Id
-             * @default 0
-             */
-            ingredient_id?: number;
-        };
-        /** DispenserSettings */
-        DispenserSettings: components["schemas"]["DispenserSetting"][];
         /**
          * DispenserTicks
          * @description Raw hall-sensor counts, for working out why a pump will not stop.
@@ -6865,6 +6914,41 @@ export interface operations {
             };
         };
     };
+    "post__ws_dispenser_{disp}_load": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                disp: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DispenserLoad"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Container"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
     "post__ws_dispenser_{disp}_off": {
         parameters: {
             query?: never;
@@ -7020,6 +7104,37 @@ export interface operations {
             };
         };
     };
+    "post__ws_dispenser_{disp}_unload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                disp: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
     get__ws_dispensers: {
         parameters: {
             query?: never;
@@ -7065,39 +7180,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LedsApplied"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ValidationError"];
-                };
-            };
-        };
-    };
-    post__ws_dispensers_save: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DispenserSettings"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Ok"];
                 };
             };
             /** @description Unprocessable Content */

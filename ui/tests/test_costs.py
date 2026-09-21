@@ -449,13 +449,23 @@ def pour_of(ingredient_id, pump_id, ml=60.0):
         PourIngredient.id.desc()).first()
 
 
+def repurpose(client, vessel, ingredient_id):
+    """Say a jug holds something else, where that is now said: on the vessel.
+
+    It used to be said on the pump, and that was the bug -- a jug could be
+    relabelled without anybody touching it. The pump follows from here.
+    """
+    return client.post('/ws/containers/%d' % vessel.id,
+                       json={'ingredient_id': ingredient_id})
+
+
 def test_a_repurposed_jug_stops_charging_for_what_it_used_to_hold(pumps):
     """Gin out, tonic in. Tonic has no catalogue price, so the answer is that
     there is no answer -- not the gin's rate applied to tonic."""
-    put_on(1, cost=30)
+    vessel = put_on(1, cost=30)
     login(pumps, 'karl')
 
-    pumps.post('/ws/dispensers/save', json=[{'id': 1, 'ingredient_id': 2}])
+    repurpose(pumps, vessel, 2)
 
     assert pour_of(2, 1).cost is None
 
@@ -463,9 +473,9 @@ def test_a_repurposed_jug_stops_charging_for_what_it_used_to_hold(pumps):
 def test_and_the_orders_page_says_so_rather_than_inventing_a_total(pumps):
     """The screen this was reported from. Unpriced has to reach it as a gap,
     because a figure there is one somebody will add up."""
-    put_on(1, cost=30)
+    vessel = put_on(1, cost=30)
     login(pumps, 'karl')
-    pumps.post('/ws/dispensers/save', json=[{'id': 1, 'ingredient_id': 2}])
+    repurpose(pumps, vessel, 2)
     pour_of(2, 1)
 
     body = pumps.get('/ws/pours').get_json()
@@ -476,11 +486,11 @@ def test_repricing_the_catalogue_still_leaves_a_standing_jug_alone(pumps):
     """The rule the fix must not break. A vessel is re-stamped when the liquid
     in it changes and at no other time, or last month's gin quietly becomes
     this month's -- so a save that changes nothing must change nothing."""
-    put_on(1, cost=30)
+    vessel = put_on(1, cost=30)
     login(pumps, 'karl')
     db.session.get(Ingredient, 1).bottle_cost = 48
     db.session.commit()
 
-    pumps.post('/ws/dispensers/save', json=[{'id': 1, 'ingredient_id': 1}])
+    repurpose(pumps, vessel, 1)
 
     assert pour_of(1, 1).cost == pytest.approx(60 * 30 / 750)

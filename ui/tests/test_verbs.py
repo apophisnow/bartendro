@@ -115,6 +115,11 @@ def test_nothing_in_the_reads_list_has_gone_missing(client):
     '/ws/dispenser/1/on/reverse',
     '/ws/dispenser/1/off',
     '/ws/dispenser/1/test',
+    # Stocking a pump. Unloading in particular throws an untagged bottle away,
+    # which is a thing somebody should not be able to do to a bar by sending
+    # its tablet a link.
+    '/ws/dispenser/1/load',
+    '/ws/dispenser/1/unload',
     '/ws/liquidlevel/test/0',
     '/ws/liquidlevel/out/0/set',
     '/ws/liquidlevel/low/0/set',

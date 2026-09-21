@@ -1,5 +1,12 @@
 import { describe, it, expect } from "vitest";
-import { filledAgo, percentFull, pricePerMl, stampedRate, vesselNames } from "./vessels";
+import {
+  filledAgo,
+  isDescribed,
+  percentFull,
+  pricePerMl,
+  stampedRate,
+  vesselNames,
+} from "./vessels";
 
 describe("percentFull", () => {
   it("is what is left over what it holds", () => {
@@ -119,5 +126,28 @@ describe("stampedRate", () => {
     expect(stampedRate({ cost: 0, filled_ml: 0 })).toBeNull();
     expect(stampedRate({ cost: 0, filled_ml: 750 })).toBeNull();
     expect(stampedRate({ cost: 30, filled_ml: 0 })).toBeNull();
+  });
+});
+
+describe("isDescribed", () => {
+  const nothing = { capacity_ml: 0, nfc_uid: "", type_id: 0 };
+
+  it("says nothing about the bottle a bar loaded by picking an ingredient", () => {
+    // The whole point. Every pump holding something has a vessel under it now,
+    // and a bar that tags nothing and measures nothing must not start seeing
+    // one -- the card it had is the card it keeps.
+    expect(isDescribed(nothing)).toBe(false);
+  });
+
+  it("notices a size, which is what starts the counting", () => {
+    expect(isDescribed({ ...nothing, capacity_ml: 750 })).toBe(true);
+  });
+
+  it("notices a tag, because that is a bottle somebody can go and find", () => {
+    expect(isDescribed({ ...nothing, nfc_uid: "04A1" })).toBe(true);
+  });
+
+  it("notices a shape, which is somebody saying what the thing is", () => {
+    expect(isDescribed({ ...nothing, type_id: 3 })).toBe(true);
   });
 });

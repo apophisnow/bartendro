@@ -118,16 +118,25 @@ def test_an_option_that_was_not_sent_is_left_alone(client, options):
     assert Option.query.filter_by(key='taster_size').first().value == '40'
 
 
-def test_a_dispenser_keeps_the_bottle_a_save_did_not_mention(stocked):
-    """`ingredient_id` defaults to 0 on the model, so a row that does not
-    mention it would empty the pump if the view read the value rather than
-    asking which fields were actually sent."""
-    before = fresh(Dispenser, 1).ingredient_id
-    assert before
+def test_a_bottle_keeps_the_size_a_load_did_not_mention(stocked):
+    """`capacity_ml` defaults to 0, so a load that does not mention it would
+    unmeasure the bottle if the view read the value rather than asking which
+    fields were actually sent -- and an unmeasured bottle stops counting.
 
-    assert stocked.post('/ws/dispensers/save',
-                        json=[{'id': 1}]).status_code == 200
-    assert fresh(Dispenser, 1).ingredient_id == before
+    `ingredient_id` is deliberately not like this. Loading a pump is a whole
+    statement about what is on it rather than a patch to one, so 0 there means
+    the pump is empty and is the only way to say so.
+    """
+    from bartendro.model.glass import Glass
+
+    stocked.post('/ws/dispenser/1/load',
+                 json={'ingredient_id': 11, 'capacity_ml': 750})
+    before = fresh(Dispenser, 1).glass_id
+    assert fresh(Glass, before).capacity_ml == 750
+
+    assert stocked.post('/ws/dispenser/1/load',
+                        json={'ingredient_id': 11}).status_code == 200
+    assert fresh(Glass, before).capacity_ml == 750
 
 
 def test_a_rank_of_zero_is_a_rank_and_not_a_silence(tree):

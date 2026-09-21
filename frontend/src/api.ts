@@ -49,7 +49,7 @@ import type {
   FirstAdmin,
   GlassClaim,
   GlassDraft,
-  DispenserSetting,
+  DispenserLoad,
   IngredientDraft,
   IngredientPlacement,
   MenuPlacement,
@@ -582,8 +582,18 @@ export async function setGlassService(
 // --- the vessels on the pumps ---
 
 /** Every vessel standing on a pump. The glassware page has the rest. */
-export async function listContainers(): Promise<Container[]> {
-  const res = await fetch(`${API_BASE}/ws/containers`);
+/**
+ * The bottles: on the pumps, or beside them.
+ *
+ * `shelf` is the ones that have come off a pump and still hold something. A
+ * jug does not stop being two litres of orange juice because nobody is drawing
+ * from it, and until there was somewhere to list it, taking one off meant
+ * throwing it away.
+ */
+export async function listContainers(
+  scope: "pump" | "shelf" | "all" = "pump"
+): Promise<Container[]> {
+  const res = await fetch(`${API_BASE}/ws/containers?scope=${scope}`);
   if (!res.ok) throw new Error(await explain(res, `Could not read the bottles: ${res.status}`));
   return ((await res.json()) as { containers: Container[] }).containers;
 }
@@ -598,16 +608,21 @@ export async function listContainers(): Promise<Container[]> {
  *
  * `ingredient_id` is for the pump that holds nothing yet, where there is
  * nothing to inherit and the machine would otherwise refuse the tap.
+ *
+ * `as_found` puts it back holding what it held, for the jug that came off the
+ * pump half full and is going back on. Ignored for a tag never seen, which has
+ * nothing to put back.
  */
 export async function scanContainer(
   nfc_uid: string,
   dispenser_id = 0,
-  ingredient_id = 0
+  ingredient_id = 0,
+  as_found = false
 ): Promise<ScanResult> {
   const res = await fetch(`${API_BASE}/ws/containers/scan`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ nfc_uid, dispenser_id, ingredient_id }),
+    body: JSON.stringify({ nfc_uid, dispenser_id, ingredient_id, as_found }),
   });
   if (!res.ok) throw new Error(await explain(res, `Could not stock it: ${res.status}`));
   return res.json();
@@ -971,15 +986,29 @@ export async function fetchDispensers(): Promise<DispenserInfo[]> {
   return res.json();
 }
 
-/** Each row carries only what it means to change; the rest is left alone. */
-export async function saveDispensers(config: DispenserSetting[]): Promise<void> {
-  const res = await fetch(`${API_BASE}/ws/dispensers/save`, {
+/**
+ * Say what is on a pump.
+ *
+ * An ingredient and nothing else is the everyday answer and the one the
+ * dropdown beside each pump sends. Size and fill are the same act saying more,
+ * for a bar that wants its levels counted; a price is not among them, because
+ * the rate is the catalogue's and is said on the ingredients page.
+ *
+ * Returns the vessel, so the card can be right before any refetch lands.
+ */
+export async function loadDispenser(id: number, what: DispenserLoad): Promise<Container> {
+  const res = await fetch(`${API_BASE}/ws/dispenser/${id}/load`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(config),
+    body: JSON.stringify(what),
   });
-  if (!res.ok) throw new Error(`Failed to save dispensers: ${res.status}`);
+  if (!res.ok) throw new Error(await explain(res, "Could not load that pump"));
+  return res.json();
 }
+
+/** Take whatever is on a pump off it. A tagged vessel goes to the shelf with
+ *  what is in it; an untagged one has no identity off the pump and is gone. */
+export const unloadDispenser = (id: number) => act(`/ws/dispenser/${id}/unload`);
 
 export const dispenserOn = (id: number) => act(`/ws/dispenser/${id}/on`);
 export const dispenserReverse = (id: number) => act(`/ws/dispenser/${id}/on/reverse`);

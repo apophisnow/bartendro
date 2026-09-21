@@ -91,10 +91,15 @@ def _requires(allowed, description):
     return decorator
 
 
-#: Changes how the bar is set up, or what is in it.
+#: Changes how the bar is set up: its options, its catalogue, its recipes, its
+#: people. Not what is standing on it -- that used to be here, on the strength
+#: of being a write to the dispenser row, and it meant a bartender could run a
+#: pump by hand but not say what was in it. Putting a bottle on a machine is
+#: working the bar.
 admin_required = _requires(lambda user: user.is_admin, "an administrator")
 
-#: Works the bar. An admin can do anything staff can.
+#: Works the bar: pours, stocks, fills, cleans. An admin can do anything staff
+#: can.
 staff_required = _requires(lambda user: user.is_staff, "a staff login")
 
 

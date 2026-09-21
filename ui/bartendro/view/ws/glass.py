@@ -219,15 +219,38 @@ def standing_on_a_pump():
     dispensers page each have to say which half they mean, and a tagged
     tumbler listed beside the pumps is a row nobody standing there can act on.
 
-    A pump pointing at it is the whole of the rule, deliberately. A jug lifted
-    off pump 3 goes back to the glassware page while it is off, which is a fair
-    description of a jug sitting in the sink: the bar is not pouring out of it.
-    The alternative was to ask what it holds as well and keep it on the
-    dispensers page, which is a second rule to hold in your head, and an answer
-    that depends on history rather than on where the thing is standing.
+    A pump pointing at it is the whole of the rule here, and no longer the
+    whole of the division: see `holds_something` below, which is the second
+    half. This clause on its own is still what "on a pump" means, and the
+    counts on the glassware page still use it for exactly that.
     """
     return Glass.id.in_(db.session.query(Dispenser.glass_id)
                         .filter(Dispenser.glass_id.isnot(None)))
+
+
+def holds_something():
+    """The other half of the division between the two pages.
+
+    This used to be "a pump points at it" and nothing else, on the argument
+    that a jug lifted off pump 3 is a jug in the sink and the bar is not
+    pouring out of it -- one rule rather than two, and about where a thing is
+    standing rather than about its history.
+
+    What that missed is that a jug off a pump is *still full of orange juice*,
+    and the page it went back to has nothing to say about juice. Two litres of
+    stock would disappear from the only screen that counts stock the moment
+    somebody lifted it, and reappear among the tumblers where the one useful
+    question about it -- how much is in it -- is not asked. Worse, there was no
+    way to put it down: retiring was the only way off a pump, and that throws
+    it away.
+
+    So the rule is what a vessel *is*, which a vessel answers itself: something
+    with an ingredient in it belongs to the pumps, on one or beside one, and
+    something without is glassware. Still one rule, and still read the same way
+    from both pages -- it is just the vessel that is asked rather than the
+    furniture.
+    """
+    return Glass.ingredient_id.isnot(None)
 
 
 def _refuse_a_taken_tag(uid, glass=None):
@@ -772,9 +795,11 @@ def ws_scan_simulate():
 @api.validate(resp=Spec(HTTP_200=List[GlassOut]))
 def ws_glasses_list():
     # Glasses, not everything in the table. The vessels on the pumps are rows
-    # here too, and the dispensers page is where somebody manages those.
+    # here too, and the dispensers page is where somebody manages those -- and
+    # so are the ones that have come off a pump still holding something, which
+    # used to land here and be listed as though they were tumblers.
     glasses = (db.session.query(Glass)
-               .filter(db.not_(standing_on_a_pump()))
+               .filter(db.not_(standing_on_a_pump()), db.not_(holds_something()))
                .order_by(Glass.service, Glass.label, Glass.id).all())
     poured = _last_drinks([g.id for g in glasses])
     return [_out(g, poured) for g in glasses]

@@ -293,8 +293,8 @@ export type IngredientPlacement = S["IngredientPlacement"];
 /** What an ingredient is made of, as one share of a mix. */
 export type ComponentDraft = S["ComponentDraft"];
 
-/** What is in one bottle, and what colour its pump glows. */
-export type DispenserSetting = S["DispenserSetting"];
+/** A bottle going on a pump. An ingredient alone is a complete answer. */
+export type DispenserLoad = S["DispenserLoad"];
 
 /** A section of the menu being created, renamed or reordered. id 0 creates. */
 export type StyleDraft = S["StyleDraft"];

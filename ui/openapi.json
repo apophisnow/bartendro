@@ -467,6 +467,11 @@
       "ContainerScan": {
         "description": "A vessel held against the reader, and what that tap is for.\n\nKeyed by the tag rather than by a row id, for the reason a glass is: the\ntag is what the caller has, since it came off the bottle in their hand a\nmoment ago.",
         "properties": {
+          "as_found": {
+            "default": false,
+            "title": "As Found",
+            "type": "boolean"
+          },
           "dispenser_id": {
             "default": 0,
             "title": "Dispenser Id",
@@ -812,6 +817,28 @@
         "title": "DispenserInfoList",
         "type": "array"
       },
+      "DispenserLoad": {
+        "description": "A bottle going on a pump.\n\nAn ingredient on its own is a complete answer and the everyday one: that is\nwhat the dropdown beside each pump sends, and what a bar that tags nothing\nand counts nothing ever sends. The rest is the same act saying more.\n\nThere is no price here. The rate is the catalogue's and nothing else's, so\nloading an unpriced ingredient gives an unpriced vessel -- which is the\nhonest answer, and the one that keeps a guess out of a total.",
+        "properties": {
+          "capacity_ml": {
+            "default": 0,
+            "title": "Capacity Ml",
+            "type": "integer"
+          },
+          "fill": {
+            "default": false,
+            "title": "Fill",
+            "type": "boolean"
+          },
+          "ingredient_id": {
+            "default": 0,
+            "title": "Ingredient Id",
+            "type": "integer"
+          }
+        },
+        "title": "DispenserLoad",
+        "type": "object"
+      },
       "DispenserPointedAt": {
         "description": "Which pump is being singled out, and for how long.",
         "properties": {
@@ -832,32 +859,6 @@
         ],
         "title": "DispenserPointedAt",
         "type": "object"
-      },
-      "DispenserSetting": {
-        "description": "What is in one bottle.\n\nEach row carries only what it means to change; the rest is left alone.",
-        "properties": {
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "ingredient_id": {
-            "default": 0,
-            "title": "Ingredient Id",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id"
-        ],
-        "title": "DispenserSetting",
-        "type": "object"
-      },
-      "DispenserSettings": {
-        "items": {
-          "$ref": "#/components/schemas/DispenserSetting"
-        },
-        "title": "DispenserSettings",
-        "type": "array"
       },
       "DispenserTicks": {
         "description": "Raw hall-sensor counts, for working out why a pump will not stop.",
@@ -6081,7 +6082,7 @@
     },
     "/ws/containers": {
       "get": {
-        "description": "The pumps' half of the vessel table and not the whole of it -- see `standing_on_a_pump` in glass.py. A bar with forty tagged tumblers keeps them on the glassware page, where there is something to be done with them.",
+        "description": "`?scope=` picks which: `pump` for the ones standing on a pump, which is what this always answered and stays the default; `shelf` for the ones that have come off one and still hold something; `all` for both.\n\nThe shelf is the half that had nowhere to be listed. A jug taken off pump 3 keeps its two litres of orange juice -- the model has always said so -- but every query here filtered on `standing_on_a_pump`, so the moment it came off it vanished from the page that knows what a vessel holds and reappeared among the tumblers on the glassware page.\n\n`holds_something` is what splits the two pages now. A vessel with an ingredient in it belongs to the pumps whether or not it is on one; a vessel without is glassware. That is one rule rather than two, and it is the same rule read from either side.",
         "operationId": "get__ws_containers",
         "parameters": [],
         "responses": {
@@ -6106,13 +6107,13 @@
             "description": "Unprocessable Content"
           }
         },
-        "summary": "Every vessel standing on a pump.",
+        "summary": "The vessels the dispensers page is about.",
         "tags": []
       }
     },
     "/ws/containers/scan": {
       "post": {
-        "description": "The whole point of doing it by tag: stocking the machine is a physical act with both hands full, and the alternative is finding a pump in a list while holding a two-litre jug.\n\nWith a pump given, the vessel goes on it. Without one, it is filled up wherever it already stands -- the everyday case, since the same jug comes back to the same pump all night.\n\nA tag the machine has never seen is entered as it goes, the way the glassware page enters a crate of tumblers: what it holds comes from the pump it is being put on, and what it holds a full measure of comes from what that ingredient's bottle is recorded as holding. Stopping to ask would make this slower than the list it replaces, and every number is correctable on the containers page afterwards.\n\nThe one thing it will stop to ask is what is going on a pump nobody has stocked yet, because then neither half knows: a pump set to nothing pours nothing, and a vessel entered against it records nothing about what it holds either. `ingredient_id` is the screen answering that, and being told outright beats either inference, so it wins over both.\n\nAssigning fills up as well, because putting a bottle on a pump is what somebody does with a full one. A part-full vessel being moved is the exception, and the containers page is where its count gets corrected.",
+        "description": "The whole point of doing it by tag: stocking the machine is a physical act with both hands full, and the alternative is finding a pump in a list while holding a two-litre jug.\n\nWith a pump given, the vessel goes on it. Without one, it is filled up wherever it already stands -- the everyday case, since the same jug comes back to the same pump all night.\n\nA tag the machine has never seen is entered as it goes, the way the glassware page enters a crate of tumblers: what it holds comes from the pump it is being put on, and what it holds a full measure of comes from what that ingredient's bottle is recorded as holding. Stopping to ask would make this slower than the list it replaces, and every number is correctable on the containers page afterwards.\n\nThe one thing it will stop to ask is what is going on a pump nobody has stocked yet, because then neither half knows: a pump set to nothing pours nothing, and a vessel entered against it records nothing about what it holds either. `ingredient_id` is the screen answering that, and being told outright beats either inference, so it wins over both.\n\nAssigning fills up as well, because putting a bottle on a pump is what somebody does with a full one -- unless `as_found` says otherwise. That is the jug that came off pump 3 half full an hour ago and is going back on: the machine already knows what is in it, and declaring it full is how two litres of juice became four. A vessel it has never seen has nothing to preserve and is filled whatever the flag says.",
         "operationId": "post__ws_containers_scan",
         "parameters": [],
         "requestBody": {
@@ -6512,6 +6513,58 @@
         "tags": []
       }
     },
+    "/ws/dispenser/{disp}/load": {
+      "post": {
+        "description": "The everyday act, and the one the ingredient dropdown on the dispensers page performs: a bottle goes on pump 3 and somebody says which bottle. No tag, no size, no price -- an ingredient and nothing else is a complete answer, and leaves the machine behaving exactly as it did before any of this existed.\n\nSize and fill are the same act saying more, for a bar that wants its levels counted. Neither is required and neither is asked for twice: an ingredient with a catalogue bottle lends its size when nobody gives one.\n\nA price is not among them. The rate is the catalogue's and nothing else's -- see `_what_that_much_costs` -- so loading an unpriced ingredient leaves an unpriced vessel, which is the correct answer rather than a gap.",
+        "operationId": "post__ws_dispenser_{disp}_load",
+        "parameters": [
+          {
+            "description": "",
+            "in": "path",
+            "name": "disp",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DispenserLoad"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Container"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Say what is on this pump.",
+        "tags": []
+      }
+    },
     "/ws/dispenser/{disp}/off": {
       "post": {
         "description": "Deliberately not behind `manual_pump_control`, unlike starting one. Turning the switch off while a pump is running would otherwise leave a pump running and no way to stop it, and there is no reading of that setting under which \"you may not stop it\" is what somebody meant.",
@@ -6722,6 +6775,48 @@
         "tags": []
       }
     },
+    "/ws/dispenser/{disp}/unload": {
+      "post": {
+        "description": "The act that did not exist. Retiring was the only way to get a vessel off a pump, and it means *thrown away* -- service gone, count zeroed, tag freed -- so a jug coming off half full for an hour had nowhere to be. What actually happens behind a bar is that it goes on the shelf and comes back.\n\nA tagged vessel keeps everything: what it holds, what is left, what the fill cost. That is already how the model works -- see model/glass.py, \"a jug taken off pump 3 still has two litres of orange juice in it\" -- and all that was missing was somewhere to say it.\n\nAn untagged one is retired instead, because there is nothing to bring back. Its identity was the pump, and off the pump it is an anonymous row nobody can point at. Retired rather than deleted: the fills it took are real and `Refill.glass_id` is not nullable.",
+        "operationId": "post__ws_dispenser_{disp}_unload",
+        "parameters": [
+          {
+            "description": "",
+            "in": "path",
+            "name": "disp",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Take whatever is on this pump off it.",
+        "tags": []
+      }
+    },
     "/ws/dispensers": {
       "get": {
         "description": "",
@@ -6781,47 +6876,6 @@
           }
         },
         "summary": "Put every pump's light back to what it should be showing.",
-        "tags": []
-      }
-    },
-    "/ws/dispensers/save": {
-      "post": {
-        "description": "A row carries only what it means to change -- `model_fields_set` is the difference between a field set to its default and one that was not mentioned, which a model full of defaults would flatten into each other.",
-        "operationId": "post__ws_dispensers_save",
-        "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DispenserSettings"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Ok"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationError"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          }
-        },
-        "summary": "What is in each bottle.",
         "tags": []
       }
     },

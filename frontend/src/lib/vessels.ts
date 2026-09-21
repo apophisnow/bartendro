@@ -34,6 +34,31 @@ export function percentFull(vessel: {
 }
 
 /**
+ * Whether anybody has told the machine anything about this vessel.
+ *
+ * Every pump holding something has a vessel under it now, including on the bar
+ * that has never tagged a bottle, never measured one and does not care what
+ * anything cost -- that bar loaded its pumps by picking an ingredient, and the
+ * vessel is plumbing it did not ask for.
+ *
+ * So it does not see it. A row with no tag, no shape and no size has nothing
+ * to say, and a screen drawing it says nothing in several words: the vessel
+ * line under the bottle came out as a bare "never filled" on all fifteen
+ * cards.
+ *
+ * The same shape of rule as `showCost` on the orders page, which hides money
+ * entirely until somebody prices a bottle. A feature nobody has told anything
+ * hides itself, and arrives the moment there is an answer to show.
+ */
+export function isDescribed(vessel: {
+  capacity_ml: number;
+  nfc_uid: string;
+  type_id: number;
+}): boolean {
+  return vessel.capacity_ml > 0 || !!vessel.nfc_uid || vessel.type_id > 0;
+}
+
+/**
  * When a vessel was last filled, in the roughest terms a bar needs.
  *
  * Coarser than `timeAgo` in lib/dashboard.ts, and not a duplicate of it: that
