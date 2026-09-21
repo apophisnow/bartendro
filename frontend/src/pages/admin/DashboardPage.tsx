@@ -90,7 +90,7 @@ export default function DashboardPage() {
   return (
     <PageShell
       title="Dashboard"
-      wide
+      width="wide"
       actions={
         <div className="flex items-center gap-1">
           {/* The same history, minus everything a guest must not see. Here

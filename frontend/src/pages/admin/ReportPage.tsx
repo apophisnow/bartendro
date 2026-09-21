@@ -47,7 +47,7 @@ export default function ReportPage() {
   const volume = units.largeVolume;
 
   return (
-    <PageShell title="Pours" wide>
+    <PageShell title="Pours" width="wide">
       <div className="flex flex-wrap justify-center gap-2">
         {PERIODS.map((p) => (
           <Button

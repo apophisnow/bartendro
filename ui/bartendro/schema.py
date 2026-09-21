@@ -2136,6 +2136,11 @@ class DispenserLoad(BaseModel):
 
     #: What is going on it. 0 empties the pump.
     ingredient_id: int = 0
+    #: A vessel that already exists, taken off the shelf and stood on this
+    #: pump. What it holds comes with it, so `ingredient_id` is ignored -- the
+    #: jug knows, and it is the thing being moved. 0 for the everyday case,
+    #: which is a bottle nobody has tagged.
+    container_id: int = 0
     #: How much it holds when full. Left out, an ingredient with a catalogue
     #: bottle lends its size and anything else stays unmeasured -- which counts
     #: nothing, and is what a machine with no sensors always did.

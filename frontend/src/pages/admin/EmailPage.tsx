@@ -69,7 +69,7 @@ export default function EmailPage() {
   };
 
   return (
-    <PageShell title="Email" wide>
+    <PageShell title="Email" width="wide">
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">The server</CardTitle>

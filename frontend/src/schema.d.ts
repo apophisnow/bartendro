@@ -2582,6 +2582,11 @@ export interface components {
              */
             capacity_ml?: number;
             /**
+             * Container Id
+             * @default 0
+             */
+            container_id?: number;
+            /**
              * Fill
              * @default false
              */

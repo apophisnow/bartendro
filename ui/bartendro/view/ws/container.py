@@ -603,6 +603,40 @@ def ws_dispenser_load(disp):
                or 'A tagged vessel', disp))
 
     now = int(time())
+
+    # A vessel that already exists, coming back off the shelf. What it holds
+    # comes with it and `ingredient_id` is not consulted: the jug is the thing
+    # being moved and it is the thing that knows, which is the rule the whole
+    # of this rests on.
+    #
+    # Not filled unless asked. The jug that came off pump 3 half full is the
+    # case this exists for, and declaring it full on the way back is how two
+    # litres of juice became four.
+    if body.container_id:
+        moving = db.session.get(Glass, body.container_id)
+        if moving is None:
+            raise NotFound("No such bottle: %d" % body.container_id)
+        if moving.service == GONE:
+            raise Conflict("That bottle was retired")
+
+        # Whatever anonymous thing was on the pump goes, rather than being
+        # left as a row nothing points at. Its identity was this pump, and the
+        # pump is being given to something else.
+        if standing is not None and standing.id != moving.id:
+            standing.service = GONE
+            standing.remaining_ml = 0
+
+        _stand_on(moving, dispenser)
+        if body.fill:
+            _fill_up(moving, dispenser, now)
+            dispenser.level_state = mixer.LEVEL_OK
+        else:
+            dispenser.level_state = levels.level_for(moving)
+        db.session.commit()
+
+        _after_stocking()
+        return _out(moving)
+
     if standing is None:
         standing = _untagged(now)
         db.session.add(standing)

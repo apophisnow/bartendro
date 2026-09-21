@@ -331,7 +331,7 @@ export default function IngredientsPage() {
   }
 
   return (
-    <PageShell title="Ingredients" wide>
+    <PageShell title="Ingredients" width="wide">
       <p className="text-center text-sm text-muted-foreground">
         Drag a bottle onto a category to file it there, or up and down to set which one gets reached
         for first. A recipe naming a category pours whatever is loaded beneath it.

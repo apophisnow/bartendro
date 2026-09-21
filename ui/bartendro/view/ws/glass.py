@@ -417,14 +417,21 @@ def ws_scan():
     # unknown tag, which is what a guest at the menu would otherwise be invited
     # to enter as a glass. Stocking the machine happens on the dispensers page,
     # where somebody knows which pump they are standing at.
-    if tag is not None and on_a_pump(tag.glass_id):
+    #
+    # On a pump *or* holding something, which is the same rule the two pages
+    # divide on -- see `holds_something`. This asked only about the pump, so a
+    # jug of orange juice lifted off pump 3 stopped being a bottle the moment
+    # it was set down: the reader called it an unclaimed glass, and swiping it
+    # at the menu offered to hand somebody two litres of juice to drink out of.
+    vessel = (db.session.get(Glass, tag.glass_id)
+              if tag is not None and tag.glass_id else None)
+    if vessel is not None and (on_a_pump(vessel.id) or vessel.ingredient_id):
         # Imported here: container.py reads this module for its tag lookups,
         # and at the top this would be a cycle.
         from bartendro.view.ws.container import container_out
 
-        vessel = db.session.get(Glass, tag.glass_id)
         return ScanResult(status='container', nfc_uid=uid,
-                          container=container_out(vessel) if vessel else None,
+                          container=container_out(vessel),
                           session=session_for())
 
     glass = glass_with_tag(uid, in_service_only=True)

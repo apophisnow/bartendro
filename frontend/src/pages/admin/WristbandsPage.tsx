@@ -109,7 +109,7 @@ export default function WristbandsPage() {
   const bands = tags.filter((t) => t.kind === "band");
 
   return (
-    <PageShell title="Wristbands" wide>
+    <PageShell title="Wristbands" width="wide">
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">Hand somebody a wristband</CardTitle>

@@ -825,6 +825,11 @@
             "title": "Capacity Ml",
             "type": "integer"
           },
+          "container_id": {
+            "default": 0,
+            "title": "Container Id",
+            "type": "integer"
+          },
           "fill": {
             "default": false,
             "title": "Fill",

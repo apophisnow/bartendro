@@ -94,7 +94,7 @@ export default function TagsPage() {
   }
 
   return (
-    <PageShell title="Tags" wide>
+    <PageShell title="Tags" width="wide">
       {/* What the machine is actually reading with, before any switch about
           what a tag means. The usual failure is silent and the usual cause is
           a name: a reader is a keyboard as far as the machine is concerned,

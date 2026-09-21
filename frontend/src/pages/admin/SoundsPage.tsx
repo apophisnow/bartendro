@@ -138,7 +138,7 @@ export default function SoundsPage() {
     // clips, so it sits beside the heading rather than under the list it feeds.
     <PageShell
       title="Sounds"
-      wide
+      width="wide"
       actions={
         <>
           <input

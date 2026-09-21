@@ -81,7 +81,7 @@ export default function LiquidLevelPage() {
     dispensers.find((d) => d.id === id)?.ingredient_name || `Dispenser ${id}`;
 
   return (
-    <PageShell title="Liquid levels" wide>
+    <PageShell title="Liquid levels" width="wide">
       {!state.enabled && (
         <Alert>
           <TriangleAlert />

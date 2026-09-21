@@ -49,7 +49,7 @@ export default function DebugPage() {
   return (
     <PageShell
       title="Diagnostics"
-      wide
+      width="wide"
       actions={
         <Button variant="outline" onClick={load} disabled={loading}>
           <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />

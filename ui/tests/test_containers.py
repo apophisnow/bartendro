@@ -333,6 +333,101 @@ def test_as_found_means_nothing_for_a_tag_never_seen(bar):
     assert vessels(bar)[0]['remaining_ml'] == 750
 
 
+def test_a_shelved_jug_still_reads_as_a_bottle_at_the_reader(bar):
+    """Which is what Inspect on the dispensers page is asking.
+
+    The reader used to ask only whether a pump pointed at it, so a jug lifted
+    off pump 3 stopped being a bottle the moment it was set down -- it came
+    back as an unclaimed *glass*, and swiping it at the menu offered to hand
+    somebody two litres of orange juice to drink out of.
+    """
+    scan(bar, '04A1', dispenser_id=1)
+    unload(bar, 1)
+
+    seen = bar.post('/ws/scan', json={'nfc_uid': '04A1'}).get_json()
+
+    assert seen['status'] == 'container'
+    assert seen['container']['ingredient_id'] == 3
+    assert seen['container']['dispenser_id'] == 0, "and says it is on no pump"
+
+
+def test_an_emptied_vessel_goes_back_to_being_a_glass_at_the_reader(bar):
+    """The other side of the same rule. What it holds is what decides, so a
+    jug somebody has cleared is a vessel to drink out of again."""
+    scan(bar, '04A1', dispenser_id=1)
+    [vessel] = vessels(bar)
+    unload(bar, 1)
+    bar.post('/ws/containers/%d' % vessel['id'], json={'ingredient_id': 0})
+
+    seen = bar.post('/ws/scan', json={'nfc_uid': '04A1'}).get_json()
+
+    assert seen['status'] != 'container'
+
+
+def test_a_shelved_jug_can_be_stood_back_on_a_pump(bar):
+    """Dragged out of the shelf and dropped on a pump, which is the same act
+    as tapping it there and is how it is done on a machine with no reader."""
+    scan(bar, '04A1', dispenser_id=1)
+    db.session.get(Glass, vessels(bar)[0]['id']).remaining_ml = 300
+    db.session.commit()
+    unload(bar, 1)
+    [put_down] = shelf(bar)
+
+    res = load(bar, 2, 0, container_id=put_down['id'])
+
+    assert res.status_code == 200
+    assert shelf(bar) == []
+    assert pump(2).glass_id == put_down['id']
+    assert pump(2).ingredient_id == 3, "and the pump holds what the jug holds"
+
+
+def test_and_arrives_still_holding_what_it_held(bar):
+    """The point of moving it rather than tapping it: `ingredient_id` is not
+    consulted and the count is not reset. The jug knows both."""
+    scan(bar, '04A1', dispenser_id=1)
+    db.session.get(Glass, vessels(bar)[0]['id']).remaining_ml = 300
+    db.session.commit()
+    unload(bar, 1)
+    [put_down] = shelf(bar)
+
+    load(bar, 2, 11, container_id=put_down['id'])
+
+    [moved] = vessels(bar)
+    assert moved['remaining_ml'] == 300
+    assert moved['ingredient_id'] == 3, "not the 11 that was sent"
+
+
+def test_moving_one_onto_a_stocked_pump_is_refused(bar):
+    """The same rule as loading by hand. Two tagged jugs cannot stand on one
+    pump, and quietly putting the other one on the shelf is a thing to find
+    out about later rather than to be told."""
+    scan(bar, '04A1', dispenser_id=1)
+    db.session.add(Glass('04B4', 'the other', 1000, 0))
+    db.session.commit()
+    scan(bar, '04B4', dispenser_id=2)
+    spare = [v for v in vessels(bar) if v['nfc_uid'] == '04B4'][0]
+
+    refused = load(bar, 1, 0, container_id=spare['id'])
+
+    assert refused.status_code == 409
+
+
+def test_but_the_anonymous_bottle_it_replaces_just_goes(bar):
+    """A pump loaded by picking an ingredient has a vessel nobody can point
+    at. Standing a real jug on that pump does not leave it behind as a row
+    holding a phantom two litres."""
+    load(bar, 2, 11, capacity_ml=750, fill=True)
+    was = pump(2).glass_id
+    scan(bar, '04A1', dispenser_id=1)
+    unload(bar, 1)
+    [put_down] = shelf(bar)
+
+    load(bar, 2, 0, container_id=put_down['id'])
+
+    assert pump(2).glass_id == put_down['id']
+    assert db.session.get(Glass, was).service == 'gone'
+
+
 def test_an_untagged_bottle_taken_off_is_gone(bar):
     """Its identity was the pump it was standing on. Off the pump there is
     nothing to point at, so tracking what was in it stops -- which is the deal
