@@ -36,7 +36,11 @@ hardware = ["smbus2>=0.5", "RPi.GPIO>=0.7.1 ; sys_platform == 'linux'",
 hardware-pi5 = ["smbus2>=0.5", "rpi-lgpio>=0.6 ; sys_platform == 'linux'"]
 
 [dependency-groups]
-dev = ["flake8", "pytest>=8"]
+# playwright drives a browser for scripts/shoot.py, which is how you look at a
+# screen rather than reason about its JSX. It uses the Chrome already on the
+# machine -- `channel="chrome"` -- so installing it does not pull down a
+# browser, and `playwright install` is not part of setting this repo up.
+dev = ["flake8", "pytest>=8", "playwright>=1.47"]
 
 [tool.uv]
 package = false

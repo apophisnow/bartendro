@@ -100,21 +100,43 @@ type Mode =
   | { kind: "stand"; dispenserId: number; ingredientId: number; asFound?: boolean };
 
 /**
- * Which vessel is standing on this pump: what it is, and how much is in it.
+ * The bottle standing on a pump: what is in it, how much, and restocking it.
  *
- * On its own line under the bottle rather than beside it, with the icon lined
- * up under the bottle's picture, because they are two answers and not one:
- * the pump is loaded with Absolute Citron, and it is in a 28 oz mason jar.
- * Run together as one grey paragraph they read as a single muddle, which is
- * how "28 oz mason jar" managed to be on the card and still not be clear.
+ * Set apart from the pump's own controls rather than run together with them,
+ * because they are answers to different questions and the flat row of buttons
+ * this replaced did not say which was which. *Test*, *Shot* and *Forward* work
+ * the pump; *Fill it up* and *Partial fill* are about the jug on top of it,
+ * and a jug can be lifted off and carried away while the pump stays where it
+ * is bolted.
  *
- * Two facts, chosen because they are the two that stocking the machine asks.
- * Everything else about the vessel -- its tag, its shape, its thresholds,
- * what a pour costs -- is a click away in `ContainerDialog`. The tag in
- * particular was the worst offender: on this page a jug is identified by the
- * pump it is standing on, and 3049029380 says nothing anybody needs.
+ * Which is why what it holds is asked here too. With a vessel on the pump the
+ * ingredient is a fact about *the vessel* -- it is the thing full of orange
+ * juice -- and putting that control on the pump is what let somebody say pump
+ * 1 held water while a jug of vodka stood on it. The dropdown on the card is
+ * for the bar with no vessel to ask.
+ *
+ * Everything else about it -- its tag, its shape, its thresholds, what a pour
+ * costs -- is a click away in `ContainerDialog`, reached from the line at the
+ * top. The tag in particular: on this page a jug is identified by the pump it
+ * is standing on, and 3049029380 says nothing anybody needs.
  */
-function VesselRow({ vessel, onOpen }: { vessel: Container; onOpen: () => void }) {
+function VesselBlock({
+  vessel,
+  ingredients,
+  onOpen,
+  onSetIngredient,
+  onFill,
+  onPartial,
+  onNewBottle,
+}: {
+  vessel: Container;
+  ingredients: Ingredient[];
+  onOpen: () => void;
+  onSetIngredient: (id: number) => void;
+  onFill: () => void;
+  onPartial: () => void;
+  onNewBottle: () => void;
+}) {
   const units = useUnits();
   // The shape, not the sticker, and the size in front of it: "28 oz Mason Jar"
   // is the sentence somebody would say out loud about this pump.
@@ -122,31 +144,79 @@ function VesselRow({ vessel, onOpen }: { vessel: Container; onOpen: () => void }
   const full = percentFull(vessel);
 
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className="group flex w-full cursor-pointer items-center gap-3 rounded-md py-1 text-left"
-      aria-label={`Details of the ${lead} on dispenser ${vessel.dispenser_id}`}
-    >
-      <span className="flex w-12 shrink-0 justify-center">
+    <div className="space-y-2 rounded-md border border-dashed px-3 py-2">
+      <button
+        type="button"
+        onClick={onOpen}
+        className="group flex w-full cursor-pointer items-center gap-2 rounded-md text-left"
+        aria-label={`Details of the ${lead} on dispenser ${vessel.dispenser_id}`}
+      >
         <Cylinder
-          className="h-5 w-5 text-muted-foreground group-hover:text-foreground"
+          className="h-4 w-4 shrink-0 text-muted-foreground group-hover:text-foreground"
           aria-hidden
         />
-      </span>
-      <span className="min-w-0 flex-1 text-xs text-muted-foreground group-hover:text-foreground">
-        {vessel.capacity_ml > 0 ? `${units.volume(vessel.capacity_ml)} ${lead}` : lead}
-        {/* A vessel with a size but no fill has nothing to report as left, and
-            "0 oz left" reads as empty rather than as unanswered -- so it says
-            what it holds and stops there.
+        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground group-hover:text-foreground">
+          {vessel.capacity_ml > 0 ? `${units.volume(vessel.capacity_ml)} ${lead}` : lead}
+          {/* A vessel with a size but no fill has nothing to report as left,
+              and "0 oz left" reads as empty rather than as unanswered -- so it
+              says what it holds and stops there.
 
-            The millilitres and not the percentage: the bar beside the pump's
-            label is the percentage, and better at it than a number here. */}
-        {full !== null && <> · {units.volume(vessel.remaining_ml)} left</>}
-        {" · "}
-        {filledAgo(vessel.filled_at)}
-      </span>
-    </button>
+              The millilitres and not the percentage: the bar beside the pump's
+              label is the percentage, and better at it than a number here. */}
+          {full !== null && <> · {units.volume(vessel.remaining_ml)} left</>}
+          {" · "}
+          {filledAgo(vessel.filled_at)}
+        </span>
+      </button>
+
+      <div className="flex items-center gap-3">
+        <Thumb
+          item={
+            ingredients.find((b) => b.id === vessel.ingredient_id) ?? {
+              name: vessel.ingredient_name || "?",
+              image_light: "",
+              image_dark: "",
+            }
+          }
+          size={40}
+        />
+        {/* Wrapped rather than given the flex classes itself: a className on
+            it replaces the field styling instead of adding to it. */}
+        <div className="min-w-0 flex-1">
+          <IngredientSelect
+            list={ingredients}
+            value={vessel.ingredient_id}
+            onChange={onSetIngredient}
+            aria-label={`What the vessel on dispenser ${vessel.dispenser_id} holds`}
+          />
+        </div>
+      </div>
+
+      {/* The three ways a bottle gets restocked, and the reason there are
+          three. Full is the everyday one and asks nothing. Partial is for the
+          time there was only two litres of juice for a four-litre jug, and it
+          exists because both of the alternatives misreport: saying it is full
+          records two litres that are not there, and saying nothing leaves the
+          count near zero so the pump drops its ingredient off the menu with
+          two litres standing on the machine. New bottle is the one that went
+          on at a different price. */}
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="secondary" title="Filled to the top" onClick={onFill}>
+          Fill it up
+        </Button>
+        <Button size="sm" variant="ghost" title="Say how much went in" onClick={onPartial}>
+          Partial fill
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          title="A bottle at a different price went on"
+          onClick={onNewBottle}
+        >
+          New bottle
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -341,7 +411,12 @@ export default function DispensersPage() {
     }
   };
 
-  // ingredient_id -> the other dispensers holding the same thing.
+  // dispenser id -> the *other* dispensers holding the same thing.
+  //
+  // Keyed by the pump and not by what is in it. Keyed by the ingredient, two
+  // pumps of the same gin each wrote their answer to the one entry and the
+  // second overwrote the first -- so both cards read whichever was computed
+  // last, and one of them announced "Also in dispenser 2" on dispenser 2.
   const duplicates = new Map<number, number[]>();
   for (const d of dispensers) {
     if (!d.ingredient_id) continue;
@@ -349,7 +424,7 @@ export default function DispensersPage() {
       .filter((o) => o.id !== d.id && o.ingredient_id === d.ingredient_id)
       .map((o) => o.id)
       .sort((a, b) => a - b);
-    if (others.length > 0) duplicates.set(d.ingredient_id, others);
+    if (others.length > 0) duplicates.set(d.id, others);
   }
 
   if (loading) {
@@ -514,52 +589,89 @@ export default function DispensersPage() {
                   Check the pump's cable, then restart the machine from Settings.
                 </p>
               )}
-              {/* Shows what is actually loaded at a glance, which is the whole
-                  question this page answers when you are stocking the machine.
-                  One row per answer -- the bottle, then the jug it is in --
-                  with the picture and the icon in the same column, so the
-                  second row reads as a fact about the first. */}
-              <div className="space-y-1">
-                <div className="flex items-center gap-3">
-                  <Thumb
-                    item={
-                      ingredientList.find((b) => b.id === d.ingredient_id) ?? {
-                        name: d.ingredient_name || "?",
-                        image_light: "",
-                        image_dark: "",
+              {/* What is loaded, which is the whole question this page answers
+                  when you are stocking the machine -- asked in one of two
+                  places, and never in both.
+
+                  With a vessel on the pump it is asked of the vessel, in the
+                  block below: the jug is the thing full of orange juice, and a
+                  pump that could be told otherwise is how one came to be
+                  labelled water while it was still full of vodka.
+
+                  Without one, it is asked here, and this is the whole of
+                  stocking a machine that tags nothing and counts nothing. One
+                  dropdown, one click. What it writes underneath is a vessel
+                  all the same -- see `loadDispenser` -- but nothing on this
+                  card mentions it, because nobody has said anything about it
+                  yet. See `isDescribed`. */}
+              <div className="space-y-2">
+                {!(d.container && isDescribed(d.container)) && (
+                  <div className="flex items-center gap-3">
+                    <Thumb
+                      item={
+                        ingredientList.find((b) => b.id === d.ingredient_id) ?? {
+                          name: d.ingredient_name || "?",
+                          image_light: "",
+                          image_dark: "",
+                        }
                       }
-                    }
-                    size={48}
-                  />
-                  {/* Wrapped rather than given the flex classes itself: a
-                      className on it replaces the field styling instead of
-                      adding to it. */}
-                  <div className="min-w-0 flex-1">
-                    <IngredientSelect
-                      list={ingredientList}
-                      value={d.ingredient_id}
-                      onChange={(id) => assign(d.id, id)}
-                      aria-label={`Ingredient in dispenser ${d.id}`}
+                      size={48}
                     />
+                    {/* Wrapped rather than given the flex classes itself: a
+                        className on it replaces the field styling instead of
+                        adding to it. */}
+                    <div className="min-w-0 flex-1">
+                      <IngredientSelect
+                        list={ingredientList}
+                        value={d.ingredient_id}
+                        onChange={(id) => assign(d.id, id)}
+                        aria-label={`Ingredient in dispenser ${d.id}`}
+                      />
+                    </div>
                   </div>
-                </div>
-                {/* Only once somebody has said something about it. Every pump
-                    holding anything has a vessel under it now, including on
-                    the bar that stocked by picking an ingredient and wants
-                    none of this -- and a row drawn for one of those is a bare
-                    "never filled" on all fifteen cards. See `isDescribed`. */}
+                )}
                 {d.container && isDescribed(d.container) && (
-                  <VesselRow vessel={d.container} onOpen={() => setDetails(d.id)} />
+                  <VesselBlock
+                    vessel={d.container}
+                    ingredients={ingredientList}
+                    onOpen={() => setDetails(d.id)}
+                    // Said of the vessel, and the pump follows. Through the
+                    // container rather than the pump because the pump will
+                    // refuse to be told anything about a tagged jug -- which
+                    // is the rule this whole arrangement rests on.
+                    onSetIngredient={(id) =>
+                      handleAction("What it holds", () =>
+                        saveContainer(d.container!.id, { ingredient_id: id })
+                      )
+                    }
+                    onFill={() =>
+                      handleAction(`${d.ingredient_name || "That vessel"} is full`, async () => {
+                        // No body: an empty fill means to the top, which is
+                        // the only thing this button has ever meant.
+                        const filled = await refillContainer(d.container!.id);
+                        // Out of the answer rather than out of a second
+                        // request. The row that comes back *is* the new one,
+                        // so the card is right before any refetch lands and
+                        // right even if one never does.
+                        setDispensers((prev) =>
+                          prev.map((row) => (row.id === d.id ? { ...row, container: filled } : row))
+                        );
+                        load();
+                      })
+                    }
+                    onPartial={() => setPartial(d.id)}
+                    onNewBottle={() => setPricing(d.id)}
+                  />
                 )}
                 {/* Not a fault, but worth saying: a drink pours the amount it
                     asked for from one of them, not that amount from each.
                     Indented to the text column above rather than the card, so
                     it reads as another line about this pump. */}
-                {duplicates.has(d.ingredient_id) && (
-                  <p className="pl-15 text-xs text-muted-foreground">
-                    Also in dispenser {duplicates.get(d.ingredient_id)!.join(" and ")}. Drinks pour
-                    from whichever is emptier, so one runs dry and can be swapped while the other
-                    keeps going.
+                {duplicates.has(d.id) && (
+                  <p className="text-xs text-muted-foreground">
+                    Also in dispenser {duplicates.get(d.id)!.join(" and ")}. Drinks pour from
+                    whichever is emptier, so one runs dry and can be swapped while the other keeps
+                    going.
                   </p>
                 )}
               </div>
@@ -595,72 +707,31 @@ export default function DispensersPage() {
                 >
                   Test
                 </Button>
-                {/* One button, two meanings, and only one of them asks a
-                    question.
+                {/* Pricing a bottle where there is no vessel to fill. With one
+                    on the pump this lives in the block above, beside the other
+                    two ways a bottle gets restocked; without one there is no
+                    level to count and no block to put it in, so the press
+                    means the other thing worth recording at this machine --
+                    what a bottle of this costs.
 
-                    A pump carrying a tagged vessel is filled on the press: to
-                    the top, with what the pump holds, at that ingredient's
-                    rate. There is nothing to ask -- a vessel is filled because
-                    somebody has just filled it, what goes in is what the pump
-                    holds, and what it cost is the catalogue's business. There
-                    was a dialog here asking all three and it was three
-                    decisions in front of a bar with both hands full.
-
-                    A pump with no vessel on it has no level to count, so the
-                    press means the other thing worth recording at this
-                    machine: what a bottle of this costs. That is the
-                    catalogue, so it opens the catalogue editor rather than
-                    making somebody find it two pages away. */}
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={!d.ingredient_id}
-                  title={
-                    d.ingredient_id
-                      ? d.container && isDescribed(d.container)
-                        ? `Fill it to the top with ${d.ingredient_name}`
-                        : "Record what this bottle cost, for drinks poured from here on"
-                      : "Nothing loaded in this dispenser"
-                  }
-                  onClick={() =>
-                    d.container && isDescribed(d.container)
-                      ? handleAction(`${d.ingredient_name || "That vessel"} is full`, async () => {
-                          // No body: an empty fill means to the top, which is
-                          // the only thing this button has ever meant.
-                          const filled = await refillContainer(d.container!.id);
-                          // Out of the answer rather than out of a second
-                          // request. The row that comes back *is* the new one,
-                          // so the card is right before any refetch lands and
-                          // right even if one never does.
-                          setDispensers((prev) =>
-                            prev.map((row) =>
-                              row.id === d.id ? { ...row, container: filled } : row
-                            )
-                          );
-                          load();
-                        })
-                      : setPricing(d.id)
-                  }
-                >
-                  {d.container && isDescribed(d.container) ? "Fill it up" : "New bottle"}
-                </Button>
-                {/* Beside it rather than inside it. The full one is the
-                    everyday act and asks nothing; this is for the time there
-                    was only two litres of juice for a four-litre jug, and it
-                    exists because both of the alternatives misreport. Saying
-                    it is full records two litres that are not there and the
-                    low warning comes two litres late. Saying nothing leaves
-                    the count where it was -- near zero, after the jug ran dry
-                    -- and a pump reading empty drops its ingredient off the
-                    menu with two litres of it standing on the machine. */}
-                {d.container && isDescribed(d.container) && (
+                    That is the catalogue, so it opens the catalogue editor
+                    rather than making somebody find it two pages away. It is
+                    also the upgrade path: it sets a size and fills, which is
+                    exactly what turns the invisible vessel underneath into one
+                    the card will draw. */}
+                {!(d.container && isDescribed(d.container)) && (
                   <Button
                     size="sm"
-                    variant="ghost"
-                    title={`Say how much went into the vessel on pump ${d.id}`}
-                    onClick={() => setPartial(d.id)}
+                    variant="secondary"
+                    disabled={!d.ingredient_id}
+                    title={
+                      d.ingredient_id
+                        ? "Record what this bottle cost, for drinks poured from here on"
+                        : "Nothing loaded in this dispenser"
+                    }
+                    onClick={() => setPricing(d.id)}
                   >
-                    Partial fill
+                    New bottle
                   </Button>
                 )}
                 {/* Pours one standard measure of whatever is loaded here. The

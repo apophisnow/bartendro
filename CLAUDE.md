@@ -29,6 +29,33 @@ number of type errors.
 **Use `npx tsc -b`** (or `npm run build`, which runs `tsc -b` first). This is
 also what `.github/workflows/ci.yml` says, in the comment above its build step.
 
+## Look at the screen before saying a screen is right
+
+A layout is the one thing here that cannot be checked by reading the code that
+produces it. Every mistake worth catching on these pages type-checks, builds,
+lints and passes the tests: a control on the wrong card, a row drawn for a
+vessel nobody has described, a button offering to fill a bottle with no size.
+
+```sh
+cp ui/bartendro.db /tmp/shot.db
+BARTENDRO_DATABASE_URI=sqlite:////tmp/shot.db ./scripts/dev.sh &
+uv run scripts/shoot.py --make-admin --db /tmp/shot.db /admin/dispensers
+```
+
+`shoot.py` logs in, waits for the page to finish fetching, and writes a PNG;
+`--text` prints what it says, `--full` takes the whole scrolling page. It
+drives **the Chrome already on the machine** (`channel="chrome"`), so there is
+no `playwright install` and no browser download -- `uv sync` is the whole
+setup.
+
+A copy of the database, never `ui/bartendro.db`: `--make-admin` resets a
+password to get past the login, and `shoot.py` refuses to do that to the real
+one. Point `dev.sh` at the same copy or you photograph the wrong machine.
+
+Doing this is what found "Also in dispenser 2" printed on dispenser 2 -- a
+lookup keyed by ingredient where two pumps of the same thing overwrote each
+other's answer. It had been on the page for as long as the warning had.
+
 ## The API contract is generated, in one direction
 
 `ui/bartendro/schema.py` → `openapi.json` → `frontend/src/schema.d.ts`. Nothing
