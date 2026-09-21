@@ -8,16 +8,27 @@ import { afterRefusal, type WaterMode } from "@/lib/bac";
 import { glassOf, pourOf, readInstead } from "@/lib/cutoff";
 import type { BacEstimate } from "@/types";
 
+/**
+ * What was poured in place of the drink that was refused.
+ *
+ * Two facts and not one. Whether anything poured decides whether the guest is
+ * told anything at all; the name is only for saying which, and a bar's water
+ * is quite likely in no recipe, which is the only place a guest's screen can
+ * learn an ingredient's name. Reading "no name" as "nothing poured" sent
+ * somebody the notice over a glass that had just been filled.
+ */
+export interface Instead {
+  poured: boolean;
+  /** "" when nothing on the menu names it, which is not the same as nothing. */
+  name: string;
+}
+
+const NOTHING: Instead = { poured: false, name: "" };
+
 /** What a screen should show, once a refused pour has been looked into. */
 export interface CutOff {
   estimate: BacEstimate;
-  /**
-   * What was poured in its place, by name, or "" when nothing was.
-   *
-   * Named because the bar chooses it: a card promising water over a glass of
-   * ginger ale describes something that did not happen.
-   */
-  instead: string;
+  instead: Instead;
 }
 
 /**
@@ -58,31 +69,45 @@ export function useCutOff() {
    * A bottle fills the glass in front of them; a recipe is made at its own
    * size, like any other drink.
    */
-  const pourInstead = useCallback(async (): Promise<string> => {
+  const pourInstead = useCallback(async (): Promise<Instead> => {
     const choice = readInstead(chosen);
-    if (!choice) return "";
+    if (!choice) return { poured: false, name: "" };
     try {
       const drinks = await fetchDrinks();
 
       if (choice.kind === "drink") {
         const drink = drinks.find((d) => d.id === choice.id);
         const pours = drink ? pourOf(drink) : [];
-        if (!drink || pours.length === 0) return "";
+        if (!drink || pours.length === 0) return { poured: false, name: "" };
         await pourDrink(drink.id, pours);
-        return drink.name;
+        return { poured: true, name: drink.name };
       }
 
-      // The menu is where a name for a bottle can be had without an
-      // administrator's endpoint, and a screen a guest is standing at is not
-      // logged into one.
+      // A glass of it, and as a batch.
+      //
+      // Not because it is one, but because the exemption is the right one: the
+      // per-ingredient ceiling is a sanity check on a recipe, so a mistyped
+      // one cannot empty a bottle, and a glass of water is not a recipe. The
+      // machine chose this volume itself, from the glass, and 120 ml of a
+      // 237 ml tumbler is not the glass of water anybody meant. The size is
+      // already held to `glass_capacity_ml`, which is the server's own
+      // ceiling with the headroom already taken off.
+      await pourDrink(0, [{ ingredient_id: choice.id, ml: glassOf(capacity, drinkSize) }], {
+        batch: true,
+      });
+
+      // Named off the menu if any recipe happens to use it, which is the only
+      // place a guest's screen can learn an ingredient's name -- the list of
+      // them is staff-only. Whether it poured is not this question: a bar's
+      // water is quite likely in no recipe at all, and reading "no name" as
+      // "nothing happened" would send somebody the notice over a glass that
+      // had just been filled.
       const named = drinks
         .flatMap((d) => d.ingredients)
         .find((line) => line.ingredient_id === choice.id);
-      // Drink 0 is a pour with no recipe behind it.
-      await pourDrink(0, [{ ingredient_id: choice.id, ml: glassOf(capacity, drinkSize) }]);
-      return named?.name ?? "";
+      return { poured: true, name: named?.name ?? "" };
     } catch {
-      return "";
+      return { poured: false, name: "" };
     }
   }, [chosen, capacity, drinkSize]);
 
@@ -99,13 +124,13 @@ export function useCutOff() {
     // Attempted before deciding what to say, because whether it worked is part
     // of the decision: asked for quietly, with nothing named or nothing
     // loaded, the answer has to be the notice after all.
-    const instead = mode === "no" ? "" : await pourInstead();
+    const instead = mode === "no" ? NOTHING : await pourInstead();
 
-    if (afterRefusal(estimate.bac, cutoff, mode, Boolean(instead)) === "quiet") {
+    if (afterRefusal(estimate.bac, cutoff, mode, instead.poured) === "quiet") {
       // What poured, and no claim about what was asked for. A machine that
       // says "Cosmopolitan poured" over a glass of water is lying to somebody
       // in no state to check.
-      toast.success(`${instead} poured`);
+      toast.success(instead.name ? `${instead.name} poured` : "Poured");
       return "handled";
     }
 

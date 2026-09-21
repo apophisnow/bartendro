@@ -25,8 +25,8 @@ export default function CutOffModal({
 }: {
   estimate: BacEstimate;
   cutoff: number;
-  /** What was poured in its place, by name, or "" when nothing was. */
-  instead?: string;
+  /** What was poured in its place, if anything was. */
+  instead?: { poured: boolean; name: string };
   onClose: () => void;
 }) {
   const wait = hoursUntilUnder(estimate, cutoff);
@@ -45,7 +45,14 @@ export default function CutOffModal({
                 left when nothing was: the sentence this card has always
                 carried. */}
             <p className="text-lg text-muted-foreground">
-              {instead ? `Here is a ${instead}.` : "May I suggest a glass of water?"}
+              {!instead?.poured
+                ? "May I suggest a glass of water?"
+                : instead.name
+                  ? `Here is a ${instead.name}.`
+                  : // Poured, but nothing on the menu names it -- a bar's water
+                    // is often in no recipe. Saying so vaguely beats naming it
+                    // wrongly or claiming nothing happened.
+                    "Something soft is in your glass."}
             </p>
           </div>
 
