@@ -32,7 +32,7 @@ import {
   dispenserTest,
   pourShot,
 } from "@/api";
-import { ChevronDown, Cylinder, GripVertical, Lightbulb } from "lucide-react";
+import { BottleWine, ChevronDown, GripVertical, Lightbulb } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Button } from "@/components/ui/button";
@@ -280,7 +280,11 @@ function VesselBlock({
           className="group flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md text-left"
           aria-label={`Details of the ${lead} on dispenser ${vessel.dispenser_id}`}
         >
-          <Cylinder className="h-4 w-4 shrink-0 text-foreground/70" aria-hidden />
+          {/* A bottle rather than a cylinder. Both are true of a vessel on a
+              pump and only one of them is what somebody would draw: a cylinder
+              is the shape of a jug seen by a geometer, and every other word on
+              this page says "bottle". */}
+          <BottleWine className="h-4 w-4 shrink-0 text-foreground/70" aria-hidden />
           {/* The vessel's own name carries the block, at the weight of a
               heading rather than of a footnote. It was one grey line of the
               same size as everything under it -- which said the jug was an
@@ -1300,7 +1304,10 @@ export default function DispensersPage() {
                           id={`vessel-${vessel.id}`}
                           label={`Move ${vessel.ingredient_name || "this bottle"} to a pump`}
                         />
-                        <Cylinder className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                        <BottleWine
+                          className="h-4 w-4 shrink-0 text-muted-foreground"
+                          aria-hidden
+                        />
                         <span className="min-w-0 flex-1 truncate">
                           {vessel.ingredient_name || "Something"}
                           <span className="block truncate text-xs text-muted-foreground">
