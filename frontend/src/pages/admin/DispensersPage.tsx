@@ -79,7 +79,7 @@ const LEVEL_OK = 1;
  * short bar puts every answer within a few pixels of every other -- but it
  * took *all* of the slack, which on a wide screen came out as 900px of bar
  * for a figure that needs a tenth of it, and which is most of why the page
- * had to be that wide at all. At 8rem a percent is a pixel and a half, which
+ * had to be that wide at all. At 6rem a percent is near enough a pixel, which
  * tells a fifth from a quarter at a glance, and the slack goes to the name of
  * the bottle instead.
  *
@@ -1065,6 +1065,17 @@ export default function DispensersPage() {
                               ? "No pump"
                               : (STATUS_LABELS[d.level_state] ?? "Unknown")}
                           </span>
+                          {/* The slack, taken before the bottle rather than
+                              after it, which is the whole of what right-
+                              justifies the badge.
+
+                              A badge is sized to what is in it, so following
+                              the status word left it starting at a different
+                              x on every row -- fifteen pills down the page,
+                              none of them lined up with the next. Against the
+                              chevron they share an edge, and the eye has one
+                              column to run down rather than a ragged one. */}
+                          <span className="min-w-0 flex-1" aria-hidden />
                           {/* The bottle, drawn as one thing.
 
                               The glyph and the grip used to sit in a gutter to
@@ -1080,48 +1091,46 @@ export default function DispensersPage() {
                               has told the machine nothing still reads as plain
                               grey text, which is what it always was. */}
                           {d.vessel && isDescribed(d.vessel) ? (
-                            <>
-                              <span className="flex min-w-0 items-center gap-1.5 rounded-md border bg-muted/40 py-0.5 pl-1 pr-2">
-                                {/* A drag is far too easy to do by accident to
+                            <span className="flex min-w-0 items-center gap-1.5 rounded-md border bg-muted/40 py-0.5 pl-1 pr-2">
+                              {/* A drag is far too easy to do by accident to
                                     mean "throw this away", which is what
                                     dragging an untagged bottle off a pump
                                     would do -- its identity is the pump. */}
-                                {d.vessel.nfc_uid ? (
-                                  <DragHandle
-                                    id={`vessel-${d.vessel.id}`}
-                                    label={`Move ${d.ingredient_name || "this bottle"} off dispenser ${d.id}`}
-                                  />
-                                ) : (
-                                  <span className="w-1 shrink-0" aria-hidden />
-                                )}
-                                <BottleWine
-                                  className="h-3.5 w-3.5 shrink-0 text-foreground/70"
-                                  aria-hidden
+                              {d.vessel.nfc_uid ? (
+                                <DragHandle
+                                  id={`vessel-${d.vessel.id}`}
+                                  label={`Move ${d.ingredient_name || "this bottle"} off dispenser ${d.id}`}
                                 />
-                                <span className="truncate text-sm">
-                                  {d.ingredient_name || "nothing loaded"}
-                                </span>
-                                {/* Inside the badge, because how full it is is
+                              ) : (
+                                <span className="w-1 shrink-0" aria-hidden />
+                              )}
+                              <BottleWine
+                                className="h-3.5 w-3.5 shrink-0 text-foreground/70"
+                                aria-hidden
+                              />
+                              <span className="truncate text-sm">
+                                {d.ingredient_name || "nothing loaded"}
+                              </span>
+                              {/* Inside the badge, because how full it is is
                                     a fact about this bottle and not about the
                                     pump it happens to be standing on. */}
-                                <Level d={d} />
-                              </span>
-                              {/* The badge is sized to what is in it, so
-                                  something else has to take the slack or it
-                                  drifts out to the chevron. */}
-                              <span className="min-w-0 flex-1" aria-hidden />
-                            </>
+                              <Level d={d} />
+                            </span>
                           ) : (
                             /* The ∞ follows the name for the same reason the
                                bar sits in the badge: there is no badge here to
-                               put it in, but it is still about the bottle. The
-                               wrapper takes the slack, so the two stay
-                               together and the name is the thing that
-                               truncates -- it is the longest thing on the line
-                               and the one worth reading, so it gets the room
-                               and gives it up before the pump's own number
-                               does. */
-                            <span className="flex min-w-0 flex-1 items-center gap-2">
+                               put it in, but it is still about the bottle.
+
+                               Right-justified along with the badges, though it
+                               is only grey text. A machine with some bottles
+                               described and some not is the ordinary case, and
+                               half a column lined up is worse than none --
+                               what is in a pump should be in one place
+                               whatever the pump has been told. The name
+                               truncates here rather than the pump's own
+                               number, being the longest thing on the line and
+                               the one worth reading. */
+                            <span className="flex min-w-0 items-center gap-2">
                               <span className="truncate text-sm text-muted-foreground">
                                 {d.ingredient_name || "nothing loaded"}
                               </span>
