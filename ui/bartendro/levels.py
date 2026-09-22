@@ -105,7 +105,7 @@ def state_of(dispenser):
     Worked out from the count rather than read back off the column, where the
     count is what decides. The column is a copy kept fresh by `drew` for the
     screens that show it, and a copy has a moment where it is wrong: a vessel
-    whose size was corrected on the Bottles page, or one restored from a
+    whose size was corrected on the dispensers page, or one restored from a
     backup, would otherwise go on claiming to be full until the next pour
     happened to refresh it. There is nothing to be gained by asking the older
     of two numbers.
@@ -200,7 +200,7 @@ def announce(dispenser, was):
         "Pump %d is %s.\n\n"
         "This is counted rather than measured: the machine knows how much the "
         "bottle held and how much it has poured since it was last refilled. "
-        "Tell it about a refill on the Bottles tab and the count starts "
+        "Tell it about a refill on the Dispensers tab and the count starts "
         "again.\n" % (dispenser.id or 0, said))
 
 

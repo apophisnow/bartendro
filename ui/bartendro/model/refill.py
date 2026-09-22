@@ -15,7 +15,7 @@ class Refill(db.Model):
     liquid in it, which is the number the pour arithmetic counts down from.
 
     It lived in `container.py` and pointed at a `container`. That table folded
-    into `glass` -- see migration 0029 -- so this points at a vessel now, and
+    into `glass` -- see model/glass.py -- so this points at a vessel now, and
     the same row records a bottle put on a pump and three cartons decanted into
     a jug.
     """

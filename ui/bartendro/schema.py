@@ -890,16 +890,22 @@ class Glass(BaseModel):
 # --- Containers --------------------------------------------------------------
 
 class Container(BaseModel):
-    """A vessel standing on a pump, and what is in it.
+    """A vessel that holds an ingredient, and what is in it.
 
     The physical thing rather than what is in it: a jug, a spirit bottle, the
     carton somebody decanted the juice into. What it holds can change; the
     vessel is the same vessel.
 
     A projection of a `glass` row rather than a table of its own -- see
-    model/glass.py and migration 0029. "Container" is the role, not the type:
-    the same mason jar is a glass when somebody drinks out of it. What makes it
-    one of these is a dispenser pointing at it.
+    model/glass.py. "Container" is the role, not the type: the same mason jar
+    is a glass when somebody drinks out of it.
+
+    **Not "one standing on a pump"**, which is what this said and is no longer
+    what it means. A jug lifted off pump 3 keeps its two litres of orange juice
+    and is still one of these -- `?scope=shelf` is how it is asked for, and the
+    dispensers page is where it is shown. Holding something is the test;
+    `dispenser_id` below says whether it is on a pump, and 0 is an answer
+    rather than a contradiction.
     """
 
     id: int
@@ -1035,7 +1041,7 @@ class ContainerScan(BaseModel):
 #:
 #: Two, not three. A tag on a jug is a tag on a vessel, and whether that vessel
 #: is standing on a pump is a question for the dispensers rather than for the
-#: tag -- see migration 0029.
+#: tag -- see model/glass.py.
 TagKind = Literal["glass", "band"]
 
 #: What a *guest* may turn an unknown tag into, which is not the same list. A

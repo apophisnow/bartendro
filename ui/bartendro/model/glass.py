@@ -29,8 +29,13 @@ class Glass(db.Model):
 
     There was a second table, `container`, for the ones on pumps. It carried
     its own tag, its own label, its own capacity, and would have needed its own
-    shapes -- a copy of `glass_type` -- and its own crate-tapping flow. See
-    migration 0029.
+    shapes -- a copy of `glass_type` -- and its own crate-tapping flow.
+
+    It folded into this one before the migrations were squashed, so there is no
+    separate migration to read about it in: `0001` takes the 2013 schema
+    straight to this one, and the thirty-odd steps in between are gone. This
+    docstring is the record. Everywhere else that wants the argument points
+    here rather than at a revision number nothing can resolve.
 
     **What a vessel is, is derived from what points at it.** A dispenser
     pointing at it means it is on a pump; `user_id` means somebody is holding

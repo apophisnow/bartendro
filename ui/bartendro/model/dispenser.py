@@ -16,9 +16,9 @@ class Dispenser(db.Model):
     # exactly as it always did.
     #
     # A `glass` row, because a tagged vessel is a tagged vessel whether
-    # somebody drinks out of it or a tube goes into it -- see model/glass.py
-    # and migration 0029. This pointer is also what *makes* it a pump vessel:
-    # the role is derived from here rather than stored on the vessel.
+    # somebody drinks out of it or a tube goes into it -- see model/glass.py.
+    # This pointer is also what *makes* it a pump vessel: the role is derived
+    # from here rather than stored on the vessel.
     #
     # `ingredient_id` above stays the source of truth for what pours from here.
     # The mixer, availability and composition all read it, none of them needs

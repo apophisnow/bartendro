@@ -844,6 +844,10 @@ export interface paths {
          * @description Scanning it out as gone is usually what is wanted: a glass marked gone stays out of circulation and keeps its history, where a deleted one is gone from the record as well. This is for a tag entered by mistake.
          *
          *     Its pours are kept and stop naming a glass, the pump it stood on is left empty, and its tag goes with it.
+         *
+         *     **Refused for a vessel that has ever been filled.** `refill.glass_id` is `nullable=False`, so there is nowhere for those rows to point once this one is gone -- and they are the record that liquid went into it, priced, which is not a thing to throw away to tidy up a list.
+         *
+         *     It did not corrupt anything before, which is worth saying because the three other pointers here are cleared by hand precisely because the engine will not do it. This one is caught: the `refills` backref nulls the child's foreign key on the way out, SQLite refuses a NOT NULL, and the request ends as an IntegrityError and a 500. So the choice is between a stack trace and a sentence. Marking it out of use is the answer, and it is the answer this endpoint already recommends in its own first line.
          */
         delete: operations["delete__ws_glasses_{glass_id}"];
         options?: never;
@@ -2150,16 +2154,22 @@ export interface components {
         ComponentDrafts: components["schemas"]["ComponentDraft"][];
         /**
          * Container
-         * @description A vessel standing on a pump, and what is in it.
+         * @description A vessel that holds an ingredient, and what is in it.
          *
          *     The physical thing rather than what is in it: a jug, a spirit bottle, the
          *     carton somebody decanted the juice into. What it holds can change; the
          *     vessel is the same vessel.
          *
          *     A projection of a `glass` row rather than a table of its own -- see
-         *     model/glass.py and migration 0029. "Container" is the role, not the type:
-         *     the same mason jar is a glass when somebody drinks out of it. What makes it
-         *     one of these is a dispenser pointing at it.
+         *     model/glass.py. "Container" is the role, not the type: the same mason jar
+         *     is a glass when somebody drinks out of it.
+         *
+         *     **Not "one standing on a pump"**, which is what this said and is no longer
+         *     what it means. A jug lifted off pump 3 keeps its two litres of orange juice
+         *     and is still one of these -- `?scope=shelf` is how it is asked for, and the
+         *     dispensers page is where it is shown. Holding something is the test;
+         *     `dispenser_id` below says whether it is on a pump, and 0 is an answer
+         *     rather than a contradiction.
          */
         Container: {
             /**

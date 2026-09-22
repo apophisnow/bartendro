@@ -248,7 +248,8 @@ def _record_pour(drink, recipe, size_ml, served_by=None, when=None):
     # be durable on its own, where the count is a running estimate that a
     # refill resets. If the process died between the two, a bottle would read
     # very slightly full -- which is the same thing that happens every time
-    # somebody purges a line, and is what the Bottles page is for.
+    # somebody purges a line, and is what a refill on the dispensers page is
+    # for.
     levels.drew({served_by[i]: ml for i, ml in recipe.items() if i in served_by})
     return pour
 

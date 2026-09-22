@@ -10,7 +10,7 @@ class Option(db.Model):
 
     __tablename__ = 'option'
     id = Column(Integer, primary_key=True)
-    #: Unique, which it was not for a long time -- see migration 0027. The two
+    #: Unique, which it was not for a long time. The two
     #: halves of the machine disagreed about which copy of a duplicated key was
     #: real: `load_options` walks every row and the last one wins, while a save
     #: reaches for the first. A setting with two rows could not be changed, and

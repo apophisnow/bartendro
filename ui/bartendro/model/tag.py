@@ -19,7 +19,7 @@ class Tag(db.Model):
     be in one place to mean anything.
 
     There was a third target, `container_id`, for a tag on a bottle. Vessels on
-    pumps are `glass` rows now -- see migration 0029 -- so a tag on a jug is a
+    pumps are `glass` rows now -- see model/glass.py -- so a tag on a jug is a
     tag on a vessel, and this goes back to the two it started with.
 
     Retired rather than deleted, like everything else a pour might point at: a
@@ -39,7 +39,11 @@ class Tag(db.Model):
         # One live tag per number. Retired rows keep theirs and stop competing
         # for it, which is what lets a sticker be entered again after the band
         # it was on was cut off -- and what stops `tag_for` believing a number
-        # is free while the database says it is taken. See migration 0021.
+        # is free while the database says it is taken.
+        #
+        # Partial, and reflection cannot see the WHERE clause -- so any batch
+        # rebuild of this table has to describe the index by hand or quietly
+        # drop it, along with the check above. `0001` creates both.
         Index('tag_uid_live_undx', 'uid', unique=True,
               sqlite_where=text('retired = 0')),
     )
