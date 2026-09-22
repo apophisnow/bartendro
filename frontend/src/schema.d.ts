@@ -416,9 +416,9 @@ export interface paths {
          * Take whatever is on this pump off it.
          * @description The act that did not exist. Retiring was the only way to get a vessel off a pump, and it means *thrown away* -- service gone, count zeroed, tag freed -- so a jug coming off half full for an hour had nowhere to be. What actually happens behind a bar is that it goes on the shelf and comes back.
          *
-         *     A tagged vessel keeps everything: what it holds, what is left, what the fill cost. That is already how the model works -- see model/vessel.py, "a jug taken off pump 3 still has two litres of orange juice in it" -- and all that was missing was somewhere to say it.
+         *     Every vessel keeps everything: what it holds, what is left, what the fill cost. That is already how the model works -- see model/vessel.py, "a jug taken off pump 3 still has two litres of orange juice in it" -- and all that was missing was somewhere to say it.
          *
-         *     An untagged one is retired instead, because there is nothing to bring back. Its identity was the pump, and off the pump it is an anonymous row nobody can point at. Retired rather than deleted: the fills it took are real and `Refill.vessel_id` is not nullable.
+         *     **Including the untagged ones, which this used to retire.** The reasoning was that an untagged bottle's identity is the pump it stands on, so off the pump it is a row nobody can point at -- true, and still not a reason for the machine to throw it away on its own. One button meaning *take this off* and *destroy this* is one button too few. It goes on the shelf like everything else, where it can be put back or, when the bin exists, thrown away by somebody who meant to.
          */
         post: operations["post__ws_dispenser_{disp}_unload"];
         delete?: never;

@@ -328,21 +328,21 @@ def _stand_on(container, dispenser):
     if moved_off:
         db.session.flush()
 
-    # And whatever anonymous thing was standing here goes, rather than being
-    # left as a row nothing points at. Its identity was this pump and the pump
-    # is being given to something else, so off it there is nothing to come
-    # back for -- which is the deal a bar makes by not tagging a bottle.
+    # Whatever was standing here goes to the shelf, tagged or not. It used to
+    # be retired if it had no tag, on the argument that an untagged bottle's
+    # identity is the pump and off the pump there is nothing to come back for.
     #
-    # Here rather than in the one caller that used to do it. Dragging a jug
-    # onto a stocked pump retired the bottle it displaced and tapping the same
-    # jug onto the same pump did not, so the untagged one turned up on the
-    # shelf holding a phantom two litres of whatever it had been.
-    displaced = (db.session.get(Vessel, dispenser.vessel_id)
-                 if dispenser.vessel_id else None)
-    if displaced is not None and displaced.id != container.id and displaced.tag is None:
-        displaced.service = GONE
-        displaced.remaining_ml = 0
-
+    # That argument is true and it was still the wrong thing to do, because it
+    # made this the one act on the machine that destroys something without
+    # asking. A bar that has never tagged anything cannot tell a bottle it
+    # meant to swap from one it dropped on the wrong pump, and the second is a
+    # drag anybody can do by accident. **Nothing here deletes a bottle.**
+    # Deleting one is its own act, done on purpose, to a bottle somebody can
+    # see -- which is what the bin is for.
+    #
+    # What it costs is rows: a shelf that fills up with anonymous bottles
+    # holding a splash of whatever they held. That is a thing somebody can
+    # look at and throw away, which the retired ones never were.
     loaded_with(dispenser, container)
 
 
@@ -653,15 +653,18 @@ def ws_dispenser_unload(disp):
     -- so a jug coming off half full for an hour had nowhere to be. What
     actually happens behind a bar is that it goes on the shelf and comes back.
 
-    A tagged vessel keeps everything: what it holds, what is left, what the
-    fill cost. That is already how the model works -- see model/vessel.py, "a
-    jug taken off pump 3 still has two litres of orange juice in it" -- and all
+    Every vessel keeps everything: what it holds, what is left, what the fill
+    cost. That is already how the model works -- see model/vessel.py, "a jug
+    taken off pump 3 still has two litres of orange juice in it" -- and all
     that was missing was somewhere to say it.
 
-    An untagged one is retired instead, because there is nothing to bring back.
-    Its identity was the pump, and off the pump it is an anonymous row nobody
-    can point at. Retired rather than deleted: the fills it took are real and
-    `Refill.vessel_id` is not nullable.
+    **Including the untagged ones, which this used to retire.** The reasoning
+    was that an untagged bottle's identity is the pump it stands on, so off the
+    pump it is a row nobody can point at -- true, and still not a reason for
+    the machine to throw it away on its own. One button meaning *take this off*
+    and *destroy this* is one button too few. It goes on the shelf like
+    everything else, where it can be put back or, when the bin exists, thrown
+    away by somebody who meant to.
     """
     dispenser = db.session.get(Dispenser, disp)
     if dispenser is None:
@@ -672,9 +675,6 @@ def ws_dispenser_unload(disp):
     if standing is None:
         raise BadRequest("Nothing is on pump %d" % disp)
 
-    if standing.tag is None:
-        standing.service = GONE
-        standing.remaining_ml = 0
     loaded_with(dispenser, None)
     db.session.commit()
 

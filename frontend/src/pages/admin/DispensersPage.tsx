@@ -115,11 +115,13 @@ function LevelBar({ vessel, state }: { vessel: Vessel; state: number }) {
  * A pump whose bottle nobody has measured, and the one place this software
  * introduces itself.
  *
- * Everything else about a bottle hides until somebody describes one -- no bar,
- * no millilitres, no fill buttons, no shelf -- which is what keeps a machine
- * upgraded from the 2013 software looking exactly like the 2013 software. That
- * rule is right and it has one hole in it: a bar that never sees any of this
- * has no way to find out it exists. Reading the release notes is not a plan.
+ * Everything a bottle would have to be measured to say hides until somebody
+ * measures one -- no bar, no millilitres, no fill buttons. What does not hide
+ * any more is the bottle itself: it is drawn on every loaded pump, because a
+ * row naming an ingredient with no bottle near it is the old model drawn over
+ * the new one. That rule is still right about the figures and it has one hole
+ * in it: a bar that never sees any of this has no way to find out it exists.
+ * Reading the release notes is not a plan.
  *
  * So one glyph, on the row they are already reading, where the level bar would
  * be if there were a level to draw. It is deliberately not a button: it sits
@@ -481,12 +483,12 @@ export default function DispensersPage() {
   const tagsOnBottles = Boolean(display.nfc_enabled && display.nfc_glasses);
   //: Whether this bar offers Forward, Reverse and Stop on each pump.
   const handRun = Boolean(display.manual_pump_control);
-  //: Whether there is a shelf to draw. A machine that tags nothing has no
-  //: bottle that survives coming off a pump, so there is nothing a shelf
-  //: could hold -- but one that has something on it keeps it in view even if
-  //: the switch is turned off afterwards, rather than hiding two litres of
-  //: juice somebody has to go and find.
-  const shelfShown = tagsOnBottles || putDown.length > 0;
+  //: Always, now. It used to appear only where the bar tagged its bottles,
+  //: because an untagged one did not survive coming off a pump -- there was
+  //: nothing a shelf could hold. Every bottle survives now, so every bottle
+  //: needs somewhere to be put down, and a drop target that is not drawn is a
+  //: drag with nowhere to go.
+  const shelfShown = true;
 
   const load = useCallback(() => {
     Promise.all([fetchDispensers(), fetchIngredients()])
@@ -594,11 +596,15 @@ export default function DispensersPage() {
     // one thing left to the read-back: it is the machine's answer, worked out
     // from whether this bar has sensors, which this page is not told.
     setDispensers((prev) => moved(prev, from?.id ?? null, pumpId || null, vessel));
-    setPutDown((prev) =>
-      pumpId
-        ? prev.filter((v) => v.id !== vesselId)
-        : [...prev.filter((v) => v.id !== vesselId), { ...vessel, dispenser_id: 0 }]
-    );
+    setPutDown((prev) => {
+      const rest = prev.filter((v) => v.id !== vesselId);
+      // Dropped on the shelf: it lands there. Dropped on a pump: so does
+      // whatever was standing on that pump, because the server no longer
+      // destroys it -- and a bottle that quietly leaves one list without
+      // joining another is a bottle somebody has to reload the page to find.
+      if (!pumpId) return [...rest, { ...vessel, dispenser_id: 0 }];
+      return inTheWay ? [...rest, { ...inTheWay, dispenser_id: 0 }] : rest;
+    });
 
     setInFlight((n) => n + 1);
     try {
@@ -1065,23 +1071,36 @@ export default function DispensersPage() {
                               vodka, so the three of them are one unit: pick it
                               up here, and what you are picking up says so.
 
-                              Only where somebody has described one. A bar that
-                              has told the machine nothing still reads as plain
-                              grey text, which is what it always was. */}
-                          {d.vessel && isDescribed(d.vessel) ? (
+                              Wherever there is one, which is every loaded pump.
+                              It used to wait for somebody to describe the
+                              bottle -- a tag, a size, a shape -- on the rule
+                              that a bar which has said nothing should see
+                              nothing new. What that produced was a row naming
+                              an ingredient with no bottle anywhere near it,
+                              which is the old model drawn over the new one:
+                              the pump does not hold the vodka, the bottle
+                              does, and there is always a bottle.
+
+                              Nothing else comes with it. No figures, no level,
+                              no fill buttons -- the outline and the glyph say
+                              a bottle is there, and everything that would need
+                              somebody to have measured it still waits to be
+                              told. See `isDescribed`, which still guards all
+                              of that. */}
+                          {d.vessel ? (
                             <span className="flex min-w-0 items-center gap-1.5 rounded-md border bg-muted/40 py-0.5 pl-1 pr-2">
-                              {/* A drag is far too easy to do by accident to
-                                    mean "throw this away", which is what
-                                    dragging an untagged bottle off a pump
-                                    would do -- its identity is the pump. */}
-                              {d.vessel.nfc_uid ? (
-                                <DragHandle
-                                  id={`vessel-${d.vessel.id}`}
-                                  label={`Move ${d.ingredient_name || "this bottle"} off dispenser ${d.id}`}
-                                />
-                              ) : (
-                                <span className="w-1 shrink-0" aria-hidden />
-                              )}
+                              {/* On every bottle, tagged or not. The grip was
+                                  the tagged ones' alone because dragging an
+                                  untagged one off a pump destroyed it, and a
+                                  drag is far too easy to do by accident to
+                                  mean that. Taking one off now puts it on the
+                                  shelf like anything else -- see
+                                  `ws_dispenser_unload` -- so there is nothing
+                                  left for the rule to protect. */}
+                              <DragHandle
+                                id={`vessel-${d.vessel.id}`}
+                                label={`Move ${d.ingredient_name || "this bottle"} off dispenser ${d.id}`}
+                              />
                               <BottleWine
                                 className="h-3.5 w-3.5 shrink-0 text-foreground/70"
                                 aria-hidden
@@ -1095,24 +1114,12 @@ export default function DispensersPage() {
                               <Level d={d} />
                             </span>
                           ) : (
-                            /* The ∞ follows the name for the same reason the
-                               bar sits in the badge: there is no badge here to
-                               put it in, but it is still about the bottle.
-
-                               Right-justified along with the badges, though it
-                               is only grey text. A machine with some bottles
-                               described and some not is the ordinary case, and
-                               half a column lined up is worse than none --
-                               what is in a pump should be in one place
-                               whatever the pump has been told. The name
-                               truncates here rather than the pump's own
-                               number, being the longest thing on the line and
-                               the one worth reading. */
-                            <span className="flex min-w-0 items-center gap-2">
-                              <span className="truncate text-sm text-muted-foreground">
-                                {d.ingredient_name || "nothing loaded"}
-                              </span>
-                              <Level d={d} />
+                            /* A pump with nothing on it, which is the only row
+                               left with no badge -- and the right-hand column
+                               is where what is in a pump is read, so it says so
+                               there rather than in a gap. */
+                            <span className="truncate text-sm text-muted-foreground">
+                              nothing loaded
                             </span>
                           )}
                           <ChevronDown
@@ -1367,12 +1374,12 @@ export default function DispensersPage() {
               is half of a two-handed job: a jug comes off one pump and goes
               onto another, and those two were a page apart.
 
-              Shown whenever the bar tags its bottles, empty or not, because
-              an empty shelf is where the first one gets dropped -- a target
-              that appears only once it has something in it cannot be used to
-              put the first thing there. Still nothing at all for the machine
-              that tags nothing: an untagged bottle has no identity off its
-              pump, so there is no shelf it could sit on.
+              Always, empty or not, because an empty shelf is where the first
+              one gets dropped -- a target that appears once it already has
+              something in it cannot be used to put the first thing there. It
+              used to be drawn only where the bar tagged its bottles, on the
+              argument that an untagged one has no identity off its pump and
+              so no shelf to sit on. It has one now.
 
               Here rather than on the glassware page, which is where these
               used to land. A four-litre jug of orange juice listed among the
@@ -1383,25 +1390,54 @@ export default function DispensersPage() {
             <DropZone id="shelf" disabled={dragging === null} className="lg:sticky lg:top-4">
               <Card size="sm">
                 <CardHeader className="pb-0">
-                  {/* The one place a bottle comes into existence. Only where
-                      the bar tags them, which is already what draws this card
-                      -- the shelf is for a bottle you can put down and find
-                      again, and finding it again is what a tag is. */}
+                  {/* The one place a bottle comes into existence, and it wants
+                      a tag: what this dialog enters is a bottle somebody can
+                      put down and find again, and finding it again is what a
+                      tag is. The card itself is drawn either way now, because
+                      a bottle dragged off a pump lands here whether or not
+                      anybody can find it by tapping it. */}
                   <CardTitle className="flex items-center justify-between gap-2 text-base">
                     On the shelf
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      title="Enter a bottle that has just arrived"
-                      onClick={() => setEntering(true)}
-                    >
-                      New bottle
-                    </Button>
+                    {tagsOnBottles && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        title="Enter a bottle that has just arrived"
+                        onClick={() => setEntering(true)}
+                      >
+                        New bottle
+                      </Button>
+                    )}
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-2 pt-3">
                   {putDown.map((vessel) => {
                     const { lead } = vesselNames(vessel);
+                    // Built up rather than written inline, because every part
+                    // of it is optional and an untagged bottle nobody has
+                    // measured has none of them -- which drew an empty grey
+                    // line under the name. There is nothing more to say about
+                    // that bottle than what it holds, so it says that and
+                    // stops.
+                    const detail = [
+                      vessel.capacity_ml
+                        ? `${units.volume(vessel.capacity_ml)} ${lead}`.trim()
+                        : lead,
+                      // The label if somebody wrote one on it, and never the
+                      // tag's number. `vesselNames` falls back to the uid,
+                      // which is right where the number is the only way to
+                      // tell two identical jars apart -- and here it filled
+                      // the line with 3049029380 and pushed out how much was
+                      // left. Unless it is already the lead, which it is for a
+                      // vessel with a label and no shape: that read
+                      // "11.8 oz 7 · 7".
+                      vessel.label && vessel.label !== lead ? vessel.label : "",
+                      percentFull(vessel) !== null
+                        ? `${units.volume(vessel.remaining_ml)} left`
+                        : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ");
                     return (
                       <div
                         key={vessel.id}
@@ -1420,39 +1456,32 @@ export default function DispensersPage() {
                         />
                         <span className="min-w-0 flex-1 truncate">
                           {vessel.ingredient_name || "Something"}
-                          <span className="block truncate text-xs text-muted-foreground">
-                            {vessel.capacity_ml
-                              ? `${units.volume(vessel.capacity_ml)} ${lead}`
-                              : lead}
-                            {/* The label if somebody wrote one on it, and
-                                never the tag's number. `vesselNames` falls
-                                back to the uid, which is right where the
-                                number is the only way to tell two identical
-                                jars apart -- and here it filled the line with
-                                3049029380 and pushed out how much was left.
-
-                                Unless it is already the lead, which it is for
-                                a vessel with a label and no shape: that read
-                                "11.8 oz 7 · 7". */}
-                            {vessel.label && vessel.label !== lead && ` · ${vessel.label}`}
-                            {percentFull(vessel) !== null && (
-                              <> · {units.volume(vessel.remaining_ml)} left</>
-                            )}
-                          </span>
+                          {detail && (
+                            <span className="block truncate text-xs text-muted-foreground">
+                              {detail}
+                            </span>
+                          )}
                         </span>
                       </div>
                     );
                   })}
                   {putDown.length === 0 && (
+                    /* Two ways onto the shelf where the bar tags its bottles
+                       and one where it does not, because entering a bottle
+                       asks for a tag -- so the sentence names the button only
+                       when the button is there. */
                     <p className="text-xs text-muted-foreground">
-                      Nothing here. Enter a new bottle, or drag one off a pump to set it down with
-                      what is in it.
+                      {tagsOnBottles
+                        ? "Nothing here. Enter a new bottle, or drag one off a pump to set it down with what is in it."
+                        : "Nothing here. Drag a bottle off a pump to set it down with what is in it."}
                     </p>
                   )}
                   {/* Said once for the card rather than on every row. */}
                   {putDown.length > 0 && (
                     <p className="pt-1 text-xs text-muted-foreground">
-                      Drag one onto a pump, or tap it there with Put back as it was.
+                      {tagsOnBottles
+                        ? "Drag one onto a pump, or tap it there with Put back as it was."
+                        : "Drag one onto a pump to put it back with what is in it."}
                     </p>
                   )}
                 </CardContent>

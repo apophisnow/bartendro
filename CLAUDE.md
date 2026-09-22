@@ -169,32 +169,47 @@ pence a millilitre, and it kept the vodka -- 169 ml of 40% recorded as 0% abv,
 into the BAC estimate. A pump that can be told what it holds is a pump that
 can lie about the thing standing on it.
 
-Two shapes of vessel, and the difference is only whether a `tag` row points at
-it. A **tagged** one can be picked up and put down: it comes off onto the
-shelf keeping its ingredient, its remaining volume and its price stamp, and
-goes back on. An **untagged** one is what a bar with no reader loads by
-picking an ingredient; its identity is the pump, so taking it off retires it.
+A **tag** is only how a bottle is found again by tapping it. It is not what
+makes a bottle real, and it used to be: an untagged one's identity was the
+pump, so taking it off a pump retired it. Nothing does that now. **No code
+path destroys a vessel on its own.** Off a pump it goes on the shelf, tagged
+or not, holding what it held; deleting one is somebody's own act, performed on
+a bottle they can see.
+
+What that buys is one rule instead of two, and it costs rows -- a shelf that
+collects anonymous bottles with a splash left in them. That is a thing
+somebody can look at and throw away. The retired ones never were: they were
+filtered out of every listing on the machine, which is how the count grew
+unseen in the first place.
 
 Two things follow that are easy to get wrong:
 
 - **Loading refuses over a tagged vessel** (409). Saying what a tagged jug
   holds is an act about the jug, done in `VesselDialog` where the jug is
   what the screen is about. Without that rule the original bug is back.
-- **The old workflow must not acquire a concept.** Every loaded pump has a
-  vessel now, including on the machine that tags nothing and counts nothing.
-  That vessel is invisible: `levels.counting()` wants a capacity and returns
-  `None` without one, and `isDescribed` in `lib/vessels.ts` keeps every row,
-  bar and button off a card until somebody has supplied a size, a shape or a
-  tag. The same shape of rule as `showCost = priced > 0` on the orders page.
-  A feature nobody has told anything hides itself.
+  Loading over an *untagged* one is fine and always was -- it is how a bar
+  with no reader works -- and the displaced bottle goes to the shelf.
+- **The old workflow gets the model, not the machinery.** Every loaded pump
+  has a vessel, including on the machine that tags nothing and counts
+  nothing, and the dispensers page draws it: a bottle glyph and the
+  ingredient in a badge, on every pump, with a grip. The alternative was a
+  row naming an ingredient with no bottle anywhere near it, which is the old
+  model drawn over the new one -- and a bottle nobody can pick up on a page
+  whose whole idea is that bottles move.
 
-  **With exactly one exception, and it is deliberate.** A pump carrying an
-  unmeasured bottle draws an ∞ where its level bar would be, with a tooltip
-  saying that giving the bottle a size starts the counting. A bar that never
-  sees any of this otherwise has no way to learn it exists, and reading the
-  release notes is not a plan. Everything else on that card still waits to be
-  told; if a second one of these ever seems necessary, the rule has stopped
-  being a rule.
+  **Everything that needs a measurement still waits for one.** No bar, no
+  millilitres, no fill buttons, no price: `levels.counting()` wants a
+  capacity and returns `None` without one, and `isDescribed` in
+  `lib/vessels.ts` gates the whole vessel block on the card. The same shape
+  of rule as `showCost = priced > 0` on the orders page. A *figure* nobody
+  has supplied hides itself.
+
+  **The ∞ is the deliberate exception.** A pump carrying an unmeasured bottle
+  draws one where its level bar would be, with a tooltip saying that giving
+  the bottle a size starts the counting. A bar that never sees any of this
+  otherwise has no way to learn it exists, and reading the release notes is
+  not a plan. If a second exception ever seems necessary, the rule has
+  stopped being a rule.
 
 Watch the level trap when writing anything that creates a vessel: `level_for`
 with a capacity and **no fill** returns `LEVEL_OUT`, not "unknown". Give a

@@ -451,10 +451,14 @@ def test_moving_one_onto_a_stocked_pump_is_refused(bar):
     assert refused.status_code == 409
 
 
-def test_but_the_anonymous_bottle_it_replaces_just_goes(bar):
-    """A pump loaded by picking an ingredient has a vessel nobody can point
-    at. Standing a real jug on that pump does not leave it behind as a row
-    holding a phantom two litres."""
+def test_and_the_bottle_it_replaces_goes_to_the_shelf(bar):
+    """Even an anonymous one, which this used to retire.
+
+    The argument for retiring was that a bottle nobody tagged has no identity
+    off the pump it stood on, so there is nothing to come back for. True, and
+    still not a reason for the machine to throw away three quarters of a litre
+    of tequila because somebody dropped a jug on the wrong row. Nothing
+    destroys a bottle on its own; somebody bins it, looking at it."""
     load(bar, 2, 11, capacity_ml=750, fill=True)
     was = pump(2).vessel_id
     scan(bar, '04A1', dispenser_id=1)
@@ -464,7 +468,10 @@ def test_but_the_anonymous_bottle_it_replaces_just_goes(bar):
     load(bar, 2, 0, container_id=put_down['id'])
 
     assert pump(2).vessel_id == put_down['id']
-    assert db.session.get(Vessel, was).service == 'gone'
+    displaced = db.session.get(Vessel, was)
+    assert displaced.service == 'in', "not retired"
+    assert displaced.remaining_ml == 750, "and still holding what it held"
+    assert was in [v['id'] for v in shelf(bar)], "and it is on the shelf"
 
 
 def test_a_bottle_can_be_entered_straight_onto_the_shelf(bar):
@@ -501,33 +508,53 @@ def test_a_bottle_of_nothing_is_refused_no_ingredient_but_a_tag_is_required(bar)
 
 
 def test_and_the_same_is_true_when_it_is_tapped_there(bar):
-    """The other way onto a pump, and it was not doing this.
+    """The other way onto a pump, which has to mean the same thing.
 
-    Dragging a jug onto a stocked pump retired the anonymous bottle it
-    displaced; tapping the same jug onto the same pump left it holding
-    whatever it had been, on no pump, which put it on the shelf. Two ways of
-    performing one act, and only one of them tidied up after itself."""
+    The two ways of doing this disagreed once already, in the other
+    direction: dragging retired the bottle it displaced and tapping did not.
+    Asserted from both ends so they cannot drift apart again."""
     load(bar, 2, 11, capacity_ml=750, fill=True)
     was = pump(2).vessel_id
 
     scan(bar, '04A1', dispenser_id=2)
 
     assert pump(2).vessel_id != was
-    assert db.session.get(Vessel, was).service == 'gone'
-    assert shelf(bar) == [], "and nothing turns up beside the pumps"
+    assert db.session.get(Vessel, was).service == 'in'
+    assert [v['id'] for v in shelf(bar)] == [was]
 
 
-def test_an_untagged_bottle_taken_off_is_gone(bar):
-    """Its identity was the pump it was standing on. Off the pump there is
-    nothing to point at, so tracking what was in it stops -- which is the deal
-    a bar makes by not putting a sticker on the bottle."""
+def test_an_untagged_bottle_taken_off_goes_to_the_shelf(bar):
+    """Like every other bottle, which is the whole of the rule now.
+
+    It used to be retired here, and the count zeroed with it. There is still
+    no way to find this one by tapping it -- nobody put a sticker on it -- but
+    a bottle you have to point at on a screen is a great deal better than a
+    bottle the machine has decided you no longer have."""
     load(bar, 1, 3, capacity_ml=750, fill=True)
     assert vessels(bar)[0]['capacity_ml'] == 750
 
     unload(bar, 1)
 
-    assert vessels(bar) == []
-    assert shelf(bar) == [], "not on the shelf either -- there is no it"
+    assert vessels(bar) == [], "off the pumps"
+    [put_down] = shelf(bar)
+    assert put_down['capacity_ml'] == 750
+    assert put_down['remaining_ml'] == 750, "still holding what it held"
+    assert put_down['nfc_uid'] == '', "and still nothing to tap"
+
+
+def test_and_can_be_stood_back_on_a_pump(bar):
+    """Which is what the shelf buys. Retiring it made this impossible: the
+    load refuses a retired bottle, so the only way back was to make another
+    one and type its size in again."""
+    load(bar, 1, 3, capacity_ml=750, fill=True)
+    unload(bar, 1)
+    [put_down] = shelf(bar)
+
+    res = load(bar, 3, 0, container_id=put_down['id'])
+
+    assert res.status_code == 200
+    assert pump(3).vessel_id == put_down['id']
+    assert pump(3).ingredient_id == 3
 
 
 # --- moving a bottle ----------------------------------------------------------
