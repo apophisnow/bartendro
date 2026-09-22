@@ -145,14 +145,21 @@ models with `create_all` and never run one. A green suite says nothing about
 whether a migration works, so check it the same way: against a copy of a real
 database, comparing before with after.
 
-The chain is `0001` → `0007` and ordinary alembic from `0002` on.
+The chain is `0001` → `0008` and ordinary alembic from `0002` on.
+
+`0008` is the one to copy for a rename. It builds each referencing table
+by hand and swaps it in, because batch mode reflects what it can see and
+what it cannot see here is the whole problem -- and because SQLite rewrites
+foreign keys on a table rename, so moving the old table aside first points
+every referrer at a name that is about to be dropped. Build the new one
+under a temporary name and rename *it* into place.
 
 ## A pump does not hold an ingredient, it holds a bottle
 
 `dispenser.ingredient_id` is still there and the whole pour path still reads
 it -- `_choose_dispenser`, `_is_loaded_but_empty`, the shot lookup -- but it is
 a **copy** of what is standing on the pump, and `loaded_with` in
-`view/ws/container.py` is the only thing that may write it. Anything that
+`view/ws/pump.py` is the only thing that may write it. Anything that
 changes what is on a pump goes through there: load, unload, scan, retire, a
 vessel's ingredient being corrected.
 
@@ -171,7 +178,7 @@ picking an ingredient; its identity is the pump, so taking it off retires it.
 Two things follow that are easy to get wrong:
 
 - **Loading refuses over a tagged vessel** (409). Saying what a tagged jug
-  holds is an act about the jug, done in `ContainerDialog` where the jug is
+  holds is an act about the jug, done in `VesselDialog` where the jug is
   what the screen is about. Without that rule the original bug is back.
 - **The old workflow must not acquire a concept.** Every loaded pump has a
   vessel now, including on the machine that tags nothing and counts nothing.
@@ -183,7 +190,48 @@ Two things follow that are easy to get wrong:
 
 Watch the level trap when writing anything that creates a vessel: `level_for`
 with a capacity and **no fill** returns `LEVEL_OUT`, not "unknown". Give a
-backfilled vessel a size and you empty the menu on every pump at once.
+vessel a size without filling it and you empty the menu on every pump at once.
+
+That is not hypothetical. `_stand_on` lent a vessel the catalogue bottle's
+size, so one click on the ingredient dropdown handed the pump a 750 ml bottle
+holding nothing and took its drinks off the menu -- on a bar whose only crime
+was typing a bottle size in to price a shot. **A size and a fill are one act
+or neither**: `_lend_a_size` in `view/ws/pump.py` is the only place a
+catalogue bottle reaches a vessel, it is called from the scan and nowhere
+else, and the scan decides once whether it is filling so the two cannot
+disagree.
+
+## One word for the thing that holds liquid: vessel
+
+`vessel` in the table, `Vessel` in the model and in the response, `/ws/vessels`
+on the wire. It was five words at roughly one per layer -- vessel, container,
+glass, jug, bottle -- and reading across any two of them was work.
+
+**On screen it is still "glass", "bottle" and "Glassware"**, which are the
+right words for a person and are not going to change. The rule is one word per
+layer, not one word everywhere: code says vessel, a screen says what somebody
+would say out loud.
+
+Three seams where the old word survives on purpose:
+
+- `nfc_glasses`, `guests_may_add_glasses`, `exact_glass_sizes` and the
+  `sound_glass_*` options. They are rows in the `option` table and keys the
+  browser reads, so renaming them is a migration for a word nobody sees.
+- `Session.glass_capacity_ml`, which is a projection of `pour_ceiling()`
+  rather than a column, and where `0` already means "no ceiling".
+- `PourEntry.glass` and the welcome screen's copy. A drink goes into a glass.
+
+One table means one projection and one listing. `_out` in `view/ws/vessel.py`
+describes any vessel, and `GET /ws/vessels?scope=glassware|pump|shelf|all`
+lists them -- there were two of each, they disagreed about a jug on the shelf,
+and it fell between them: holding something, so not glassware, and on no pump,
+so not a bottle either.
+
+The split between the two view modules is what a vessel *is* against what is
+in it. `vessel.py` owns entering, tagging, shaping, claiming and service;
+`pump.py` owns loading, unloading, filling and what it holds. `pump.py` reads
+`vessel.py`, never the other way round -- the three functions that need to go
+back the other way import inside the function, and that is why.
 
 ## A write that changes the screen has to be read back
 
