@@ -1180,25 +1180,40 @@ export default function DispensersPage() {
                             editor rather than making somebody find it two
                             pages away. It is also the upgrade path: it sets a
                             size and fills, which is what turns the invisible
-                            vessel underneath into one the card will draw. */}
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                className="ml-auto"
-                                disabled={!d.ingredient_id}
-                                title={
-                                  !d.ingredient_id
-                                    ? "Nothing loaded in this dispenser"
-                                    : // The door the ∞ on the row above points at. On a pump
-                                      // nobody has described this is the whole upgrade path,
-                                      // so it says what it starts rather than only what it
-                                      // records.
-                                      "Say how big this bottle is and what it cost, and the machine starts counting what is left"
-                                }
-                                onClick={() => setPricing(d.id)}
-                              >
-                                New bottle
-                              </Button>
+                            vessel underneath into one the card will draw.
+
+                            Gone on a pump that does not answer, because the ∞
+                            on the row above is the sign for this door and that
+                            already hides there -- the sign was gone and the
+                            door was still standing open. What it offers to
+                            start is counting down a bottle as the pump pours
+                            it, and a pump nothing answers for pours nothing.
+
+                            Hidden rather than disabled, which is the other
+                            state this button has: *nothing loaded* is fixed by
+                            the dropdown immediately to its left, and a
+                            disabled control beside its own remedy reads as an
+                            instruction. "No pump" is fixed by going and
+                            looking at a cable, and the row above says so. */}
+                              {d.connected !== false && (
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  className="ml-auto"
+                                  disabled={!d.ingredient_id}
+                                  title={
+                                    !d.ingredient_id
+                                      ? "Nothing loaded in this dispenser"
+                                      : // On a pump nobody has described this is the whole
+                                        // upgrade path, so it says what it starts rather
+                                        // than only what it records.
+                                        "Say how big this bottle is and what it cost, and the machine starts counting what is left"
+                                  }
+                                  onClick={() => setPricing(d.id)}
+                                >
+                                  New bottle
+                                </Button>
+                              )}
                             </div>
                           )}
                           {d.vessel && isDescribed(d.vessel) && (
