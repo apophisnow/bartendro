@@ -486,10 +486,38 @@ def test_deleting_a_glass_lets_go_of_what_pointed_at_it(bar):
     assert kept.glass_id is None, "the pour stays, pointing at nothing rather than at a ghost"
     db.session.refresh(dispenser)
     assert dispenser.glass_id is None, "the pump is empty, not holding a glass that is gone"
+    assert dispenser.ingredient_id == 0, "and has forgotten what it held, not just what stood on it"
     # A tag has to point at exactly one thing -- tag_is_one_thing enforces it
     # -- so a tag whose glass is gone is not a tag any more.
     assert db.session.query(Tag).filter_by(glass_id=gid).first() is None
     assert db.session.get(Glass, gid) is None
+
+
+def test_a_vessel_that_has_been_filled_is_not_deleted(bar):
+    """`refill.glass_id` is not nullable, so there is nowhere for those rows to
+    point once the vessel is gone -- and they are the record that liquid went
+    into it, priced.
+
+    Unlike the three pointers above, this one was never silently orphaned: the
+    `refills` backref nulls the child on the way out and SQLite refuses, so the
+    request died as an IntegrityError and a 500. A 409 saying what to do
+    instead is the whole of the change, and without the guard this test sees
+    that 500.
+    """
+    from bartendro.model.refill import Refill
+
+    assert bar.post('/ws/session',
+                    json={'name': 'karl', 'password': 'boozemeup'}).status_code == 200
+    gid = glass_id('04A224B3')
+    db.session.add(Refill(glass_id=gid, volume_ml=750, capacity_ml=750, cost=30, at=1))
+    db.session.commit()
+
+    refused = bar.delete('/ws/glasses/%d' % gid)
+
+    assert refused.status_code == 409
+    assert 'out of use' in refused.get_json()['message']
+    assert db.session.get(Glass, gid) is not None, "still there, and still says what it poured"
+    assert db.session.query(Refill).filter_by(glass_id=gid).count() == 1
 
 
 def test_nothing_dangles_after_a_glass_is_deleted(bar):

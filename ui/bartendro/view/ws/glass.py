@@ -1087,10 +1087,36 @@ def ws_glass_delete(glass_id):
 
     Its pours are kept and stop naming a glass, the pump it stood on is left
     empty, and its tag goes with it.
+
+    **Refused for a vessel that has ever been filled.** `refill.glass_id` is
+    `nullable=False`, so there is nowhere for those rows to point once this one
+    is gone -- and they are the record that liquid went into it, priced, which
+    is not a thing to throw away to tidy up a list.
+
+    It did not corrupt anything before, which is worth saying because the three
+    other pointers here are cleared by hand precisely because the engine will
+    not do it. This one is caught: the `refills` backref nulls the child's
+    foreign key on the way out, SQLite refuses a NOT NULL, and the request ends
+    as an IntegrityError and a 500. So the choice is between a stack trace and
+    a sentence. Marking it out of use is the answer, and it is the answer this
+    endpoint already recommends in its own first line.
     """
+    # Imported here rather than at the top: container.py imports from this
+    # module, and at module level the two would order each other.
+    from bartendro.model.refill import Refill
+    from bartendro.view.ws.container import loaded_with
+
     glass = db.session.get(Glass, glass_id)
     if glass is None:
         raise NotFound("No such glass: %d" % glass_id)
+
+    fills = (db.session.query(Refill)
+             .filter(Refill.glass_id == glass.id).count())
+    if fills:
+        raise Conflict(
+            "That one has been filled %d time%s. Mark it out of use instead, "
+            "so what it poured stays on the record."
+            % (fills, '' if fills == 1 else 's'))
 
     # Let go of here rather than by the engine. `pour.glass_id` and
     # `dispenser.glass_id` are both declared ON DELETE SET NULL, but SQLite
@@ -1109,8 +1135,15 @@ def ws_glass_delete(glass_id):
     (db.session.query(Pour).filter(Pour.glass_id == glass.id)
      .update({'glass_id': None}, synchronize_session=False))
     # And the pump it was standing on is empty rather than holding a ghost.
-    (db.session.query(Dispenser).filter(Dispenser.glass_id == glass.id)
-     .update({'glass_id': None}, synchronize_session=False))
+    #
+    # Through `loaded_with` rather than a bulk write of `glass_id`, because the
+    # pump has to forget what it *held* as well as what was standing on it.
+    # This was the one path left that cleared the pointer and left the mirror
+    # behind, so deleting a vessel out from under a loaded pump left the pump
+    # still offering its ingredient with nothing there to pour.
+    for pump in (db.session.query(Dispenser)
+                 .filter(Dispenser.glass_id == glass.id).all()):
+        loaded_with(pump, None)
     for tag in db.session.query(Tag).filter(Tag.glass_id == glass.id).all():
         db.session.delete(tag)
 
