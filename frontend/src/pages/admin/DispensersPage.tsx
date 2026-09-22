@@ -96,7 +96,13 @@ function LevelBar({ vessel, state }: { vessel: Vessel; state: number }) {
   if (full === null) return null;
 
   return (
-    <span className="h-2 w-12 shrink-0 overflow-hidden rounded-sm bg-muted sm:w-32" aria-hidden>
+    // The track is `bg-background` rather than `bg-muted` because the bar now
+    // sits inside the badge, and `bg-muted` on `bg-muted/40` is two greys a
+    // shade apart -- an empty bottle read as no bar at all.
+    <span
+      className="h-2 w-12 shrink-0 overflow-hidden rounded-sm bg-background/70 sm:w-24"
+      aria-hidden
+    >
       <span
         className={`block h-full rounded-sm ${
           state === LEVEL_OK ? "bg-primary/70" : "bg-amber-500"
@@ -123,9 +129,8 @@ function LevelBar({ vessel, state }: { vessel: Vessel; state: number }) {
  * of thing that works until somebody uses a keyboard. Opening the card is the
  * next step and the card is what the whole row already does.
  *
- * Only where a bottle is actually standing on the pump. An empty pump is not
- * unlimited, it is empty, and the word for that is already in the status
- * column.
+ * `Level` decides when it is drawn at all: an empty pump is not unlimited, it
+ * is empty, and the word for that is already beside the pump's number.
  */
 function Unlimited() {
   return (
@@ -137,6 +142,26 @@ function Unlimited() {
       ∞
     </span>
   );
+}
+
+/**
+ * How much is left, whichever way this bottle can say it.
+ *
+ * It belongs beside the name rather than out in the row: how full a bottle is
+ * is a fact about the bottle, and it was sitting in the middle of the card
+ * between the bottle and the pump's own status -- close enough to the word
+ * "Low" to read as if the two were one reading about the machine.
+ *
+ * Nothing at all for a pump with no bottle on it. `LevelBar` already declines
+ * a vessel it cannot answer for; the ∞ declines a pump that does not answer,
+ * because "Unlimited" beside "No pump" is two claims about one row and only
+ * one of them is worth reading.
+ */
+function Level({ d }: { d: DispenserInfo }) {
+  if (!d.vessel) return null;
+  if (d.vessel.capacity_ml) return <LevelBar vessel={d.vessel} state={d.level_state} />;
+  if (d.ingredient_id > 0 && d.connected !== false) return <Unlimited />;
+  return null;
 }
 
 /**
@@ -995,16 +1020,26 @@ export default function DispensersPage() {
                 >
                   <Collapsible open={open.has(d.id)} onOpenChange={() => toggle(d.id)}>
                     <CardHeader className="pb-0">
-                      {/* Everything the scan down the page asks: which pump, what is
-                    in it, how full, and whether it is all right. The
-                    ingredient is here as well as in the block below because
-                    this is the line that gets read; the bar moves right of it
-                    so the two do not fight for the same column.
+                      {/* Everything the scan down the page asks, in two groups
+                    rather than four columns: the pump and whether it is all
+                    right, then the bottle and how much is left in it.
+
+                    "OK" and "No pump" were out at the right margin, a column
+                    away from the number they are about and hard against the
+                    bottle's level bar -- so the reading of the machine and the
+                    reading of the bottle sat next to each other looking like
+                    one thing. Each now travels with what it describes.
 
                     `render`/`nativeButton` because a button may not contain
                     the chevron's own semantics -- see DrinkCard, same
                     reasoning. */}
-                      <div className="flex w-full items-center gap-2">
+                      {/* `min-w-0` because `CardHeader` is a grid, and a grid
+                          item's automatic minimum size is its min-content --
+                          so a row that will not shrink does not overflow the
+                          card, it *widens* it. One long ingredient name pushed
+                          its own card 15px past every other card on the page
+                          and its chevron off the right edge. */}
+                      <div className="flex w-full min-w-0 items-center gap-2">
                         <CollapsibleTrigger
                           render={<div />}
                           nativeButton={false}
@@ -1012,6 +1047,24 @@ export default function DispensersPage() {
                           aria-label={`Dispenser ${d.id}, ${d.ingredient_name || "nothing loaded"}`}
                         >
                           <CardTitle className="shrink-0 text-base">Dispenser {d.id}</CardTitle>
+                          {/* The whole of what the dashed paragraph under here used to
+                              say. It was three lines of red-bordered prose on a
+                              card that is otherwise one line, repeated for every
+                              unplugged position -- and it is advice for the one
+                              moment somebody is looking into it, not a standing
+                              fact about the bar. */}
+                          <span
+                            className="shrink-0 text-sm text-muted-foreground"
+                            title={
+                              d.connected === false
+                                ? "Nothing answers here, so nothing loaded on it can pour. Check the cable, then restart from Settings."
+                                : undefined
+                            }
+                          >
+                            {d.connected === false
+                              ? "No pump"
+                              : (STATUS_LABELS[d.level_state] ?? "Unknown")}
+                          </span>
                           {/* The bottle, drawn as one thing.
 
                               The glyph and the grip used to sit in a gutter to
@@ -1028,7 +1081,7 @@ export default function DispensersPage() {
                               grey text, which is what it always was. */}
                           {d.vessel && isDescribed(d.vessel) ? (
                             <>
-                              <span className="flex min-w-0 items-center gap-1 rounded-md border bg-muted/40 py-0.5 pl-1 pr-2">
+                              <span className="flex min-w-0 items-center gap-1.5 rounded-md border bg-muted/40 py-0.5 pl-1 pr-2">
                                 {/* A drag is far too easy to do by accident to
                                     mean "throw this away", which is what
                                     dragging an untagged bottle off a pump
@@ -1048,50 +1101,33 @@ export default function DispensersPage() {
                                 <span className="truncate text-sm">
                                   {d.ingredient_name || "nothing loaded"}
                                 </span>
+                                {/* Inside the badge, because how full it is is
+                                    a fact about this bottle and not about the
+                                    pump it happens to be standing on. */}
+                                <Level d={d} />
                               </span>
                               {/* The badge is sized to what is in it, so
-                                  something else has to take the slack or the
-                                  bar and the status word come and sit next to
-                                  it. */}
+                                  something else has to take the slack or it
+                                  drifts out to the chevron. */}
                               <span className="min-w-0 flex-1" aria-hidden />
                             </>
                           ) : (
-                            /* Takes the slack the bar used to take. It is the
-                               thing on this line most likely to be long and
-                               the thing most worth reading, so it gets the
-                               room -- and it is the one that should truncate
-                               when there is none, rather than the pump's own
-                               number. */
-                            <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
-                              {d.ingredient_name || "nothing loaded"}
+                            /* The ∞ follows the name for the same reason the
+                               bar sits in the badge: there is no badge here to
+                               put it in, but it is still about the bottle. The
+                               wrapper takes the slack, so the two stay
+                               together and the name is the thing that
+                               truncates -- it is the longest thing on the line
+                               and the one worth reading, so it gets the room
+                               and gives it up before the pump's own number
+                               does. */
+                            <span className="flex min-w-0 flex-1 items-center gap-2">
+                              <span className="truncate text-sm text-muted-foreground">
+                                {d.ingredient_name || "nothing loaded"}
+                              </span>
+                              <Level d={d} />
                             </span>
                           )}
-                          {d.vessel &&
-                            (d.vessel.capacity_ml ? (
-                              <LevelBar vessel={d.vessel} state={d.level_state} />
-                            ) : (
-                              // Not on a pump that does not answer. "Unlimited"
-                              // beside "No pump" is two claims about one row and
-                              // only one of them is what somebody needs to read.
-                              d.ingredient_id > 0 && d.connected !== false && <Unlimited />
-                            ))}
-                          {/* The whole of what the dashed paragraph under here used to
-                      say. It was three lines of red-bordered prose on a card
-                      that is otherwise one line, repeated for every unplugged
-                      position -- and it is advice for the one moment somebody
-                      is looking into it, not a standing fact about the bar. */}
-                          <span
-                            className="shrink-0 text-sm text-muted-foreground"
-                            title={
-                              d.connected === false
-                                ? "Nothing answers here, so nothing loaded on it can pour. Check the cable, then restart from Settings."
-                                : undefined
-                            }
-                          >
-                            {d.connected === false
-                              ? "No pump"
-                              : (STATUS_LABELS[d.level_state] ?? "Unknown")}
-                          </span>
                           <ChevronDown
                             className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${
                               open.has(d.id) ? "rotate-180" : ""
