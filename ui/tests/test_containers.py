@@ -430,6 +430,39 @@ def test_but_the_anonymous_bottle_it_replaces_just_goes(bar):
     assert db.session.get(Vessel, was).service == 'gone'
 
 
+def test_a_bottle_can_be_entered_straight_onto_the_shelf(bar):
+    """Where a bottle comes from, now that it does not come from a pump. It is
+    entered like anything else in this table -- a tag, a size, and what is in
+    it -- and then stands on the shelf until somebody puts it on a pump.
+
+    A tag, because that is what the shelf is for: a bottle you can put down and
+    find again. An untagged one has no way of being found."""
+    made = bar.post('/ws/vessels', json={'nfc_uid': '04NEW1', 'label': 'gin 2',
+                                         'ingredient_id': 3, 'capacity_ml': 700})
+
+    assert made.status_code == 200
+    body = made.get_json()
+    assert body['ingredient_id'] == 3
+    assert body['capacity_ml'] == 700
+    assert body['dispenser_id'] == 0, "on no pump"
+    assert [v['nfc_uid'] for v in shelf(bar)] == ['04NEW1']
+
+
+def test_and_is_not_mistaken_for_a_glass(bar):
+    """The one rule that decides which page a vessel belongs to. Holding
+    something puts it among the bottles whether or not it is on a pump."""
+    bar.post('/ws/vessels', json={'nfc_uid': '04NEW1', 'ingredient_id': 3})
+
+    glassware = bar.get('/ws/vessels?scope=glassware').get_json()['vessels']
+    assert [v['nfc_uid'] for v in glassware] == []
+
+
+def test_a_bottle_of_nothing_is_refused_no_ingredient_but_a_tag_is_required(bar):
+    """The tag, not the ingredient. A vessel with no ingredient is a glass,
+    which is the other thing this endpoint makes."""
+    assert bar.post('/ws/vessels', json={'ingredient_id': 3}).status_code == 400
+
+
 def test_and_the_same_is_true_when_it_is_tapped_there(bar):
     """The other way onto a pump, and it was not doing this.
 

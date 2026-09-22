@@ -948,14 +948,27 @@ def ws_vessels_list():
 @app.route('/ws/vessels', methods=['POST'])
 @staff_required
 @api.validate(json=VesselDraft, resp=Spec(HTTP_200=VesselOut))
-def ws_glass_create():
-    """Enter a glass, normally by holding it against a phone."""
+def ws_vessel_create():
+    """Enter a vessel: a glass off a phone, or a bottle onto the shelf.
+
+    One verb, because it is one table. A tumbler is entered with a shape and a
+    size; a bottle is entered with what is in it as well, and then stands on
+    the shelf until somebody puts it on a pump. Neither is a different act.
+
+    A tag either way. What the shelf is *for* is a bottle you can put down and
+    find again, and an untagged one has no way of being found -- its identity
+    is the pump it stands on, so off a pump it is a row nobody can point at.
+    """
     draft = request.context.json
 
     uid = normalise(draft.nfc_uid)
     if not uid:
-        raise BadRequest("A glass needs the tag that is in it")
+        raise BadRequest("A vessel needs the tag that is on it")
     _refuse_a_taken_tag(uid)
+
+    if draft.ingredient_id and db.session.get(
+            Ingredient, draft.ingredient_id) is None:
+        raise BadRequest("No such ingredient")
 
     # A shape says how big one is, so a crate of tumblers is "rocks" once and
     # then forty taps. Stamped on rather than looked up later: see the model.
@@ -969,6 +982,10 @@ def ws_glass_create():
 
     glass = Vessel(uid, draft.label.strip(), capacity, int(time()),
                    type_id=kind.id if kind else None,
+                   # What is in it, for one entered as a bottle rather than as
+                   # something to drink out of. Null for a tumbler, which is
+                   # every vessel this endpoint used to make.
+                   ingredient_id=draft.ingredient_id or None,
                    # Stamped on with the capacity, and for the same reason: they
                    # are facts about the shape, and a vessel keeps its own copy
                    # so re-measuring a shape later resizes nothing already
@@ -1042,7 +1059,7 @@ def ws_vessel_save(vessel_id):
             raise BadRequest("No such shape")
         container.type_id = draft.type_id or None
         # Only the blanks. A shape says how big one of these usually is, and
-        # `ws_glass_create` stamps that on as a vessel is entered -- but a jug
+        # `ws_vessel_create` stamps that on as a vessel is entered -- but a jug
         # already carrying figures has been measured or corrected by somebody,
         # and saying what shape it is must not quietly undo that. Filling in
         # what was never answered is the whole use of naming a shape after the
