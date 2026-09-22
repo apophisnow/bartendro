@@ -14,7 +14,7 @@ import {
   setGlassService,
   deleteGlassType,
 } from "@/api";
-import type { Glass, GlassType } from "@/types";
+import type { Vessel, VesselType } from "@/types";
 import ShapeSelect from "@/components/ShapeSelect";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -112,7 +112,7 @@ function ScanAnnounce({
   volume,
   onDismiss,
 }: {
-  glass: Glass;
+  glass: Vessel;
   volume: (ml: number) => string;
   onDismiss: () => void;
 }) {
@@ -177,7 +177,7 @@ function GlassRow({
   volume,
   children,
 }: {
-  glass: Glass;
+  glass: Vessel;
   lit: boolean;
   volume: (ml: number) => string;
   children?: ReactNode;
@@ -243,23 +243,23 @@ export default function GlassesPage() {
   // entered without one has no capacity and nothing ever comes back to measure
   // it. When it can, the first question is what the thing even is.
   const onlyGlasses = Boolean(display.nfc_glasses) && !display.nfc_wristbands;
-  const [glasses, setGlasses] = useState<Glass[] | null>(null);
+  const [glasses, setGlasses] = useState<Vessel[] | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
-  const [removing, setRemoving] = useState<Glass | null>(null);
+  const [removing, setRemoving] = useState<Vessel | null>(null);
   const [clearing, setClearing] = useState(false);
   // The glass the last tap turned out to be, held whole rather than by id:
   // the announcement below says what it is, and looking it up again in a list
   // that reloads underneath it is a lookup that can miss.
-  const [recognised, setRecognised] = useState<Glass | null>(null);
-  const [types, setTypes] = useState<GlassType[]>([]);
+  const [recognised, setRecognised] = useState<Vessel | null>(null);
+  const [types, setTypes] = useState<VesselType[]>([]);
   const [mode, setMode] = useState<Mode>(null);
   //: How many tags this run of tapping has got through, so somebody holding a
   //: crate can see it is working without counting the list.
   const [tally, setTally] = useState(0);
   //: A glass tapped in add mode that the machine already knows. Held here
   //: until somebody says whether it should take the shape being added.
-  const [reshaping, setReshaping] = useState<Glass | null>(null);
+  const [reshaping, setReshaping] = useState<Vessel | null>(null);
   //: A tag tapped in a service mode that the machine has never seen. Held
   //: here until somebody says what it is, because the machine cannot tell.
   const [stranger, setStranger] = useState<{ uid: string; mode: Mode } | null>(null);
@@ -273,7 +273,7 @@ export default function GlassesPage() {
   const stopReading = useRef<(() => void) | null>(null);
   // Read inside the scan handler, which is set up once: without this it would
   // close over an empty list and every tap would look like a new glass.
-  const known = useRef<Glass[]>([]);
+  const known = useRef<Vessel[]>([]);
   // Same reason: the scan handler is set up once and would otherwise close
   // over whichever mode was showing when the page loaded.
   const running = useRef<Mode>(null);
@@ -322,7 +322,7 @@ export default function GlassesPage() {
    * re-entering one would leave that pointing at a glass nobody has.
    */
   const reshape = useCallback(
-    async (glass: Glass, typeId: number) => {
+    async (glass: Vessel, typeId: number) => {
       const kind = types.find((t) => t.id === typeId);
       await saveGlass(glass.id, {
         type_id: typeId,
@@ -515,7 +515,7 @@ export default function GlassesPage() {
     mode?.kind === "add" ? (types.find((t) => t.id === mode.typeId) ?? null) : null;
 
   /** Edit and write-off, which every glass still in circulation can have. */
-  const rowTools = (glass: Glass) => (
+  const rowTools = (glass: Vessel) => (
     <>
       <Button
         variant="ghost"

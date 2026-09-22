@@ -52,7 +52,7 @@ def scan(bar, uid, dispenser_id=0, ingredient_id=0, as_found=False):
         body['ingredient_id'] = ingredient_id
     if as_found:
         body['as_found'] = True
-    return bar.post('/ws/containers/scan', json=body)
+    return bar.post('/ws/vessels/scan', json=body)
 
 
 def load(bar, number, ingredient_id, **rest):
@@ -67,7 +67,7 @@ def unload(bar, number):
 
 
 def shelf(bar):
-    return bar.get('/ws/containers?scope=shelf').get_json()['containers']
+    return bar.get('/ws/vessels?scope=shelf').get_json()['vessels']
 
 
 def unstock(number):
@@ -83,7 +83,7 @@ def unstock(number):
 
 
 def vessels(bar):
-    return bar.get('/ws/containers').get_json()['containers']
+    return bar.get('/ws/vessels').get_json()['vessels']
 
 
 def pump(number):
@@ -98,10 +98,10 @@ def test_a_new_bottle_tapped_onto_a_pump_becomes_one(bar):
     assert res.status_code == 200, res.get_data(as_text=True)
 
     body = res.get_json()
-    assert body['status'] == 'container'
-    assert body['container']['nfc_uid'] == '04A1'
-    assert body['container']['dispenser_id'] == 1
-    assert pump(1).vessel_id == body['container']['id']
+    assert body['status'] == 'bottle'
+    assert body['vessel']['nfc_uid'] == '04A1'
+    assert body['vessel']['dispenser_id'] == 1
+    assert pump(1).vessel_id == body['vessel']['id']
 
 
 def test_it_takes_what_the_pump_is_holding(bar):
@@ -187,7 +187,7 @@ def test_saying_what_is_going_on_it_stocks_the_pump(bar):
     res = scan(bar, '04A1', dispenser_id=2, ingredient_id=3)
     assert res.status_code == 200, res.get_data(as_text=True)
     assert pump(2).ingredient_id == 3
-    assert res.get_json()['container']['ingredient_name'] == 'Eagle Rare'
+    assert res.get_json()['vessel']['ingredient_name'] == 'Eagle Rare'
 
 
 def test_a_bottle_that_knows_what_it_holds_is_not_asked(bar):
@@ -243,7 +243,7 @@ def test_no_second_bottle_is_made_for_a_tag_it_knows(bar):
 
 
 def test_a_bottle_on_no_pump_has_to_be_told_which(bar):
-    bar.post('/ws/containers', json={'nfc_uid': '04A9', 'label': 'spare'})
+    bar.post('/ws/vessels', json={'nfc_uid': '04A9', 'label': 'spare'})
     refused = scan(bar, '04A9')
     assert refused.status_code == 400
     assert 'pump' in refused.get_data(as_text=True)
@@ -346,9 +346,9 @@ def test_a_shelved_jug_still_reads_as_a_bottle_at_the_reader(bar):
 
     seen = bar.post('/ws/scan', json={'nfc_uid': '04A1'}).get_json()
 
-    assert seen['status'] == 'container'
-    assert seen['container']['ingredient_id'] == 3
-    assert seen['container']['dispenser_id'] == 0, "and says it is on no pump"
+    assert seen['status'] == 'bottle'
+    assert seen['vessel']['ingredient_id'] == 3
+    assert seen['vessel']['dispenser_id'] == 0, "and says it is on no pump"
 
 
 def test_an_emptied_vessel_goes_back_to_being_a_glass_at_the_reader(bar):
@@ -357,7 +357,7 @@ def test_an_emptied_vessel_goes_back_to_being_a_glass_at_the_reader(bar):
     scan(bar, '04A1', dispenser_id=1)
     [vessel] = vessels(bar)
     unload(bar, 1)
-    bar.post('/ws/containers/%d' % vessel['id'], json={'ingredient_id': 0})
+    bar.post('/ws/vessels/%d' % vessel['id'], json={'ingredient_id': 0})
 
     seen = bar.post('/ws/scan', json={'nfc_uid': '04A1'}).get_json()
 
@@ -493,7 +493,7 @@ def test_standing_one_on_a_pump_takes_it_out_of_whoever_s_hand(bar):
     hand, or on the shelf -- never two."""
     db.session.add(Vessel('04B0', 'seven', 300, 0))
     db.session.commit()
-    bar.post('/ws/glasses/claim', json={'nfc_uid': '04B0', 'name': 'sam'})
+    bar.post('/ws/vessels/claim', json={'nfc_uid': '04B0', 'name': 'sam'})
 
     scan(bar, '04B0', dispenser_id=1)
 
@@ -506,7 +506,7 @@ def test_a_bottle_cannot_be_claimed_as_a_glass(bar):
     dies on the uniqueness rule with a 500 rather than a sentence."""
     scan(bar, '04A1', dispenser_id=1)
 
-    refused = bar.post('/ws/glasses/claim',
+    refused = bar.post('/ws/vessels/claim',
                        json={'nfc_uid': '04A1', 'name': 'Sam'})
     assert refused.status_code == 409
     assert 'bottle' in refused.get_data(as_text=True)
@@ -514,7 +514,7 @@ def test_a_bottle_cannot_be_claimed_as_a_glass(bar):
 
 def test_a_bottle_cannot_be_entered_as_a_glass_either(bar):
     scan(bar, '04A1', dispenser_id=1)
-    refused = bar.post('/ws/glasses', json={'nfc_uid': '04A1'})
+    refused = bar.post('/ws/vessels', json={'nfc_uid': '04A1'})
     assert refused.status_code == 409
 
 
@@ -522,8 +522,8 @@ def test_tapping_one_at_the_menu_says_it_is_a_bottle(bar):
     scan(bar, '04A1', dispenser_id=1)
 
     body = bar.post('/ws/scan', json={'nfc_uid': '04A1'}).get_json()
-    assert body['status'] == 'container'
-    assert body['container']['ingredient_name'] == 'Eagle Rare'
+    assert body['status'] == 'bottle'
+    assert body['vessel']['ingredient_name'] == 'Eagle Rare'
     # Nobody has been logged in. A bottle is not a person.
     assert body['session']['authenticated'] is False
 
@@ -533,10 +533,10 @@ def test_a_bottle_is_a_vessel_in_the_tag_list(bar):
     it is standing on a pump is a question for the dispensers."""
     scan(bar, '04A1', dispenser_id=1)
     [tag] = bar.get('/ws/tags').get_json()['tags']
-    assert tag['kind'] == 'glass'
+    assert tag['kind'] == 'vessel'
     # `glass_id` on the wire: the column is `vessel_id` now, but the API field
     # keeps its name until the schema and the routes move together.
-    assert tag['glass_id'] == vessels(bar)[0]['id']
+    assert tag['vessel_id'] == vessels(bar)[0]['id']
 
 
 # --- correcting one by hand ---------------------------------------------------
@@ -545,7 +545,7 @@ def test_correcting_the_size_does_not_claim_a_refill(bar):
     """How big the jug is and how much is in it are different facts."""
     scan(bar, '04A1', dispenser_id=1)
     [vessel] = vessels(bar)
-    bar.post('/ws/containers/%d' % vessel['id'], json={'capacity_ml': 1000})
+    bar.post('/ws/vessels/%d' % vessel['id'], json={'capacity_ml': 1000})
 
     after = vessels(bar)[0]
     assert (after['capacity_ml'], after['remaining_ml']) == (1000, 750)
@@ -555,7 +555,7 @@ def test_correcting_the_size_does_not_claim_a_refill(bar):
 def test_saying_what_it_holds_moves_the_pump_with_it(bar):
     scan(bar, '04A1', dispenser_id=1)
     [vessel] = vessels(bar)
-    bar.post('/ws/containers/%d' % vessel['id'], json={'ingredient_id': 11})
+    bar.post('/ws/vessels/%d' % vessel['id'], json={'ingredient_id': 11})
 
     assert pump(1).ingredient_id == 11
 
@@ -566,7 +566,7 @@ def test_a_refill_can_be_said_from_the_list_too(bar):
     db.session.get(Vessel, vessel['id']).remaining_ml = 0
     db.session.commit()
 
-    res = bar.post('/ws/containers/%d/refill' % vessel['id'])
+    res = bar.post('/ws/vessels/%d/refill' % vessel['id'])
     assert res.status_code == 200
     assert res.get_json()['remaining_ml'] == 750
     assert db.session.query(Refill).count() == 2
@@ -582,14 +582,14 @@ def test_a_refill_can_be_said_from_the_list_too(bar):
 # Eagle Rare is 750 ml at 30 throughout, which is 0.04 a millilitre.
 
 def fill(bar, vessel_id, **body):
-    return bar.post('/ws/containers/%d/refill' % vessel_id, json=body)
+    return bar.post('/ws/vessels/%d/refill' % vessel_id, json=body)
 
 
 def a_jug(bar, capacity=4000):
     """A four-litre jug on pump 1, with nothing in it yet."""
     scan(bar, '04A1', dispenser_id=1)
     [vessel] = vessels(bar)
-    bar.post('/ws/containers/%d' % vessel['id'],
+    bar.post('/ws/vessels/%d' % vessel['id'],
              json={'capacity_ml': capacity})
     return vessel['id']
 
@@ -757,7 +757,7 @@ def test_retiring_takes_it_off_the_pump(bar):
     scan(bar, '04A1', dispenser_id=1)
     [vessel] = vessels(bar)
 
-    assert bar.delete('/ws/containers/%d' % vessel['id']).status_code == 200
+    assert bar.post('/ws/vessels/%d/retire' % vessel['id']).status_code == 200
     assert pump(1).vessel_id is None
     assert vessels(bar) == []
 
@@ -772,7 +772,7 @@ def test_and_lets_the_sticker_go(bar):
     """
     scan(bar, '04A1', dispenser_id=1)
     [vessel] = vessels(bar)
-    bar.delete('/ws/containers/%d' % vessel['id'])
+    bar.post('/ws/vessels/%d/retire' % vessel['id'])
 
     again = scan(bar, '04A1', dispenser_id=1, ingredient_id=3)
     assert again.status_code == 200
@@ -786,7 +786,7 @@ def test_retiring_a_bottle_empties_the_pump_it_was_on(bar):
     scan(bar, '04A1', dispenser_id=1)
     [vessel] = vessels(bar)
 
-    bar.delete('/ws/containers/%d' % vessel['id'])
+    bar.post('/ws/vessels/%d/retire' % vessel['id'])
 
     assert pump(1).ingredient_id == 0
 
@@ -794,7 +794,7 @@ def test_retiring_a_bottle_empties_the_pump_it_was_on(bar):
 def test_a_retired_bottle_is_not_a_bottle_at_the_reader(bar):
     scan(bar, '04A1', dispenser_id=1)
     [vessel] = vessels(bar)
-    bar.delete('/ws/containers/%d' % vessel['id'])
+    bar.post('/ws/vessels/%d/retire' % vessel['id'])
 
     assert bar.post('/ws/scan',
                     json={'nfc_uid': '04A1'}).get_json()['status'] == 'unknown'
@@ -824,7 +824,7 @@ def test_a_bottle_already_entered_still_reads_as_one(bar, options):
     options.nfc_glasses = False
 
     assert bar.post('/ws/scan',
-                    json={'nfc_uid': '04A1'}).get_json()['status'] == 'container'
+                    json={'nfc_uid': '04A1'}).get_json()['status'] == 'bottle'
 
 
 # --- who may do it ------------------------------------------------------------
@@ -856,7 +856,7 @@ def test_stocking_the_machine_is_staff_only(locked):
     assert locked.get('/ws/session').get_json()['authenticated'] is False
 
     assert scan(locked, '04A1', dispenser_id=1).status_code in (401, 403)
-    assert locked.get('/ws/containers').status_code in (401, 403)
+    assert locked.get('/ws/vessels').status_code in (401, 403)
 
 
 def test_and_staff_may(locked):
@@ -891,7 +891,7 @@ def test_but_not_for_somebody_who_is_not_logged_in(locked):
 def test_the_pump_listing_says_which_bottle_is_on_it(bar):
     scan(bar, '04A1', dispenser_id=1)
 
-    rows = {row['id']: row['container'] for row in
+    rows = {row['id']: row['vessel'] for row in
             bar.get('/ws/dispensers').get_json()}
     assert rows[1]['nfc_uid'] == '04A1'
     assert rows[1]['capacity_ml'] == 750
@@ -900,7 +900,7 @@ def test_the_pump_listing_says_which_bottle_is_on_it(bar):
 
 def test_a_pump_with_nothing_on_it_says_so(bar):
     scan(bar, '04A1', dispenser_id=1)
-    rows = {row['id']: row['container'] for row in
+    rows = {row['id']: row['vessel'] for row in
             bar.get('/ws/dispensers').get_json()}
     assert rows[2] is None and rows[3] is None
 
@@ -908,7 +908,7 @@ def test_a_pump_with_nothing_on_it_says_so(bar):
 def test_a_bar_that_tags_nothing_is_unchanged(bar):
     """The listing every existing machine gets, and the reason the column is
     nullable: no vessels means no second query and nothing new on the wire."""
-    assert [row['container'] for row in
+    assert [row['vessel'] for row in
             bar.get('/ws/dispensers').get_json()] == [None, None, None]
 
 
@@ -933,7 +933,7 @@ def test_a_vessel_on_a_pump_is_not_listed_with_the_glasses(bar):
     orange juice to the sink while a pump is drawing from it."""
     scan(bar, '04A1', dispenser_id=1)
 
-    assert bar.get('/ws/glasses').get_json() == []
+    assert bar.get('/ws/vessels?scope=glassware').get_json()['vessels'] == []
 
 
 def test_a_jug_taken_off_its_pump_stays_with_the_bottles(bar):
@@ -950,7 +950,7 @@ def test_a_jug_taken_off_its_pump_stays_with_the_bottles(bar):
 
     assert vessels(bar) == [], "not on a pump"
     assert [v['nfc_uid'] for v in shelf(bar)] == ['04A1'], "but still a bottle"
-    assert bar.get('/ws/glasses').get_json() == [], "and not a tumbler"
+    assert bar.get('/ws/vessels?scope=glassware').get_json()['vessels'] == [], "and not a tumbler"
 
 
 def test_an_emptied_jug_is_a_glass_again(bar):
@@ -959,24 +959,24 @@ def test_an_emptied_jug_is_a_glass_again(bar):
     scan(bar, '04A1', dispenser_id=1)
     [vessel] = vessels(bar)
     unload(bar, 1)
-    bar.post('/ws/containers/%d' % vessel['id'], json={'ingredient_id': 0})
+    bar.post('/ws/vessels/%d' % vessel['id'], json={'ingredient_id': 0})
 
     assert shelf(bar) == []
-    assert [g['nfc_uid'] for g in bar.get('/ws/glasses').get_json()] == ['04A1']
+    assert [g['nfc_uid'] for g in bar.get('/ws/vessels?scope=glassware').get_json()['vessels']] == ['04A1']
 
 
 def test_a_shape_used_for_both_counts_its_halves_apart(bar):
     """A mason jar is a glass when somebody drinks out of it. The glassware
     page's total is what that page can show, so the one on pump 1 is not in
     it -- otherwise the shape reads two and lists one."""
-    kind = bar.post('/ws/glass-types',
+    kind = bar.post('/ws/vessel-types',
                     json={'name': 'Mason', 'capacity_ml': 1000}).get_json()
     db.session.add(Vessel('04B0', 'one', 1000, 0, type_id=kind['id']))
     db.session.add(Vessel('04B1', 'two', 1000, 0, type_id=kind['id']))
     db.session.commit()
     scan(bar, '04B1', dispenser_id=1)
 
-    [shape] = bar.get('/ws/glass-types').get_json()['types']
+    [shape] = bar.get('/ws/vessel-types').get_json()['types']
     assert (shape['on_shelf'], shape['on_pump'], shape['total']) == (1, 1, 1)
 
 
@@ -1104,7 +1104,7 @@ def test_naming_a_shape_afterwards_fills_in_what_nobody_answered(bar):
     [jar] = [v for v in vessels(bar) if v['label'] == 'the jar']
     assert (jar['low_ml'], jar['out_ml']) == (0, 0), "nobody had said"
 
-    said = bar.post('/ws/containers/%d' % jar['id'], json={'type_id': mason.id})
+    said = bar.post('/ws/vessels/%d' % jar['id'], json={'type_id': mason.id})
     assert said.status_code == 200
     assert (said.get_json()['low_ml'], said.get_json()['out_ml']) == (150, 40)
     assert said.get_json()['capacity_ml'] == jar['capacity_ml'], \
@@ -1127,9 +1127,9 @@ def test_naming_a_shape_does_not_resize_a_jug_somebody_measured(bar):
     scan(bar, '04C1', dispenser_id=1)
 
     [jar] = [v for v in vessels(bar) if v['label'] == 'the odd one']
-    bar.post('/ws/containers/%d' % jar['id'], json={'low_ml': 300})
+    bar.post('/ws/vessels/%d' % jar['id'], json={'low_ml': 300})
 
-    said = bar.post('/ws/containers/%d' % jar['id'], json={'type_id': mason.id})
+    said = bar.post('/ws/vessels/%d' % jar['id'], json={'type_id': mason.id})
     assert said.get_json()['capacity_ml'] == 820, "measured, not assumed"
     assert said.get_json()['low_ml'] == 300
     assert said.get_json()['type_id'] == mason.id
@@ -1141,7 +1141,7 @@ def test_a_shape_that_does_not_exist_is_refused(bar):
     scan(bar, '04C2', dispenser_id=1)
     [jar] = [v for v in vessels(bar) if v['label'] == 'the jar']
 
-    assert bar.post('/ws/containers/%d' % jar['id'],
+    assert bar.post('/ws/vessels/%d' % jar['id'],
                     json={'type_id': 9999}).status_code == 400
 
 
@@ -1171,7 +1171,7 @@ def test_half_a_bottle_costs_half_the_bottle(bar):
     scan(bar, '04A1', dispenser_id=1)
     [vessel] = vessels(bar)
 
-    bar.post('/ws/containers/%d/refill' % vessel['id'],
+    bar.post('/ws/vessels/%d/refill' % vessel['id'],
              json={'volume_ml': 375})
 
     assert vessels(bar)[0]['cost'] == 15
@@ -1201,7 +1201,7 @@ def test_a_price_cannot_be_typed_onto_a_vessel(bar):
     scan(bar, '04A1', dispenser_id=1)
     [vessel] = vessels(bar)
 
-    bar.post('/ws/containers/%d' % vessel['id'], json={'cost': 45})
+    bar.post('/ws/vessels/%d' % vessel['id'], json={'cost': 45})
 
     assert vessels(bar)[0]['cost'] == 30
 
@@ -1257,7 +1257,7 @@ def test_repurposing_it_drops_the_old_liquid_s_price_at_once(bar):
     [vessel] = vessels(bar)
     assert vessel['cost'] == 30
 
-    bar.post('/ws/containers/%d' % vessel['id'], json={'ingredient_id': 11})
+    bar.post('/ws/vessels/%d' % vessel['id'], json={'ingredient_id': 11})
 
     assert vessels(bar)[0]['cost'] == 0
 
@@ -1269,7 +1269,7 @@ def test_and_the_pump_follows_the_jug(bar):
     scan(bar, '04A1', dispenser_id=1)
     [vessel] = vessels(bar)
 
-    bar.post('/ws/containers/%d' % vessel['id'], json={'ingredient_id': 11})
+    bar.post('/ws/vessels/%d' % vessel['id'], json={'ingredient_id': 11})
 
     assert pump(1).ingredient_id == 11
 
@@ -1281,7 +1281,7 @@ def test_the_bottles_page_repurposes_a_jug_the_same_way(bar):
     scan(bar, '04A1', dispenser_id=1)
     [vessel] = vessels(bar)
 
-    bar.post('/ws/containers/%d' % vessel['id'], json={'ingredient_id': 11})
+    bar.post('/ws/vessels/%d' % vessel['id'], json={'ingredient_id': 11})
 
     assert vessels(bar)[0]['cost'] == 0
 
@@ -1292,8 +1292,8 @@ def test_and_the_next_fill_is_priced_at_the_new_one(bar):
     rather than for Eagle Rare's money."""
     scan(bar, '04A1', dispenser_id=1)
     [vessel] = vessels(bar)
-    bar.post('/ws/containers/%d' % vessel['id'], json={'ingredient_id': 11})
-    bar.post('/ws/containers/%d/refill' % vessel['id'], json={})
+    bar.post('/ws/vessels/%d' % vessel['id'], json={'ingredient_id': 11})
+    bar.post('/ws/vessels/%d/refill' % vessel['id'], json={})
 
     assert vessels(bar)[0]['cost'] == 0
 

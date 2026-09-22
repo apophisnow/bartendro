@@ -162,7 +162,7 @@ def test_the_plain_answer_describes_nothing(legacy):
     priced bar got a block headed "750 ml" with no name after it."""
     load(legacy, 1, 11)
 
-    [vessel] = legacy.get('/ws/containers').get_json()['containers']
+    [vessel] = legacy.get('/ws/vessels').get_json()['vessels']
     assert vessel['nfc_uid'] == ''
     assert vessel['type_id'] == 0
     assert vessel['capacity_ml'] == 0

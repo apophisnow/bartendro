@@ -63,8 +63,8 @@ export type RecentPour = S["RecentPour"];
 export type Trending = S["Trending"];
 export type DebugInfo = S["DebugInfo"];
 
-/** A shape of glass the bar keeps, with a count of where they all are. */
-export type GlassType = S["GlassType"];
+/** A shape of vessel the bar keeps, with a count of where they all are. */
+export type VesselType = S["VesselType"];
 
 /** Everything pourable on its own, and how big one is. */
 export type ShotList = S["ShotList"];
@@ -100,12 +100,10 @@ export type UserBac = S["UserBac"];
 /** What somebody may say about themselves, for the estimate. */
 export type Sex = UserAccount["sex"];
 
-/** A physical glass with an NFC tag in its base. */
-export type Glass = S["Glass"];
-
-/** A vessel with a tag on it, standing on a pump. */
-export type Container = S["Container"];
-export type ContainerDraft = S["ContainerDraft"];
+/** A thing that holds liquid: a glass in a hand, or a bottle on a pump. */
+export type Vessel = S["Vessel"];
+export type VesselList = S["VesselList"];
+export type VesselDraft = S["VesselDraft"];
 
 /** What a swipe of a tag turned out to mean. */
 export type ScanResult = S["ScanResult"];
@@ -225,11 +223,8 @@ export const INGREDIENT_TYPES: Record<number, string> = {
 // they are empty -- what is optional is what may be left out of the *request*,
 // not what the editor is allowed to be missing.
 
-/** A glass being entered or corrected. */
-export type GlassDraft = S["GlassDraft"];
-
 /** Who is picking a glass up. */
-export type GlassClaim = S["GlassClaim"];
+export type VesselClaim = S["VesselClaim"];
 
 /** Who you say you are, and what proves it. */
 export type Credentials = S["Credentials"];

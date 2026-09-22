@@ -77,7 +77,7 @@ class Vessel(db.Model):
 
     #: Who is drinking out of it. Null when nobody is.
     user_id = Column(Integer, ForeignKey('user.id'), nullable=True)
-    #: When they picked it up. See CLAIM_SECONDS in view/ws/glass.py: a claim
+    #: When they picked it up. See CLAIM_SECONDS in view/ws/vessel.py: a claim
     #: older than that is treated as nobody's, because a party ends and nobody
     #: goes round releasing glasses.
     claimed_at = Column(Integer, nullable=False, default=0)

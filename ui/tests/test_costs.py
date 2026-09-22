@@ -455,7 +455,7 @@ def repurpose(client, vessel, ingredient_id):
     It used to be said on the pump, and that was the bug -- a jug could be
     relabelled without anybody touching it. The pump follows from here.
     """
-    return client.post('/ws/containers/%d' % vessel.id,
+    return client.post('/ws/vessels/%d' % vessel.id,
                        json={'ingredient_id': ingredient_id})
 
 

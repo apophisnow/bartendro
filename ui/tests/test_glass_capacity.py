@@ -78,7 +78,7 @@ def bar(tree, options, globals_stub, client, monkeypatch):
 
 def pick_up(bar, uid, name='Sam'):
     """Claim a glass, which is also how that person gets logged in."""
-    res = bar.client.post('/ws/glasses/claim',
+    res = bar.client.post('/ws/vessels/claim',
                           json={'nfc_uid': uid, 'name': name})
     assert res.status_code == 200, res.get_json()
 
@@ -161,7 +161,7 @@ def test_a_glass_nobody_measured_has_no_ceiling(bar):
 def test_somebody_holding_no_glass_has_no_ceiling(bar):
     """Most of the evening, on most machines. Pouring into whatever is to
     hand is not something the machine can measure, so it does not try."""
-    res = bar.client.post('/ws/glasses/claim',
+    res = bar.client.post('/ws/vessels/claim',
                           json={'nfc_uid': UNMEASURED, 'name': 'Sam'})
     assert res.status_code == 200
     held = db.session.query(Tag).filter_by(uid=UNMEASURED).one().vessel_id

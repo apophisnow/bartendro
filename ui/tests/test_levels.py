@@ -187,14 +187,14 @@ def test_a_vessel_says_which_figures_are_actually_in_force(bar):
     and the screen would go on showing the old answer after either changed.
     """
     vessel = stand(1, 1000)
-    [shown] = [v for v in bar.get('/ws/containers').get_json()['containers']
+    [shown] = [v for v in bar.get('/ws/vessels').get_json()['vessels']
                if v['id'] == vessel.id]
     assert (shown['low_ml'], shown['out_ml']) == (0, 0), "nobody has said"
     assert shown['low_at_ml'] == 1000 * levels.LOW_FRACTION
     assert shown['out_at_ml'] == levels.OUT_ML
 
-    bar.post('/ws/containers/%d' % vessel.id, json={'low_ml': 400, 'out_ml': 20})
-    [shown] = [v for v in bar.get('/ws/containers').get_json()['containers']
+    bar.post('/ws/vessels/%d' % vessel.id, json={'low_ml': 400, 'out_ml': 20})
+    [shown] = [v for v in bar.get('/ws/vessels').get_json()['vessels']
                if v['id'] == vessel.id]
     assert (shown['low_at_ml'], shown['out_at_ml']) == (400, 20)
 
@@ -209,7 +209,7 @@ def test_the_figures_in_force_are_about_this_vessel_and_not_the_glass_rule(bar):
     """
     app.options.exact_glass_sizes = False
     vessel = stand(1, 1000)
-    [shown] = [v for v in bar.get('/ws/containers').get_json()['containers']
+    [shown] = [v for v in bar.get('/ws/vessels').get_json()['vessels']
                if v['id'] == vessel.id]
 
     assert shown['capacity_ml'] == 1000
@@ -219,12 +219,12 @@ def test_the_figures_in_force_are_about_this_vessel_and_not_the_glass_rule(bar):
 
 def test_the_thresholds_survive_the_round_trip(bar):
     vessel = stand(1, 200)
-    res = bar.post('/ws/containers/%d' % vessel.id,
+    res = bar.post('/ws/vessels/%d' % vessel.id,
                    json={'low_ml': 70, 'out_ml': 15})
     assert res.status_code == 200
     assert (res.get_json()['low_ml'], res.get_json()['out_ml']) == (70, 15)
 
-    back = bar.post('/ws/containers/%d' % vessel.id, json={'low_ml': 0})
+    back = bar.post('/ws/vessels/%d' % vessel.id, json={'low_ml': 0})
     assert back.get_json()['low_ml'] == 0, "0 is how an opinion is withdrawn"
 
 
@@ -350,7 +350,7 @@ def test_a_refill_puts_the_count_back(bar):
     levels.drew({1: 1})
     assert state(1) == LEVEL_OUT
 
-    res = bar.post('/ws/containers/%d/refill' % vessel.id)
+    res = bar.post('/ws/vessels/%d/refill' % vessel.id)
     assert res.status_code == 200
     assert left_in(vessel) == 750
     assert state(1) == LEVEL_OK

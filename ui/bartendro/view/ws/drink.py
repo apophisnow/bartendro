@@ -18,7 +18,7 @@ from bartendro.model.vessel import Vessel
 from bartendro.model.drink import Drink
 from bartendro.model.drink_ingredient import DrinkIngredient
 from bartendro.model.pour import Pour, PourIngredient
-from bartendro.view.ws.glass import held_glass, pour_ceiling
+from bartendro.view.ws.vessel import held_glass, pour_ceiling
 from typing import List
 from spectree import Response as Spec
 from bartendro.spec import api

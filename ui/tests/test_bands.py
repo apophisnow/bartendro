@@ -42,7 +42,7 @@ def claim(bar, uid, name, kind=None):
     body = {'nfc_uid': uid, 'name': name}
     if kind:
         body['kind'] = kind
-    res = bar.post('/ws/glasses/claim', json=body)
+    res = bar.post('/ws/vessels/claim', json=body)
     return res.status_code, res.get_json()
 
 
@@ -65,12 +65,12 @@ def test_with_both_kinds_on_the_screen_has_to_ask(bar):
     """Only the person holding it knows which they are holding."""
     _, body = scan(bar, 'DEADBEEF')
     assert body['status'] == 'unknown'
-    assert body['kinds'] == ['glass', 'band']
+    assert body['kinds'] == ['vessel', 'band']
 
 
 def test_with_wristbands_off_it_is_a_glass(bar, options):
     options.nfc_wristbands = False
-    assert scan(bar, 'DEADBEEF')[1]['kinds'] == ['glass']
+    assert scan(bar, 'DEADBEEF')[1]['kinds'] == ['vessel']
 
 
 def test_with_only_wristbands_on_it_is_a_band(bar, options):
@@ -97,7 +97,7 @@ def test_a_band_claimed_by_a_guest_logs_them_in(bar):
 def test_a_claimed_band_carries_no_glass(bar):
     """It says who somebody is and nothing about what is in their hand."""
     _, body = claim(bar, 'DEADBEEF', 'Sam', kind='band')
-    assert body['glass'] is None
+    assert body['vessel'] is None
 
 
 def test_tapping_it_again_logs_them_back_in(bar):
@@ -129,7 +129,7 @@ def test_a_tag_already_a_band_is_not_also_a_glass(bar):
     claim(bar, 'DEADBEEF', 'Sam', kind='band')
     bar.delete('/ws/session')
 
-    assert claim(bar, 'DEADBEEF', 'Jo', kind='glass')[0] == 409
+    assert claim(bar, 'DEADBEEF', 'Jo', kind='vessel')[0] == 409
 
 
 # --- staff, and the PIN ------------------------------------------------------

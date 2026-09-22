@@ -125,7 +125,7 @@ class Session(BaseModel):
     #: What it will *take*, not what it holds: a tenth under the glass's stated
     #: size unless the bar has turned `exact_glass_sizes` on. The rule is
     #: applied here so every screen inherits it without knowing it -- see
-    #: `pour_ceiling` in view/ws/glass.py.
+    #: `pour_ceiling` in view/ws/vessel.py.
     glass_capacity_ml: int = 0
     #: Whether this machine still has no administrator with a password, which
     #: is what a fresh install is. Carried here because every screen already
@@ -240,11 +240,10 @@ class DispenserInfo(BaseModel):
     id: int
     ingredient_id: int = 0
     ingredient_name: str = ""
-    #: The vessel standing on this pump, when the bar tags its bottles. Null is
-    #: the ordinary case. What pours from here is `ingredient_id` above either
-    #: way -- scanning a vessel writes both, so nothing in the pour path has to
-    #: know this exists.
-    container: Optional["Container"] = None
+    #: The vessel standing on this pump. Null for a pump with nothing on it.
+    #: What pours from here is `ingredient_id` above either way -- loading a
+    #: vessel writes both, so nothing in the pour path has to know this exists.
+    vessel: Optional["Vessel"] = None
     level_reading: int = 0
     #: 0 = out, 1 = ok, 2 = low.
     level_state: int = 0
@@ -853,75 +852,66 @@ class BarBac(BaseModel):
     people: List[UserBac] = Field(default_factory=list)
 
 
-# --- Glasses ----------------------------------------------------------------
+# --- Vessels ----------------------------------------------------------------
 
-class Glass(BaseModel):
-    """A physical glass with an NFC tag in its base.
+class Vessel(BaseModel):
+    """A thing that holds liquid, and whatever is known about it.
 
-    Durable inventory: it goes through the dishwasher and comes back to the
-    next party. Who is holding it is a temporary fact, and `held_by` is it.
-    """
+    One shape, because there is one table -- see model/vessel.py. A glass in
+    somebody's hand and a jug on pump 3 differ in what is *true* of them, not
+    in what they are, and a mason jar is both on different evenings.
 
-    id: int
-    #: As the reader reports it. One tag is one glass.
-    nfc_uid: str = ""
-    #: What is printed on it, if anything -- "7", "the tall one".
-    label: str = ""
-    #: Filled to the brim, in ml, so a pour can be measured against it.
-    capacity_ml: int = 0
-    #: "in", "washing" or "gone". Kept rather than deleted whatever the
-    #: answer, so the pours attributed to it stay attributed.
-    service: str = "in"
-    #: The shape it is, or 0 for one entered before types existed.
-    type_id: int = 0
-    #: That shape's name, ready to show. Blank when it has none.
-    type_name: str = ""
-    #: The last drink poured into it, for recognising a glass by what is in
-    #: it. Blank for one nothing has been poured into, and blank once nobody
-    #: is holding it: what is in a glass is how a tray of them is told apart,
-    #: and a glass back on the shelf is stock rather than somebody's drink.
-    last_drink: str = ""
-    #: Whoever is drinking out of it, or null. A claim nobody released goes
-    #: stale on its own rather than following the glass into the dishwasher.
-    held_by: Optional[UserAccount] = None
-    claimed_at: int = 0
+    There were two of these, `Glass` and `Container`, and they were projections
+    of the same row with overlapping fields and different names. Keeping them
+    apart meant deciding which one a vessel was before it could be described,
+    and that question has no answer for a jug on the shelf: it holds two litres
+    of orange juice and nobody is drinking out of it. It also made a listing
+    that spans both -- the pumps, the shelf, the sink and the bin on one page
+    -- impossible to type.
 
-
-# --- Containers --------------------------------------------------------------
-
-class Container(BaseModel):
-    """A vessel that holds an ingredient, and what is in it.
-
-    The physical thing rather than what is in it: a jug, a spirit bottle, the
-    carton somebody decanted the juice into. What it holds can change; the
-    vessel is the same vessel.
-
-    A projection of a `vessel` row rather than a table of its own -- see
-    model/vessel.py. "Container" is the role, not the type: the same mason jar
-    is a glass when somebody drinks out of it.
-
-    **Not "one standing on a pump"**, which is what this said and is no longer
-    what it means. A jug lifted off pump 3 keeps its two litres of orange juice
-    and is still one of these -- `?scope=shelf` is how it is asked for, and the
-    dispensers page is where it is shown. Holding something is the test;
-    `dispenser_id` below says whether it is on a pump, and 0 is an answer
-    rather than a contradiction.
+    So most of this is blank most of the time, and that is the honest reading
+    rather than a compromise. A tumbler has no ingredient; a spirit bottle has
+    nobody holding it. **Which fields are filled in is what says where a vessel
+    is**, and nothing stores that: a `dispenser_id` means it is on a pump,
+    `held_by` means somebody has it, `service` says whether it is in
+    circulation at all, and none of the three is written down as a role.
     """
 
     id: int
     #: As the reader reports it. One tag is one vessel.
     nfc_uid: str = ""
-    #: What is written on it, if anything -- "the big jug", "gin 2".
+    #: What is written on it, if anything -- "7", "the big jug", "gin 2".
     label: str = ""
     #: The shape it is, or 0 for one nobody gave a shape. Only a default for
     #: the figures below and a way to group a list by shape.
     type_id: int = 0
     type_name: str = ""
-    #: What it holds. 0 for one nobody has said yet.
+    #: Filled to the brim, in ml. 0 means nobody has measured it, which is
+    #: what stops a pump counting and what stops a pour being capped.
+    capacity_ml: float = 0
+    created_at: int = 0
+
+    # --- in circulation, or not ----------------------------------------------
+
+    #: "in", "washing" or "gone". Kept rather than deleted whatever the
+    #: answer, so the pours attributed to it stay attributed.
+    service: str = "in"
+    #: Whoever is drinking out of it, or null. A claim nobody released goes
+    #: stale on its own rather than following the vessel into the dishwasher.
+    held_by: Optional[UserAccount] = None
+    claimed_at: int = 0
+    #: The last drink poured into it, for recognising a glass by what is in
+    #: it. Blank once nobody is holding it: a glass back on the shelf is stock
+    #: rather than somebody's drink.
+    last_drink: str = ""
+
+    # --- what is in it, for one with a tube in it ----------------------------
+
+    #: Which pump it is standing on, or 0 for one that is not.
+    dispenser_id: int = 0
+    #: What it holds. 0 for one nobody has said, which is every drinking glass.
     ingredient_id: int = 0
     ingredient_name: str = ""
-    #: Full to the top, in ml. 0 means nobody has said.
-    capacity_ml: float = 0
     #: What is believed to be left, counted down from a fill rather than
     #: measured.
     remaining_ml: float = 0
@@ -929,6 +919,11 @@ class Container(BaseModel):
     #: three litres in a four-litre jug is a fill of 3000. What the cost below
     #: is divided by, so a part-filled vessel prices correctly.
     filled_ml: float = 0
+    #: What its contents cost. Separate from the ingredient's price because two
+    #: pumps of the same gin can have been bought at different prices.
+    cost: float = 0
+    #: When it was last filled up. 0 for never.
+    filled_at: int = 0
     #: Under this much left it reads as low; at or under the second it reads as
     #: empty. Both in ml, both 0 for the house rule -- which is a fraction of
     #: the capacity and a small figure for the dregs a pump cannot reach. Here
@@ -944,23 +939,20 @@ class Container(BaseModel):
     #: two places to change one rule. See `thresholds` in levels.py.
     low_at_ml: float = 0
     out_at_ml: float = 0
-    #: What its contents cost. Separate from the ingredient's price because two
-    #: pumps of the same gin can have been bought at different prices.
-    cost: float = 0
-    #: Which pump it is standing on, or 0 for one on the shelf.
-    dispenser_id: int = 0
-    #: When it was last filled up. 0 for never.
-    filled_at: int = 0
-    retired: bool = False
-    created_at: int = 0
 
 
-class ContainerList(BaseModel):
-    containers: List[Container] = Field(default_factory=list)
+class VesselList(BaseModel):
+    vessels: List[Vessel] = Field(default_factory=list)
 
 
-class ContainerDraft(BaseModel):
-    """A vessel being entered or corrected. An absent field is left as it was."""
+class VesselDraft(BaseModel):
+    """A vessel being entered or corrected. An absent field is left as it was.
+
+    One draft for both halves, following `Vessel`. A glass is entered with a
+    size and a shape and a bottle with those plus what it holds, and which
+    fields a given screen sends is that screen's business rather than a reason
+    for two shapes.
+    """
 
     #: As the reader reports it. Normalised on the way in, so two readers that
     #: disagree about case still find the same vessel.
@@ -976,9 +968,11 @@ class ContainerDraft(BaseModel):
     #: Where it reads low and where it reads empty, in ml. 0 for the house rule.
     low_ml: float = 0
     out_ml: float = 0
+    #: One of "in", "washing", "gone".
+    service: str = "in"
 
 
-class ContainerFill(BaseModel):
+class VesselFill(BaseModel):
     """What went into a vessel.
 
     How much, and of what. Never what it cost: that is the ingredient's price
@@ -1015,7 +1009,7 @@ class ContainerFill(BaseModel):
     ingredient_id: int = 0
 
 
-class ContainerScan(BaseModel):
+class VesselScan(BaseModel):
     """A vessel held against the reader, and what that tap is for.
 
     Keyed by the tag rather than by a row id, for the reason a glass is: the
@@ -1042,15 +1036,19 @@ class ContainerScan(BaseModel):
 #: Two, not three. A tag on a jug is a tag on a vessel, and whether that vessel
 #: is standing on a pump is a question for the dispensers rather than for the
 #: tag -- see model/vessel.py.
-TagKind = Literal["glass", "band"]
+TagKind = Literal["vessel", "band"]
 
 #: What a *guest* may turn an unknown tag into, which is not the same list. A
 #: bottle is entered by somebody behind the bar who knows which pump they are
 #: standing at, so it is never offered at the welcome screen.
-ClaimableKind = Literal["glass", "band"]
+ClaimableKind = Literal["vessel", "band"]
 
+#: "bottle" rather than "container", which was the second word for the thing
+#: this table holds. It is the on-screen word too, which the others here are
+#: not -- a guest never reads any of these, but somebody debugging a reader
+#: does, and "bottle" is what they would say out loud.
 ScanStatus = Literal["unknown", "unclaimed", "claimed", "person", "needs_pin",
-                     "container"]
+                     "bottle"]
 
 
 class ScanResult(BaseModel):
@@ -1068,7 +1066,7 @@ class ScanResult(BaseModel):
                  and nothing about what they are drinking out of.
       needs_pin  a wristband belonging to somebody who logs in with one. The
                  band is the username; the PIN is the part that proves it.
-      container  a vessel that stands on a pump. Nobody is logged in and
+      bottle     a vessel that holds an ingredient. Nobody is logged in and
                  nothing is claimed: it is a bottle, and saying so is the whole
                  answer. What a bar does with one happens on the dispensers
                  page, where somebody knows which pump they are stocking.
@@ -1077,9 +1075,10 @@ class ScanResult(BaseModel):
     status: ScanStatus
     #: The tag that was read, whether or not anything carries it.
     nfc_uid: str = ""
-    glass: Optional[Glass] = None
-    #: The vessel, when the tag is on one.
-    container: Optional[Container] = None
+    #: What the tag is on, when it is on anything. One field, because there is
+    #: one shape -- and `status` above already says which of the answers this
+    #: is, so a second field only ever repeated it.
+    vessel: Optional[Vessel] = None
     #: Whose band it is, for the two band answers. Carried on `needs_pin` as
     #: well, so the screen can say whose PIN it is asking for.
     person: Optional[UserAccount] = None
@@ -1619,7 +1618,7 @@ class Credentials(BaseModel):
     password: str = ""
 
 
-class GlassType(BaseModel):
+class VesselType(BaseModel):
     """A shape of vessel the bar keeps, and how many of them there are."""
 
     id: int
@@ -1647,7 +1646,7 @@ class GlassType(BaseModel):
     total: int = 0
 
 
-class GlassTypeDraft(BaseModel):
+class VesselTypeDraft(BaseModel):
     """A shape being named or re-measured."""
 
     name: str = ""
@@ -1657,8 +1656,8 @@ class GlassTypeDraft(BaseModel):
     out_ml: float = 0
 
 
-class GlassTypeList(BaseModel):
-    types: List[GlassType] = Field(default_factory=list)
+class VesselTypeList(BaseModel):
+    types: List[VesselType] = Field(default_factory=list)
 
 
 class ServiceScan(BaseModel):
@@ -1684,30 +1683,16 @@ class ServiceScan(BaseModel):
     type_id: int = 0
 
 
-class GlassDraft(BaseModel):
-    """A glass being entered or corrected. An absent field is left as it was."""
-
-    #: As the reader reports it. Normalised to uppercase hex on the way in, so
-    #: two readers that disagree about case still find the same glass.
-    nfc_uid: str = ""
-    label: str = ""
-    capacity_ml: int = 0
-    #: The shape it is. 0 clears it.
-    type_id: int = 0
-    #: One of "in", "washing", "gone".
-    service: str = "in"
-
-
 class Tag(BaseModel):
     """One tag, and the one thing it means to this bar."""
 
     id: int
     #: As the reader reports it: uppercase, no separators.
     uid: str = ""
-    kind: TagKind = "glass"
-    #: The glass it is stuck to, for a glass tag. 0 otherwise.
-    glass_id: int = 0
-    glass_label: str = ""
+    kind: TagKind = "vessel"
+    #: The vessel it is stuck to, for a vessel tag. 0 otherwise.
+    vessel_id: int = 0
+    vessel_label: str = ""
     #: Whose band it is, for a band. 0 otherwise.
     user_id: int = 0
     user_name: str = ""
@@ -1802,7 +1787,7 @@ class PinLogin(BaseModel):
     pin: str
 
 
-class GlassClaim(BaseModel):
+class VesselClaim(BaseModel):
     """Who is picking this glass up.
 
     A name that is already known claims the glass for that person -- a regular
@@ -1817,7 +1802,7 @@ class GlassClaim(BaseModel):
     #: kinds switched on and the machine has never seen this tag -- with one
     #: kind on there is nothing to ask. A bottle is not among them: those are
     #: entered by somebody who knows which pump they are standing at.
-    kind: ClaimableKind = "glass"
+    kind: ClaimableKind = "vessel"
     name: str
     #: Taken at the tablet. A URL under the uploads directory, as drink and
     #: ingredient pictures are.

@@ -11,7 +11,7 @@ import {
   type DragStartEvent,
 } from "@dnd-kit/core";
 import { toast } from "sonner";
-import type { Container, DispenserInfo, GlassType, Ingredient } from "@/types";
+import type { Vessel, DispenserInfo, VesselType, Ingredient } from "@/types";
 import {
   fetchDispensers,
   fetchGlassTypes,
@@ -24,7 +24,7 @@ import {
   watchScans,
   loadDispenser,
   unloadDispenser,
-  listContainers,
+  listVessels,
   pointAtDispenser,
   dispenserOn,
   dispenserReverse,
@@ -43,7 +43,7 @@ import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import { useUnits } from "@/hooks/useUnits";
 import BottleDialog from "@/components/BottleDialog";
 import PartialFillDialog from "@/components/PartialFillDialog";
-import ContainerDialog from "@/components/ContainerDialog";
+import VesselDialog from "@/components/VesselDialog";
 import { reparentOrphans } from "@/lib/ingredientTree";
 import { filledAgo, isDescribed, percentFull, vesselNames } from "@/lib/vessels";
 import Waiting from "@/components/Waiting";
@@ -84,7 +84,7 @@ const LEVEL_OK = 1;
  * fault, both mean fetch a bottle. Hidden from a screen reader because the
  * word beside it and the millilitres below it both say this already.
  */
-function LevelBar({ vessel, state }: { vessel: Container; state: number }) {
+function LevelBar({ vessel, state }: { vessel: Vessel; state: number }) {
   const full = percentFull(vessel);
   if (full === null) return null;
 
@@ -209,7 +209,7 @@ function VesselBlock({
   onPartial,
   onNewBottle,
 }: {
-  vessel: Container;
+  vessel: Vessel;
   ingredients: Ingredient[];
   onOpen: () => void;
   onSetIngredient: (id: number) => void;
@@ -361,7 +361,7 @@ export default function DispensersPage() {
   const [open, setOpen] = useState<Set<number>>(new Set());
   //: The vessels that are off a pump and still hold something. Empty on every
   //: bar that has never taken one off, which is why the card hides itself.
-  const [putDown, setPutDown] = useState<Container[]>([]);
+  const [putDown, setPutDown] = useState<Vessel[]>([]);
   //: The vessel a tap has just found, lit for a few seconds so somebody
   //: holding a jug can see which of fifteen rows it belongs to.
   const [lit, setLit] = useState<number | null>(null);
@@ -371,7 +371,7 @@ export default function DispensersPage() {
   const [dragging, setDragging] = useState<string | null>(null);
   const [ingredientList, setIngredientList] = useState<Ingredient[]>([]);
   //: The shapes a vessel can be, for the dropdown on each pump carrying one.
-  const [shapes, setShapes] = useState<GlassType[]>([]);
+  const [shapes, setShapes] = useState<VesselType[]>([]);
   const [loading, setLoading] = useState(true);
   // Counted, not a flag: two rows changed in quick succession each have a
   // request in flight, and the first to land must not clear the notice.
@@ -411,7 +411,7 @@ export default function DispensersPage() {
     //
     // Quietly, like the shapes below: the usual answer is none, and a bar that
     // has never taken a jug off should not be told about a list it never uses.
-    listContainers("shelf")
+    listVessels("shelf")
       .then(setPutDown)
       .catch(() => undefined);
     fetchGlassTypes()
@@ -452,7 +452,7 @@ export default function DispensersPage() {
   const carriedId = dragging ? Number(dragging.replace("vessel-", "")) : 0;
   const carried =
     putDown.find((v) => v.id === carriedId) ??
-    dispensers.find((d) => d.container?.id === carriedId)?.container ??
+    dispensers.find((d) => d.vessel?.id === carriedId)?.vessel ??
     null;
 
   /**
@@ -470,8 +470,8 @@ export default function DispensersPage() {
 
     const vesselId = Number(String(active.id).replace("vessel-", ""));
     const target = String(over.id);
-    const from = dispensers.find((d) => d.container?.id === vesselId);
-    const vessel = from?.container ?? putDown.find((v) => v.id === vesselId);
+    const from = dispensers.find((d) => d.vessel?.id === vesselId);
+    const vessel = from?.vessel ?? putDown.find((v) => v.id === vesselId);
     if (!vessel) return;
 
     // 0 is the shelf, which is the one target that is not a pump.
@@ -484,7 +484,7 @@ export default function DispensersPage() {
     // Not to save the request -- to save the *flicker*: the move below happens
     // before anyone is asked, so letting this one through would put the jug on
     // pump 4, take it back, and explain why, in that order.
-    const inTheWay = dispensers.find((d) => d.id === pumpId)?.container;
+    const inTheWay = dispensers.find((d) => d.id === pumpId)?.vessel;
     if (inTheWay?.nfc_uid) {
       toast.error(`Dispenser ${pumpId} already has a bottle on it. Take that one off first.`);
       return;
@@ -591,7 +591,7 @@ export default function DispensersPage() {
       try {
         if (now.kind === "inspect") {
           const seen = await scanTag(uid);
-          const vessel = seen.container;
+          const vessel = seen.vessel;
           if (!vessel) {
             toast.error("That tag is not a bottle the machine knows");
             return;
@@ -615,7 +615,7 @@ export default function DispensersPage() {
           now.kind === "stand" ? now.ingredientId : 0,
           now.kind === "stand" && Boolean(now.asFound)
         );
-        const vessel = result.container;
+        const vessel = result.vessel;
         if (vessel) show(vessel.id);
         toast.success(
           now.kind !== "stand"
@@ -899,9 +899,9 @@ export default function DispensersPage() {
                 <Card
                   size="sm"
                   className={`${d.connected === false ? "border-destructive/50" : ""} ${
-                    d.container && lit === d.container.id ? "ring-2 ring-primary" : ""
+                    d.vessel && lit === d.vessel.id ? "ring-2 ring-primary" : ""
                   }`}
-                  id={d.container ? `vessel-${d.container.id}` : undefined}
+                  id={d.vessel ? `vessel-${d.vessel.id}` : undefined}
                 >
                   <Collapsible open={open.has(d.id)} onOpenChange={() => toggle(d.id)}>
                     <CardHeader className="pb-0">
@@ -929,7 +929,7 @@ export default function DispensersPage() {
                         <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
                           {d.ingredient_name || "nothing loaded"}
                         </span>
-                        {d.container && <LevelBar vessel={d.container} state={d.level_state} />}
+                        {d.vessel && <LevelBar vessel={d.vessel} state={d.level_state} />}
                         {/* The whole of what the dashed paragraph under here used to
                       say. It was three lines of red-bordered prose on a card
                       that is otherwise one line, repeated for every unplugged
@@ -973,7 +973,7 @@ export default function DispensersPage() {
                   card mentions it, because nobody has said anything about it
                   yet. See `isDescribed`. */}
                         <div className="space-y-2">
-                          {!(d.container && isDescribed(d.container)) && (
+                          {!(d.vessel && isDescribed(d.vessel)) && (
                             <div className="flex flex-wrap items-center gap-2">
                               <Thumb
                                 item={
@@ -1027,9 +1027,9 @@ export default function DispensersPage() {
                               </Button>
                             </div>
                           )}
-                          {d.container && isDescribed(d.container) && (
+                          {d.vessel && isDescribed(d.vessel) && (
                             <VesselBlock
-                              vessel={d.container}
+                              vessel={d.vessel}
                               ingredients={ingredientList}
                               onOpen={() => setDetails(d.id)}
                               // Said of the vessel, and the pump follows. Through the
@@ -1038,16 +1038,16 @@ export default function DispensersPage() {
                               // is the rule this whole arrangement rests on.
                               onSetIngredient={(id) =>
                                 handleAction("What it holds", () =>
-                                  saveContainer(d.container!.id, { ingredient_id: id })
+                                  saveContainer(d.vessel!.id, { ingredient_id: id })
                                 )
                               }
                               onFill={() =>
                                 handleAction(
-                                  `${d.ingredient_name || "That vessel"} is full`,
+                                  `${d.ingredient_name || "That bottle"} is full`,
                                   async () => {
                                     // No body: an empty fill means to the top, which is
                                     // the only thing this button has ever meant.
-                                    const filled = await refillContainer(d.container!.id);
+                                    const filled = await refillContainer(d.vessel!.id);
                                     // Out of the answer rather than out of a second
                                     // request. The row that comes back *is* the new one,
                                     // so the card is right before any refetch lands and
@@ -1228,8 +1228,12 @@ export default function DispensersPage() {
                                 back to the uid, which is right where the
                                 number is the only way to tell two identical
                                 jars apart -- and here it filled the line with
-                                3049029380 and pushed out how much was left. */}
-                            {vessel.label && ` · ${vessel.label}`}
+                                3049029380 and pushed out how much was left.
+
+                                Unless it is already the lead, which it is for
+                                a vessel with a label and no shape: that read
+                                "11.8 oz 7 · 7". */}
+                            {vessel.label && vessel.label !== lead && ` · ${vessel.label}`}
                             {percentFull(vessel) !== null && (
                               <> · {units.volume(vessel.remaining_ml)} left</>
                             )}
@@ -1278,10 +1282,10 @@ export default function DispensersPage() {
       {partial !== null &&
         (() => {
           const pump = dispensers.find((d) => d.id === partial);
-          if (!pump?.container) return null;
+          if (!pump?.vessel) return null;
           return (
             <PartialFillDialog
-              vessel={pump.container}
+              vessel={pump.vessel}
               ingredient={ingredientList.find((b) => b.id === pump.ingredient_id)}
               onClose={() => setPartial(null)}
               onFilled={load}
@@ -1292,11 +1296,11 @@ export default function DispensersPage() {
       {details !== null &&
         (() => {
           const pump = dispensers.find((d) => d.id === details);
-          if (!pump?.container) return null;
-          const id = pump.container.id;
+          if (!pump?.vessel) return null;
+          const id = pump.vessel.id;
           return (
-            <ContainerDialog
-              vessel={pump.container}
+            <VesselDialog
+              vessel={pump.vessel}
               shapes={shapes}
               onClose={() => setDetails(null)}
               onShapesChanged={() =>
@@ -1345,7 +1349,7 @@ export default function DispensersPage() {
           return ingredient ? (
             <BottleDialog
               ingredient={ingredient}
-              container={pump?.container}
+              container={pump?.vessel}
               onClose={() => setPricing(null)}
               onSaved={load}
             />

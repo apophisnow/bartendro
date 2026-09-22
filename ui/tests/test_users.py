@@ -329,7 +329,7 @@ def test_a_guest_who_taps_a_glass_has_been_seen(bar):
     bar.delete('/ws/session')
     # Not 'Sam': the fixture already has a staff member called sam, and names
     # are matched without regard to case, so the claim would be refused.
-    bar.post('/ws/glasses/claim', json={'nfc_uid': '04A224B1', 'name': 'Robin'})
+    bar.post('/ws/vessels/claim', json={'nfc_uid': '04A224B1', 'name': 'Robin'})
     bar.delete('/ws/session')
 
     as_admin(bar)

@@ -33,7 +33,6 @@ from bartendro import app
 READS = {
     '/ws/bac',
     '/ws/bac/me',
-    '/ws/containers',
     '/ws/dashboard',
     # Holds a stream open and says how many times the machine has been written
     # to, so a screen knows to read its own data again. Counts nothing and
@@ -48,8 +47,12 @@ READS = {
     # Says where the machine sends mail from, and whether a password is set --
     # never what it is. Sending anything is POST /ws/email/test.
     '/ws/email',
-    '/ws/glass-types',
-    '/ws/glasses',
+    '/ws/vessel-types',
+    # One listing for one table, picked over by `?scope=`: the glassware, the
+    # pumps, the shelf. It was two routes reading two halves of the same rows
+    # and they are one now, which is why this appears once where it used to
+    # appear twice.
+    '/ws/vessels',
     # Says whether the picture at an address was cut from a larger one, and
     # where that one is. Looks in the image store and writes nothing.
     '/ws/image/original',

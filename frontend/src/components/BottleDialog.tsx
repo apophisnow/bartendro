@@ -2,7 +2,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { loadBottle, refillContainer, saveContainer } from "@/api";
 import { useUnits } from "@/hooks/useUnits";
-import type { Container, Ingredient } from "@/types";
+import type { Vessel, Ingredient } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import VolumeInput from "@/components/VolumeInput";
@@ -41,7 +41,7 @@ export default function BottleDialog({
 }: {
   ingredient: Ingredient;
   /** The vessel standing on the pump, when the bar tags its bottles. */
-  container?: Container | null;
+  container?: Vessel | null;
   onClose: () => void;
   onSaved?: () => void;
 }) {

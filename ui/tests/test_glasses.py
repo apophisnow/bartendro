@@ -21,7 +21,7 @@ from bartendro.model.tag import Tag
 from bartendro.model.pour import Pour
 from bartendro.model.user import (User, ROLE_ADMIN, ROLE_GUEST,
                                   ROLE_STAFF)
-from bartendro.view.ws.glass import CLAIM_SECONDS, normalise
+from bartendro.view.ws.vessel import CLAIM_SECONDS, normalise
 
 
 @pytest.fixture
@@ -50,7 +50,7 @@ def scan(client, uid):
 
 def claim(client, uid, name, **rest):
     """Claim by tag, which is what the caller has: it came off the glass."""
-    res = client.post('/ws/glasses/claim', json=dict(nfc_uid=uid, name=name, **rest))
+    res = client.post('/ws/vessels/claim', json=dict(nfc_uid=uid, name=name, **rest))
     return res.status_code, res.get_json()
 
 
@@ -75,15 +75,15 @@ def test_a_tag_nobody_entered_is_unknown(bar):
     code, body = scan(bar, 'DEADBEEF')
     assert code == 200
     assert body['status'] == 'unknown'
-    assert body['glass'] is None
+    assert body['vessel'] is None
     assert body['session']['authenticated'] is False
 
 
 def test_a_glass_nobody_is_holding_asks_who_you_are(bar):
     _, body = scan(bar, '04A224B1')
     assert body['status'] == 'unclaimed'
-    assert body['glass']['label'] == '1'
-    assert body['glass']['capacity_ml'] == 350
+    assert body['vessel']['label'] == '1'
+    assert body['vessel']['capacity_ml'] == 350
     assert body['session']['authenticated'] is False, "nothing to log in as yet"
 
 
@@ -104,10 +104,10 @@ def test_claiming_makes_a_guest_and_logs_them_in(bar):
     code, body = claim(bar, '04A224B1', 'Sam')
     assert code == 200
     assert body['status'] == 'claimed'
-    assert body['glass']['held_by']['name'] == 'Sam'
-    assert body['glass']['held_by']['role'] == 'guest'
+    assert body['vessel']['held_by']['name'] == 'Sam'
+    assert body['vessel']['held_by']['role'] == 'guest'
     assert body['session'] == {'authenticated': True, 'user': 'Sam',
-                               'user_id': body['glass']['held_by']['id'],
+                               'user_id': body['vessel']['held_by']['id'],
                                'role': 'guest', 'photo': '',
                                # The glass they just picked up, so the menu
                                # can say a drink will not fit before pouring
@@ -217,7 +217,7 @@ def test_somebody_else_can_take_the_glass(bar):
     better evidence than a claim from two hours ago."""
     claim(bar, '04A224B1', 'Sam')
     _, body = claim(bar, '04A224B1', 'Jo')
-    assert body['glass']['held_by']['name'] == 'Jo'
+    assert body['vessel']['held_by']['name'] == 'Jo'
 
 
 # --- claims do not outlive the party -----------------------------------------
@@ -232,7 +232,7 @@ def test_a_claim_nobody_released_goes_stale(bar):
 
     _, body = scan(bar, '04A224B1')
     assert body['status'] == 'unclaimed'
-    assert body['glass']['held_by'] is None
+    assert body['vessel']['held_by'] is None
 
 
 def test_swiping_again_keeps_a_claim_fresh(bar):
@@ -250,7 +250,7 @@ def test_swiping_again_keeps_a_claim_fresh(bar):
 def test_a_glass_can_be_put_down(bar):
     gid = vessel_id('04A224B1')
     claim(bar, uid_of(gid), 'Sam')
-    assert bar.delete('/ws/glasses/%d/claim' % gid).get_json()['status'] == 'unclaimed'
+    assert bar.delete('/ws/vessels/%d/claim' % gid).get_json()['status'] == 'unclaimed'
     assert scan(bar, '04A224B1')[1]['status'] == 'unclaimed'
 
 
@@ -259,8 +259,8 @@ def test_closing_time_puts_everything_back(bar):
     claim(bar, '04A224B2', 'Jo')
 
     as_admin(bar)
-    assert bar.post('/ws/glasses/release').status_code == 200
-    assert all(g['held_by'] is None for g in bar.get('/ws/glasses').get_json())
+    assert bar.post('/ws/vessels/release').status_code == 200
+    assert all(g['held_by'] is None for g in bar.get('/ws/vessels?scope=glassware').get_json()['vessels'])
 
 
 # --- what it is all for ------------------------------------------------------
@@ -314,9 +314,9 @@ def test_a_pour_nobody_claimed_belongs_to_nobody(bar, options, globals_stub,
 # --- entering the glasses ----------------------------------------------------
 
 def test_glasses_are_staffs_business(bar):
-    assert bar.get('/ws/glasses').status_code == 401
+    assert bar.get('/ws/vessels?scope=glassware').status_code == 401
     claim(bar, '04A224B1', 'Sam')
-    assert bar.get('/ws/glasses').status_code == 403, "a guest is not staff"
+    assert bar.get('/ws/vessels?scope=glassware').status_code == 403, "a guest is not staff"
 
 
 def test_glassware_is_staffs_business_and_not_only_admins(bar):
@@ -330,24 +330,24 @@ def test_glassware_is_staffs_business_and_not_only_admins(bar):
     db.session.commit()
     bar.post('/ws/session', json={'name': 'jo', 'password': 'pouring'})
 
-    assert bar.get('/ws/glasses').status_code == 200, "read the shelf"
+    assert bar.get('/ws/vessels?scope=glassware').status_code == 200, "read the shelf"
 
-    made = bar.post('/ws/glasses', json={'nfc_uid': '0b:12:cc:09',
+    made = bar.post('/ws/vessels', json={'nfc_uid': '0b:12:cc:09',
                                          'label': '9', 'capacity_ml': 300})
     assert made.status_code == 200, "enter a new one"
     new_id = made.get_json()['id']
 
-    assert bar.post('/ws/glasses/%d' % new_id,
+    assert bar.post('/ws/vessels/%d' % new_id,
                     json={'label': 'tall'}).status_code == 200, "relabel it"
-    assert bar.post('/ws/glasses/release',
+    assert bar.post('/ws/vessels/release',
                     json={}).status_code == 200, "clear the shelf down"
-    gone = bar.delete('/ws/glasses/%d' % new_id)
+    gone = bar.delete('/ws/vessels/%d' % new_id)
     assert gone.status_code == 200, "retire it"
 
 
 def test_a_glass_can_be_entered_by_holding_it_against_a_phone(bar):
     as_admin(bar)
-    res = bar.post('/ws/glasses', json={'nfc_uid': '0b:12:cc:01',
+    res = bar.post('/ws/vessels', json={'nfc_uid': '0b:12:cc:01',
                                         'label': '4', 'capacity_ml': 400})
     assert res.status_code == 200
     assert res.get_json()['nfc_uid'] == '0B12CC01', "normalised on the way in"
@@ -356,7 +356,7 @@ def test_a_glass_can_be_entered_by_holding_it_against_a_phone(bar):
 
 def test_one_tag_is_one_glass(bar):
     as_admin(bar)
-    assert bar.post('/ws/glasses', json={'nfc_uid': '04:a2:24:b1'}).status_code == 409
+    assert bar.post('/ws/vessels', json={'nfc_uid': '04:a2:24:b1'}).status_code == 409
 
 
 def test_a_glass_out_of_circulation_is_not_a_glass(bar):
@@ -367,12 +367,12 @@ def test_a_glass_out_of_circulation_is_not_a_glass(bar):
         claim(bar, uid_of(gid), 'Sam')
         as_admin(bar)
 
-        res = bar.post('/ws/glasses/%d' % gid, json={'service': state})
+        res = bar.post('/ws/vessels/%d' % gid, json={'service': state})
         assert res.status_code == 200, state
         assert scan(bar, '04A224B1')[1]['status'] == 'unknown', state
         assert claim(bar, uid_of(gid), 'Jo')[0] == 400, state
 
-        bar.post('/ws/glasses/%d' % gid, json={'service': 'in'})
+        bar.post('/ws/vessels/%d' % gid, json={'service': 'in'})
 
 
 def test_leaving_circulation_puts_the_glass_down(bar):
@@ -381,9 +381,9 @@ def test_leaving_circulation_puts_the_glass_down(bar):
     gid = vessel_id('04A224B1')
     claim(bar, uid_of(gid), 'Sam')
     as_admin(bar)
-    bar.post('/ws/glasses/%d' % gid, json={'service': 'washing'})
+    bar.post('/ws/vessels/%d' % gid, json={'service': 'washing'})
 
-    held = [g for g in bar.get('/ws/glasses').get_json() if g['id'] == gid][0]
+    held = [g for g in bar.get('/ws/vessels?scope=glassware').get_json()['vessels'] if g['id'] == gid][0]
     assert held['held_by'] is None
     assert held['claimed_at'] == 0
 
@@ -427,12 +427,12 @@ def test_an_unknown_glass_can_be_entered_by_whoever_picked_it_up(bar):
     code, body = claim(bar, '0f:ee:00:01', 'Robin')
     assert code == 200
     assert body['status'] == 'claimed'
-    assert body['glass']['nfc_uid'] == '0FEE0001'
-    assert body['glass']['held_by']['name'] == 'Robin'
+    assert body['vessel']['nfc_uid'] == '0FEE0001'
+    assert body['vessel']['held_by']['name'] == 'Robin'
     # Unlabelled and of no stated size: a guest knows neither, and the glasses
     # page is where it gets a label.
-    assert body['glass']['label'] == ''
-    assert body['glass']['capacity_ml'] == 0
+    assert body['vessel']['label'] == ''
+    assert body['vessel']['capacity_ml'] == 0
 
     assert scan(bar, '0FEE0001')[1]['status'] == 'claimed'
 
@@ -456,7 +456,7 @@ def test_entering_a_glass_this_way_does_not_need_a_login(bar):
 
 
 def test_a_claim_still_needs_a_tag(bar):
-    assert bar.post('/ws/glasses/claim', json={'nfc_uid': '  ', 'name': 'Robin'}).status_code == 400
+    assert bar.post('/ws/vessels/claim', json={'nfc_uid': '  ', 'name': 'Robin'}).status_code == 400
 
 
 def test_deleting_a_glass_lets_go_of_what_pointed_at_it(bar):
@@ -480,7 +480,7 @@ def test_deleting_a_glass_lets_go_of_what_pointed_at_it(bar):
     db.session.add(dispenser)
     db.session.commit()
 
-    assert bar.delete('/ws/glasses/%d' % gid).status_code == 200
+    assert bar.delete('/ws/vessels/%d' % gid).status_code == 200
 
     kept = db.session.query(Pour).filter_by(drink_name='Cosmopolitan').one()
     assert kept.vessel_id is None, "the pour stays, pointing at nothing rather than at a ghost"
@@ -512,7 +512,7 @@ def test_a_vessel_that_has_been_filled_is_not_deleted(bar):
     db.session.add(Refill(vessel_id=gid, volume_ml=750, capacity_ml=750, cost=30, at=1))
     db.session.commit()
 
-    refused = bar.delete('/ws/glasses/%d' % gid)
+    refused = bar.delete('/ws/vessels/%d' % gid)
 
     assert refused.status_code == 409
     assert 'out of use' in refused.get_json()['message']
@@ -528,7 +528,7 @@ def test_nothing_dangles_after_a_glass_is_deleted(bar):
     db.session.add(Pour(time=1, drink_name='Old Fashioned', size_ml=100, vessel_id=gid))
     db.session.commit()
 
-    assert bar.delete('/ws/glasses/%d' % gid).status_code == 200
+    assert bar.delete('/ws/vessels/%d' % gid).status_code == 200
 
     dangling = db.session.execute(
         db.text("SELECT COUNT(*) FROM pour WHERE vessel_id IS NOT NULL "

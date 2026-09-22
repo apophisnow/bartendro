@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { createGlassType } from "@/api";
-import type { GlassType } from "@/types";
+import type { VesselType } from "@/types";
 import { useUnits } from "@/hooks/useUnits";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,7 +35,7 @@ export default function ShapeDialog({
   onClose,
 }: {
   /** The shape that was just made, so a caller can select it. */
-  onCreated: (shape: GlassType) => void;
+  onCreated: (shape: VesselType) => void;
   onClose: () => void;
 }) {
   const units = useUnits();

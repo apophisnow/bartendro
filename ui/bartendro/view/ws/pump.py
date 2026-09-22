@@ -1,20 +1,24 @@
 # -*- coding: utf-8 -*-
-"""The vessels that stand on the pumps, and what is left in each.
+"""Putting a vessel on a pump, taking it off, and filling it up.
+
+The pump's half of the vessel. What a vessel *is* -- its tag, its shape, its
+label, whose hand it is in -- belongs to vessel.py, which this module reads;
+what is in it and which pump it stands on belong here.
 
 A refill has always been invisible to this machine. `level_state` is the only
 notion it has of whether there is liquid in a bottle, it is written by a sensor
 sweep and by nothing else, and the sensors are off by default -- so on a stock
 machine nothing ever tells it a bottle came back.
 
-A container is how somebody tells it. The tag is on the vessel rather than on
-the pump, because the vessel is what a person picks up: they plug a fresh jug
-in and hold it against the reader, and the machine learns what is on that pump
+A tap is how somebody tells it. The tag is on the vessel rather than on the
+pump, because the vessel is what a person picks up: they plug a fresh jug in
+and hold it against the reader, and the machine learns what is on that pump
 and that it is full. One act, done with one hand, by somebody whose other hand
 is holding a bottle.
 
 Nothing here is on the pour path. `Dispenser.ingredient_id` is still what
-pours; scanning a vessel writes it along with everything else, so the mixer,
-availability and composition are untouched by any of this.
+pours; standing a vessel on a pump writes it along with everything else, so
+the mixer, availability and composition are untouched by any of this.
 """
 
 from time import time
@@ -27,20 +31,16 @@ from werkzeug.exceptions import BadRequest, Conflict, Forbidden, NotFound
 from bartendro import app, db, levels, mixer
 from bartendro import naming
 from bartendro.auth import staff_required
-from bartendro.model.vessel import Vessel, GONE, IN_SERVICE
-from bartendro.model.vessel_type import VesselType
+from bartendro.model.vessel import Vessel, GONE
 from bartendro.model.refill import Refill
 from bartendro.model.dispenser import Dispenser
 from bartendro.model.ingredient import Ingredient
-from bartendro.schema import (Container as ContainerOut, ContainerDraft,
-                              ContainerFill, ContainerList, ContainerScan,
+from bartendro.schema import (Vessel as VesselOut, VesselFill, VesselScan,
                               DispenserLoad, Ok, ScanResult)
 from bartendro.spec import api
 from bartendro.view.ws.dispenser import show_dispenser_lights
-from bartendro.view.ws.glass import (holds_something, normalise,
-                                     standing_on_a_pump,
-                                     _refuse_a_taken_tag,
-                                     _refuse_if_tags_are_off)
+from bartendro.view.ws.vessel import (normalise, _out, _refuse_a_taken_tag,
+                                      _refuse_if_tags_are_off)
 from bartendro.view.ws.misc import session_for
 
 
@@ -68,98 +68,11 @@ def _refuse_if_containers_are_off():
         raise Forbidden("This bar does not tag its glassware")
 
 
-def _on_which_pump(vessel_ids):
-    """Which pump each of those vessels is standing on, in one query."""
-    if not vessel_ids:
-        return {}
-    rows = (db.session.query(Dispenser.vessel_id, Dispenser.id)
-            .filter(Dispenser.vessel_id.in_(vessel_ids)).all())
-    return {vessel_id: pump for vessel_id, pump in rows}
-
-
-def _last_filled(vessel_ids):
-    """When each of those was last filled up, by container id.
-
-    One query for the whole list rather than one per row, the way the glasses
-    page reads its last drinks: a bar with thirty vessels would otherwise be a
-    query a line.
-    """
-    if not vessel_ids:
-        return {}
-    rows = (db.session.query(Refill.vessel_id,
-                             db.func.max(Refill.at).label('at'))
-            .filter(Refill.vessel_id.in_(vessel_ids),
-                    # When something went in, which is not the same as when
-                    # somebody pressed the button. Nothing writes a fill of
-                    # nothing any more -- see `_fill_up` -- but the rows one
-                    # used to write are still there, and a vessel that reads
-                    # "filled just now" with nothing in it is the sentence
-                    # this was all about.
-                    Refill.volume_ml > 0)
-            .group_by(Refill.vessel_id).all())
-    return {vessel_id: at or 0 for vessel_id, at in rows}
-
-
-def _out(container, pumps=None, filled=None):
-    if pumps is None:
-        pumps = _on_which_pump([container.id]) if container.id else {}
-    if filled is None:
-        filled = _last_filled([container.id]) if container.id else {}
-    ingredient = (db.session.get(Ingredient, container.ingredient_id)
-                  if container.ingredient_id else None)
-    low_at, out_at = levels.thresholds(container)
-    return ContainerOut(
-        id=container.id,
-        nfc_uid=container.nfc_uid or '',
-        label=container.label or '',
-        type_id=container.type_id or 0,
-        type_name=(container.type.name if container.type else ''),
-        ingredient_id=container.ingredient_id or 0,
-        ingredient_name=naming.full(ingredient.name) if ingredient else '',
-        capacity_ml=container.capacity_ml or 0,
-        remaining_ml=container.remaining_ml or 0,
-        filled_ml=container.filled_ml or 0,
-        low_ml=container.low_ml or 0,
-        out_ml=container.out_ml or 0,
-        # What the machine will actually do with this vessel, worked out in the
-        # one place that knows the house rules.
-        low_at_ml=low_at,
-        out_at_ml=out_at,
-        cost=container.cost or 0,
-        dispenser_id=pumps.get(container.id, 0),
-        filled_at=filled.get(container.id, 0),
-        retired=container.service == GONE,
-        created_at=container.created_at or 0,
-    )
-
-
-def container_out(container):
-    """The public shape of one vessel, for the screens outside this file."""
-    return _out(container)
-
-
-def on_each_pump(dispensers):
-    """The vessel standing on each of those pumps, by dispenser id.
-
-    For the dispensers listing, which draws every pump the machine has: a
-    lookup per row would be fifteen queries to answer one question, and the
-    usual answer is that there are no vessels at all.
-    """
-    wanted = {d.vessel_id: d.id for d in dispensers if d.vessel_id}
-    if not wanted:
-        return {}
-    rows = (db.session.query(Vessel)
-            .filter(Vessel.id.in_(wanted)).all())
-    pumps = {container.id: wanted[container.id] for container in rows}
-    filled = _last_filled(list(pumps))
-    return {wanted[row.id]: _out(row, pumps, filled) for row in rows}
-
-
 def container_with_tag(uid):
     """The vessel that tag is on, or None. A glass is not a bottle."""
     # Imported through glass.py's lookup so retired tags are refused in one
     # place: a sticker peeled off a bottle is not a bottle.
-    from bartendro.view.ws.glass import tag_for
+    from bartendro.view.ws.vessel import tag_for
 
     tag = tag_for(uid)
     if tag is None or tag.vessel_id is None:
@@ -424,9 +337,9 @@ def _after_stocking():
         pass
 
 
-@app.route('/ws/containers/scan', methods=['POST'])
+@app.route('/ws/vessels/scan', methods=['POST'])
 @staff_required
-@api.validate(json=ContainerScan, resp=Spec(HTTP_200=ScanResult))
+@api.validate(json=VesselScan, resp=Spec(HTTP_200=ScanResult))
 def ws_container_scan():
     """Tap a bottle in. Either onto a pump, or to say it is full again.
 
@@ -566,8 +479,8 @@ def ws_container_scan():
     db.session.commit()
 
     _after_stocking()
-    return ScanResult(status='container', nfc_uid=uid,
-                      container=_out(container), session=session_for())
+    return ScanResult(status='bottle', nfc_uid=uid,
+                      vessel=_out(container), session=session_for())
 
 
 # --- loading a pump by hand ---------------------------------------------------
@@ -586,7 +499,7 @@ def ws_container_scan():
 
 @app.route('/ws/dispenser/<int:disp>/load', methods=['POST'])
 @staff_required
-@api.validate(json=DispenserLoad, resp=Spec(HTTP_200=ContainerOut))
+@api.validate(json=DispenserLoad, resp=Spec(HTTP_200=VesselOut))
 def ws_dispenser_load(disp):
     """Say what is on this pump.
 
@@ -744,127 +657,9 @@ def ws_dispenser_unload(disp):
 
 # --- the vessels themselves ---------------------------------------------------
 
-@app.route('/ws/containers')
+@app.route('/ws/vessels/<int:vessel_id>/refill', methods=['POST'])
 @staff_required
-@api.validate(resp=Spec(HTTP_200=ContainerList))
-def ws_containers_list():
-    """The vessels the dispensers page is about.
-
-    `?scope=` picks which: `pump` for the ones standing on a pump, which is
-    what this always answered and stays the default; `shelf` for the ones that
-    have come off one and still hold something; `all` for both.
-
-    The shelf is the half that had nowhere to be listed. A jug taken off pump 3
-    keeps its two litres of orange juice -- the model has always said so -- but
-    every query here filtered on `standing_on_a_pump`, so the moment it came
-    off it vanished from the page that knows what a vessel holds and reappeared
-    among the tumblers on the glassware page.
-
-    `holds_something` is what splits the two pages now. A vessel with an
-    ingredient in it belongs to the pumps whether or not it is on one; a vessel
-    without is glassware. That is one rule rather than two, and it is the same
-    rule read from either side.
-    """
-    scope = (request.args.get('scope') or 'pump').lower()
-    if scope not in ('pump', 'shelf', 'all'):
-        raise BadRequest("scope is one of pump, shelf, all")
-
-    where = [Vessel.service != GONE]
-    if scope == 'pump':
-        where.append(standing_on_a_pump())
-    elif scope == 'shelf':
-        where.append(db.not_(standing_on_a_pump()))
-        where.append(holds_something())
-    else:
-        where.append(db.or_(standing_on_a_pump(), holds_something()))
-
-    rows = (db.session.query(Vessel).filter(*where)
-            .order_by(Vessel.label, Vessel.id).all())
-    ids = [row.id for row in rows]
-    pumps = _on_which_pump(ids)
-    filled = _last_filled(ids)
-    return ContainerList(containers=[_out(row, pumps, filled) for row in rows])
-
-
-@app.route('/ws/containers/<int:vessel_id>', methods=['POST'])
-@staff_required
-@api.validate(json=ContainerDraft, resp=Spec(HTTP_200=ContainerOut))
-def ws_container_save(vessel_id):
-    """Correct a vessel: its label, its size, what it holds.
-
-    Changing the size does not change what is believed to be left. The two are
-    different facts -- how big the jug is, and how much is in it -- and
-    somebody correcting a capacity typo is not telling the machine a refill
-    happened. Tapping it in is how that gets said.
-    """
-    container = db.session.get(Vessel, vessel_id)
-    if container is None:
-        raise NotFound("No such bottle: %d" % vessel_id)
-
-    draft = request.context.json
-    sent = draft.model_fields_set
-
-    if 'nfc_uid' in sent:
-        uid = normalise(draft.nfc_uid)
-        if not uid:
-            raise BadRequest("A bottle needs the tag that is on it")
-        if uid != container.nfc_uid:
-            _refuse_a_taken_tag(uid)
-            container.tag.uid = uid
-    if 'label' in sent:
-        container.label = draft.label.strip()
-    if 'ingredient_id' in sent:
-        if draft.ingredient_id and db.session.get(
-                Ingredient, draft.ingredient_id) is None:
-            raise BadRequest("No such ingredient")
-        holds_now(container, draft.ingredient_id)
-        # The pump follows the bottle. Somebody who has just said this jug
-        # holds cranberry has said what pump 4 pours, and leaving those
-        # disagreeing is how a machine starts serving the wrong thing.
-        #
-        # Unconditionally now, where it used to run only when the new
-        # ingredient was a real one: clearing what a jug holds has to empty the
-        # pump too, or pump 4 goes on offering cranberry out of a jug that says
-        # it holds nothing.
-        pump = (db.session.query(Dispenser)
-                .filter(Dispenser.vessel_id == container.id).first())
-        if pump is not None:
-            loaded_with(pump, container)
-    if 'type_id' in sent:
-        kind = (db.session.get(VesselType, draft.type_id)
-                if draft.type_id else None)
-        if draft.type_id and kind is None:
-            raise BadRequest("No such glass type")
-        container.type_id = draft.type_id or None
-        # Only the blanks. A shape says how big one of these usually is, and
-        # `ws_glass_create` stamps that on as a vessel is entered -- but a jug
-        # already carrying figures has been measured or corrected by somebody,
-        # and saying what shape it is must not quietly undo that. Filling in
-        # what was never answered is the whole use of naming a shape after the
-        # fact.
-        if kind is not None:
-            if not container.capacity_ml:
-                container.capacity_ml = kind.capacity_ml or 0
-            if not container.low_ml:
-                container.low_ml = kind.low_ml or 0
-            if not container.out_ml:
-                container.out_ml = kind.out_ml or 0
-    if 'capacity_ml' in sent:
-        container.capacity_ml = draft.capacity_ml or 0
-    # 0 puts either back to the house rule, which is the only way to say "no
-    # opinion" once one has been given.
-    if 'low_ml' in sent:
-        container.low_ml = max(0, draft.low_ml or 0)
-    if 'out_ml' in sent:
-        container.out_ml = max(0, draft.out_ml or 0)
-
-    db.session.commit()
-    return _out(container)
-
-
-@app.route('/ws/containers/<int:vessel_id>/refill', methods=['POST'])
-@staff_required
-@api.validate(json=ContainerFill, resp=Spec(HTTP_200=ContainerOut))
+@api.validate(json=VesselFill, resp=Spec(HTTP_200=VesselOut))
 def ws_container_refill(vessel_id):
     """Say what has gone into a vessel.
 
@@ -934,7 +729,7 @@ def ws_container_refill(vessel_id):
     return _out(container)
 
 
-@app.route('/ws/containers/<int:vessel_id>', methods=['DELETE'])
+@app.route('/ws/vessels/<int:vessel_id>/retire', methods=['POST'])
 @staff_required
 @api.validate(resp=Spec(HTTP_200=Ok))
 def ws_container_retire(vessel_id):

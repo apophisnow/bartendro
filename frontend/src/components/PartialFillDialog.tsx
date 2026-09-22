@@ -2,7 +2,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { refillContainer } from "@/api";
 import { useUnits } from "@/hooks/useUnits";
-import type { Container, Ingredient } from "@/types";
+import type { Vessel, Ingredient } from "@/types";
 import { Button } from "@/components/ui/button";
 import VolumeInput from "@/components/VolumeInput";
 import { pricePerMl, stampedRate } from "@/lib/vessels";
@@ -46,7 +46,7 @@ export default function PartialFillDialog({
   onClose,
   onFilled,
 }: {
-  vessel: Container;
+  vessel: Vessel;
   /** What the pump holds, for the catalogue rate. */
   ingredient?: Ingredient | null;
   onClose: () => void;
@@ -69,7 +69,7 @@ export default function PartialFillDialog({
     setBusy(true);
     try {
       await refillContainer(vessel.id, { volume_ml: wentIn, top_up: true });
-      toast.success(`${units.volume(wentIn)} into ${vessel.label || "that vessel"}`);
+      toast.success(`${units.volume(wentIn)} into ${vessel.label || "that bottle"}`);
       onFilled?.();
       onClose();
     } catch (err) {

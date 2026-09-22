@@ -6,7 +6,7 @@ import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import { useSound } from "@/hooks/useSound";
 import { useIdle } from "@/hooks/useIdle";
 import { SEXES } from "@/types";
-import type { ClaimableKind, Glass, Sex } from "@/types";
+import type { ClaimableKind, Vessel, Sex } from "@/types";
 import { useUnits } from "@/hooks/useUnits";
 import { asking, shouldAskAgain, shouldShow, tapsHappenHere } from "@/lib/welcome";
 import ModalShell from "@/components/ModalShell";
@@ -59,7 +59,7 @@ import { Camera, Nfc } from "lucide-react";
 /** What a guest may say an unknown tag is. Never a bottle: those are entered
  *  behind the bar, by somebody who knows which pump they are standing at. */
 const CLAIMABLE: { value: ClaimableKind; label: string }[] = [
-  { value: "glass", label: "A glass" },
+  { value: "vessel", label: "A glass" },
   { value: "band", label: "My wristband" },
 ];
 
@@ -71,7 +71,7 @@ type Stage =
    *
    *  `kinds` is what this bar lets an unknown tag become. Two of them and the
    *  form has to ask which is in their hand; one, and it already knows. */
-  | { at: "welcome"; uid: string; glass: Glass | null; kinds?: string[] }
+  | { at: "welcome"; uid: string; vessel: Vessel | null; kinds?: string[] }
   /** A staff wristband. The band said who; the PIN is the part that proves
    *  it, because a tag's number is readable by any phone that gets near it. */
   | { at: "pin"; uid: string; name: string }
@@ -103,7 +103,7 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
   //: again later -- cropping is subtraction, and the machine keeps both.
   const [taken, setTaken] = useState<File | null>(null);
   //: Which the guest says they are holding, when the bar has both kinds on.
-  const [kind, setKind] = useState<ClaimableKind>("glass");
+  const [kind, setKind] = useState<ClaimableKind>("vessel");
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
   const camera = useRef<HTMLInputElement>(null);
@@ -155,7 +155,7 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
     setWeight("");
     setSex("");
     setPhoto(null);
-    setKind("glass");
+    setKind("vessel");
     setPin("");
   }, []);
 
@@ -197,28 +197,28 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
             refresh();
             close();
           }, 1600);
-        } else if (result.status === "container") {
+        } else if (result.status === "bottle") {
           // Somebody at the menu has picked up a bottle rather than a glass.
           // Named rather than refused, so it reads as a wrong tag and not as a
           // machine that has stopped working.
           openFor({
             at: "bottle",
-            what: result.container?.ingredient_name || result.container?.label || "",
+            what: result.vessel?.ingredient_name || result.vessel?.label || "",
           });
         } else if (result.status === "needs_pin") {
           openFor({ at: "pin", uid: result.nfc_uid, name: result.person?.name ?? "" });
-        } else if (result.status === "unclaimed" && result.glass) {
+        } else if (result.status === "unclaimed" && result.vessel) {
           needsAName();
-          openFor({ at: "welcome", uid: result.nfc_uid, glass: result.glass });
+          openFor({ at: "welcome", uid: result.nfc_uid, vessel: result.vessel });
         } else if (guestsMayAdd && (result.kinds?.length ?? 0) > 0) {
           // A tag nobody has entered is not a dead end: say who you are and it
           // becomes yours. Beats finding a member of staff mid-party.
           needsAName();
-          setKind(result.kinds?.[0] ?? "glass");
+          setKind(result.kinds?.[0] ?? "vessel");
           openFor({
             at: "welcome",
             uid: result.nfc_uid,
-            glass: null,
+            vessel: null,
             kinds: result.kinds ?? [],
           });
         } else {
@@ -402,7 +402,7 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
         <Card>
           <CardHeader>
             <CardTitle>
-              Welcome{stage.glass?.label ? ` — glass ${stage.glass.label}` : ""}
+              Welcome{stage.vessel?.label ? ` — glass ${stage.vessel.label}` : ""}
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-5">

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { GlassType } from "@/types";
+import type { VesselType } from "@/types";
 import { useUnits } from "@/hooks/useUnits";
 import { FIELD_CLASS } from "@/components/ui/input";
 import ShapeDialog from "@/components/ShapeDialog";
@@ -31,12 +31,12 @@ export default function ShapeSelect({
   noneLabel = "No shape",
   "aria-label": ariaLabel = "Shape",
 }: {
-  shapes: GlassType[];
+  shapes: VesselType[];
   /** 0 for none chosen. */
   value: number;
   onChange: (id: number) => void;
   /** A shape was just made. Selected here; the page re-reads its own list. */
-  onCreated?: (shape: GlassType) => void;
+  onCreated?: (shape: VesselType) => void;
   id?: string;
   noneLabel?: string;
   "aria-label"?: string;

@@ -45,7 +45,7 @@ def as_staff(bar):
 
 
 def add_type(bar, name, ml):
-    res = bar.post('/ws/glass-types', json={'name': name, 'capacity_ml': ml})
+    res = bar.post('/ws/vessel-types', json={'name': name, 'capacity_ml': ml})
     assert res.status_code == 200, res.get_data(as_text=True)
     return res.get_json()['id']
 
@@ -54,11 +54,11 @@ def tap(bar, uid, type_id=None):
     body = {'nfc_uid': uid}
     if type_id is not None:
         body['type_id'] = type_id
-    return bar.post('/ws/glasses', json=body)
+    return bar.post('/ws/vessels', json=body)
 
 
 def scan_service(bar, uid, state):
-    return bar.post('/ws/glasses/service',
+    return bar.post('/ws/vessels/service',
                     json={'nfc_uid': uid, 'service': state})
 
 
@@ -66,20 +66,20 @@ def scan_service(bar, uid, state):
 
 def test_a_shape_is_named_once(bar):
     add_type(bar, 'Rocks', 300)
-    types = bar.get('/ws/glass-types').get_json()['types']
+    types = bar.get('/ws/vessel-types').get_json()['types']
 
     assert [(t['name'], t['capacity_ml']) for t in types] == [('Rocks', 300)]
 
 
 def test_two_shapes_cannot_share_a_name(bar):
     add_type(bar, 'Rocks', 300)
-    again = bar.post('/ws/glass-types',
+    again = bar.post('/ws/vessel-types',
                      json={'name': 'Rocks', 'capacity_ml': 250})
     assert again.status_code == 409
 
 
 def test_a_shape_needs_a_name(bar):
-    assert bar.post('/ws/glass-types',
+    assert bar.post('/ws/vessel-types',
                     json={'name': '  ', 'capacity_ml': 300}).status_code == 400
 
 
@@ -91,7 +91,7 @@ def test_scanning_a_crate_needs_no_typing(bar):
     for uid in ('04A224B1', '04A224B2', '04A224B3'):
         assert tap(bar, uid, rocks).status_code == 200
 
-    shelf = bar.get('/ws/glasses').get_json()
+    shelf = bar.get('/ws/vessels?scope=glassware').get_json()['vessels']
     assert len(shelf) == 3
     assert {g['capacity_ml'] for g in shelf} == {300}
     assert {g['type_name'] for g in shelf} == {'Rocks'}
@@ -101,7 +101,7 @@ def test_an_odd_glass_can_be_corrected_afterwards(bar):
     rocks = add_type(bar, 'Rocks', 300)
     gid = tap(bar, '04A224B1', rocks).get_json()['id']
 
-    bar.post('/ws/glasses/%d' % gid, json={'capacity_ml': 280})
+    bar.post('/ws/vessels/%d' % gid, json={'capacity_ml': 280})
     assert db.session.get(Vessel, gid).capacity_ml == 280
 
 
@@ -111,7 +111,7 @@ def test_re_measuring_a_shape_leaves_the_shelf_alone(bar):
     rocks = add_type(bar, 'Rocks', 300)
     tap(bar, '04A224B1', rocks)
 
-    bar.post('/ws/glass-types/%d' % rocks, json={'capacity_ml': 250})
+    bar.post('/ws/vessel-types/%d' % rocks, json={'capacity_ml': 250})
 
     db.session.expire_all()
     assert db.session.query(Vessel).one().capacity_ml == 300
@@ -119,7 +119,7 @@ def test_re_measuring_a_shape_leaves_the_shelf_alone(bar):
 
 def test_a_glass_of_no_particular_shape_is_still_a_glass(bar):
     assert tap(bar, '04A224B1').status_code == 200
-    assert bar.get('/ws/glasses').get_json()[0]['type_name'] == ''
+    assert bar.get('/ws/vessels?scope=glassware').get_json()['vessels'][0]['type_name'] == ''
 
 
 def test_a_shape_that_does_not_exist_is_refused(bar):
@@ -133,7 +133,7 @@ def test_an_old_glass_can_be_given_a_shape_without_losing_itself(bar):
     gid = tap(bar, '04A224B1').get_json()['id']
     rocks = add_type(bar, 'Rocks', 300)
 
-    res = bar.post('/ws/glasses/%d' % gid,
+    res = bar.post('/ws/vessels/%d' % gid,
                    json={'type_id': rocks, 'capacity_ml': 300})
     assert res.status_code == 200
 
@@ -148,7 +148,7 @@ def test_a_shape_can_be_taken_off_a_glass_again(bar):
     rocks = add_type(bar, 'Rocks', 300)
     gid = tap(bar, '04A224B1', rocks).get_json()['id']
 
-    bar.post('/ws/glasses/%d' % gid, json={'type_id': 0})
+    bar.post('/ws/vessels/%d' % gid, json={'type_id': 0})
 
     db.session.expire_all()
     assert db.session.get(Vessel, gid).type_id is None
@@ -188,7 +188,7 @@ def test_a_tag_nobody_entered_is_not_quietly_made_into_stock(bar):
 
 def test_saying_it_is_a_glass_enters_it(bar):
     """Somebody has looked at the thing. That is what `enter` is."""
-    res = bar.post('/ws/glasses/service',
+    res = bar.post('/ws/vessels/service',
                    json={'nfc_uid': 'DEADBEEF', 'service': 'washing',
                          'enter': True})
     assert res.status_code == 200
@@ -203,7 +203,7 @@ def test_and_it_is_entered_with_the_shape_they_said(bar):
     rocks = add_type(bar, 'Rocks', 300)
     as_staff(bar)
 
-    res = bar.post('/ws/glasses/service',
+    res = bar.post('/ws/vessels/service',
                    json={'nfc_uid': 'DEADBEEF', 'service': 'in',
                          'enter': True, 'type_id': rocks})
     assert res.status_code == 200
@@ -212,7 +212,7 @@ def test_and_it_is_entered_with_the_shape_they_said(bar):
 
 
 def test_a_bar_that_keeps_no_shapes_can_still_enter_one(bar):
-    res = bar.post('/ws/glasses/service',
+    res = bar.post('/ws/vessels/service',
                    json={'nfc_uid': 'DEADBEEF', 'service': 'in',
                          'enter': True})
     assert res.status_code == 200
@@ -220,7 +220,7 @@ def test_a_bar_that_keeps_no_shapes_can_still_enter_one(bar):
 
 
 def test_a_shape_that_does_not_exist_is_refused(bar):
-    res = bar.post('/ws/glasses/service',
+    res = bar.post('/ws/vessels/service',
                    json={'nfc_uid': 'DEADBEEF', 'service': 'in',
                          'enter': True, 'type_id': 999})
     assert res.status_code == 400
@@ -241,7 +241,7 @@ def test_a_wristband_says_so_rather_than_saying_it_is_unknown(bar):
 
     for body in ({'nfc_uid': 'DEADBEEF', 'service': 'in'},
                  {'nfc_uid': 'DEADBEEF', 'service': 'in', 'enter': True}):
-        refused = bar.post('/ws/glasses/service', json=body)
+        refused = bar.post('/ws/vessels/service', json=body)
         assert refused.status_code == 409
         assert 'wristband' in refused.get_data(as_text=True)
 
@@ -267,10 +267,10 @@ def test_a_glass_in_somebodys_hand_says_what_is_in_it(bar):
     somebody clearing a table actually recognises one."""
     gid = tap(bar, '04A224B1').get_json()['id']
     _pour_into(gid, (100, 'Old Fashioned'), (200, 'Tequila Sunrise'))
-    bar.post('/ws/glasses/claim', json={'nfc_uid': '04A224B1', 'name': 'sam'})
+    bar.post('/ws/vessels/claim', json={'nfc_uid': '04A224B1', 'name': 'sam'})
     as_staff(bar)
 
-    listed = {g['id']: g for g in bar.get('/ws/glasses').get_json()}
+    listed = {g['id']: g for g in bar.get('/ws/vessels?scope=glassware').get_json()['vessels']}
     assert listed[gid]['last_drink'] == 'Tequila Sunrise'
 
 
@@ -280,17 +280,17 @@ def test_a_glass_back_on_the_shelf_says_nothing(bar):
     the drinker by a week."""
     gid = tap(bar, '04A224B1').get_json()['id']
     _pour_into(gid, (200, 'Tequila Sunrise'))
-    bar.post('/ws/glasses/claim', json={'nfc_uid': '04A224B1', 'name': 'sam'})
+    bar.post('/ws/vessels/claim', json={'nfc_uid': '04A224B1', 'name': 'sam'})
     as_staff(bar)
-    bar.delete('/ws/glasses/%d/claim' % gid)
+    bar.delete('/ws/vessels/%d/claim' % gid)
 
-    listed = {g['id']: g for g in bar.get('/ws/glasses').get_json()}
+    listed = {g['id']: g for g in bar.get('/ws/vessels?scope=glassware').get_json()['vessels']}
     assert listed[gid]['last_drink'] == ''
 
 
 def test_a_glass_nothing_was_poured_into_says_nothing(bar):
     gid = tap(bar, '04A224B1').get_json()['id']
-    listed = {g['id']: g for g in bar.get('/ws/glasses').get_json()}
+    listed = {g['id']: g for g in bar.get('/ws/vessels?scope=glassware').get_json()['vessels']}
 
     assert listed[gid]['last_drink'] == ''
 
@@ -307,7 +307,7 @@ def test_the_shelf_is_counted_by_shape(bar):
     scan_service(bar, '04A224B2', 'washing')
     scan_service(bar, '04A224B3', 'gone')
 
-    listed = bar.get('/ws/glass-types').get_json()['types']
+    listed = bar.get('/ws/vessel-types').get_json()['types']
     by_name = {t['name']: t for t in listed}
     rocks = by_name['Rocks']
     assert (rocks['on_shelf'], rocks['washing'], rocks['gone']) == (1, 1, 1)
@@ -323,7 +323,7 @@ def test_the_total_leaves_out_the_broken_ones(bar):
     scan_service(bar, '04A224B2', 'washing')
     scan_service(bar, '04A224B3', 'gone')
 
-    listed = bar.get('/ws/glass-types').get_json()['types'][0]
+    listed = bar.get('/ws/vessel-types').get_json()['types'][0]
     assert listed['total'] == 2, "one on the shelf and one in the sink"
     assert listed['gone'] == 1
 
@@ -334,10 +334,10 @@ def test_a_glass_in_a_hand_is_counted_apart_from_the_shelf(bar):
     rocks = add_type(bar, 'Rocks', 300)
     tap(bar, '04A224B1', rocks)
     tap(bar, '04A224B2', rocks)
-    bar.post('/ws/glasses/claim', json={'nfc_uid': '04A224B1', 'name': 'Sam'})
+    bar.post('/ws/vessels/claim', json={'nfc_uid': '04A224B1', 'name': 'Sam'})
     as_staff(bar)
 
-    listed = bar.get('/ws/glass-types').get_json()['types'][0]
+    listed = bar.get('/ws/vessel-types').get_json()['types'][0]
     assert (listed['on_shelf'], listed['in_hand']) == (1, 1)
     assert listed['total'] == 2
 
@@ -346,14 +346,14 @@ def test_a_claim_nobody_released_is_not_a_hand(bar):
     """Otherwise the bar goes looking for glasses sitting in front of it."""
     rocks = add_type(bar, 'Rocks', 300)
     gid = tap(bar, '04A224B1', rocks).get_json()['id']
-    bar.post('/ws/glasses/claim', json={'nfc_uid': '04A224B1', 'name': 'Sam'})
+    bar.post('/ws/vessels/claim', json={'nfc_uid': '04A224B1', 'name': 'Sam'})
 
     as_staff(bar)
     stale = db.session.get(Vessel, gid)
     stale.claimed_at = int(time.time()) - (13 * 3600)
     db.session.commit()
 
-    listed = bar.get('/ws/glass-types').get_json()['types'][0]
+    listed = bar.get('/ws/vessel-types').get_json()['types'][0]
     assert (listed['on_shelf'], listed['in_hand']) == (1, 0)
 
 
@@ -362,7 +362,7 @@ def test_forgetting_a_shape_keeps_the_glasses(bar):
     rocks = add_type(bar, 'Rocks', 300)
     tap(bar, '04A224B1', rocks)
 
-    assert bar.delete('/ws/glass-types/%d' % rocks).status_code == 200
+    assert bar.delete('/ws/vessel-types/%d' % rocks).status_code == 200
 
     db.session.expire_all()
     glass = db.session.query(Vessel).one()
@@ -374,8 +374,8 @@ def test_glassware_is_not_a_guests_business(client):
     was_disabled = app.config.get('LOGIN_DISABLED')
     app.config['LOGIN_DISABLED'] = False
     try:
-        assert client.get('/ws/glass-types').status_code == 401
-        assert client.post('/ws/glasses/service',
+        assert client.get('/ws/vessel-types').status_code == 401
+        assert client.post('/ws/vessels/service',
                            json={'nfc_uid': 'DEADBEEF',
                                  'service': 'gone'}).status_code == 401
     finally:

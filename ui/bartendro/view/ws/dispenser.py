@@ -42,7 +42,7 @@ def _connected(index):
 def ws_dispensers_list():
     # Imported here rather than at the top: container.py reads this module for
     # the light-pushing below, and at module level that would be a cycle.
-    from bartendro.view.ws.container import on_each_pump
+    from bartendro.view.ws.vessel import on_each_pump
 
     dispensers = db.session.query(Dispenser).order_by(Dispenser.id).all()
     vessels = on_each_pump(dispensers)
@@ -53,7 +53,7 @@ def ws_dispensers_list():
             ingredient_name=naming.full(d.ingredient.name) if d.ingredient else '',
             # What is actually standing here, for a bar that tags its bottles.
             # None on every machine that does not, which is most of them.
-            container=vessels.get(d.id),
+            vessel=vessels.get(d.id),
             level_reading=d.level_reading or 0,
             # What the machine believes, rather than what the column last had
             # written to it. On a machine with no sensors and no tagged bottles

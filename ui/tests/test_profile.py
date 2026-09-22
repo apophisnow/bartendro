@@ -37,7 +37,7 @@ def bar(client):
 
 
 def claim(client, uid='04A224B1', name='sam', **extra):
-    return client.post('/ws/glasses/claim',
+    return client.post('/ws/vessels/claim',
                        json=dict(nfc_uid=uid, name=name, **extra))
 
 
@@ -190,7 +190,7 @@ def test_a_guest_is_refused_the_settings(bar):
 def test_a_guest_is_refused_the_people_and_the_glasses(bar):
     claim(bar)
     assert bar.get('/ws/users').status_code == 403
-    assert bar.get('/ws/glasses').status_code == 403
+    assert bar.get('/ws/vessels?scope=glassware').status_code == 403
 
 
 def test_a_guest_may_still_read_the_menu_and_their_own_account(bar):

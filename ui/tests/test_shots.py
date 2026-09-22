@@ -312,7 +312,7 @@ def test_a_shot_too_big_for_the_glass_is_refused(bar):
         now = int(time.time())
         db.session.add(Vessel('04A224B9', 'thimble', 20, now))
         db.session.commit()
-        bar.client.post('/ws/glasses/claim',
+        bar.client.post('/ws/vessels/claim',
                         json={'nfc_uid': '04A224B9', 'name': 'Sam'})
 
         res = bar.client.post('/ws/shots/%d' % EAGLE_RARE)

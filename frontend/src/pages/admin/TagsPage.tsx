@@ -245,7 +245,7 @@ export default function TagsPage() {
                       <p className="text-muted-foreground text-xs">
                         {tag.kind === "band"
                           ? `${tag.user_name || "nobody"}'s wristband`
-                          : `Vessel ${tag.glass_label || tag.glass_id}`}
+                          : `Glass ${tag.vessel_label || tag.vessel_id}`}
                       </p>
                     </div>
                     <Button

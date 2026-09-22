@@ -283,7 +283,7 @@ bartendro_options = {
     # Whether a glass's stated size is the amount a drink may fill it to.
     #
     # Off, and a drink is held to a fraction under it -- see POUR_HEADROOM in
-    # view/ws/glass.py. A shape is entered once, off a measuring jug or off the
+    # view/ws/vessel.py. A shape is entered once, off a measuring jug or off the
     # side of the box, and then stamped onto forty tumblers; a drink poured to
     # the last millilitre of a number arrived at that way goes on the bar. The
     # fraction is what nobody wants to think about while entering a crate.

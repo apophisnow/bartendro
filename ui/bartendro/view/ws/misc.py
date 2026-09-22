@@ -284,7 +284,7 @@ def session_for():
     # Imported here rather than at the top, as the blood-alcohol views are:
     # that module imports this one for exactly this function, and the two
     # would otherwise have to be ordered by hand in bartendro/__init__.
-    from bartendro.view.ws.glass import held_glass, pour_ceiling
+    from bartendro.view.ws.vessel import held_glass, pour_ceiling
 
     glass = held_glass(current_user)
     return Session(
@@ -301,7 +301,7 @@ def session_for():
         # What the glass will take rather than what it holds, so every screen
         # that draws against this -- the menu, the shots page, the overfill
         # offer -- gets the bar's ceiling without knowing the rule. See
-        # pour_ceiling in view/ws/glass.py.
+        # pour_ceiling in view/ws/vessel.py.
         glass_capacity_ml=pour_ceiling(glass.capacity_ml if glass else 0),
         setup_pending=pending,
         setup_taken=taken,

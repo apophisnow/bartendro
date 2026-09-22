@@ -30,10 +30,10 @@ import type {
   UserBac,
   ProfileUpdate,
   UserAccount,
-  Glass,
-  GlassType,
-  Container,
-  ContainerDraft,
+  VesselType,
+  Vessel,
+  VesselDraft,
+  VesselList,
   ScanResult,
   Tag,
   TagReader,
@@ -47,8 +47,7 @@ import type {
   ComponentDraft,
   Credentials,
   FirstAdmin,
-  GlassClaim,
-  GlassDraft,
+  VesselClaim,
   DispenserLoad,
   IngredientDraft,
   IngredientPlacement,
@@ -475,8 +474,8 @@ export async function retireTag(id: number): Promise<void> {
  * came off the glass a moment ago. A tag the machine has never seen becomes a
  * glass, unless the bar has turned that off.
  */
-export async function claimGlass(claim: GlassClaim): Promise<ScanResult> {
-  const res = await fetch(`${API_BASE}/ws/glasses/claim`, {
+export async function claimGlass(claim: VesselClaim): Promise<ScanResult> {
+  const res = await fetch(`${API_BASE}/ws/vessels/claim`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(claim),
@@ -486,7 +485,7 @@ export async function claimGlass(claim: GlassClaim): Promise<ScanResult> {
 }
 
 export async function releaseGlass(glassId: number): Promise<ScanResult> {
-  const res = await fetch(`${API_BASE}/ws/glasses/${glassId}/claim`, { method: "DELETE" });
+  const res = await fetch(`${API_BASE}/ws/vessels/${glassId}/claim`, { method: "DELETE" });
   if (!res.ok) throw new Error(await explain(res, `Could not put it down: ${res.status}`));
   return res.json();
 }
@@ -514,10 +513,10 @@ export async function uploadMyPhoto(file: File, original?: File): Promise<{ url:
 // --- glassware ---
 
 /** The shapes the bar keeps, each carrying its own count of the shelf. */
-export async function fetchGlassTypes(): Promise<GlassType[]> {
-  const res = await fetch(`${API_BASE}/ws/glass-types`);
+export async function fetchGlassTypes(): Promise<VesselType[]> {
+  const res = await fetch(`${API_BASE}/ws/vessel-types`);
   if (!res.ok) throw new Error(await explain(res, `Could not read the types: ${res.status}`));
-  return ((await res.json()) as { types: GlassType[] }).types;
+  return ((await res.json()) as { types: VesselType[] }).types;
 }
 
 export async function createGlassType(draft: {
@@ -526,8 +525,8 @@ export async function createGlassType(draft: {
   /** Where one of these reads low and empty. 0 on either is the house rule. */
   low_ml?: number;
   out_ml?: number;
-}): Promise<GlassType> {
-  const res = await fetch(`${API_BASE}/ws/glass-types`, {
+}): Promise<VesselType> {
+  const res = await fetch(`${API_BASE}/ws/vessel-types`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(draft),
@@ -539,8 +538,8 @@ export async function createGlassType(draft: {
 export async function saveGlassType(
   id: number,
   draft: { name?: string; capacity_ml?: number; low_ml?: number; out_ml?: number }
-): Promise<GlassType> {
-  const res = await fetch(`${API_BASE}/ws/glass-types/${id}`, {
+): Promise<VesselType> {
+  const res = await fetch(`${API_BASE}/ws/vessel-types/${id}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(draft),
@@ -550,7 +549,7 @@ export async function saveGlassType(
 }
 
 export async function deleteGlassType(id: number): Promise<void> {
-  await act(`/ws/glass-types/${id}`, { method: "DELETE" });
+  await act(`/ws/vessel-types/${id}`, { method: "DELETE" });
 }
 
 /**
@@ -567,8 +566,8 @@ export async function setGlassService(
   nfc_uid: string,
   service: string,
   entering?: { type_id: number }
-): Promise<Glass> {
-  const res = await fetch(`${API_BASE}/ws/glasses/service`, {
+): Promise<Vessel> {
+  const res = await fetch(`${API_BASE}/ws/vessels/service`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(
@@ -590,12 +589,12 @@ export async function setGlassService(
  * from it, and until there was somewhere to list it, taking one off meant
  * throwing it away.
  */
-export async function listContainers(
-  scope: "pump" | "shelf" | "all" = "pump"
-): Promise<Container[]> {
-  const res = await fetch(`${API_BASE}/ws/containers?scope=${scope}`);
+export async function listVessels(
+  scope: "pump" | "shelf" | "all" | "glassware" = "pump"
+): Promise<Vessel[]> {
+  const res = await fetch(`${API_BASE}/ws/vessels?scope=${scope}`);
   if (!res.ok) throw new Error(await explain(res, `Could not read the bottles: ${res.status}`));
-  return ((await res.json()) as { containers: Container[] }).containers;
+  return ((await res.json()) as VesselList).vessels;
 }
 
 /**
@@ -619,7 +618,7 @@ export async function scanContainer(
   ingredient_id = 0,
   as_found = false
 ): Promise<ScanResult> {
-  const res = await fetch(`${API_BASE}/ws/containers/scan`, {
+  const res = await fetch(`${API_BASE}/ws/vessels/scan`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ nfc_uid, dispenser_id, ingredient_id, as_found }),
@@ -628,11 +627,8 @@ export async function scanContainer(
   return res.json();
 }
 
-export async function saveContainer(
-  id: number,
-  draft: Partial<ContainerDraft>
-): Promise<Container> {
-  const res = await fetch(`${API_BASE}/ws/containers/${id}`, {
+export async function saveContainer(id: number, draft: Partial<VesselDraft>): Promise<Vessel> {
+  const res = await fetch(`${API_BASE}/ws/vessels/${id}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(draft),
@@ -653,8 +649,8 @@ export async function saveContainer(
 export async function refillContainer(
   id: number,
   fill: { volume_ml?: number; cost?: number; top_up?: boolean; ingredient_id?: number } = {}
-): Promise<Container> {
-  const res = await fetch(`${API_BASE}/ws/containers/${id}/refill`, {
+): Promise<Vessel> {
+  const res = await fetch(`${API_BASE}/ws/vessels/${id}/refill`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(fill),
@@ -665,7 +661,7 @@ export async function refillContainer(
 
 /** Take a vessel out of use, keeping what it poured. The sticker is let go. */
 export async function retireContainer(id: number): Promise<void> {
-  await act(`/ws/containers/${id}`, { method: "DELETE" });
+  await act(`/ws/vessels/${id}/retire`, { method: "POST" });
 }
 
 // --- the noises the machine makes ---
@@ -796,14 +792,13 @@ export async function saveProfile(update: ProfileUpdate): Promise<UserAccount> {
   return res.json();
 }
 
-export async function fetchGlasses(): Promise<Glass[]> {
-  const res = await fetch(`${API_BASE}/ws/glasses`);
-  if (!res.ok) throw new Error(await explain(res, `Failed to fetch glasses: ${res.status}`));
-  return res.json();
+/** What somebody drinks out of: on no pump, holding nothing. */
+export async function fetchGlasses(): Promise<Vessel[]> {
+  return listVessels("glassware");
 }
 
-export async function createGlass(draft: GlassDraft): Promise<Glass> {
-  const res = await fetch(`${API_BASE}/ws/glasses`, {
+export async function createGlass(draft: VesselDraft): Promise<Vessel> {
+  const res = await fetch(`${API_BASE}/ws/vessels`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(draft),
@@ -812,8 +807,8 @@ export async function createGlass(draft: GlassDraft): Promise<Glass> {
   return res.json();
 }
 
-export async function saveGlass(id: number, draft: GlassDraft): Promise<Glass> {
-  const res = await fetch(`${API_BASE}/ws/glasses/${id}`, {
+export async function saveGlass(id: number, draft: VesselDraft): Promise<Vessel> {
+  const res = await fetch(`${API_BASE}/ws/vessels/${id}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(draft),
@@ -823,13 +818,13 @@ export async function saveGlass(id: number, draft: GlassDraft): Promise<Glass> {
 }
 
 export async function deleteGlass(id: number): Promise<void> {
-  const res = await fetch(`${API_BASE}/ws/glasses/${id}`, { method: "DELETE" });
+  const res = await fetch(`${API_BASE}/ws/vessels/${id}`, { method: "DELETE" });
   if (!res.ok) throw new Error(await explain(res, `Could not remove it: ${res.status}`));
 }
 
 /** Everything back on the shelf. What closing time looks like. */
 export async function releaseAllGlasses(): Promise<void> {
-  const res = await fetch(`${API_BASE}/ws/glasses/release`, { method: "POST" });
+  const res = await fetch(`${API_BASE}/ws/vessels/release`, { method: "POST" });
   if (!res.ok) throw new Error(await explain(res, `Could not clear them: ${res.status}`));
 }
 
@@ -996,7 +991,7 @@ export async function fetchDispensers(): Promise<DispenserInfo[]> {
  *
  * Returns the vessel, so the card can be right before any refetch lands.
  */
-export async function loadDispenser(id: number, what: DispenserLoad): Promise<Container> {
+export async function loadDispenser(id: number, what: DispenserLoad): Promise<Vessel> {
   const res = await fetch(`${API_BASE}/ws/dispenser/${id}/load`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Container, GlassType, Ingredient } from "@/types";
+import type { Vessel, VesselType, Ingredient } from "@/types";
 import { useUnits } from "@/hooks/useUnits";
 import { Button } from "@/components/ui/button";
 import VolumeInput from "@/components/VolumeInput";
@@ -30,7 +30,7 @@ import {
  * reach this is from the pump -- a list of vessels keyed by tag was the thing
  * this replaced, and nobody knows a jug by its tag.
  */
-export default function ContainerDialog({
+export default function VesselDialog({
   vessel,
   shapes,
   ingredients,
@@ -42,8 +42,8 @@ export default function ContainerDialog({
   onRetire,
   onClose,
 }: {
-  vessel: Container;
-  shapes: GlassType[];
+  vessel: Vessel;
+  shapes: VesselType[];
   /** The catalogue, for saying what this jug has been turned over to. */
   ingredients: Ingredient[];
   /** Where this one reads low and empty. 0 on either goes back to the house rule. */
@@ -148,7 +148,7 @@ export default function ContainerDialog({
             <IngredientSelect
               list={ingredients}
               value={vessel.ingredient_id}
-              aria-label="What this vessel holds"
+              aria-label="What this bottle holds"
               onChange={(id) => void commit(() => onSetIngredient(id))}
             />
           </label>
@@ -160,7 +160,7 @@ export default function ContainerDialog({
             <ShapeSelect
               shapes={shapes}
               value={vessel.type_id}
-              aria-label="Shape of this vessel"
+              aria-label="Shape of this bottle"
               onChange={(typeId) => void commit(() => onSetShape(typeId))}
               onCreated={onShapesChanged}
             />
