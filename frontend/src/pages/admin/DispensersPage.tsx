@@ -260,7 +260,7 @@ function VesselBlock({
               same weight as its name was most of why none of it stood out. */}
           <span className="min-w-0 flex-1 truncate">
             <span className="text-sm font-medium group-hover:underline">
-              {vessel.capacity_ml > 0 ? `${units.volume(vessel.capacity_ml)} ${lead}` : lead}
+              {vessel.capacity_ml ? `${units.volume(vessel.capacity_ml)} ${lead}` : lead}
             </span>
             <span className="text-xs text-muted-foreground">
               {/* A vessel with a size but no fill has nothing to report as left,
@@ -1220,7 +1220,7 @@ export default function DispensersPage() {
                         <span className="min-w-0 flex-1 truncate">
                           {vessel.ingredient_name || "Something"}
                           <span className="block truncate text-xs text-muted-foreground">
-                            {vessel.capacity_ml > 0
+                            {vessel.capacity_ml
                               ? `${units.volume(vessel.capacity_ml)} ${lead}`
                               : lead}
                             {/* The label if somebody wrote one on it, and

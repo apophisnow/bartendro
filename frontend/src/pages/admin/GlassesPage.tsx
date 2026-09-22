@@ -148,7 +148,7 @@ function ScanAnnounce({
             </span>
             <span className="text-muted-foreground text-sm">
               {glass.type_name || "No shape"}
-              {glass.capacity_ml > 0 ? ` — ${volume(glass.capacity_ml)}` : ""}
+              {glass.capacity_ml ? ` — ${volume(glass.capacity_ml)}` : ""}
               {" · nobody is holding it"}
             </span>
           </>
@@ -186,7 +186,7 @@ function GlassRow({
     <>
       {glass.type_name || "No shape"}
       {glass.label && <span className="text-muted-foreground"> — {glass.label}</span>}
-      {glass.capacity_ml > 0 && (
+      {!!glass.capacity_ml && (
         <span className="ml-2 text-xs font-normal text-muted-foreground">
           {volume(glass.capacity_ml)}
         </span>
@@ -326,6 +326,10 @@ export default function GlassesPage() {
       const kind = types.find((t) => t.id === typeId);
       await saveGlass(glass.id, {
         type_id: typeId,
+        // The shape's size where it has one, otherwise the glass keeps its
+        // own. `??` rather than `||` deliberately: a shape nobody has
+        // measured is null and falls through, and there is no 0 to confuse it
+        // with any more.
         capacity_ml: kind?.capacity_ml ?? glass.capacity_ml,
       });
       setTally((n) => n + 1);
@@ -404,7 +408,9 @@ export default function GlassesPage() {
       const body = {
         nfc_uid: draft.nfc_uid.trim(),
         label: draft.label.trim(),
-        capacity_ml: Number(draft.capacity_ml) || 0,
+        // Null, not 0: an empty box is somebody not saying how big it is,
+        // and the column has a way to record that now.
+        capacity_ml: Number(draft.capacity_ml) || null,
       };
       if (draft.id === null) await createGlass(body);
       else await saveGlass(draft.id, body);
@@ -526,7 +532,7 @@ export default function GlassesPage() {
             id: glass.id,
             nfc_uid: glass.nfc_uid,
             label: glass.label,
-            capacity_ml: String(glass.capacity_ml),
+            capacity_ml: glass.capacity_ml ? String(glass.capacity_ml) : "",
           })
         }
       >
@@ -659,8 +665,10 @@ export default function GlassesPage() {
             <div key={t.id} className="bg-card flex items-center gap-3 rounded-lg border p-3">
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium">{t.name}</span>
+                {/* A shape nobody has measured says so rather than
+                    claiming to hold nothing. */}
                 <span className="block text-xs text-muted-foreground">
-                  {units.volume(t.capacity_ml)}
+                  {t.capacity_ml ? units.volume(t.capacity_ml) : "no size set"}
                 </span>
               </span>
               {/* The total first, because "have we got enough Collins" is the
@@ -969,7 +977,9 @@ export default function GlassesPage() {
                 onClick={() => void enterStranger(t.id, `Entered as ${t.name}`)}
               >
                 {t.name}
-                <span className="ml-1.5 text-xs opacity-70">{units.volume(t.capacity_ml)}</span>
+                {!!t.capacity_ml && (
+                  <span className="ml-1.5 text-xs opacity-70">{units.volume(t.capacity_ml)}</span>
+                )}
               </Button>
             ))}
             <Button

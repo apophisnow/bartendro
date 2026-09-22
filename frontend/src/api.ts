@@ -521,7 +521,8 @@ export async function fetchGlassTypes(): Promise<VesselType[]> {
 
 export async function createGlassType(draft: {
   name: string;
-  capacity_ml: number;
+  /** Null for a shape nobody has measured. */
+  capacity_ml: number | null;
   /** Where one of these reads low and empty. 0 on either is the house rule. */
   low_ml?: number;
   out_ml?: number;
@@ -537,7 +538,7 @@ export async function createGlassType(draft: {
 
 export async function saveGlassType(
   id: number,
-  draft: { name?: string; capacity_ml?: number; low_ml?: number; out_ml?: number }
+  draft: { name?: string; capacity_ml?: number | null; low_ml?: number; out_ml?: number }
 ): Promise<VesselType> {
   const res = await fetch(`${API_BASE}/ws/vessel-types/${id}`, {
     method: "POST",

@@ -107,7 +107,7 @@ export default function VesselDialog({
               <dd>
                 {/* A size with no fill has nothing to report as left, and
                     "0 of 828 ml" reads as empty rather than as unanswered. */}
-                {vessel.capacity_ml <= 0
+                {!vessel.capacity_ml
                   ? "Nobody has said how big it is"
                   : full === null
                     ? `Never filled — it holds ${units.volume(vessel.capacity_ml)}`
@@ -203,10 +203,21 @@ export default function VesselDialog({
               a blank box otherwise says nothing about what will happen --
               worked out on the machine, so this is the real answer rather
               than a second opinion. */}
+          {/* The figures in force come with it, since a blank box otherwise
+              says nothing about what will happen -- and both are null for a
+              bottle nobody has measured, where the low figure would be a
+              fraction of a capacity there is not one of. Nothing is tracking
+              its level, so there is no answer to give and none is invented. */}
           <p className="text-xs text-muted-foreground">
             0 goes back to the house rule. Empty is the dregs a pump cannot reach, so a bottle is
-            called out while there is still a little in it. In force now: low at{" "}
-            {units.volume(vessel.low_at_ml)}, empty at {units.volume(vessel.out_at_ml)}.
+            called out while there is still a little in it.
+            {vessel.low_at_ml !== null && vessel.out_at_ml !== null && (
+              <>
+                {" "}
+                In force now: low at {units.volume(vessel.low_at_ml)}, empty at{" "}
+                {units.volume(vessel.out_at_ml)}.
+              </>
+            )}
           </p>
 
           {/* Two buttons, because they were one and it meant the destructive

@@ -23,7 +23,10 @@ describe("percentFull", () => {
   it("says nothing about a vessel nobody measured", () => {
     // Not 0: unmeasured and empty are different facts, and a bar deciding
     // what to restock needs them apart.
-    expect(percentFull({ capacity_ml: 0, remaining_ml: 0, filled_ml: 0 })).toBeNull();
+    expect(percentFull({ capacity_ml: null, remaining_ml: 0, filled_ml: 0 })).toBeNull();
+    expect(percentFull({ capacity_ml: null, remaining_ml: 500, filled_ml: 0 })).toBeNull();
+    // 0 is what the column held before it could be null, and an older machine
+    // can still send it. It has always meant the same thing.
     expect(percentFull({ capacity_ml: 0, remaining_ml: 500, filled_ml: 0 })).toBeNull();
   });
 
@@ -130,7 +133,7 @@ describe("stampedRate", () => {
 });
 
 describe("isDescribed", () => {
-  const nothing = { capacity_ml: 0, nfc_uid: "", type_id: 0 };
+  const nothing = { capacity_ml: null, nfc_uid: "", type_id: 0 };
 
   it("says nothing about the bottle a bar loaded by picking an ingredient", () => {
     // The whole point. Every pump holding something has a vessel under it now,
@@ -141,6 +144,11 @@ describe("isDescribed", () => {
 
   it("notices a size, which is what starts the counting", () => {
     expect(isDescribed({ ...nothing, capacity_ml: 750 })).toBe(true);
+  });
+
+  it("and reads a 0 the same as a null, because it means the same thing", () => {
+    // What the column held before it could say "unmeasured" outright.
+    expect(isDescribed({ ...nothing, capacity_ml: 0 })).toBe(false);
   });
 
   it("notices a tag, because that is a bottle somebody can go and find", () => {

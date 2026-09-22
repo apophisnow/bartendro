@@ -590,9 +590,16 @@
         "description": "A bottle going on a pump.\n\nAn ingredient on its own is a complete answer and the everyday one: that is\nwhat the dropdown beside each pump sends, and what a bar that tags nothing\nand counts nothing ever sends. The rest is the same act saying more.\n\nThere is no price here. The rate is the catalogue's and nothing else's, so\nloading an unpriced ingredient gives an unpriced vessel -- which is the\nhonest answer, and the one that keeps a guess out of a total.",
         "properties": {
           "capacity_ml": {
-            "default": 0,
-            "title": "Capacity Ml",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Capacity Ml"
           },
           "container_id": {
             "default": 0,
@@ -5216,9 +5223,16 @@
         "description": "A thing that holds liquid, and whatever is known about it.\n\nOne shape, because there is one table -- see model/vessel.py. A glass in\nsomebody's hand and a jug on pump 3 differ in what is *true* of them, not\nin what they are, and a mason jar is both on different evenings.\n\nThere were two of these, `Glass` and `Container`, and they were projections\nof the same row with overlapping fields and different names. Keeping them\napart meant deciding which one a vessel was before it could be described,\nand that question has no answer for a jug on the shelf: it holds two litres\nof orange juice and nobody is drinking out of it. It also made a listing\nthat spans both -- the pumps, the shelf, the sink and the bin on one page\n-- impossible to type.\n\nSo most of this is blank most of the time, and that is the honest reading\nrather than a compromise. A tumbler has no ingredient; a spirit bottle has\nnobody holding it. **Which fields are filled in is what says where a vessel\nis**, and nothing stores that: a `dispenser_id` means it is on a pump,\n`held_by` means somebody has it, `service` says whether it is in\ncirculation at all, and none of the three is written down as a role.",
         "properties": {
           "capacity_ml": {
-            "default": 0,
-            "title": "Capacity Ml",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Capacity Ml"
           },
           "claimed_at": {
             "default": 0,
@@ -5286,9 +5300,16 @@
             "type": "string"
           },
           "low_at_ml": {
-            "default": 0,
-            "title": "Low At Ml",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Low At Ml"
           },
           "low_ml": {
             "default": 0,
@@ -5301,9 +5322,16 @@
             "type": "string"
           },
           "out_at_ml": {
-            "default": 0,
-            "title": "Out At Ml",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Out At Ml"
           },
           "out_ml": {
             "default": 0,
@@ -5425,9 +5453,16 @@
         "description": "A vessel being entered or corrected. An absent field is left as it was.\n\nOne draft for both halves, following `Vessel`. A glass is entered with a\nsize and a shape and a bottle with those plus what it holds, and which\nfields a given screen sends is that screen's business rather than a reason\nfor two shapes.",
         "properties": {
           "capacity_ml": {
-            "default": 0,
-            "title": "Capacity Ml",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Capacity Ml"
           },
           "ingredient_id": {
             "default": 0,
@@ -5539,9 +5574,16 @@
         "description": "A shape of vessel the bar keeps, and how many of them there are.",
         "properties": {
           "capacity_ml": {
-            "default": 0,
-            "title": "Capacity Ml",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Capacity Ml"
           },
           "gone": {
             "default": 0,
@@ -5613,9 +5655,16 @@
         "description": "A shape being named or re-measured.",
         "properties": {
           "capacity_ml": {
-            "default": 0,
-            "title": "Capacity Ml",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Capacity Ml"
           },
           "low_ml": {
             "default": 0,

@@ -119,7 +119,9 @@ def test_and_the_size_and_price_the_catalogue_records(bar):
 def test_a_pump_with_no_bottle_price_starts_at_nothing(bar):
     scan(bar, '04A2', dispenser_id=2)
     [vessel] = vessels(bar)
-    assert (vessel['capacity_ml'], vessel['cost']) == (0, 0)
+    # Null, not 0: nobody has measured this one, and an unmeasured vessel
+    # and one that holds nothing are different answers.
+    assert (vessel['capacity_ml'], vessel['cost']) == (None, 0)
 
 
 def test_tapping_it_says_it_is_full(bar):
@@ -1016,7 +1018,7 @@ def test_but_putting_one_back_as_it_was_does_not_measure_it(bar):
     scan(bar, '04B0', dispenser_id=1, as_found=True)
 
     [vessel] = [v for v in vessels(bar) if v['label'] == 'the jar']
-    assert vessel['capacity_ml'] == 0
+    assert vessel['capacity_ml'] is None
     assert pump(1).level_state == levels.LEVEL_OK, "and it still pours"
 
 
@@ -1039,6 +1041,75 @@ def test_a_vessel_that_has_a_size_keeps_it(bar):
 
     [vessel] = vessels(bar)
     assert (vessel['capacity_ml'], vessel['remaining_ml']) == (2000, 2000)
+
+
+# --- unmeasured is not zero ---------------------------------------------------
+#
+# `capacity_ml` is null for a vessel nobody has measured. It was 0, and 0 is a
+# number: two halves of one endpoint pair disagreed about whether a 0 in a body
+# meant "no size" or "did not say", and a fill of an unmeasured jug was written
+# into the history identically to a fill of one that holds nothing.
+
+def test_a_vessel_nobody_has_measured_says_so_rather_than_saying_zero(bar):
+    load(bar, 1, 3)
+
+    [vessel] = vessels(bar)
+    assert vessel['capacity_ml'] is None
+
+
+def test_and_answers_nothing_about_where_it_reads_low(bar):
+    """The low figure is a fraction of the capacity, so without one there is
+    no answer. This used to publish "low at 0 ml, empty at 30 ml" into every
+    listing -- a confident reading about a vessel whose level is explicitly not
+    tracked. `level_for` never saw it, because it bails on an unmeasured vessel
+    first; the screens did."""
+    load(bar, 1, 3)
+
+    [vessel] = vessels(bar)
+    assert (vessel['low_at_ml'], vessel['out_at_ml']) == (None, None)
+
+
+def test_a_measured_one_still_answers_both(bar):
+    load(bar, 1, 3, capacity_ml=1000, fill=True)
+
+    [vessel] = vessels(bar)
+    assert vessel['low_at_ml'] == 150, "a fifteenth of it, the house rule"
+    assert vessel['out_at_ml'] == 30
+
+
+def test_a_fill_records_the_size_it_could_not_measure_as_nothing(bar):
+    """`refill.capacity_ml` is a snapshot of how big the vessel was at the
+    moment it was filled, kept beside the volume because "filled to 3 of its 4
+    litres" is a different fact from "filled 3 litres". Left NOT NULL, a fill
+    of an unmeasured vessel records 0 there and the two can never be told
+    apart again."""
+    from bartendro.model.refill import Refill
+
+    scan(bar, '04A1', dispenser_id=1)          # Eagle Rare, a 750 ml bottle
+    measured = db.session.query(Refill).one()
+    assert measured.capacity_ml == 750
+
+    load(bar, 2, 11)                           # no catalogue bottle, no size
+    [jug] = [v for v in vessels(bar) if v['dispenser_id'] == 2]
+    assert jug['capacity_ml'] is None
+    bar.post('/ws/vessels/%d/refill' % jug['id'], json={'volume_ml': 400})
+
+    [unmeasured] = (db.session.query(Refill)
+                    .filter(Refill.vessel_id == jug['id']).all())
+    assert unmeasured.volume_ml == 400, "four hundred millilitres really went in"
+    assert unmeasured.capacity_ml is None, "into a jug of unknown size"
+
+
+def test_zero_on_the_way_in_still_means_unmeasured(bar):
+    """What the column held before it could say so outright, and what an older
+    browser sends. One spelling in the database whichever arrives."""
+    load(bar, 1, 3, capacity_ml=750, fill=True)
+    [vessel] = vessels(bar)
+    assert vessel['capacity_ml'] == 750
+
+    bar.post('/ws/vessels/%d' % vessel['id'], json={'capacity_ml': 0})
+
+    assert vessels(bar)[0]['capacity_ml'] is None
 
 
 def test_nothing_measurable_going_in_is_not_written_down_as_a_fill(bar):

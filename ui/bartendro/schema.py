@@ -886,9 +886,11 @@ class Vessel(BaseModel):
     #: the figures below and a way to group a list by shape.
     type_id: int = 0
     type_name: str = ""
-    #: Filled to the brim, in ml. 0 means nobody has measured it, which is
-    #: what stops a pump counting and what stops a pour being capped.
-    capacity_ml: float = 0
+    #: Filled to the brim, in ml, or **null for one nobody has measured**.
+    #: Null is what stops a pump counting and what stops a pour being capped:
+    #: an unmeasured vessel is unlimited, and never reads empty because of
+    #: what is in it. Not 0, which would be a vessel that holds nothing.
+    capacity_ml: Optional[float] = None
     created_at: int = 0
 
     # --- in circulation, or not ----------------------------------------------
@@ -937,8 +939,13 @@ class Vessel(BaseModel):
     #: say what the blank means, and the alternative was the fraction and the
     #: dregs figure copied into the browser to be worked out a second time --
     #: two places to change one rule. See `thresholds` in levels.py.
-    low_at_ml: float = 0
-    out_at_ml: float = 0
+    #:
+    #: Both null for a vessel nobody has measured, because the low figure is a
+    #: fraction of a capacity there is not one of. This used to read "low at
+    #: 0 ml, empty at 30 ml" -- a confident answer about a vessel whose level
+    #: is explicitly not tracked.
+    low_at_ml: Optional[float] = None
+    out_at_ml: Optional[float] = None
 
 
 class VesselList(BaseModel):
@@ -964,7 +971,8 @@ class VesselDraft(BaseModel):
     #: when a vessel is entered, so naming one here only fills in the blanks --
     #: it does not resize a jug somebody has measured.
     type_id: int = 0
-    capacity_ml: float = 0
+    #: Null unmeasures it, which is the only way to take a size back off.
+    capacity_ml: Optional[float] = None
     #: Where it reads low and where it reads empty, in ml. 0 for the house rule.
     low_ml: float = 0
     out_ml: float = 0
@@ -1624,7 +1632,9 @@ class VesselType(BaseModel):
     id: int
     name: str = ""
     #: Stamped onto a vessel when one is entered, and not read again after.
-    capacity_ml: int = 0
+    #: Null for a shape nobody has measured, which leaves the vessels entered
+    #: as it unmeasured rather than stamping a 0 on them.
+    capacity_ml: Optional[int] = None
     #: Where a vessel of this shape reads as low and as empty, in ml. Stamped
     #: on with the capacity, and only meaningful once it is on a pump. 0 for
     #: the house rule, which is a fraction of the capacity and a small figure
@@ -1650,7 +1660,8 @@ class VesselTypeDraft(BaseModel):
     """A shape being named or re-measured."""
 
     name: str = ""
-    capacity_ml: int = 0
+    #: Null for a shape nobody has measured.
+    capacity_ml: Optional[int] = None
     #: Where one of these reads as low and as empty. 0 for the house rule.
     low_ml: float = 0
     out_ml: float = 0
@@ -2136,7 +2147,9 @@ class DispenserLoad(BaseModel):
     #: which counts nothing and is what a machine with no sensors always did.
     #: The catalogue bottle used to fill this in, and a size with no fill reads
     #: as empty -- so the everyday click took the pump off the menu.
-    capacity_ml: int = 0
+    #:
+    #: Null says unmeasured outright, which is how a size is taken back off.
+    capacity_ml: Optional[int] = None
     #: Whether it is going on full. A fill is what starts the count, so this is
     #: the difference between a pump that tracks its level and one that does
     #: not.

@@ -61,7 +61,7 @@ export default function ShapeSelect({
         {shapes.map((shape) => (
           <option key={shape.id} value={shape.id}>
             {shape.name}
-            {shape.capacity_ml > 0 ? ` · ${units.volume(shape.capacity_ml)}` : ""}
+            {shape.capacity_ml ? ` · ${units.volume(shape.capacity_ml)}` : ""}
           </option>
         ))}
         <option value={NEW}>New shape…</option>

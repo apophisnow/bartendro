@@ -65,7 +65,7 @@ export default function BottleDialog({
         // from the catalogue: there is no way to type a price onto a vessel
         // and no need for one. Its size follows the bottle it is standing in
         // for, and going back to full is what a new bottle means.
-        await saveContainer(container.id, { capacity_ml: ml || 0 });
+        await saveContainer(container.id, { capacity_ml: ml || null });
         await refillContainer(container.id);
       }
       toast.success(

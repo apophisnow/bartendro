@@ -191,7 +191,7 @@ def _lend_a_size(container):
         return
     catalogue = db.session.get(Ingredient, container.ingredient_id)
     if catalogue is not None:
-        container.capacity_ml = catalogue.bottle_ml or 0
+        container.capacity_ml = catalogue.bottle_ml or None
 
 
 def loaded_with(dispenser, container):
@@ -256,7 +256,10 @@ def _fill_up(container, dispenser, now, volume_ml=None, cost=None):
         dispenser_id=dispenser.id if dispenser is not None else None,
         ingredient_id=container.ingredient_id,
         volume_ml=went_in,
-        capacity_ml=container.capacity_ml or 0,
+        # The size as it stood, or null where nobody had measured it. Not 0:
+        # a fill of an unmeasured vessel and a fill of one that holds nothing
+        # would be written down identically and never told apart again.
+        capacity_ml=container.capacity_ml,
         cost=paid,
         at=now,
         # Null for a refill by a browser nobody is logged into, which is the
@@ -603,7 +606,10 @@ def ws_dispenser_load(disp):
     # somebody saying "unmeasured" and has to be told apart from a body that
     # never mentioned it: the second must leave a measured bottle alone.
     if 'capacity_ml' in body.model_fields_set:
-        standing.capacity_ml = max(0, body.capacity_ml or 0)
+        # 0 unmeasures it, same as null: there is no vessel that holds
+        # nothing, and a negative one is a typo rather than an instruction.
+        size = body.capacity_ml or 0
+        standing.capacity_ml = size if size > 0 else None
 
     _stand_on(standing, dispenser)
     if body.fill:

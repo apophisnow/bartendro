@@ -60,7 +60,7 @@ export default function PartialFillDialog({
 
   const wentIn = Math.max(0, Number(volume) || 0);
   const endsAt = left + wentIn;
-  const over = vessel.capacity_ml > 0 && endsAt > vessel.capacity_ml;
+  const over = !!vessel.capacity_ml && endsAt > vessel.capacity_ml;
 
   const perMl = pricePerMl(ingredient);
   const worth = (perMl === null ? 0 : wentIn * perMl) + (stampedRate(vessel) ?? 0) * left;
@@ -89,7 +89,7 @@ export default function PartialFillDialog({
         <div className="space-y-4">
           <p className="text-muted-foreground text-sm">
             {vessel.ingredient_name || "Nothing named"} ·{" "}
-            {vessel.capacity_ml > 0 ? `holds ${units.volume(vessel.capacity_ml)}` : "no size set"}
+            {vessel.capacity_ml ? `holds ${units.volume(vessel.capacity_ml)}` : "no size set"}
             {left > 0 && ` · ${units.volume(left)} already in it`}
           </p>
 
@@ -110,7 +110,7 @@ export default function PartialFillDialog({
               <span className="text-muted-foreground">Ends up holding</span>
               <span className="font-medium tabular-nums">
                 {units.volume(endsAt)}
-                {vessel.capacity_ml > 0 && ` of ${units.volume(vessel.capacity_ml)}`}
+                {!!vessel.capacity_ml && ` of ${units.volume(vessel.capacity_ml)}`}
               </span>
             </div>
             <div className="flex justify-between gap-4">

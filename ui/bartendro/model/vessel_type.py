@@ -23,8 +23,9 @@ class VesselType(db.Model):
     #: "Rocks", "Coupe". Unique, because two types with one name is two
     #: answers to the same question.
     name = Column(UnicodeText, nullable=False, unique=True)
-    #: Filled to the brim, in ml. 0 means nobody has measured one.
-    capacity_ml = Column(Integer, nullable=False, default=0)
+    #: Filled to the brim, in ml. Null means nobody has measured one, and a
+    #: vessel entered as this shape is left unmeasured rather than given a 0.
+    capacity_ml = Column(Integer, nullable=True)
     # Where a vessel of this shape reads as low and as empty, in ml. Both 0 for
     # the house rule -- see LOW_FRACTION and OUT_ML in levels.py.
     #
@@ -39,10 +40,10 @@ class VesselType(db.Model):
 
     query = db.session.query_property()
 
-    def __init__(self, name='', capacity_ml=0, created_at=0, low_ml=0,
+    def __init__(self, name='', capacity_ml=None, created_at=0, low_ml=0,
                  out_ml=0):
         self.name = name
-        self.capacity_ml = capacity_ml
+        self.capacity_ml = capacity_ml or None
         self.low_ml = low_ml
         self.out_ml = out_ml
         self.created_at = created_at

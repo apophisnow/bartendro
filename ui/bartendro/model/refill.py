@@ -37,7 +37,11 @@ class Refill(db.Model):
     #: because "filled to 3 of its 4 litres" is a different fact from "filled
     #: 3 litres", and a report reading this later cannot tell them apart from
     #: the volume alone.
-    capacity_ml = Column(Float, nullable=False, default=0)
+    #:
+    #: Null where the vessel was unmeasured at the time, which is not the same
+    #: as a vessel that held nothing -- and left NOT NULL the two would be
+    #: written down identically and never be told apart again.
+    capacity_ml = Column(Float, nullable=True)
     #: What that much of it cost.
     cost = Column(Float, nullable=False, default=0)
     at = Column(Integer, nullable=False, default=0)
@@ -48,12 +52,12 @@ class Refill(db.Model):
     query = db.session.query_property()
 
     def __init__(self, vessel_id=0, dispenser_id=None, ingredient_id=None,
-                 volume_ml=0, capacity_ml=0, cost=0, at=0, by_user_id=None):
+                 volume_ml=0, capacity_ml=None, cost=0, at=0, by_user_id=None):
         self.vessel_id = vessel_id
         self.dispenser_id = dispenser_id
         self.ingredient_id = ingredient_id
         self.volume_ml = volume_ml
-        self.capacity_ml = capacity_ml
+        self.capacity_ml = capacity_ml or None
         self.cost = cost
         self.at = at
         self.by_user_id = by_user_id

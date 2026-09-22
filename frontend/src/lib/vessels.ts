@@ -25,7 +25,7 @@
  * fill it was measured from, so it still reads 0%.
  */
 export function percentFull(vessel: {
-  capacity_ml: number;
+  capacity_ml: number | null;
   remaining_ml: number;
   filled_ml: number;
 }): number | null {
@@ -51,11 +51,13 @@ export function percentFull(vessel: {
  * hides itself, and arrives the moment there is an answer to show.
  */
 export function isDescribed(vessel: {
-  capacity_ml: number;
+  capacity_ml: number | null;
   nfc_uid: string;
   type_id: number;
 }): boolean {
-  return vessel.capacity_ml > 0 || !!vessel.nfc_uid || vessel.type_id > 0;
+  // `capacity_ml` is null for a vessel nobody has measured, and the truthiness
+  // test covers both that and the 0 an older machine would have sent.
+  return !!vessel.capacity_ml || !!vessel.nfc_uid || vessel.type_id > 0;
 }
 
 /**

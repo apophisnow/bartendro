@@ -64,6 +64,19 @@ LOW_FRACTION = 0.15
 OUT_ML = 30
 
 
+def measured(vessel):
+    """How big this vessel is, or None for one nobody has measured.
+
+    The one place the column is read, so "unmeasured" is decided once. A 0
+    counts as unmeasured too: it is what the column held before it could be
+    null, and a vessel that genuinely holds nothing is not a thing.
+    """
+    if vessel is None:
+        return None
+    size = vessel.capacity_ml
+    return float(size) if size else None
+
+
 def _sensors_on():
     """Tolerating options not being loaded, as the pour path does."""
     return bool(getattr(getattr(app, 'options', None),
@@ -80,7 +93,7 @@ def counting(dispenser):
     if _sensors_on() or dispenser is None or not dispenser.vessel_id:
         return None
     vessel = db.session.get(Vessel, dispenser.vessel_id)
-    if vessel is None or (vessel.capacity_ml or 0) <= 0:
+    if measured(vessel) is None:
         return None
     return vessel
 
@@ -122,10 +135,19 @@ def thresholds(vessel):
     """Where this vessel reads low and where it reads empty, in ml.
 
     What the bar has said about this bottle, falling back to the house rules
-    above. 0 means nobody has said, which is the ordinary case and is why the
-    defaults exist at all.
+    above. 0 on either means nobody has said, which is the ordinary case and
+    is why the defaults exist at all.
+
+    **`None, None` for a vessel nobody has measured**, rather than a pair of
+    numbers. The low figure is a fraction of the capacity, so without one it
+    came out as "reads low at 0 ml, reads empty at 30 ml" -- a confident
+    answer about a vessel whose level is explicitly not tracked, published
+    into every listing. `level_for` never saw it because it bails on an
+    unmeasured vessel first; the screens did.
     """
-    capacity = float(vessel.capacity_ml or 0)
+    capacity = measured(vessel)
+    if capacity is None:
+        return None, None
     low = float(vessel.low_ml or 0) or capacity * LOW_FRACTION
     out = float(vessel.out_ml or 0) or OUT_ML
     return low, out
@@ -141,8 +163,7 @@ def level_for(vessel):
     direction to be wrong in, since the cost is a bottle fetched early and the
     other way round is a pump sucking air.
     """
-    capacity = float(vessel.capacity_ml or 0)
-    if capacity <= 0:
+    if measured(vessel) is None:
         return LEVEL_OK
     left = float(vessel.remaining_ml or 0)
     low, out = thresholds(vessel)
@@ -233,7 +254,7 @@ def drew(amounts):
         if dispenser is None or not dispenser.vessel_id:
             continue
         vessel = db.session.get(Vessel, dispenser.vessel_id)
-        if vessel is None or (vessel.capacity_ml or 0) <= 0:
+        if measured(vessel) is None:
             continue
 
         # Floored rather than allowed to go negative. A vessel that has poured

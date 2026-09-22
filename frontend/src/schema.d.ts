@@ -2353,9 +2353,9 @@ export interface components {
         DispenserLoad: {
             /**
              * Capacity Ml
-             * @default 0
+             * @default null
              */
-            capacity_ml?: number;
+            capacity_ml?: number | null;
             /**
              * Container Id
              * @default 0
@@ -5851,9 +5851,9 @@ export interface components {
         Vessel: {
             /**
              * Capacity Ml
-             * @default 0
+             * @default null
              */
-            capacity_ml: number;
+            capacity_ml: number | null;
             /**
              * Claimed At
              * @default 0
@@ -5910,9 +5910,9 @@ export interface components {
             last_drink: string;
             /**
              * Low At Ml
-             * @default 0
+             * @default null
              */
-            low_at_ml: number;
+            low_at_ml: number | null;
             /**
              * Low Ml
              * @default 0
@@ -5925,9 +5925,9 @@ export interface components {
             nfc_uid: string;
             /**
              * Out At Ml
-             * @default 0
+             * @default null
              */
-            out_at_ml: number;
+            out_at_ml: number | null;
             /**
              * Out Ml
              * @default 0
@@ -6017,9 +6017,9 @@ export interface components {
         VesselDraft: {
             /**
              * Capacity Ml
-             * @default 0
+             * @default null
              */
-            capacity_ml?: number;
+            capacity_ml?: number | null;
             /**
              * Ingredient Id
              * @default 0
@@ -6130,9 +6130,9 @@ export interface components {
         VesselType: {
             /**
              * Capacity Ml
-             * @default 0
+             * @default null
              */
-            capacity_ml: number;
+            capacity_ml: number | null;
             /**
              * Gone
              * @default 0
@@ -6188,9 +6188,9 @@ export interface components {
         VesselTypeDraft: {
             /**
              * Capacity Ml
-             * @default 0
+             * @default null
              */
-            capacity_ml?: number;
+            capacity_ml?: number | null;
             /**
              * Low Ml
              * @default 0

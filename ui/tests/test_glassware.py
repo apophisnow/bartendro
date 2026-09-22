@@ -216,7 +216,7 @@ def test_a_bar_that_keeps_no_shapes_can_still_enter_one(bar):
                    json={'nfc_uid': 'DEADBEEF', 'service': 'in',
                          'enter': True})
     assert res.status_code == 200
-    assert res.get_json()['capacity_ml'] == 0
+    assert res.get_json()['capacity_ml'] is None, "unmeasured, not zero"
 
 
 def test_a_shape_that_does_not_exist_is_refused(bar):

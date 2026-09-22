@@ -62,9 +62,20 @@ class Vessel(db.Model):
     # below still reads as it always did.
     #: What is printed on it, if anything -- "7", "the tall one". For staff.
     label = Column(UnicodeText, nullable=False, default='')
-    #: Filled to the brim, in ml. What a pour can be measured against, so the
-    #: machine can refuse to put 300 ml into a 250 ml glass.
-    capacity_ml = Column(Integer, nullable=False, default=0)
+    #: Filled to the brim, in ml, or **null for one nobody has measured**.
+    #:
+    #: What a pour is measured against, so the machine can refuse to put 300 ml
+    #: into a 250 ml glass. Null means it does not: no ceiling on a glass, and
+    #: on a pump no counting at all -- an unmeasured vessel is *unlimited*, and
+    #: never reads empty because of what is in it. A liquid level sensor can
+    #: still call that bottle empty; see levels.py, where a sweep wins wherever
+    #: the sensors are on.
+    #:
+    #: Null rather than 0, which is what this was and which had to mean the
+    #: same thing. Two halves of one endpoint pair disagreed about whether a 0
+    #: in a body was "no size" or "did not say", and there is no such thing as
+    #: a vessel that genuinely holds nothing.
+    capacity_ml = Column(Integer, nullable=True)
     #: The shape it is, or null for one entered before types existed. Only a
     #: default for the capacity above and a way to count the shelf by shape --
     #: nothing at pour time reads it.
@@ -121,7 +132,7 @@ class Vessel(db.Model):
 
     query = db.session.query_property()
 
-    def __init__(self, nfc_uid='', label='', capacity_ml=0, created_at=0,
+    def __init__(self, nfc_uid='', label='', capacity_ml=None, created_at=0,
                  type_id=None, ingredient_id=None, cost=0, low_ml=0,
                  out_ml=0):
         # Imported here rather than at the top: tag.py is about glasses and
@@ -131,7 +142,11 @@ class Vessel(db.Model):
 
         self.tag = Tag(nfc_uid, created_at=created_at)
         self.label = label
-        self.capacity_ml = capacity_ml
+        # 0 is stored as null, so the column has one spelling of
+        # "unmeasured" rather than two. Callers that pass a positional 0 --
+        # tests, a shape with no size -- mean the same thing as a caller that
+        # passes nothing, and a query asking `IS NULL` should find both.
+        self.capacity_ml = capacity_ml or None
         self.type_id = type_id
         self.service = IN_SERVICE
         self.created_at = created_at

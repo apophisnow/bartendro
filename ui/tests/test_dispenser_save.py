@@ -165,7 +165,7 @@ def test_the_plain_answer_describes_nothing(legacy):
     [vessel] = legacy.get('/ws/vessels').get_json()['vessels']
     assert vessel['nfc_uid'] == ''
     assert vessel['type_id'] == 0
-    assert vessel['capacity_ml'] == 0
+    assert vessel['capacity_ml'] is None
     assert vessel['filled_at'] == 0
     assert vessel['cost'] == 0
 

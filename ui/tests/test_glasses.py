@@ -432,7 +432,7 @@ def test_an_unknown_glass_can_be_entered_by_whoever_picked_it_up(bar):
     # Unlabelled and of no stated size: a guest knows neither, and the glasses
     # page is where it gets a label.
     assert body['vessel']['label'] == ''
-    assert body['vessel']['capacity_ml'] == 0
+    assert body['vessel']['capacity_ml'] is None
 
     assert scan(bar, '0FEE0001')[1]['status'] == 'claimed'
 

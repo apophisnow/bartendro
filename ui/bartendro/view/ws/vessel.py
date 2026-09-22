@@ -399,7 +399,7 @@ def _out(vessel, last_drinks=None, pumps=None, filled=None):
         label=vessel.label or '',
         type_id=vessel.type_id or 0,
         type_name=(vessel.type.name if vessel.type else ''),
-        capacity_ml=vessel.capacity_ml or 0,
+        capacity_ml=vessel.capacity_ml,
         created_at=vessel.created_at or 0,
 
         service=vessel.service or IN_SERVICE,
@@ -962,7 +962,10 @@ def ws_glass_create():
     kind = db.session.get(VesselType, draft.type_id) if draft.type_id else None
     if draft.type_id and kind is None:
         raise BadRequest("No such glass type")
-    capacity = draft.capacity_ml or (kind.capacity_ml if kind else 0)
+    # Null rather than 0 where neither says, which is the distinction the
+    # column now carries. An explicit size wins; a shape fills in for one that
+    # did not say; nothing said leaves it unmeasured.
+    capacity = draft.capacity_ml or (kind.capacity_ml if kind else None)
 
     glass = Vessel(uid, draft.label.strip(), capacity, int(time()),
                    type_id=kind.id if kind else None,
@@ -1046,13 +1049,16 @@ def ws_vessel_save(vessel_id):
         # fact.
         if kind is not None:
             if not container.capacity_ml:
-                container.capacity_ml = kind.capacity_ml or 0
+                container.capacity_ml = kind.capacity_ml
             if not container.low_ml:
                 container.low_ml = kind.low_ml or 0
             if not container.out_ml:
                 container.out_ml = kind.out_ml or 0
     if 'capacity_ml' in sent:
-        container.capacity_ml = draft.capacity_ml or 0
+        # 0 and null both unmeasure it, which is how a size is taken back
+        # off. 0 is what the column used to hold for that and what an older
+        # browser still sends.
+        container.capacity_ml = draft.capacity_ml or None
     # 0 puts either back to the house rule, which is the only way to say "no
     # opinion" once one has been given.
     if 'low_ml' in sent:
@@ -1110,7 +1116,7 @@ def ws_glass_service():
                 if change.type_id else None)
         if change.type_id and kind is None:
             raise BadRequest("No such glass type")
-        glass = Vessel(uid, '', kind.capacity_ml if kind else 0, int(time()),
+        glass = Vessel(uid, '', kind.capacity_ml if kind else None, int(time()),
                        type_id=kind.id if kind else None,
                        low_ml=(kind.low_ml if kind else 0),
                        out_ml=(kind.out_ml if kind else 0))
@@ -1133,7 +1139,7 @@ def _type_out(kind, counts):
     return VesselTypeOut(
         id=kind.id,
         name=kind.name or '',
-        capacity_ml=kind.capacity_ml or 0,
+        capacity_ml=kind.capacity_ml,
         low_ml=kind.low_ml or 0,
         out_ml=kind.out_ml or 0,
         on_shelf=on_shelf,
@@ -1204,7 +1210,7 @@ def ws_glass_type_create():
     if db.session.query(VesselType).filter(VesselType.name == name).first():
         raise Conflict("There is already a %s" % name)
 
-    kind = VesselType(name, draft.capacity_ml, int(time()),
+    kind = VesselType(name, draft.capacity_ml or None, int(time()),
                       low_ml=max(0, draft.low_ml or 0),
                       out_ml=max(0, draft.out_ml or 0))
     db.session.add(kind)
@@ -1239,7 +1245,7 @@ def ws_glass_type_save(type_id):
             raise Conflict("There is already a %s" % name)
         kind.name = name
     if 'capacity_ml' in sent:
-        kind.capacity_ml = draft.capacity_ml
+        kind.capacity_ml = draft.capacity_ml or None
     if 'low_ml' in sent:
         kind.low_ml = max(0, draft.low_ml or 0)
     if 'out_ml' in sent:
