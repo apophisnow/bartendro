@@ -1724,7 +1724,12 @@ export interface paths {
          */
         get: operations["get__ws_vessels"];
         put?: never;
-        /** Enter a glass, normally by holding it against a phone. */
+        /**
+         * Enter a vessel: a glass off a phone, or a bottle onto the shelf.
+         * @description One verb, because it is one table. A tumbler is entered with a shape and a size; a bottle is entered with what is in it as well, and then stands on the shelf until somebody puts it on a pump. Neither is a different act.
+         *
+         *     A tag either way. What the shelf is *for* is a bottle you can put down and find again, and an untagged one has no way of being found -- its identity is the pump it stands on, so off a pump it is a row nobody can point at.
+         */
         post: operations["post__ws_vessels"];
         delete?: never;
         options?: never;

@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Vessel, VesselType, Ingredient } from "@/types";
 import { useUnits } from "@/hooks/useUnits";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import VolumeInput from "@/components/VolumeInput";
 import ShapeSelect from "@/components/ShapeSelect";
 import IngredientSelect from "@/components/IngredientSelect";
@@ -36,6 +37,8 @@ export default function VesselDialog({
   ingredients,
   onSetLevels,
   onSetShape,
+  onSetSize,
+  onPriceBottle,
   onSetIngredient,
   onShapesChanged,
   onTakeOff,
@@ -50,6 +53,11 @@ export default function VesselDialog({
   onSetLevels: (levels: { low_ml: number; out_ml: number }) => Promise<unknown>;
   /** What shape of thing it is, which fills in any figure nobody has given. */
   onSetShape: (typeId: number) => Promise<unknown>;
+  /** How big this one is. Null unmeasures it, which stops the counting. */
+  onSetSize: (capacityMl: number | null) => Promise<unknown>;
+  /** What a shop bottle of what it holds costs. The catalogue's, not the
+      jug's -- every fill is priced from it. */
+  onPriceBottle: (bottle: { bottle_ml: number; bottle_cost: number }) => Promise<unknown>;
   /** What it holds now. Re-prices it, and the pump follows. */
   onSetIngredient: (ingredientId: number) => Promise<unknown>;
   onShapesChanged: () => void;
@@ -72,6 +80,14 @@ export default function VesselDialog({
     setStored({ low_ml: vessel.low_ml, out_ml: vessel.out_ml });
     setDraft({ low_ml: vessel.low_ml, out_ml: vessel.out_ml });
   }
+
+  const holds = ingredients.find((i) => i.id === vessel.ingredient_id);
+  const [bottleMl, setBottleMl] = useState(holds?.bottle_ml || 0);
+  const [bottleCost, setBottleCost] = useState(String(holds?.bottle_cost || ""));
+  const perPour =
+    Number(bottleMl) > 0 && Number(bottleCost) > 0
+      ? (Number(bottleCost) / Number(bottleMl)) * 44
+      : null;
 
   const { lead, trail } = vesselNames(vessel);
   const full = percentFull(vessel);
@@ -153,6 +169,28 @@ export default function VesselDialog({
             />
           </label>
 
+          {/* How big this one is, which had nowhere to be said.
+              *New bottle* set it as a side effect of pricing a bottle, and
+              that conflates two numbers which are the same only when the
+              vessel *is* the bottle: a 750 ml bottle decanted into an 828 ml
+              jug leaves the jug 828. Blank unmeasures it and stops the
+              counting, which is the only way to take a size back off. */}
+          <label className="block space-y-1">
+            <span className="text-sm font-medium">Size</span>
+            <div className="flex items-center gap-2">
+              <VolumeInput
+                min={0}
+                value={vessel.capacity_ml ?? 0}
+                className="w-28"
+                aria-label={`How big it is, in ${units.unit}`}
+                onCommit={(ml) => void commit(() => onSetSize(ml || null))}
+              />
+              <span className="text-xs text-muted-foreground">
+                {vessel.capacity_ml ? units.unit : "not measured"}
+              </span>
+            </div>
+          </label>
+
           {/* A shape's figures are stamped on where this jug has none of its
               own; a size somebody measured is left alone. */}
           <label className="block space-y-1">
@@ -219,6 +257,83 @@ export default function VesselDialog({
               </>
             )}
           </p>
+
+          {/* What a bought bottle of this holds and costs, which is where the
+              figure above comes from -- a fill takes the catalogue's rate and
+              stamps it on, so this is the number that decides what the next
+              pour is worth.
+
+              Its own section, under the ingredient's name, because it is the
+              one thing in this dialog that is *not* about the jug. Two
+              vessels of the same gin share it; correcting it here corrects it
+              everywhere, and leaves every fill already stamped alone.
+
+              Where "New bottle" used to live. That button also set the jug's
+              own size to the bottle's, which is right only when the vessel is
+              the bottle -- a 750 ml bottle decanted into an 828 ml jug leaves
+              the jug 828. The two numbers are separate here. */}
+          {holds && (
+            <div className="space-y-2 border-t pt-3">
+              <span className="text-sm font-medium">A bottle of {holds.name}</span>
+              <div className="flex flex-wrap items-end gap-3">
+                <label className="space-y-1">
+                  <span className="block text-xs text-muted-foreground">Holds</span>
+                  <div className="flex items-center gap-2">
+                    {/* Millilitres whatever the bar reads: the size of a
+                        bought bottle is a number off its label. */}
+                    <VolumeInput
+                      min={0}
+                      alwaysMl
+                      value={bottleMl}
+                      className="w-24"
+                      aria-label="A bottle holds, in ml"
+                      onCommit={setBottleMl}
+                    />
+                    <span className="text-xs text-muted-foreground">ml</span>
+                  </div>
+                </label>
+                <label className="space-y-1">
+                  <span className="block text-xs text-muted-foreground">Costs</span>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      step="0.01"
+                      className="w-24"
+                      value={bottleCost}
+                      placeholder="not priced"
+                      aria-label={`A bottle costs, in ${units.currency}`}
+                      onChange={(e) => setBottleCost(e.target.value)}
+                    />
+                    <span className="text-xs text-muted-foreground">{units.currency}</span>
+                  </div>
+                </label>
+                <Button
+                  size="sm"
+                  disabled={busy}
+                  onClick={() =>
+                    void commit(() =>
+                      onPriceBottle({
+                        bottle_ml: Number(bottleMl) || 0,
+                        bottle_cost: Number(bottleCost) || 0,
+                      })
+                    )
+                  }
+                >
+                  Save
+                </Button>
+              </div>
+              {/* The figure anybody actually wants out of the two above. A
+                  price per millilitre is not something a person can picture. */}
+              {perPour !== null && (
+                <p className="text-xs text-muted-foreground">
+                  About {units.money(perPour)} per {units.volume(44)} measure, from the next fill
+                  on. What is in it now keeps the price it was filled at.
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Two buttons, because they were one and it meant the destructive
               one. "Take it off" used to retire the vessel -- tag freed, count

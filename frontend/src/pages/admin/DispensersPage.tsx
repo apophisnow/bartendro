@@ -25,6 +25,7 @@ import {
   loadDispenser,
   unloadDispenser,
   listVessels,
+  loadBottle,
   pointAtDispenser,
   dispenserOn,
   dispenserReverse,
@@ -42,6 +43,7 @@ import IngredientSelect from "@/components/IngredientSelect";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import { useUnits } from "@/hooks/useUnits";
 import BottleDialog from "@/components/BottleDialog";
+import NewBottleDialog from "@/components/NewBottleDialog";
 import PartialFillDialog from "@/components/PartialFillDialog";
 import VesselDialog from "@/components/VesselDialog";
 import { reparentOrphans } from "@/lib/ingredientTree";
@@ -239,7 +241,6 @@ function VesselBlock({
   onSetIngredient,
   onFill,
   onPartial,
-  onNewBottle,
 }: {
   vessel: Vessel;
   ingredients: Ingredient[];
@@ -247,7 +248,6 @@ function VesselBlock({
   onSetIngredient: (id: number) => void;
   onFill: () => void;
   onPartial: () => void;
-  onNewBottle: () => void;
 }) {
   const units = useUnits();
   // The shape, not the sticker, and the size in front of it: "28 oz Mason Jar"
@@ -261,19 +261,12 @@ function VesselBlock({
     // -- and this is the opposite: the one thing on the card somebody can put
     // their hands on and carry away.
     <div className="space-y-2 rounded-md border bg-muted/40 px-3 py-2">
+      {/* The grip was here and is on the card's own row now, where it can be
+          reached without opening the card first. One bottle, one handle:
+          dnd-kit keys a draggable by its id, so two of them claiming
+          `vessel-7` is not two ways to pick the same bottle up, it is a
+          collision. */}
       <div className="flex items-center gap-2">
-        {/* Only a tagged one. An untagged bottle has no identity off the pump
-            it stands on, so dragging it anywhere would not move it -- it
-            would throw it away, and a drag is far too easy to do by accident
-            for that to be what it means. */}
-        {vessel.nfc_uid ? (
-          <DragHandle
-            id={`vessel-${vessel.id}`}
-            label={`Move ${vessel.ingredient_name || "this bottle"} off dispenser ${vessel.dispenser_id}`}
-          />
-        ) : (
-          <span className="w-6 shrink-0" aria-hidden />
-        )}
         <button
           type="button"
           onClick={onOpen}
@@ -369,13 +362,16 @@ function VesselBlock({
           <Button size="sm" variant="ghost" title="Say how much went in" onClick={onPartial}>
             Partial fill
           </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            title="A bottle at a different price went on"
-            onClick={onNewBottle}
-          >
-            New bottle
+          {/* *New bottle* used to be here, and a bottle does not become a new
+              bottle -- the jug on pump 3 is the same jug however many times it
+              is refilled from a different one. Entering a new bottle is
+              entering a vessel, and that happens on the shelf.
+
+              What it was doing for a bottle already on a pump was two things
+              at once: correcting the size and re-pricing what goes into it.
+              Both are edits, so this is Edit. */}
+          <Button size="sm" variant="ghost" title="Its size, its price, its shape" onClick={onOpen}>
+            Edit
           </Button>
         </div>
       </div>
@@ -394,6 +390,11 @@ export default function DispensersPage() {
   // thing in two vessels bought at two prices -- which is the case the
   // per-vessel price exists for.
   const [pricing, setPricing] = useState<number | null>(null);
+  //: Whether a bottle is being entered onto the shelf. A new bottle is a new
+  //: vessel, so this is where one is made -- it used to be a button on a
+  //: bottle already standing on a pump, which read as that bottle becoming a
+  //: different one.
+  const [entering, setEntering] = useState(false);
   //: Which pump's vessel is being part filled, if any. Its own state rather
   //: than a mode of the one above: the two buttons mean different things and
   //: only one of them asks a question.
@@ -449,6 +450,11 @@ export default function DispensersPage() {
   //: the switch is turned off afterwards, rather than hiding two litres of
   //: juice somebody has to go and find.
   const shelfShown = tagsOnBottles || putDown.length > 0;
+  //: Whether to hold a gutter open on the left of every collapsed row for the
+  //: grip and the bottle glyph. Once *any* pump has a described bottle, every
+  //: row reserves it, so the fifteen pump numbers still line up -- and a bar
+  //: that has described none of them never sees it.
+  const gutter = dispensers.some((d) => d.vessel && isDescribed(d.vessel));
 
   const load = useCallback(() => {
     Promise.all([fetchDispensers(), fetchIngredients()])
@@ -989,54 +995,92 @@ export default function DispensersPage() {
                     `render`/`nativeButton` because a button may not contain
                     the chevron's own semantics -- see DrinkCard, same
                     reasoning. */}
-                      <CollapsibleTrigger
-                        render={<div />}
-                        nativeButton={false}
-                        className="flex w-full cursor-pointer items-center gap-3 text-left"
-                        aria-label={`Dispenser ${d.id}, ${d.ingredient_name || "nothing loaded"}`}
-                      >
-                        <CardTitle className="shrink-0 text-base">Dispenser {d.id}</CardTitle>
-                        {/* Takes the slack the bar used to take. It is the
+                      <div className="flex w-full items-center gap-2">
+                        {/* The grip and the bottle live *outside* the trigger,
+                            because a control inside a control is a thing that
+                            works until somebody uses a keyboard -- and because
+                            a drag that also opened the card would be a drag
+                            nobody could start.
+
+                            Dragging used to need the card open, since the only
+                            handle was in the block inside it. Dropping never
+                            did: the whole card is the target either way. So
+                            picking a bottle up took two gestures and putting
+                            it down took one.
+
+                            The gutter is held open for every row once any pump
+                            has a bottle worth showing, so fifteen pump numbers
+                            still line up. A bar with none of them sees no
+                            change at all. */}
+                        {gutter && (
+                          <>
+                            {d.vessel?.nfc_uid ? (
+                              <DragHandle
+                                id={`vessel-${d.vessel.id}`}
+                                label={`Move ${d.ingredient_name || "this bottle"} off dispenser ${d.id}`}
+                              />
+                            ) : (
+                              <span className="w-6 shrink-0" aria-hidden />
+                            )}
+                            {d.vessel && isDescribed(d.vessel) ? (
+                              <BottleWine
+                                className="h-4 w-4 shrink-0 text-foreground/70"
+                                aria-hidden
+                              />
+                            ) : (
+                              <span className="w-4 shrink-0" aria-hidden />
+                            )}
+                          </>
+                        )}
+                        <CollapsibleTrigger
+                          render={<div />}
+                          nativeButton={false}
+                          className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left"
+                          aria-label={`Dispenser ${d.id}, ${d.ingredient_name || "nothing loaded"}`}
+                        >
+                          <CardTitle className="shrink-0 text-base">Dispenser {d.id}</CardTitle>
+                          {/* Takes the slack the bar used to take. It is the
                             thing on this line most likely to be long and the
                             thing most worth reading, so it gets the room --
                             and it is the one that should truncate when there
                             is none, rather than the pump's own number. */}
-                        <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
-                          {d.ingredient_name || "nothing loaded"}
-                        </span>
-                        {d.vessel &&
-                          (d.vessel.capacity_ml ? (
-                            <LevelBar vessel={d.vessel} state={d.level_state} />
-                          ) : (
-                            // Not on a pump that does not answer. "Unlimited"
-                            // beside "No pump" is two claims about one row and
-                            // only one of them is what somebody needs to read.
-                            d.ingredient_id > 0 && d.connected !== false && <Unlimited />
-                          ))}
-                        {/* The whole of what the dashed paragraph under here used to
+                          <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
+                            {d.ingredient_name || "nothing loaded"}
+                          </span>
+                          {d.vessel &&
+                            (d.vessel.capacity_ml ? (
+                              <LevelBar vessel={d.vessel} state={d.level_state} />
+                            ) : (
+                              // Not on a pump that does not answer. "Unlimited"
+                              // beside "No pump" is two claims about one row and
+                              // only one of them is what somebody needs to read.
+                              d.ingredient_id > 0 && d.connected !== false && <Unlimited />
+                            ))}
+                          {/* The whole of what the dashed paragraph under here used to
                       say. It was three lines of red-bordered prose on a card
                       that is otherwise one line, repeated for every unplugged
                       position -- and it is advice for the one moment somebody
                       is looking into it, not a standing fact about the bar. */}
-                        <span
-                          className="shrink-0 text-sm text-muted-foreground"
-                          title={
-                            d.connected === false
-                              ? "Nothing answers here, so nothing loaded on it can pour. Check the cable, then restart from Settings."
-                              : undefined
-                          }
-                        >
-                          {d.connected === false
-                            ? "No pump"
-                            : (STATUS_LABELS[d.level_state] ?? "Unknown")}
-                        </span>
-                        <ChevronDown
-                          className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${
-                            open.has(d.id) ? "rotate-180" : ""
-                          }`}
-                          aria-hidden
-                        />
-                      </CollapsibleTrigger>
+                          <span
+                            className="shrink-0 text-sm text-muted-foreground"
+                            title={
+                              d.connected === false
+                                ? "Nothing answers here, so nothing loaded on it can pour. Check the cable, then restart from Settings."
+                                : undefined
+                            }
+                          >
+                            {d.connected === false
+                              ? "No pump"
+                              : (STATUS_LABELS[d.level_state] ?? "Unknown")}
+                          </span>
+                          <ChevronDown
+                            className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${
+                              open.has(d.id) ? "rotate-180" : ""
+                            }`}
+                            aria-hidden
+                          />
+                        </CollapsibleTrigger>
+                      </div>
                     </CardHeader>
                     <CollapsibleContent>
                       <CardContent className="space-y-3 pt-3">
@@ -1150,7 +1194,6 @@ export default function DispensersPage() {
                                 )
                               }
                               onPartial={() => setPartial(d.id)}
-                              onNewBottle={() => setPricing(d.id)}
                             />
                           )}
                           {/* Not a fault, but worth saying: a drink pours the amount it
@@ -1287,7 +1330,21 @@ export default function DispensersPage() {
             <DropZone id="shelf" disabled={dragging === null} className="lg:sticky lg:top-4">
               <Card size="sm">
                 <CardHeader className="pb-0">
-                  <CardTitle className="text-base">On the shelf</CardTitle>
+                  {/* The one place a bottle comes into existence. Only where
+                      the bar tags them, which is already what draws this card
+                      -- the shelf is for a bottle you can put down and find
+                      again, and finding it again is what a tag is. */}
+                  <CardTitle className="flex items-center justify-between gap-2 text-base">
+                    On the shelf
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      title="Enter a bottle that has just arrived"
+                      onClick={() => setEntering(true)}
+                    >
+                      New bottle
+                    </Button>
+                  </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-2 pt-3">
                   {putDown.map((vessel) => {
@@ -1335,7 +1392,8 @@ export default function DispensersPage() {
                   })}
                   {putDown.length === 0 && (
                     <p className="text-xs text-muted-foreground">
-                      Nothing here. Drag a bottle off a pump to set it down with what is in it.
+                      Nothing here. Enter a new bottle, or drag one off a pump to set it down with
+                      what is in it.
                     </p>
                   )}
                   {/* Said once for the card rather than on every row. */}
@@ -1408,6 +1466,20 @@ export default function DispensersPage() {
               onSetLevels={(levels) =>
                 handleAction("Warnings set", () => saveContainer(id, levels))
               }
+              onSetSize={(capacity_ml) =>
+                handleAction(capacity_ml ? "Size set" : "Unmeasured, so it stops counting", () =>
+                  saveContainer(id, { capacity_ml })
+                )
+              }
+              // The catalogue, which is what a fill is priced from. Not a
+              // refill: correcting what a bottle costs is not somebody saying
+              // a fresh one went on, and doing both would re-stamp a jug
+              // that has been standing there half full.
+              onPriceBottle={(bottle) =>
+                handleAction("Priced, from the next fill on", () =>
+                  loadBottle(pump.ingredient_id, bottle)
+                )
+              }
               ingredients={ingredientList}
               // The pump follows the jug, which is the direction that is safe:
               // the thing being repurposed is the thing somebody is looking at.
@@ -1432,6 +1504,14 @@ export default function DispensersPage() {
             />
           );
         })()}
+
+      {entering && (
+        <NewBottleDialog
+          ingredients={ingredientList}
+          onClose={() => setEntering(false)}
+          onSaved={load}
+        />
+      )}
 
       {pricing !== null &&
         (() => {
