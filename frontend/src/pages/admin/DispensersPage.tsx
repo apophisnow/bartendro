@@ -334,8 +334,16 @@ function VesselBlock({
           size={36}
         />
         {/* Wrapped rather than given the flex classes itself: a className on
-            it replaces the field styling instead of adding to it. */}
-        <div className="min-w-[7rem] flex-1 basis-28">
+            it replaces the field styling instead of adding to it.
+
+            Sized, and **not** `flex-1`. It was, with a basis that got smaller
+            twice on the theory that the basis was the problem -- but a grower
+            with no growing sibling takes every pixel of slack whatever it
+            starts from, so an ingredient name of one word sat in a box six
+            inches wide. It takes what it needs; the slack goes to the gap
+            before the buttons, which is where the header row above puts its
+            slack too. */}
+        <div className="w-40 shrink-0 sm:w-52">
           <IngredientSelect
             list={ingredients}
             value={vessel.ingredient_id}
@@ -343,20 +351,29 @@ function VesselBlock({
             aria-label={`What the vessel on dispenser ${vessel.dispenser_id} holds`}
           />
         </div>
-        <Button size="sm" variant="secondary" title="Filled to the top" onClick={onFill}>
-          Fill it up
-        </Button>
-        <Button size="sm" variant="ghost" title="Say how much went in" onClick={onPartial}>
-          Partial fill
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          title="A bottle at a different price went on"
-          onClick={onNewBottle}
-        >
-          New bottle
-        </Button>
+        {/* Pushed to the right edge rather than left trailing the dropdown, so
+            the three of them line up down a page of open cards.
+
+            Grouped, and the margin on the group. On the first button alone it
+            is the *first* one that gets pushed right, so on a phone -- where
+            these wrap -- "Fill it up" ended up on the right of one line with
+            the other two left on the next. */}
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="secondary" title="Filled to the top" onClick={onFill}>
+            Fill it up
+          </Button>
+          <Button size="sm" variant="ghost" title="Say how much went in" onClick={onPartial}>
+            Partial fill
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            title="A bottle at a different price went on"
+            onClick={onNewBottle}
+          >
+            New bottle
+          </Button>
+        </div>
       </div>
     </div>
   );
@@ -1031,7 +1048,7 @@ export default function DispensersPage() {
                         rather than to the card, for the reason the vessel
                         block's row gives: the rest of the line is then usable
                         instead of being a band of nothing. */}
-                              <div className="min-w-[7rem] flex-1 basis-28">
+                              <div className="w-40 shrink-0 sm:w-52">
                                 <IngredientSelect
                                   list={ingredientList}
                                   value={d.ingredient_id}
@@ -1055,6 +1072,7 @@ export default function DispensersPage() {
                               <Button
                                 size="sm"
                                 variant="secondary"
+                                className="ml-auto"
                                 disabled={!d.ingredient_id}
                                 title={
                                   !d.ingredient_id
