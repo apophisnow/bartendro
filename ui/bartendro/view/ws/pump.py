@@ -315,6 +315,22 @@ def _stand_on(container, dispenser):
                   .filter(Dispenser.vessel_id == container.id,
                           Dispenser.id != dispenser.id).all()):
         loaded_with(other, None)
+
+    # And whatever anonymous thing was standing here goes, rather than being
+    # left as a row nothing points at. Its identity was this pump and the pump
+    # is being given to something else, so off it there is nothing to come
+    # back for -- which is the deal a bar makes by not tagging a bottle.
+    #
+    # Here rather than in the one caller that used to do it. Dragging a jug
+    # onto a stocked pump retired the bottle it displaced and tapping the same
+    # jug onto the same pump did not, so the untagged one turned up on the
+    # shelf holding a phantom two litres of whatever it had been.
+    displaced = (db.session.get(Vessel, dispenser.vessel_id)
+                 if dispenser.vessel_id else None)
+    if displaced is not None and displaced.id != container.id and displaced.tag is None:
+        displaced.service = GONE
+        displaced.remaining_ml = 0
+
     loaded_with(dispenser, container)
 
 
@@ -572,13 +588,6 @@ def ws_dispenser_load(disp):
             raise NotFound("No such bottle: %d" % body.container_id)
         if moving.service == GONE:
             raise Conflict("That bottle was retired")
-
-        # Whatever anonymous thing was on the pump goes, rather than being
-        # left as a row nothing points at. Its identity was this pump, and the
-        # pump is being given to something else.
-        if standing is not None and standing.id != moving.id:
-            standing.service = GONE
-            standing.remaining_ml = 0
 
         _stand_on(moving, dispenser)
         if body.fill:

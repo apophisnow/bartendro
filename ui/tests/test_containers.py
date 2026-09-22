@@ -430,6 +430,23 @@ def test_but_the_anonymous_bottle_it_replaces_just_goes(bar):
     assert db.session.get(Vessel, was).service == 'gone'
 
 
+def test_and_the_same_is_true_when_it_is_tapped_there(bar):
+    """The other way onto a pump, and it was not doing this.
+
+    Dragging a jug onto a stocked pump retired the anonymous bottle it
+    displaced; tapping the same jug onto the same pump left it holding
+    whatever it had been, on no pump, which put it on the shelf. Two ways of
+    performing one act, and only one of them tidied up after itself."""
+    load(bar, 2, 11, capacity_ml=750, fill=True)
+    was = pump(2).vessel_id
+
+    scan(bar, '04A1', dispenser_id=2)
+
+    assert pump(2).vessel_id != was
+    assert db.session.get(Vessel, was).service == 'gone'
+    assert shelf(bar) == [], "and nothing turns up beside the pumps"
+
+
 def test_an_untagged_bottle_taken_off_is_gone(bar):
     """Its identity was the pump it was standing on. Off the pump there is
     nothing to point at, so tracking what was in it stops -- which is the deal
