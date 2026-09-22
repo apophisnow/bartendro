@@ -151,7 +151,7 @@ def _price(ingredient, bottle_ml, bottle_cost):
 
 
 @app.route('/ws/ingredients/<int:ingredient_id>/bottle', methods=['POST'])
-@admin_required
+@staff_required
 @api.validate(json=BottleLoad, resp=Spec(HTTP_200=SavedId))
 def ws_ingredient_bottle(ingredient_id):
     """A fresh bottle, at whatever it cost this time.
@@ -164,6 +164,18 @@ def ws_ingredient_bottle(ingredient_id):
 
     It is also the honest name for what is happening. Drinks already poured
     keep the price they were poured at; this is the price from here on.
+
+    **Staff, where the rest of this file is admin.** What a bottle cost is not
+    how the bar is set up, it is what is in it, and the person who knows is
+    whoever is holding the bottle with the receipt still in their pocket. It
+    is also the only affordance on a pump nobody has described, so leaving it
+    admin-only meant staff could stock a machine and never cross from the 2013
+    workflow into counting anything -- the door was there and it was locked.
+
+    Only the two figures on the bottle. Everything else about an ingredient --
+    its name, its abv, where it sits in the tree -- is still an administrator's,
+    which is why this is a separate address rather than a looser gate on the
+    save next door.
     """
 
     ingredient = db.session.get(Ingredient, ingredient_id)

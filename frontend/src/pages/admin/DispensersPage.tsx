@@ -101,6 +101,38 @@ function LevelBar({ vessel, state }: { vessel: Vessel; state: number }) {
 }
 
 /**
+ * A pump whose bottle nobody has measured, and the one place this software
+ * introduces itself.
+ *
+ * Everything else about a bottle hides until somebody describes one -- no bar,
+ * no millilitres, no fill buttons, no shelf -- which is what keeps a machine
+ * upgraded from the 2013 software looking exactly like the 2013 software. That
+ * rule is right and it has one hole in it: a bar that never sees any of this
+ * has no way to find out it exists. Reading the release notes is not a plan.
+ *
+ * So one glyph, on the row they are already reading, where the level bar would
+ * be if there were a level to draw. It is deliberately not a button: it sits
+ * inside the card's own trigger, and a control nested in a control is the kind
+ * of thing that works until somebody uses a keyboard. Opening the card is the
+ * next step and the card is what the whole row already does.
+ *
+ * Only where a bottle is actually standing on the pump. An empty pump is not
+ * unlimited, it is empty, and the word for that is already in the status
+ * column.
+ */
+function Unlimited() {
+  return (
+    <span
+      className="shrink-0 text-base leading-none text-muted-foreground"
+      title="Unlimited — this pump pours until you say otherwise. Add a bottle with a size to track what is left and what it cost."
+      aria-label="Unlimited: nobody has said how big this bottle is"
+    >
+      ∞
+    </span>
+  );
+}
+
+/**
  * What the next tap is for, when the bar tags its bottles.
  *
  * Stocking the machine is a physical act with both hands full: a fresh jug goes
@@ -929,7 +961,15 @@ export default function DispensersPage() {
                         <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
                           {d.ingredient_name || "nothing loaded"}
                         </span>
-                        {d.vessel && <LevelBar vessel={d.vessel} state={d.level_state} />}
+                        {d.vessel &&
+                          (d.vessel.capacity_ml ? (
+                            <LevelBar vessel={d.vessel} state={d.level_state} />
+                          ) : (
+                            // Not on a pump that does not answer. "Unlimited"
+                            // beside "No pump" is two claims about one row and
+                            // only one of them is what somebody needs to read.
+                            d.ingredient_id > 0 && d.connected !== false && <Unlimited />
+                          ))}
                         {/* The whole of what the dashed paragraph under here used to
                       say. It was three lines of red-bordered prose on a card
                       that is otherwise one line, repeated for every unplugged
@@ -1017,9 +1057,13 @@ export default function DispensersPage() {
                                 variant="secondary"
                                 disabled={!d.ingredient_id}
                                 title={
-                                  d.ingredient_id
-                                    ? "Record what this bottle cost, for drinks poured from here on"
-                                    : "Nothing loaded in this dispenser"
+                                  !d.ingredient_id
+                                    ? "Nothing loaded in this dispenser"
+                                    : // The door the ∞ on the row above points at. On a pump
+                                      // nobody has described this is the whole upgrade path,
+                                      // so it says what it starts rather than only what it
+                                      // records.
+                                      "Say how big this bottle is and what it cost, and the machine starts counting what is left"
                                 }
                                 onClick={() => setPricing(d.id)}
                               >

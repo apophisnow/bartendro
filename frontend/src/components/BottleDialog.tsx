@@ -46,10 +46,16 @@ export default function BottleDialog({
   onSaved?: () => void;
 }) {
   const units = useUnits();
-  // The vessel's own figures lead where there is one: it is the bottle being
-  // replaced, and the catalogue is only where a new one gets its first guess.
+  // The size of the bottle being replaced leads, since the next one is usually
+  // the same kind; the catalogue is where one nobody has measured gets its
+  // first guess. Both are guesses and both are meant to be typed over -- this
+  // is the one place a bar says "that was a 1.75 on offer" and is believed.
   const [size, setSize] = useState(String(container?.capacity_ml || ingredient.bottle_ml || 750));
-  const [cost, setCost] = useState(String(container?.cost || ingredient.bottle_cost || ""));
+  // The catalogue's price and never the vessel's. `container.cost` is what the
+  // contents cost, not what a bottle costs, and those are the same number only
+  // for a vessel filled to its brim -- so a jug somebody part-filled offered
+  // two thirds of a bottle's price as the price of a bottle.
+  const [cost, setCost] = useState(String(ingredient.bottle_cost || ""));
   const [busy, setBusy] = useState(false);
 
   const ml = Number(size);
@@ -87,11 +93,19 @@ export default function BottleDialog({
           <AlertDialogTitle>New bottle of {ingredient.name}</AlertDialogTitle>
         </AlertDialogHeader>
         <div className="space-y-4">
+          {/* Not "what this bottle holds and what it cost", which is the two
+              labels underneath said again. The unguessable part is that this
+              is the price *from here on* -- and, for a bottle nobody has
+              measured, that saying so is what starts the counting. The two
+              never both apply: a bottle going back to full was full once. */}
           <p className="text-xs text-muted-foreground">
-            What this bottle holds and what it cost. Drinks already poured keep the price they were
-            poured at — this is the price from here on, so buying the next one cheaper is just
-            typing the new number.
-            {container ? " The bottle on the pump goes back to full." : ""}
+            Drinks already poured keep the price they were poured at — this is the price from here
+            on, so buying the next one cheaper is just typing the new number.
+            {container
+              ? container.capacity_ml
+                ? " The bottle on the pump goes back to full."
+                : " Saying how big it is starts counting what is left."
+              : ""}
           </p>
           <div className="flex gap-3">
             <label className="block flex-1 space-y-1">

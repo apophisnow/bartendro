@@ -888,6 +888,44 @@ def test_but_not_for_somebody_who_is_not_logged_in(locked):
     assert unload(locked, 1).status_code in (401, 403)
 
 
+def test_pricing_the_bottle_is_staff_work_as_well(locked):
+    """The only affordance on a pump nobody has described is "New bottle", and
+    it writes the catalogue -- so admin-only meant staff could stock a machine
+    and never cross from the 2013 workflow into counting anything. The door
+    was there and it was locked.
+
+    What a bottle cost is not how the bar is set up. It is what is in it, and
+    the person who knows is the one holding the bottle."""
+    locked.post('/ws/session', json={'name': 'jo', 'password': 'pouring'})
+
+    res = locked.post('/ws/ingredients/3/bottle',
+                      json={'bottle_ml': 700, 'bottle_cost': 24})
+
+    assert res.status_code == 200
+    assert db.session.get(Ingredient, 3).bottle_cost == 24
+
+
+def test_but_the_rest_of_the_catalogue_is_still_an_administrator_s(locked):
+    """Only the two figures on the bottle moved. A name, an abv and where
+    something sits in the tree are setting the bar up, which is why this is a
+    separate address rather than a looser gate on the save next door."""
+    locked.post('/ws/session', json={'name': 'jo', 'password': 'pouring'})
+
+    refused = locked.post('/ws/ingredients/save',
+                          json={'id': 3, 'name': 'Not Eagle Rare', 'abv': 1})
+
+    assert refused.status_code in (401, 403)
+
+
+def test_and_a_stranger_may_not_price_anything(locked):
+    # The premise first, as above.
+    locked.delete('/ws/session')
+    assert locked.get('/ws/session').get_json()['authenticated'] is False
+
+    assert locked.post('/ws/ingredients/3/bottle',
+                       json={'bottle_cost': 24}).status_code in (401, 403)
+
+
 # --- what the dispensers page shows ------------------------------------------
 
 def test_the_pump_listing_says_which_bottle_is_on_it(bar):
