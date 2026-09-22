@@ -69,6 +69,11 @@ const LEVEL_OK = 1;
  * figures underneath say how much and where the warnings sit; this says which
  * row to look at.
  *
+ * Narrow on a phone, where the row has 341px for a pump number, a bottle, a
+ * bar and a word, and the bottle was losing -- "Vo…" is not a thing it says.
+ * A bar is a comparison and fifteen rows do not fit on that screen to be
+ * compared; the word beside it is the answer either way.
+ *
  * A set width rather than whatever is left over between the label and the
  * status word. Reading fifteen of these down a page is a comparison, and a
  * short bar puts every answer within a few pixels of every other -- but it
@@ -91,7 +96,7 @@ function LevelBar({ vessel, state }: { vessel: Vessel; state: number }) {
   if (full === null) return null;
 
   return (
-    <span className="h-2 w-20 shrink-0 overflow-hidden rounded-sm bg-muted sm:w-32" aria-hidden>
+    <span className="h-2 w-12 shrink-0 overflow-hidden rounded-sm bg-muted sm:w-32" aria-hidden>
       <span
         className={`block h-full rounded-sm ${
           state === LEVEL_OK ? "bg-primary/70" : "bg-amber-500"
@@ -260,13 +265,21 @@ function VesselBlock({
     // a slot waiting for something, which is what the shelf's empty state is
     // -- and this is the opposite: the one thing on the card somebody can put
     // their hands on and carry away.
-    <div className="space-y-2 rounded-md border bg-muted/40 px-3 py-2">
+    // A panel with a name on it, rather than two rows that happen to share a
+    // background. The bottle's own line is a header with a rule under it and
+    // the things you do to the bottle sit beneath -- so it reads as one object
+    // with parts, which is what it is. It was a strip, and a strip on a card
+    // reads as more card.
+    //
+    // `overflow-hidden` so the header's rule stops at the rounded corner
+    // rather than running out past it.
+    <div className="overflow-hidden rounded-md border bg-muted/40">
       {/* The grip was here and is on the card's own row now, where it can be
           reached without opening the card first. One bottle, one handle:
           dnd-kit keys a draggable by its id, so two of them claiming
           `vessel-7` is not two ways to pick the same bottle up, it is a
           collision. */}
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 border-b bg-background/30 px-3 py-1.5">
         <button
           type="button"
           onClick={onOpen}
@@ -317,9 +330,10 @@ function VesselBlock({
           it exists because both of the alternatives misreport: saying it is
           full records two litres that are not there, and saying nothing leaves
           the count near zero, so the pump drops its ingredient off the menu
-          with two litres standing on the machine. New bottle is the one that
-          went on at a different price. */}
-      <div className="flex flex-wrap items-center gap-2">
+          with two litres standing on the machine. Edit is its size, its price
+          and its shape, which used to be *New bottle* -- a bottle does not
+          become a new bottle. */}
+      <div className="flex flex-wrap items-center gap-2 px-3 py-2">
         <Thumb
           item={
             ingredients.find((b) => b.id === vessel.ingredient_id) ?? {
@@ -450,11 +464,6 @@ export default function DispensersPage() {
   //: the switch is turned off afterwards, rather than hiding two litres of
   //: juice somebody has to go and find.
   const shelfShown = tagsOnBottles || putDown.length > 0;
-  //: Whether to hold a gutter open on the left of every collapsed row for the
-  //: grip and the bottle glyph. Once *any* pump has a described bottle, every
-  //: row reserves it, so the fifteen pump numbers still line up -- and a bar
-  //: that has described none of them never sees it.
-  const gutter = dispensers.some((d) => d.vessel && isDescribed(d.vessel));
 
   const load = useCallback(() => {
     Promise.all([fetchDispensers(), fetchIngredients()])
@@ -996,42 +1005,6 @@ export default function DispensersPage() {
                     the chevron's own semantics -- see DrinkCard, same
                     reasoning. */}
                       <div className="flex w-full items-center gap-2">
-                        {/* The grip and the bottle live *outside* the trigger,
-                            because a control inside a control is a thing that
-                            works until somebody uses a keyboard -- and because
-                            a drag that also opened the card would be a drag
-                            nobody could start.
-
-                            Dragging used to need the card open, since the only
-                            handle was in the block inside it. Dropping never
-                            did: the whole card is the target either way. So
-                            picking a bottle up took two gestures and putting
-                            it down took one.
-
-                            The gutter is held open for every row once any pump
-                            has a bottle worth showing, so fifteen pump numbers
-                            still line up. A bar with none of them sees no
-                            change at all. */}
-                        {gutter && (
-                          <>
-                            {d.vessel?.nfc_uid ? (
-                              <DragHandle
-                                id={`vessel-${d.vessel.id}`}
-                                label={`Move ${d.ingredient_name || "this bottle"} off dispenser ${d.id}`}
-                              />
-                            ) : (
-                              <span className="w-6 shrink-0" aria-hidden />
-                            )}
-                            {d.vessel && isDescribed(d.vessel) ? (
-                              <BottleWine
-                                className="h-4 w-4 shrink-0 text-foreground/70"
-                                aria-hidden
-                              />
-                            ) : (
-                              <span className="w-4 shrink-0" aria-hidden />
-                            )}
-                          </>
-                        )}
                         <CollapsibleTrigger
                           render={<div />}
                           nativeButton={false}
@@ -1039,14 +1012,60 @@ export default function DispensersPage() {
                           aria-label={`Dispenser ${d.id}, ${d.ingredient_name || "nothing loaded"}`}
                         >
                           <CardTitle className="shrink-0 text-base">Dispenser {d.id}</CardTitle>
-                          {/* Takes the slack the bar used to take. It is the
-                            thing on this line most likely to be long and the
-                            thing most worth reading, so it gets the room --
-                            and it is the one that should truncate when there
-                            is none, rather than the pump's own number. */}
-                          <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
-                            {d.ingredient_name || "nothing loaded"}
-                          </span>
+                          {/* The bottle, drawn as one thing.
+
+                              The glyph and the grip used to sit in a gutter to
+                              the left of "Dispenser 1", which put them nearer
+                              the pump than the thing they are about -- so it
+                              read as a dispenser you could drag. A pump is
+                              bolted to the machine. What comes off it is the
+                              bottle, and the bottle is the thing holding the
+                              vodka, so the three of them are one unit: pick it
+                              up here, and what you are picking up says so.
+
+                              Only where somebody has described one. A bar that
+                              has told the machine nothing still reads as plain
+                              grey text, which is what it always was. */}
+                          {d.vessel && isDescribed(d.vessel) ? (
+                            <>
+                              <span className="flex min-w-0 items-center gap-1 rounded-md border bg-muted/40 py-0.5 pl-1 pr-2">
+                                {/* A drag is far too easy to do by accident to
+                                    mean "throw this away", which is what
+                                    dragging an untagged bottle off a pump
+                                    would do -- its identity is the pump. */}
+                                {d.vessel.nfc_uid ? (
+                                  <DragHandle
+                                    id={`vessel-${d.vessel.id}`}
+                                    label={`Move ${d.ingredient_name || "this bottle"} off dispenser ${d.id}`}
+                                  />
+                                ) : (
+                                  <span className="w-1 shrink-0" aria-hidden />
+                                )}
+                                <BottleWine
+                                  className="h-3.5 w-3.5 shrink-0 text-foreground/70"
+                                  aria-hidden
+                                />
+                                <span className="truncate text-sm">
+                                  {d.ingredient_name || "nothing loaded"}
+                                </span>
+                              </span>
+                              {/* The badge is sized to what is in it, so
+                                  something else has to take the slack or the
+                                  bar and the status word come and sit next to
+                                  it. */}
+                              <span className="min-w-0 flex-1" aria-hidden />
+                            </>
+                          ) : (
+                            /* Takes the slack the bar used to take. It is the
+                               thing on this line most likely to be long and
+                               the thing most worth reading, so it gets the
+                               room -- and it is the one that should truncate
+                               when there is none, rather than the pump's own
+                               number. */
+                            <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
+                              {d.ingredient_name || "nothing loaded"}
+                            </span>
+                          )}
                           {d.vessel &&
                             (d.vessel.capacity_ml ? (
                               <LevelBar vessel={d.vessel} state={d.level_state} />
