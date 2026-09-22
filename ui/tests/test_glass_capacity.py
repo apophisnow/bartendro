@@ -25,7 +25,7 @@ from bartendro.model.dispenser import Dispenser
 from bartendro.model.drink import Drink
 from bartendro.model.drink_ingredient import DrinkIngredient
 from bartendro.model.drink_name import DrinkName
-from bartendro.model.glass import Glass
+from bartendro.model.vessel import Vessel
 from bartendro.model.tag import Tag
 from bartendro.model.ingredient import Ingredient
 
@@ -62,8 +62,8 @@ def bar(tree, options, globals_stub, client, monkeypatch):
         db.session.add(dispenser)
 
     now = int(time.time())
-    db.session.add(Glass(SMALL, 'small', 250, now))
-    db.session.add(Glass(UNMEASURED, 'unmeasured', 0, now))
+    db.session.add(Vessel(SMALL, 'small', 250, now))
+    db.session.add(Vessel(UNMEASURED, 'unmeasured', 0, now))
     db.session.commit()
 
     poured = []
@@ -164,8 +164,8 @@ def test_somebody_holding_no_glass_has_no_ceiling(bar):
     res = bar.client.post('/ws/glasses/claim',
                           json={'nfc_uid': UNMEASURED, 'name': 'Sam'})
     assert res.status_code == 200
-    held = db.session.query(Tag).filter_by(uid=UNMEASURED).one().glass_id
-    db.session.get(Glass, held).user_id = None
+    held = db.session.query(Tag).filter_by(uid=UNMEASURED).one().vessel_id
+    db.session.get(Vessel, held).user_id = None
     db.session.commit()
 
     assert pour(bar, eagle=400, titos=400).status_code == 200

@@ -87,7 +87,7 @@ def drunk(bar, bac_over=True):
         # One large measure of spirit, a moment ago. The estimate reads well
         # over the 0.05 this bar stops at.
         pour = Pour(time=int(time.time()), drink_id=None, drink_name='',
-                    size_ml=300, glass_id=None, user_id=guest.id)
+                    size_ml=300, vessel_id=None, user_id=guest.id)
         db.session.add(pour)
         db.session.flush()
         db.session.add(PourIngredient(pour_id=pour.id, ingredient_id=TITOS,

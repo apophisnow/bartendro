@@ -16,7 +16,7 @@ import pytest
 from bartendro import app, db
 from bartendro.model.dispenser import Dispenser
 from bartendro.model.ingredient import Ingredient
-from bartendro.model.glass import Glass
+from bartendro.model.vessel import Vessel
 from bartendro.model.tag import Tag
 from bartendro.model.pour import Pour
 from bartendro.model.user import (User, ROLE_ADMIN, ROLE_GUEST,
@@ -33,7 +33,7 @@ def bar(tree):
     now = int(time.time())
     for uid, label, ml in (('04A224B1', '1', 350), ('04A224B2', '2', 350),
                            ('04A224B3', 'tall', 500)):
-        db.session.add(Glass(uid, label, ml, now))
+        db.session.add(Vessel(uid, label, ml, now))
     boss = User('karl', ROLE_ADMIN, now)
     boss.set_password('boozemeup')
     db.session.add(boss)
@@ -54,14 +54,14 @@ def claim(client, uid, name, **rest):
     return res.status_code, res.get_json()
 
 
-def uid_of(glass_id):
-    return db.session.get(Glass, glass_id).nfc_uid
+def uid_of(vessel_id):
+    return db.session.get(Vessel, vessel_id).nfc_uid
 
 
-def glass_id(uid):
+def vessel_id(uid):
     # Through the tag, which is where a uid lives now: one number has to be
     # unique across glasses and wristbands together.
-    return db.session.query(Tag).filter_by(uid=uid).one().glass_id
+    return db.session.query(Tag).filter_by(uid=uid).one().vessel_id
 
 
 def as_admin(client):
@@ -226,7 +226,7 @@ def test_a_claim_nobody_released_goes_stale(bar):
     """Or the first person to pick up glass 1 next week is served as Sam."""
     claim(bar, '04A224B1', 'Sam')
 
-    held = db.session.get(Glass, glass_id('04A224B1'))
+    held = db.session.get(Vessel, vessel_id('04A224B1'))
     held.claimed_at = int(time.time()) - CLAIM_SECONDS - 1
     db.session.commit()
 
@@ -238,17 +238,17 @@ def test_a_claim_nobody_released_goes_stale(bar):
 def test_swiping_again_keeps_a_claim_fresh(bar):
     """A glass in use all evening must not lapse in the middle of it."""
     claim(bar, '04A224B1', 'Sam')
-    held = db.session.get(Glass, glass_id('04A224B1'))
+    held = db.session.get(Vessel, vessel_id('04A224B1'))
     held.claimed_at = int(time.time()) - CLAIM_SECONDS + 60
     db.session.commit()
 
     scan(bar, '04A224B1')
     db.session.expire_all()
-    assert int(time.time()) - db.session.get(Glass, glass_id('04A224B1')).claimed_at < 5
+    assert int(time.time()) - db.session.get(Vessel, vessel_id('04A224B1')).claimed_at < 5
 
 
 def test_a_glass_can_be_put_down(bar):
-    gid = glass_id('04A224B1')
+    gid = vessel_id('04A224B1')
     claim(bar, uid_of(gid), 'Sam')
     assert bar.delete('/ws/glasses/%d/claim' % gid).get_json()['status'] == 'unclaimed'
     assert scan(bar, '04A224B1')[1]['status'] == 'unclaimed'
@@ -281,13 +281,13 @@ def test_a_pour_lands_on_whoever_is_holding_the_glass(bar, options, globals_stub
                         SimpleNamespace(make_drink=lambda drink, recipe, fast=False: None),
                         raising=False)
 
-    gid = glass_id('04A224B1')
+    gid = vessel_id('04A224B1')
     claim(bar, uid_of(gid), 'Sam')
     assert bar.post('/ws/drink/0/pour', json={'volumes': {'3': 44}}).status_code == 200
 
     pour = db.session.query(Pour).one()
     assert pour.user_id == db.session.query(User).filter_by(name='Sam').one().id
-    assert pour.glass_id == gid
+    assert pour.vessel_id == gid
 
 
 def test_a_pour_nobody_claimed_belongs_to_nobody(bar, options, globals_stub,
@@ -308,7 +308,7 @@ def test_a_pour_nobody_claimed_belongs_to_nobody(bar, options, globals_stub,
 
     assert bar.post('/ws/drink/0/pour', json={'volumes': {'3': 44}}).status_code == 200
     pour = db.session.query(Pour).one()
-    assert pour.user_id is None and pour.glass_id is None
+    assert pour.user_id is None and pour.vessel_id is None
 
 
 # --- entering the glasses ----------------------------------------------------
@@ -363,7 +363,7 @@ def test_a_glass_out_of_circulation_is_not_a_glass(bar):
     """Whichever way it left. Not a fourth status the welcome screen would
     have to handle: a glass in the sink is not one a guest can pick up."""
     for state in ('washing', 'gone'):
-        gid = glass_id('04A224B1')
+        gid = vessel_id('04A224B1')
         claim(bar, uid_of(gid), 'Sam')
         as_admin(bar)
 
@@ -378,7 +378,7 @@ def test_a_glass_out_of_circulation_is_not_a_glass(bar):
 def test_leaving_circulation_puts_the_glass_down(bar):
     """Otherwise one dropped in the sink stays logged in as whoever had it,
     and the next tap says hello to them."""
-    gid = glass_id('04A224B1')
+    gid = vessel_id('04A224B1')
     claim(bar, uid_of(gid), 'Sam')
     as_admin(bar)
     bar.post('/ws/glasses/%d' % gid, json={'service': 'washing'})
@@ -463,38 +463,38 @@ def test_deleting_a_glass_lets_go_of_what_pointed_at_it(bar):
     """A deleted glass used to leave its pours holding an id resolving to
     nothing -- seven of them on the bar machine by the time anybody looked.
 
-    The declaration alone cannot fix it: `pour.glass_id` is ON DELETE SET NULL
+    The declaration alone cannot fix it: `pour.vessel_id` is ON DELETE SET NULL
     and SQLite honours that only under PRAGMA foreign_keys ON, which this
     database does not set. So the endpoint does the clearing, and this is what
     says it still does.
     """
     assert bar.post('/ws/session',
                     json={'name': 'karl', 'password': 'boozemeup'}).status_code == 200
-    gid = glass_id('04A224B1')
+    gid = vessel_id('04A224B1')
 
-    db.session.add(Pour(time=1, drink_name='Cosmopolitan', size_ml=100, glass_id=gid))
+    db.session.add(Pour(time=1, drink_name='Cosmopolitan', size_ml=100, vessel_id=gid))
     # A pump with the glass standing on it, which is the other thing that was
     # left holding an id after the delete.
     dispenser = Dispenser(db.session.get(Ingredient, 3))
-    dispenser.glass_id = gid
+    dispenser.vessel_id = gid
     db.session.add(dispenser)
     db.session.commit()
 
     assert bar.delete('/ws/glasses/%d' % gid).status_code == 200
 
     kept = db.session.query(Pour).filter_by(drink_name='Cosmopolitan').one()
-    assert kept.glass_id is None, "the pour stays, pointing at nothing rather than at a ghost"
+    assert kept.vessel_id is None, "the pour stays, pointing at nothing rather than at a ghost"
     db.session.refresh(dispenser)
-    assert dispenser.glass_id is None, "the pump is empty, not holding a glass that is gone"
+    assert dispenser.vessel_id is None, "the pump is empty, not holding a glass that is gone"
     assert dispenser.ingredient_id == 0, "and has forgotten what it held, not just what stood on it"
     # A tag has to point at exactly one thing -- tag_is_one_thing enforces it
     # -- so a tag whose glass is gone is not a tag any more.
-    assert db.session.query(Tag).filter_by(glass_id=gid).first() is None
-    assert db.session.get(Glass, gid) is None
+    assert db.session.query(Tag).filter_by(vessel_id=gid).first() is None
+    assert db.session.get(Vessel, gid) is None
 
 
 def test_a_vessel_that_has_been_filled_is_not_deleted(bar):
-    """`refill.glass_id` is not nullable, so there is nowhere for those rows to
+    """`refill.vessel_id` is not nullable, so there is nowhere for those rows to
     point once the vessel is gone -- and they are the record that liquid went
     into it, priced.
 
@@ -508,29 +508,29 @@ def test_a_vessel_that_has_been_filled_is_not_deleted(bar):
 
     assert bar.post('/ws/session',
                     json={'name': 'karl', 'password': 'boozemeup'}).status_code == 200
-    gid = glass_id('04A224B3')
-    db.session.add(Refill(glass_id=gid, volume_ml=750, capacity_ml=750, cost=30, at=1))
+    gid = vessel_id('04A224B3')
+    db.session.add(Refill(vessel_id=gid, volume_ml=750, capacity_ml=750, cost=30, at=1))
     db.session.commit()
 
     refused = bar.delete('/ws/glasses/%d' % gid)
 
     assert refused.status_code == 409
     assert 'out of use' in refused.get_json()['message']
-    assert db.session.get(Glass, gid) is not None, "still there, and still says what it poured"
-    assert db.session.query(Refill).filter_by(glass_id=gid).count() == 1
+    assert db.session.get(Vessel, gid) is not None, "still there, and still says what it poured"
+    assert db.session.query(Refill).filter_by(vessel_id=gid).count() == 1
 
 
 def test_nothing_dangles_after_a_glass_is_deleted(bar):
     """The check the seven rows would have failed."""
     assert bar.post('/ws/session',
                     json={'name': 'karl', 'password': 'boozemeup'}).status_code == 200
-    gid = glass_id('04A224B2')
-    db.session.add(Pour(time=1, drink_name='Old Fashioned', size_ml=100, glass_id=gid))
+    gid = vessel_id('04A224B2')
+    db.session.add(Pour(time=1, drink_name='Old Fashioned', size_ml=100, vessel_id=gid))
     db.session.commit()
 
     assert bar.delete('/ws/glasses/%d' % gid).status_code == 200
 
     dangling = db.session.execute(
-        db.text("SELECT COUNT(*) FROM pour WHERE glass_id IS NOT NULL "
-                "AND glass_id NOT IN (SELECT id FROM glass)")).scalar()
+        db.text("SELECT COUNT(*) FROM pour WHERE vessel_id IS NOT NULL "
+                "AND vessel_id NOT IN (SELECT id FROM vessel)")).scalar()
     assert dangling == 0

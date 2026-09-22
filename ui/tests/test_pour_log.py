@@ -212,7 +212,7 @@ def test_nobody_is_attributed_until_a_glass_is_swiped(bar):
                     json={'volumes': {str(EAGLE_RARE): 44}})
 
     pour, = logs()
-    assert pour.glass_id is None and pour.user_id is None
+    assert pour.vessel_id is None and pour.user_id is None
 
 
 # --- which pump it came out of ------------------------------------------------

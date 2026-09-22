@@ -20,9 +20,9 @@ from conftest import FakeDriver
 
 from bartendro import app, db
 from bartendro.model.dispenser import Dispenser
-from bartendro.model.glass import Glass
+from bartendro.model.vessel import Vessel
 from bartendro.model.ingredient import (Ingredient, TYPE_ALCOHOL,
-                                         TYPE_BITTERS)
+                                        TYPE_BITTERS)
 
 EAGLE_RARE = 3
 TITOS = 11
@@ -310,7 +310,7 @@ def test_a_shot_too_big_for_the_glass_is_refused(bar):
     app.config['LOGIN_DISABLED'] = False
     try:
         now = int(time.time())
-        db.session.add(Glass('04A224B9', 'thimble', 20, now))
+        db.session.add(Vessel('04A224B9', 'thimble', 20, now))
         db.session.commit()
         bar.client.post('/ws/glasses/claim',
                         json={'nfc_uid': '04A224B9', 'name': 'Sam'})

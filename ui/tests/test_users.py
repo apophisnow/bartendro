@@ -322,8 +322,8 @@ def test_a_guest_who_taps_a_glass_has_been_seen(bar):
     the same second -- and that is the truth, not a default nobody updated.
     """
     from time import time as now
-    from bartendro.model.glass import Glass
-    db.session.add(Glass('04A224B1', '7', 350, int(now())))
+    from bartendro.model.vessel import Vessel
+    db.session.add(Vessel('04A224B1', '7', 350, int(now())))
     db.session.commit()
 
     bar.delete('/ws/session')

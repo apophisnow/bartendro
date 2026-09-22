@@ -115,7 +115,7 @@ def test_a_kind_the_bar_has_switched_off_is_not_taken(bar, options):
     options.nfc_wristbands = False
     claim(bar, 'DEADBEEF', 'Sam', kind='band')
 
-    assert db.session.query(Tag).one().glass_id is not None, "a glass"
+    assert db.session.query(Tag).one().vessel_id is not None, "a glass"
 
 
 def test_a_band_cannot_claim_a_staff_account(bar):

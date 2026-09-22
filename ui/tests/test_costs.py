@@ -311,7 +311,7 @@ def test_a_quiet_period_costs_nothing_rather_than_being_unpriceable(bar):
 @pytest.fixture
 def pumps(bar):
     """Two pumps of the same gin, each with a vessel of its own."""
-    from bartendro.model.glass import Glass
+    from bartendro.model.vessel import Vessel
     from bartendro.model.dispenser import Dispenser
 
     client, users = bar
@@ -330,17 +330,17 @@ def put_on(pump_id, cost, capacity=750, uid=None, filled=None):
     It is the capacity for a bottle filled to its neck and is not for a jug
     somebody decanted three cartons into.
     """
-    from bartendro.model.glass import Glass
+    from bartendro.model.vessel import Vessel
     from bartendro.model.dispenser import Dispenser
 
     went_in = capacity if filled is None else filled
-    vessel = Glass(uid or 'V%d' % pump_id, '', ingredient_id=1,
-                   capacity_ml=capacity, cost=cost, created_at=0)
+    vessel = Vessel(uid or 'V%d' % pump_id, '', ingredient_id=1,
+                    capacity_ml=capacity, cost=cost, created_at=0)
     vessel.filled_ml = went_in
     vessel.remaining_ml = went_in
     db.session.add(vessel)
     db.session.flush()
-    db.session.get(Dispenser, pump_id).glass_id = vessel.id
+    db.session.get(Dispenser, pump_id).vessel_id = vessel.id
     db.session.commit()
     return vessel
 

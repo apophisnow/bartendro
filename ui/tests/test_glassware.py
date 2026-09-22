@@ -17,7 +17,7 @@ import time
 import pytest
 
 from bartendro import app, db
-from bartendro.model.glass import Glass
+from bartendro.model.vessel import Vessel
 from bartendro.model.pour import Pour
 from bartendro.model.user import User, ROLE_STAFF
 
@@ -102,7 +102,7 @@ def test_an_odd_glass_can_be_corrected_afterwards(bar):
     gid = tap(bar, '04A224B1', rocks).get_json()['id']
 
     bar.post('/ws/glasses/%d' % gid, json={'capacity_ml': 280})
-    assert db.session.get(Glass, gid).capacity_ml == 280
+    assert db.session.get(Vessel, gid).capacity_ml == 280
 
 
 def test_re_measuring_a_shape_leaves_the_shelf_alone(bar):
@@ -114,7 +114,7 @@ def test_re_measuring_a_shape_leaves_the_shelf_alone(bar):
     bar.post('/ws/glass-types/%d' % rocks, json={'capacity_ml': 250})
 
     db.session.expire_all()
-    assert db.session.query(Glass).one().capacity_ml == 300
+    assert db.session.query(Vessel).one().capacity_ml == 300
 
 
 def test_a_glass_of_no_particular_shape_is_still_a_glass(bar):
@@ -138,7 +138,7 @@ def test_an_old_glass_can_be_given_a_shape_without_losing_itself(bar):
     assert res.status_code == 200
 
     db.session.expire_all()
-    glass = db.session.query(Glass).one()
+    glass = db.session.query(Vessel).one()
     assert glass.id == gid, "the same row, so its pours still find it"
     assert glass.type_id == rocks
     assert glass.capacity_ml == 300
@@ -151,7 +151,7 @@ def test_a_shape_can_be_taken_off_a_glass_again(bar):
     bar.post('/ws/glasses/%d' % gid, json={'type_id': 0})
 
     db.session.expire_all()
-    assert db.session.get(Glass, gid).type_id is None
+    assert db.session.get(Vessel, gid).type_id is None
 
 
 # --- in and out of service ---------------------------------------------------
@@ -183,7 +183,7 @@ def test_a_tag_nobody_entered_is_not_quietly_made_into_stock(bar):
     """
     refused = scan_service(bar, 'DEADBEEF', 'washing')
     assert refused.status_code == 404
-    assert db.session.query(Glass).count() == 0
+    assert db.session.query(Vessel).count() == 0
 
 
 def test_saying_it_is_a_glass_enters_it(bar):
@@ -193,7 +193,7 @@ def test_saying_it_is_a_glass_enters_it(bar):
                          'enter': True})
     assert res.status_code == 200
     assert res.get_json()['service'] == 'washing'
-    assert db.session.query(Glass).one().nfc_uid == 'DEADBEEF'
+    assert db.session.query(Vessel).one().nfc_uid == 'DEADBEEF'
 
 
 def test_and_it_is_entered_with_the_shape_they_said(bar):
@@ -224,7 +224,7 @@ def test_a_shape_that_does_not_exist_is_refused(bar):
                    json={'nfc_uid': 'DEADBEEF', 'service': 'in',
                          'enter': True, 'type_id': 999})
     assert res.status_code == 400
-    assert db.session.query(Glass).count() == 0
+    assert db.session.query(Vessel).count() == 0
 
 
 def test_a_wristband_says_so_rather_than_saying_it_is_unknown(bar):
@@ -258,7 +258,7 @@ def test_a_scan_with_no_tag_in_it(bar):
 def _pour_into(gid, *drinks):
     for when, name in drinks:
         db.session.add(Pour(time=when, drink_id=None, drink_name=name,
-                            size_ml=90, glass_id=gid))
+                            size_ml=90, vessel_id=gid))
     db.session.commit()
 
 
@@ -349,7 +349,7 @@ def test_a_claim_nobody_released_is_not_a_hand(bar):
     bar.post('/ws/glasses/claim', json={'nfc_uid': '04A224B1', 'name': 'Sam'})
 
     as_staff(bar)
-    stale = db.session.get(Glass, gid)
+    stale = db.session.get(Vessel, gid)
     stale.claimed_at = int(time.time()) - (13 * 3600)
     db.session.commit()
 
@@ -365,7 +365,7 @@ def test_forgetting_a_shape_keeps_the_glasses(bar):
     assert bar.delete('/ws/glass-types/%d' % rocks).status_code == 200
 
     db.session.expire_all()
-    glass = db.session.query(Glass).one()
+    glass = db.session.query(Vessel).one()
     assert glass.type_id is None
     assert glass.capacity_ml == 300
 

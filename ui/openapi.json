@@ -263,7 +263,7 @@
         "type": "array"
       },
       "Container": {
-        "description": "A vessel that holds an ingredient, and what is in it.\n\nThe physical thing rather than what is in it: a jug, a spirit bottle, the\ncarton somebody decanted the juice into. What it holds can change; the\nvessel is the same vessel.\n\nA projection of a `glass` row rather than a table of its own -- see\nmodel/glass.py. \"Container\" is the role, not the type: the same mason jar\nis a glass when somebody drinks out of it.\n\n**Not \"one standing on a pump\"**, which is what this said and is no longer\nwhat it means. A jug lifted off pump 3 keeps its two litres of orange juice\nand is still one of these -- `?scope=shelf` is how it is asked for, and the\ndispensers page is where it is shown. Holding something is the test;\n`dispenser_id` below says whether it is on a pump, and 0 is an answer\nrather than a contradiction.",
+        "description": "A vessel that holds an ingredient, and what is in it.\n\nThe physical thing rather than what is in it: a jug, a spirit bottle, the\ncarton somebody decanted the juice into. What it holds can change; the\nvessel is the same vessel.\n\nA projection of a `vessel` row rather than a table of its own -- see\nmodel/vessel.py. \"Container\" is the role, not the type: the same mason jar\nis a glass when somebody drinks out of it.\n\n**Not \"one standing on a pump\"**, which is what this said and is no longer\nwhat it means. A jug lifted off pump 3 keeps its two litres of orange juice\nand is still one of these -- `?scope=shelf` is how it is asked for, and the\ndispensers page is where it is shown. Holding something is the test;\n`dispenser_id` below says whether it is on a pump, and 0 is an answer\nrather than a contradiction.",
         "properties": {
           "capacity_ml": {
             "default": 0,
@@ -6782,7 +6782,7 @@
     },
     "/ws/dispenser/{disp}/unload": {
       "post": {
-        "description": "The act that did not exist. Retiring was the only way to get a vessel off a pump, and it means *thrown away* -- service gone, count zeroed, tag freed -- so a jug coming off half full for an hour had nowhere to be. What actually happens behind a bar is that it goes on the shelf and comes back.\n\nA tagged vessel keeps everything: what it holds, what is left, what the fill cost. That is already how the model works -- see model/glass.py, \"a jug taken off pump 3 still has two litres of orange juice in it\" -- and all that was missing was somewhere to say it.\n\nAn untagged one is retired instead, because there is nothing to bring back. Its identity was the pump, and off the pump it is an anonymous row nobody can point at. Retired rather than deleted: the fills it took are real and `Refill.glass_id` is not nullable.",
+        "description": "The act that did not exist. Retiring was the only way to get a vessel off a pump, and it means *thrown away* -- service gone, count zeroed, tag freed -- so a jug coming off half full for an hour had nowhere to be. What actually happens behind a bar is that it goes on the shelf and comes back.\n\nA tagged vessel keeps everything: what it holds, what is left, what the fill cost. That is already how the model works -- see model/vessel.py, \"a jug taken off pump 3 still has two litres of orange juice in it\" -- and all that was missing was somewhere to say it.\n\nAn untagged one is retired instead, because there is nothing to bring back. Its identity was the pump, and off the pump it is an anonymous row nobody can point at. Retired rather than deleted: the fills it took are real and `Refill.vessel_id` is not nullable.",
         "operationId": "post__ws_dispenser_{disp}_unload",
         "parameters": [
           {
@@ -7578,15 +7578,15 @@
         "tags": []
       }
     },
-    "/ws/glasses/{glass_id}": {
+    "/ws/glasses/{vessel_id}": {
       "delete": {
-        "description": "Scanning it out as gone is usually what is wanted: a glass marked gone stays out of circulation and keeps its history, where a deleted one is gone from the record as well. This is for a tag entered by mistake.\n\nIts pours are kept and stop naming a glass, the pump it stood on is left empty, and its tag goes with it.\n\n**Refused for a vessel that has ever been filled.** `refill.glass_id` is `nullable=False`, so there is nowhere for those rows to point once this one is gone -- and they are the record that liquid went into it, priced, which is not a thing to throw away to tidy up a list.\n\nIt did not corrupt anything before, which is worth saying because the three other pointers here are cleared by hand precisely because the engine will not do it. This one is caught: the `refills` backref nulls the child's foreign key on the way out, SQLite refuses a NOT NULL, and the request ends as an IntegrityError and a 500. So the choice is between a stack trace and a sentence. Marking it out of use is the answer, and it is the answer this endpoint already recommends in its own first line.",
-        "operationId": "delete__ws_glasses_{glass_id}",
+        "description": "Scanning it out as gone is usually what is wanted: a glass marked gone stays out of circulation and keeps its history, where a deleted one is gone from the record as well. This is for a tag entered by mistake.\n\nIts pours are kept and stop naming a glass, the pump it stood on is left empty, and its tag goes with it.\n\n**Refused for a vessel that has ever been filled.** `refill.vessel_id` is `nullable=False`, so there is nowhere for those rows to point once this one is gone -- and they are the record that liquid went into it, priced, which is not a thing to throw away to tidy up a list.\n\nIt did not corrupt anything before, which is worth saying because the three other pointers here are cleared by hand precisely because the engine will not do it. This one is caught: the `refills` backref nulls the child's foreign key on the way out, SQLite refuses a NOT NULL, and the request ends as an IntegrityError and a 500. So the choice is between a stack trace and a sentence. Marking it out of use is the answer, and it is the answer this endpoint already recommends in its own first line.",
+        "operationId": "delete__ws_glasses_{vessel_id}",
         "parameters": [
           {
             "description": "",
             "in": "path",
-            "name": "glass_id",
+            "name": "vessel_id",
             "required": true,
             "schema": {
               "format": "int32",
@@ -7621,12 +7621,12 @@
       },
       "post": {
         "description": "",
-        "operationId": "post__ws_glasses_{glass_id}",
+        "operationId": "post__ws_glasses_{vessel_id}",
         "parameters": [
           {
             "description": "",
             "in": "path",
-            "name": "glass_id",
+            "name": "vessel_id",
             "required": true,
             "schema": {
               "format": "int32",
@@ -7670,15 +7670,15 @@
         "tags": []
       }
     },
-    "/ws/glasses/{glass_id}/claim": {
+    "/ws/glasses/{vessel_id}/claim": {
       "delete": {
         "description": "",
-        "operationId": "delete__ws_glasses_{glass_id}_claim",
+        "operationId": "delete__ws_glasses_{vessel_id}_claim",
         "parameters": [
           {
             "description": "",
             "in": "path",
-            "name": "glass_id",
+            "name": "vessel_id",
             "required": true,
             "schema": {
               "format": "int32",

@@ -15,7 +15,7 @@ class Refill(db.Model):
     liquid in it, which is the number the pour arithmetic counts down from.
 
     It lived in `container.py` and pointed at a `container`. That table folded
-    into `glass` -- see model/glass.py -- so this points at a vessel now, and
+    into `vessel` -- see model/vessel.py -- so this points at a vessel now, and
     the same row records a bottle put on a pump and three cartons decanted into
     a jug.
     """
@@ -23,7 +23,7 @@ class Refill(db.Model):
     __tablename__ = 'refill'
     id = Column(Integer, primary_key=True)
     #: The vessel that was filled.
-    glass_id = Column(Integer, ForeignKey('glass.id'), nullable=False)
+    vessel_id = Column(Integer, ForeignKey('vessel.id'), nullable=False)
     #: Which pump it was standing on. Null for one filled off the machine.
     dispenser_id = Column(Integer, ForeignKey('dispenser.id'), nullable=True)
     #: What it was filled with, as of then. A vessel that gets repurposed does
@@ -47,9 +47,9 @@ class Refill(db.Model):
 
     query = db.session.query_property()
 
-    def __init__(self, glass_id=0, dispenser_id=None, ingredient_id=None,
+    def __init__(self, vessel_id=0, dispenser_id=None, ingredient_id=None,
                  volume_ml=0, capacity_ml=0, cost=0, at=0, by_user_id=None):
-        self.glass_id = glass_id
+        self.vessel_id = vessel_id
         self.dispenser_id = dispenser_id
         self.ingredient_id = ingredient_id
         self.volume_ml = volume_ml
@@ -60,4 +60,4 @@ class Refill(db.Model):
 
     def __repr__(self):
         return "<Refill(%s,vessel %s,at %s)>" % (
-            self.id or -1, self.glass_id, self.at)
+            self.id or -1, self.vessel_id, self.at)

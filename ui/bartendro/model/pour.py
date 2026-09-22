@@ -47,18 +47,18 @@ class Pour(db.Model):
     #: on -- SQLite honours it only under PRAGMA foreign_keys ON, which this
     #: database does not set -- so the delete endpoint does the clearing and
     #: this says what it is doing.
-    glass_id = Column(Integer, ForeignKey('glass.id', ondelete='SET NULL'))
+    vessel_id = Column(Integer, ForeignKey('vessel.id', ondelete='SET NULL'))
     user_id = Column(Integer, ForeignKey('user.id'))
 
     query = db.session.query_property()
 
     def __init__(self, time=0, drink_id=None, drink_name='', size_ml=0,
-                 glass_id=None, user_id=None):
+                 vessel_id=None, user_id=None):
         self.time = time
         self.drink_id = drink_id
         self.drink_name = drink_name
         self.size_ml = size_ml
-        self.glass_id = glass_id
+        self.vessel_id = vessel_id
         self.user_id = user_id
 
     def __repr__(self):

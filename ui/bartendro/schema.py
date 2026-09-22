@@ -896,8 +896,8 @@ class Container(BaseModel):
     carton somebody decanted the juice into. What it holds can change; the
     vessel is the same vessel.
 
-    A projection of a `glass` row rather than a table of its own -- see
-    model/glass.py. "Container" is the role, not the type: the same mason jar
+    A projection of a `vessel` row rather than a table of its own -- see
+    model/vessel.py. "Container" is the role, not the type: the same mason jar
     is a glass when somebody drinks out of it.
 
     **Not "one standing on a pump"**, which is what this said and is no longer
@@ -1041,7 +1041,7 @@ class ContainerScan(BaseModel):
 #:
 #: Two, not three. A tag on a jug is a tag on a vessel, and whether that vessel
 #: is standing on a pump is a question for the dispensers rather than for the
-#: tag -- see model/glass.py.
+#: tag -- see model/vessel.py.
 TagKind = Literal["glass", "band"]
 
 #: What a *guest* may turn an unknown tag into, which is not the same list. A

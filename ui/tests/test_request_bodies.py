@@ -127,16 +127,16 @@ def test_a_bottle_keeps_the_size_a_load_did_not_mention(stocked):
     statement about what is on it rather than a patch to one, so 0 there means
     the pump is empty and is the only way to say so.
     """
-    from bartendro.model.glass import Glass
+    from bartendro.model.vessel import Vessel
 
     stocked.post('/ws/dispenser/1/load',
                  json={'ingredient_id': 11, 'capacity_ml': 750})
-    before = fresh(Dispenser, 1).glass_id
-    assert fresh(Glass, before).capacity_ml == 750
+    before = fresh(Dispenser, 1).vessel_id
+    assert fresh(Vessel, before).capacity_ml == 750
 
     assert stocked.post('/ws/dispenser/1/load',
                         json={'ingredient_id': 11}).status_code == 200
-    assert fresh(Glass, before).capacity_ml == 750
+    assert fresh(Vessel, before).capacity_ml == 750
 
 
 def test_a_rank_of_zero_is_a_rank_and_not_a_silence(tree):

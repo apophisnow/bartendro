@@ -28,7 +28,7 @@ never tags a bottle must not notice any of this.
 """
 
 from bartendro import app, db
-from bartendro.model.glass import Glass
+from bartendro.model.vessel import Vessel
 from bartendro.model.dispenser import Dispenser
 
 #: The tri-state `dispenser.level_state` holds. Defined here rather than in the
@@ -41,7 +41,7 @@ LEVEL_LOW = 2
 # The house rules, for a vessel nobody has had an opinion about. Both are
 # overridden per vessel -- `low_ml` and `out_ml` there -- because both are
 # facts about a physical object rather than about millilitres in general. See
-# model/glass.py.
+# model/vessel.py.
 
 #: Under this much of what it holds, a vessel reads as low.
 #:
@@ -77,9 +77,9 @@ def counting(dispenser):
     has measured is a label and a tag; there is nothing to count down from, and
     guessing at one would be worse than not knowing.
     """
-    if _sensors_on() or dispenser is None or not dispenser.glass_id:
+    if _sensors_on() or dispenser is None or not dispenser.vessel_id:
         return None
-    vessel = db.session.get(Glass, dispenser.glass_id)
+    vessel = db.session.get(Vessel, dispenser.vessel_id)
     if vessel is None or (vessel.capacity_ml or 0) <= 0:
         return None
     return vessel
@@ -230,9 +230,9 @@ def drew(amounts):
         if not dispenser_id or not ml or ml <= 0:
             continue
         dispenser = db.session.get(Dispenser, dispenser_id)
-        if dispenser is None or not dispenser.glass_id:
+        if dispenser is None or not dispenser.vessel_id:
             continue
-        vessel = db.session.get(Glass, dispenser.glass_id)
+        vessel = db.session.get(Vessel, dispenser.vessel_id)
         if vessel is None or (vessel.capacity_ml or 0) <= 0:
             continue
 

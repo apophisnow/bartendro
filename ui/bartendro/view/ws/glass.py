@@ -36,9 +36,9 @@ from bartendro import scanner, stepup
 from bartendro.auth import (acting_as_admin, device_required,
                             staff_required)
 from bartendro.model.dispenser import Dispenser
-from bartendro.model.glass import (Glass, GONE, IN_SERVICE,
-                                   SERVICE_STATES, WASHING)
-from bartendro.model.glass_type import GlassType
+from bartendro.model.vessel import (Vessel, GONE, IN_SERVICE,
+                                    SERVICE_STATES, WASHING)
+from bartendro.model.vessel_type import VesselType
 from bartendro.model.tag import Tag
 from bartendro.pinlock import pins
 from bartendro.model.pour import Pour
@@ -103,11 +103,11 @@ def held_glass(user, now=None):
     if user is None or not getattr(user, 'id', None):
         return None
     now = int(time()) if now is None else now
-    return (db.session.query(Glass)
-            .filter(Glass.user_id == user.id,
-                    Glass.service == IN_SERVICE,
-                    Glass.claimed_at > now - CLAIM_SECONDS)
-            .order_by(Glass.claimed_at.desc())
+    return (db.session.query(Vessel)
+            .filter(Vessel.user_id == user.id,
+                    Vessel.service == IN_SERVICE,
+                    Vessel.claimed_at > now - CLAIM_SECONDS)
+            .order_by(Vessel.claimed_at.desc())
             .first())
 
 
@@ -154,9 +154,9 @@ def tag_for(uid):
 def glass_with_tag(uid, in_service_only=False):
     """The glass that tag is stuck to, or None. A band is not a glass."""
     tag = tag_for(uid)
-    if tag is None or tag.glass_id is None:
+    if tag is None or tag.vessel_id is None:
         return None
-    glass = db.session.get(Glass, tag.glass_id)
+    glass = db.session.get(Vessel, tag.vessel_id)
     if in_service_only and glass is not None and glass.service != IN_SERVICE:
         return None
     return glass
@@ -198,24 +198,24 @@ def pour_ceiling(capacity_ml):
     return int(capacity * POUR_HEADROOM)
 
 
-def on_a_pump(glass_id):
+def on_a_pump(vessel_id):
     """The pump this vessel is standing on, or None.
 
     What makes a vessel a bottle rather than a glass, asked rather than stored
-    -- see model/glass.py. Every caller that wants to know "is this a glass
+    -- see model/vessel.py. Every caller that wants to know "is this a glass
     somebody could pick up" is really asking this.
     """
-    if not glass_id:
+    if not vessel_id:
         return None
     return (db.session.query(Dispenser)
-            .filter(Dispenser.glass_id == glass_id).first())
+            .filter(Dispenser.vessel_id == vessel_id).first())
 
 
 def standing_on_a_pump():
     """The same question asked of every row at once, as a clause.
 
     Which is also where the two pages that draw out of this table divide. One
-    table holds the lot -- see model/glass.py -- so the glassware page and the
+    table holds the lot -- see model/vessel.py -- so the glassware page and the
     dispensers page each have to say which half they mean, and a tagged
     tumbler listed beside the pumps is a row nobody standing there can act on.
 
@@ -224,8 +224,8 @@ def standing_on_a_pump():
     half. This clause on its own is still what "on a pump" means, and the
     counts on the glassware page still use it for exactly that.
     """
-    return Glass.id.in_(db.session.query(Dispenser.glass_id)
-                        .filter(Dispenser.glass_id.isnot(None)))
+    return Vessel.id.in_(db.session.query(Dispenser.vessel_id)
+                         .filter(Dispenser.vessel_id.isnot(None)))
 
 
 def holds_something():
@@ -250,17 +250,17 @@ def holds_something():
     from both pages -- it is just the vessel that is asked rather than the
     furniture.
     """
-    return Glass.ingredient_id.isnot(None)
+    return Vessel.ingredient_id.isnot(None)
 
 
 def _refuse_a_taken_tag(uid, glass=None):
     """A uid means one thing. Say which, so the message is worth reading."""
     taken = tag_for(uid)
-    if taken is None or (glass is not None and taken.glass_id == glass.id):
+    if taken is None or (glass is not None and taken.vessel_id == glass.id):
         return
     if taken.is_band:
         raise Conflict("That tag is somebody's wristband")
-    if on_a_pump(taken.glass_id):
+    if on_a_pump(taken.vessel_id):
         raise Conflict("That tag is on a bottle")
     raise Conflict("That tag is already on a glass")
 
@@ -293,13 +293,16 @@ def _user_out(user):
 
 def _tag_out(tag):
     """One tag, and the one thing it stands for."""
-    glass = db.session.get(Glass, tag.glass_id) if tag.glass_id else None
+    glass = db.session.get(Vessel, tag.vessel_id) if tag.vessel_id else None
     who = db.session.get(User, tag.user_id) if tag.user_id else None
     return TagOut(
         id=tag.id,
         uid=tag.uid or '',
         kind='band' if tag.is_band else 'glass',
-        glass_id=tag.glass_id or 0,
+        # `glass_id` on the wire against `vessel_id` in the column. The two
+        # halves of the rename are separate commits so the browser moves in
+        # one of them rather than in both; this is the seam while they differ.
+        glass_id=tag.vessel_id or 0,
         glass_label=(glass.label or '') if glass else '',
         user_id=tag.user_id or 0,
         user_name=(who.name or '') if who else '',
@@ -315,18 +318,18 @@ def _last_drinks(glass_ids=None):
     draws every glass the bar owns, and a lookup each would be a query per
     line of the list.
     """
-    newest = (db.session.query(Pour.glass_id,
+    newest = (db.session.query(Pour.vessel_id,
                                db.func.max(Pour.time).label('at'))
-              .filter(Pour.glass_id.isnot(None)))
+              .filter(Pour.vessel_id.isnot(None)))
     if glass_ids is not None:
-        newest = newest.filter(Pour.glass_id.in_(glass_ids))
-    newest = newest.group_by(Pour.glass_id).subquery()
+        newest = newest.filter(Pour.vessel_id.in_(glass_ids))
+    newest = newest.group_by(Pour.vessel_id).subquery()
 
-    rows = (db.session.query(Pour.glass_id, Pour.drink_name)
-            .join(newest, db.and_(Pour.glass_id == newest.c.glass_id,
+    rows = (db.session.query(Pour.vessel_id, Pour.drink_name)
+            .join(newest, db.and_(Pour.vessel_id == newest.c.vessel_id,
                                   Pour.time == newest.c.at))
             .all())
-    return {glass_id: name or '' for glass_id, name in rows}
+    return {vessel_id: name or '' for vessel_id, name in rows}
 
 
 def _out(glass, last_drinks=None):
@@ -423,8 +426,8 @@ def ws_scan():
     # jug of orange juice lifted off pump 3 stopped being a bottle the moment
     # it was set down: the reader called it an unclaimed glass, and swiping it
     # at the menu offered to hand somebody two litres of juice to drink out of.
-    vessel = (db.session.get(Glass, tag.glass_id)
-              if tag is not None and tag.glass_id else None)
+    vessel = (db.session.get(Vessel, tag.vessel_id)
+              if tag is not None and tag.vessel_id else None)
     if vessel is not None and (on_a_pump(vessel.id) or vessel.ingredient_id):
         # Imported here: container.py reads this module for its tag lookups,
         # and at the top this would be a cycle.
@@ -647,7 +650,7 @@ def ws_glass_claim():
     # pump 5, becomes its holder, and every drink they pour is measured against
     # a four-litre reservoir. On a pump, in a hand, or on the shelf -- never
     # two of those.
-    if existing is not None and on_a_pump(existing.glass_id):
+    if existing is not None and on_a_pump(existing.vessel_id):
         raise Conflict("That tag is on a bottle")
 
     if kind == 'band':
@@ -664,7 +667,7 @@ def ws_glass_claim():
         # Unlabelled and of no stated size: a guest knows neither, and a glass
         # somebody is drinking out of is worth more than a tidy row. The
         # glasses page is where it gets a label.
-        glass = Glass(uid, '', 0, int(time()))
+        glass = Vessel(uid, '', 0, int(time()))
         db.session.add(glass)
         db.session.flush()
     elif glass.service != IN_SERVICE:
@@ -688,13 +691,13 @@ def ws_glass_claim():
                       glass=_out(glass), session=session_for())
 
 
-@app.route('/ws/glasses/<int:glass_id>/claim', methods=['DELETE'])
+@app.route('/ws/glasses/<int:vessel_id>/claim', methods=['DELETE'])
 @api.validate(resp=Spec(HTTP_200=ScanResult))
-def ws_glass_release(glass_id):
+def ws_glass_release(vessel_id):
     """Put a glass down. Anyone may: the worst it costs is a name re-entered."""
-    glass = db.session.get(Glass, glass_id)
+    glass = db.session.get(Vessel, vessel_id)
     if glass is None:
-        raise NotFound("No such glass: %d" % glass_id)
+        raise NotFound("No such glass: %d" % vessel_id)
 
     glass.user_id = None
     glass.claimed_at = 0
@@ -708,7 +711,7 @@ def ws_glass_release(glass_id):
 @api.validate(resp=Spec(HTTP_200=Ok))
 def ws_glasses_release_all():
     """Everything back on the shelf. What closing time looks like."""
-    (db.session.query(Glass).filter(Glass.user_id != None)  # noqa: E711
+    (db.session.query(Vessel).filter(Vessel.user_id != None)  # noqa: E711
      .update({'user_id': None, 'claimed_at': 0}, synchronize_session=False))
     db.session.commit()
     return Ok()
@@ -805,9 +808,9 @@ def ws_glasses_list():
     # here too, and the dispensers page is where somebody manages those -- and
     # so are the ones that have come off a pump still holding something, which
     # used to land here and be listed as though they were tumblers.
-    glasses = (db.session.query(Glass)
+    glasses = (db.session.query(Vessel)
                .filter(db.not_(standing_on_a_pump()), db.not_(holds_something()))
-               .order_by(Glass.service, Glass.label, Glass.id).all())
+               .order_by(Vessel.service, Vessel.label, Vessel.id).all())
     poured = _last_drinks([g.id for g in glasses])
     return [_out(g, poured) for g in glasses]
 
@@ -826,31 +829,31 @@ def ws_glass_create():
 
     # A shape says how big one is, so a crate of tumblers is "rocks" once and
     # then forty taps. Stamped on rather than looked up later: see the model.
-    kind = db.session.get(GlassType, draft.type_id) if draft.type_id else None
+    kind = db.session.get(VesselType, draft.type_id) if draft.type_id else None
     if draft.type_id and kind is None:
         raise BadRequest("No such glass type")
     capacity = draft.capacity_ml or (kind.capacity_ml if kind else 0)
 
-    glass = Glass(uid, draft.label.strip(), capacity, int(time()),
-                  type_id=kind.id if kind else None,
-                  # Stamped on with the capacity, and for the same reason: they
-                  # are facts about the shape, and a vessel keeps its own copy
-                  # so re-measuring a shape later resizes nothing already
-                  # entered. Only ever read once it is standing on a pump.
-                  low_ml=(kind.low_ml if kind else 0),
-                  out_ml=(kind.out_ml if kind else 0))
+    glass = Vessel(uid, draft.label.strip(), capacity, int(time()),
+                   type_id=kind.id if kind else None,
+                   # Stamped on with the capacity, and for the same reason: they
+                   # are facts about the shape, and a vessel keeps its own copy
+                   # so re-measuring a shape later resizes nothing already
+                   # entered. Only ever read once it is standing on a pump.
+                   low_ml=(kind.low_ml if kind else 0),
+                   out_ml=(kind.out_ml if kind else 0))
     db.session.add(glass)
     db.session.commit()
     return _out(glass)
 
 
-@app.route('/ws/glasses/<int:glass_id>', methods=['POST'])
+@app.route('/ws/glasses/<int:vessel_id>', methods=['POST'])
 @staff_required
 @api.validate(json=GlassDraft, resp=Spec(HTTP_200=GlassOut))
-def ws_glass_save(glass_id):
-    glass = db.session.get(Glass, glass_id)
+def ws_glass_save(vessel_id):
+    glass = db.session.get(Vessel, vessel_id)
     if glass is None:
-        raise NotFound("No such glass: %d" % glass_id)
+        raise NotFound("No such glass: %d" % vessel_id)
 
     draft = request.context.json
     sent = draft.model_fields_set
@@ -866,7 +869,7 @@ def ws_glass_save(glass_id):
     if 'capacity_ml' in sent:
         glass.capacity_ml = draft.capacity_ml
     if 'type_id' in sent:
-        if draft.type_id and db.session.get(GlassType, draft.type_id) is None:
+        if draft.type_id and db.session.get(VesselType, draft.type_id) is None:
             raise BadRequest("No such glass type")
         glass.type_id = draft.type_id or None
     if 'service' in sent:
@@ -916,14 +919,14 @@ def ws_glass_service():
         if not change.enter:
             raise NotFound("Nothing here carries that tag")
 
-        kind = (db.session.get(GlassType, change.type_id)
+        kind = (db.session.get(VesselType, change.type_id)
                 if change.type_id else None)
         if change.type_id and kind is None:
             raise BadRequest("No such glass type")
-        glass = Glass(uid, '', kind.capacity_ml if kind else 0, int(time()),
-                      type_id=kind.id if kind else None,
-                      low_ml=(kind.low_ml if kind else 0),
-                      out_ml=(kind.out_ml if kind else 0))
+        glass = Vessel(uid, '', kind.capacity_ml if kind else 0, int(time()),
+                       type_id=kind.id if kind else None,
+                       low_ml=(kind.low_ml if kind else 0),
+                       out_ml=(kind.out_ml if kind else 0))
         db.session.add(glass)
         db.session.flush()
 
@@ -976,12 +979,12 @@ def _counts_by_type():
     discover that they are not.
     """
     now = int(time())
-    held = db.and_(Glass.user_id.isnot(None),
-                   Glass.claimed_at > now - CLAIM_SECONDS)
+    held = db.and_(Vessel.user_id.isnot(None),
+                   Vessel.claimed_at > now - CLAIM_SECONDS)
     stood = standing_on_a_pump()
-    rows = (db.session.query(Glass.type_id, Glass.service, held, stood,
-                             db.func.count(Glass.id))
-            .group_by(Glass.type_id, Glass.service, held, stood).all())
+    rows = (db.session.query(Vessel.type_id, Vessel.service, held, stood,
+                             db.func.count(Vessel.id))
+            .group_by(Vessel.type_id, Vessel.service, held, stood).all())
 
     out = {}
     for type_id, state, in_hand, on_pump, n in rows:
@@ -999,7 +1002,7 @@ def _counts_by_type():
 @api.validate(resp=Spec(HTTP_200=GlassTypeList))
 def ws_glass_types_list():
     counts = _counts_by_type()
-    kinds = db.session.query(GlassType).order_by(GlassType.name).all()
+    kinds = db.session.query(VesselType).order_by(VesselType.name).all()
     return GlassTypeList(types=[_type_out(k, counts) for k in kinds])
 
 
@@ -1011,12 +1014,12 @@ def ws_glass_type_create():
     name = draft.name.strip()
     if not name:
         raise BadRequest("A shape needs a name")
-    if db.session.query(GlassType).filter(GlassType.name == name).first():
+    if db.session.query(VesselType).filter(VesselType.name == name).first():
         raise Conflict("There is already a %s" % name)
 
-    kind = GlassType(name, draft.capacity_ml, int(time()),
-                     low_ml=max(0, draft.low_ml or 0),
-                     out_ml=max(0, draft.out_ml or 0))
+    kind = VesselType(name, draft.capacity_ml, int(time()),
+                      low_ml=max(0, draft.low_ml or 0),
+                      out_ml=max(0, draft.out_ml or 0))
     db.session.add(kind)
     db.session.commit()
     return _type_out(kind, {})
@@ -1032,7 +1035,7 @@ def ws_glass_type_save(type_id):
     nothing already on the shelf: those are physical objects somebody has
     measured, and a typo here should not quietly resize forty of them.
     """
-    kind = db.session.get(GlassType, type_id)
+    kind = db.session.get(VesselType, type_id)
     if kind is None:
         raise NotFound("No such glass type: %d" % type_id)
 
@@ -1042,9 +1045,9 @@ def ws_glass_type_save(type_id):
         name = draft.name.strip()
         if not name:
             raise BadRequest("A shape needs a name")
-        clash = (db.session.query(GlassType)
-                 .filter(GlassType.name == name,
-                         GlassType.id != kind.id).first())
+        clash = (db.session.query(VesselType)
+                 .filter(VesselType.name == name,
+                         VesselType.id != kind.id).first())
         if clash:
             raise Conflict("There is already a %s" % name)
         kind.name = name
@@ -1064,21 +1067,21 @@ def ws_glass_type_save(type_id):
 @api.validate(resp=Spec(HTTP_200=Ok))
 def ws_glass_type_delete(type_id):
     """Forget a shape. The glasses stay, and keep the size they were given."""
-    kind = db.session.get(GlassType, type_id)
+    kind = db.session.get(VesselType, type_id)
     if kind is None:
         raise NotFound("No such glass type: %d" % type_id)
 
-    (db.session.query(Glass).filter(Glass.type_id == kind.id)
-     .update({Glass.type_id: None}))
+    (db.session.query(Vessel).filter(Vessel.type_id == kind.id)
+     .update({Vessel.type_id: None}))
     db.session.delete(kind)
     db.session.commit()
     return Ok()
 
 
-@app.route('/ws/glasses/<int:glass_id>', methods=['DELETE'])
+@app.route('/ws/glasses/<int:vessel_id>', methods=['DELETE'])
 @staff_required
 @api.validate(resp=Spec(HTTP_200=Ok))
-def ws_glass_delete(glass_id):
+def ws_glass_delete(vessel_id):
     """Forget a glass entirely.
 
     Scanning it out as gone is usually what is wanted: a glass marked gone
@@ -1088,7 +1091,7 @@ def ws_glass_delete(glass_id):
     Its pours are kept and stop naming a glass, the pump it stood on is left
     empty, and its tag goes with it.
 
-    **Refused for a vessel that has ever been filled.** `refill.glass_id` is
+    **Refused for a vessel that has ever been filled.** `refill.vessel_id` is
     `nullable=False`, so there is nowhere for those rows to point once this one
     is gone -- and they are the record that liquid went into it, priced, which
     is not a thing to throw away to tidy up a list.
@@ -1106,20 +1109,20 @@ def ws_glass_delete(glass_id):
     from bartendro.model.refill import Refill
     from bartendro.view.ws.container import loaded_with
 
-    glass = db.session.get(Glass, glass_id)
+    glass = db.session.get(Vessel, vessel_id)
     if glass is None:
-        raise NotFound("No such glass: %d" % glass_id)
+        raise NotFound("No such glass: %d" % vessel_id)
 
     fills = (db.session.query(Refill)
-             .filter(Refill.glass_id == glass.id).count())
+             .filter(Refill.vessel_id == glass.id).count())
     if fills:
         raise Conflict(
             "That one has been filled %d time%s. Mark it out of use instead, "
             "so what it poured stays on the record."
             % (fills, '' if fills == 1 else 's'))
 
-    # Let go of here rather than by the engine. `pour.glass_id` and
-    # `dispenser.glass_id` are both declared ON DELETE SET NULL, but SQLite
+    # Let go of here rather than by the engine. `pour.vessel_id` and
+    # `dispenser.vessel_id` are both declared ON DELETE SET NULL, but SQLite
     # honours that only under PRAGMA foreign_keys ON, which this database does
     # not set -- and cannot, while `dispenser.ingredient_id` uses 0 to mean
     # "nothing loaded" and there is no ingredient 0 for it to point at. Same
@@ -1132,19 +1135,19 @@ def ws_glass_delete(glass_id):
     # glass taken away is not a tag any more.
 
     # The pour happened; only what it went into is gone.
-    (db.session.query(Pour).filter(Pour.glass_id == glass.id)
-     .update({'glass_id': None}, synchronize_session=False))
+    (db.session.query(Pour).filter(Pour.vessel_id == glass.id)
+     .update({'vessel_id': None}, synchronize_session=False))
     # And the pump it was standing on is empty rather than holding a ghost.
     #
-    # Through `loaded_with` rather than a bulk write of `glass_id`, because the
+    # Through `loaded_with` rather than a bulk write of `vessel_id`, because the
     # pump has to forget what it *held* as well as what was standing on it.
     # This was the one path left that cleared the pointer and left the mirror
     # behind, so deleting a vessel out from under a loaded pump left the pump
     # still offering its ingredient with nothing there to pour.
     for pump in (db.session.query(Dispenser)
-                 .filter(Dispenser.glass_id == glass.id).all()):
+                 .filter(Dispenser.vessel_id == glass.id).all()):
         loaded_with(pump, None)
-    for tag in db.session.query(Tag).filter(Tag.glass_id == glass.id).all():
+    for tag in db.session.query(Tag).filter(Tag.vessel_id == glass.id).all():
         db.session.delete(tag)
 
     db.session.delete(glass)

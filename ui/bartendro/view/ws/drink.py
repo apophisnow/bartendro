@@ -14,7 +14,7 @@ from bartendro import app, db, images, mixer, naming
 from bartendro.model import units
 from bartendro.options import store_options
 from bartendro.model.dispenser import Dispenser
-from bartendro.model.glass import Glass
+from bartendro.model.vessel import Vessel
 from bartendro.model.drink import Drink
 from bartendro.model.drink_ingredient import DrinkIngredient
 from bartendro.model.pour import Pour, PourIngredient
@@ -165,8 +165,8 @@ def _price_per_ml(ingredient, dispenser_id):
     """
     if dispenser_id:
         dispenser = db.session.get(Dispenser, dispenser_id)
-        if dispenser is not None and dispenser.glass_id:
-            vessel = db.session.get(Glass, dispenser.glass_id)
+        if dispenser is not None and dispenser.vessel_id:
+            vessel = db.session.get(Vessel, dispenser.vessel_id)
             if vessel is not None and vessel.cost_per_ml is not None:
                 return vessel.cost_per_ml
     return ingredient.cost_per_ml if ingredient else None
@@ -207,7 +207,7 @@ def _record_pour(drink, recipe, size_ml, served_by=None, when=None):
         drink_id=drink.id if drink else None,
         drink_name=drink.name.name if drink else '',
         size_ml=int(round(size_ml)),
-        glass_id=glass.id if glass else None,
+        vessel_id=glass.id if glass else None,
         user_id=poured_for,
     )
     db.session.add(pour)

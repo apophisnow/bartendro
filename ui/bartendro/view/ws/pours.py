@@ -20,7 +20,7 @@ from werkzeug.exceptions import BadRequest, Unauthorized
 
 from bartendro import app, db, naming
 from bartendro.auth import staff_required
-from bartendro.model.glass import Glass
+from bartendro.model.vessel import Vessel
 from bartendro.model.ingredient import Ingredient
 from bartendro.model.pour import Pour, PourIngredient
 from bartendro.model.user import User
@@ -94,9 +94,9 @@ def _history(user_id=None, limit=DEFAULT_LIMIT):
     people = {u.id: u.name for u in db.session.query(User)
               .filter(User.id.in_([r.user_id for r in rows if r.user_id])).all()} \
         if any(r.user_id for r in rows) else {}
-    glasses = {g.id: (g.label or '') for g in db.session.query(Glass)
-               .filter(Glass.id.in_([r.glass_id for r in rows if r.glass_id])).all()} \
-        if any(r.glass_id for r in rows) else {}
+    glasses = {g.id: (g.label or '') for g in db.session.query(Vessel)
+               .filter(Vessel.id.in_([r.vessel_id for r in rows if r.vessel_id])).all()} \
+        if any(r.vessel_id for r in rows) else {}
 
     entries = []
     for row in rows:
@@ -113,7 +113,7 @@ def _history(user_id=None, limit=DEFAULT_LIMIT):
             size_ml=row.size_ml or 0,
             user_id=row.user_id or 0,
             user=people.get(row.user_id, ''),
-            glass=glasses.get(row.glass_id, ''),
+            glass=glasses.get(row.vessel_id, ''),
             ingredients=mine,
             cost=round(sum(line.cost for line in mine), 4) if known else 0,
             cost_known=known,

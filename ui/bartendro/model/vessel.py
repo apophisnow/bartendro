@@ -18,8 +18,8 @@ GONE = 'gone'
 SERVICE_STATES = (IN_SERVICE, WASHING, GONE)
 
 
-class Glass(db.Model):
-    """A tagged vessel: a glass in somebody's hand, or a jug on a pump.
+class Vessel(db.Model):
+    """A thing that holds liquid: a glass in somebody's hand, or a jug on a pump.
 
     One table, because the difference between the two is what the vessel is
     doing rather than what it is -- the same argument `User` makes for holding
@@ -29,7 +29,7 @@ class Glass(db.Model):
 
     There was a second table, `container`, for the ones on pumps. It carried
     its own tag, its own label, its own capacity, and would have needed its own
-    shapes -- a copy of `glass_type` -- and its own crate-tapping flow.
+    shapes -- a copy of `vessel_type` -- and its own crate-tapping flow.
 
     It folded into this one before the migrations were squashed, so there is no
     separate migration to read about it in: `0001` takes the 2013 schema
@@ -54,7 +54,7 @@ class Glass(db.Model):
     is a glass nobody has entered yet rather than an error.
     """
 
-    __tablename__ = 'glass'
+    __tablename__ = 'vessel'
     id = Column(Integer, primary_key=True)
     # The tag in its base is a row in `tag`, not a column here: a uid has to
     # be unique across glasses and wristbands together, and a number kept in
@@ -68,7 +68,7 @@ class Glass(db.Model):
     #: The shape it is, or null for one entered before types existed. Only a
     #: default for the capacity above and a way to count the shelf by shape --
     #: nothing at pour time reads it.
-    type_id = Column(Integer, ForeignKey('glass_type.id'), nullable=True)
+    type_id = Column(Integer, ForeignKey('vessel_type.id'), nullable=True)
     #: Whether it is available to be picked up, and if not, why. One of
     #: SERVICE_STATES below. Kept rather than deleted whatever the answer, so
     #: the pours attributed to it stay attributed.
@@ -167,4 +167,4 @@ class Glass(db.Model):
         return float(self.cost) / float(self.filled_ml)
 
     def __repr__(self):
-        return "<Glass(%s,'%s')>" % (self.id or -1, self.label or self.nfc_uid)
+        return "<Vessel(%s,'%s')>" % (self.id or -1, self.label or self.nfc_uid)

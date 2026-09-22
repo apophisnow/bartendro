@@ -15,8 +15,8 @@ class Dispenser(db.Model):
     # ordinary case and always will be: a bar that never scans one behaves
     # exactly as it always did.
     #
-    # A `glass` row, because a tagged vessel is a tagged vessel whether
-    # somebody drinks out of it or a tube goes into it -- see model/glass.py.
+    # A `vessel` row, because a tagged vessel is a tagged vessel whether
+    # somebody drinks out of it or a tube goes into it -- see model/vessel.py.
     # This pointer is also what *makes* it a pump vessel: the role is derived
     # from here rather than stored on the vessel.
     #
@@ -27,8 +27,8 @@ class Dispenser(db.Model):
     #
     # Unique because a vessel stands on one pump. Nullable columns can repeat
     # NULL in SQLite, so this constrains the vessels and not the empties.
-    glass_id = Column(Integer, ForeignKey('glass.id'), nullable=True,
-                      unique=True)
+    vessel_id = Column(Integer, ForeignKey('vessel.id'), nullable=True,
+                       unique=True)
     # Raw reading from the liquid level sensor.
     level_reading = Column(Integer, default=0)
     # Tri-state derived from the reading: LEVEL_OUT / LEVEL_OK / LEVEL_LOW.
@@ -45,7 +45,7 @@ class Dispenser(db.Model):
         return {
             'id': self.id,
             'ingredient_id': self.ingredient_id,
-            'glass_id': self.glass_id,
+            'vessel_id': self.vessel_id,
             'level_reading': self.level_reading,
             'level_state': self.level_state,
         }

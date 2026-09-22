@@ -19,7 +19,7 @@ class Tag(db.Model):
     be in one place to mean anything.
 
     There was a third target, `container_id`, for a tag on a bottle. Vessels on
-    pumps are `glass` rows now -- see model/glass.py -- so a tag on a jug is a
+    pumps are `vessel` rows now -- see model/vessel.py -- so a tag on a jug is a
     tag on a vessel, and this goes back to the two it started with.
 
     Retired rather than deleted, like everything else a pour might point at: a
@@ -34,7 +34,7 @@ class Tag(db.Model):
         # Still written as a sum rather than as `!=`: it read as a sum while
         # there were three targets, and a rule that changes shape whenever a
         # target is added or removed is a rule somebody gets wrong.
-        CheckConstraint('(glass_id IS NOT NULL) + (user_id IS NOT NULL) = 1',
+        CheckConstraint('(vessel_id IS NOT NULL) + (user_id IS NOT NULL) = 1',
                         name='tag_is_one_thing'),
         # One live tag per number. Retired rows keep theirs and stop competing
         # for it, which is what lets a sticker be entered again after the band
@@ -55,8 +55,8 @@ class Tag(db.Model):
     #: The vessel it is stuck to -- a glass, or a jug standing on a pump. At
     #: most one tag per vessel, which the unique index below enforces: a glass
     #: with two tags is two glasses.
-    glass_id = Column(Integer, ForeignKey('glass.id'), nullable=True,
-                      unique=True)
+    vessel_id = Column(Integer, ForeignKey('vessel.id'), nullable=True,
+                       unique=True)
     #: Whose wristband it is. Deliberately not unique: bands are lost, cut off
     #: and replaced, and somebody who has been given three over a season is
     #: still one person.
@@ -67,9 +67,9 @@ class Tag(db.Model):
 
     query = db.session.query_property()
 
-    def __init__(self, uid='', glass_id=None, user_id=None, created_at=0):
+    def __init__(self, uid='', vessel_id=None, user_id=None, created_at=0):
         self.uid = uid
-        self.glass_id = glass_id
+        self.vessel_id = vessel_id
         self.user_id = user_id
         self.retired = False
         self.created_at = created_at
@@ -80,5 +80,5 @@ class Tag(db.Model):
 
     def __repr__(self):
         what = ('user %s' % self.user_id if self.is_band
-                else 'vessel %s' % self.glass_id)
+                else 'vessel %s' % self.vessel_id)
         return "<Tag(%s,'%s',%s)>" % (self.id or -1, self.uid, what)

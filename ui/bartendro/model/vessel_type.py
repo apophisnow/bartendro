@@ -3,14 +3,14 @@ from bartendro import db
 from sqlalchemy import Column, Float, Integer, UnicodeText
 
 
-class GlassType(db.Model):
+class VesselType(db.Model):
     """A shape of vessel the bar keeps: rocks, coupe, 4 L Cambro.
 
     Exists to save typing. A bar entering a crate of tumblers should say
     "rocks, 300 ml" once and then tap forty tags, rather than filling in a
     capacity forty times and getting one of them wrong. The same is true of six
     mason jars destined for the pumps, which is why there is one shapes table
-    rather than one per role -- see model/glass.py.
+    rather than one per role -- see model/vessel.py.
 
     Everything here is a default, stamped onto a vessel when it is entered, and
     none of it is read again after. A vessel keeps its own figures, so an odd
@@ -18,7 +18,7 @@ class GlassType(db.Model):
     shape later does not silently resize forty vessels already on the shelf.
     """
 
-    __tablename__ = 'glass_type'
+    __tablename__ = 'vessel_type'
     id = Column(Integer, primary_key=True)
     #: "Rocks", "Coupe". Unique, because two types with one name is two
     #: answers to the same question.
@@ -48,4 +48,4 @@ class GlassType(db.Model):
         self.created_at = created_at
 
     def __repr__(self):
-        return "<GlassType(%s,'%s')>" % (self.id or -1, self.name)
+        return "<VesselType(%s,'%s')>" % (self.id or -1, self.name)
