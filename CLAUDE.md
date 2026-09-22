@@ -268,6 +268,26 @@ Two habits that avoid it:
   refresh that fails should leave the list already on screen alone; only a
   first load has nothing to fall back to.
 
+### And the optimistic write is not type-checked
+
+`setRows(prev => prev.map(r => r.id === n ? { ...r, vessel: v } : r))` is the
+shape all of these take, and TypeScript does **not** check the key. Excess
+property checking wants a fresh object literal in a contextually typed
+position; a literal returned from a `.map` callback is neither, and
+`{ ...r, container: v }` is a perfectly good `T & { container: … }`.
+
+So when `container` became `vessel`, four of these went on setting a key
+nothing reads -- through `tsc -b`, eslint and the whole suite. Nothing was
+ever *wrong* on the screen, because the refetch still arrives and still puts
+the right answer there. The page just went back to being slow, which is the
+one symptom you cannot see on a fast machine and cannot fail a test on.
+
+`lib/dispensers.ts` is the shape that does get checked: the edit is written
+out as a declared `Partial<Row>` first, which is contextually typed, and then
+spread. Keep new ones there and give them a test -- `standing`, `bare` and
+`moved` each have one, and the mutation check is to spell the field the old
+way and watch five of them fail.
+
 Related, and the reason one of these looked like a frontend bug when it was
 not: everything under `/ws/` sets `Cache-Control: no-store` in the
 `after_request` hook in `bartendro/__init__.py`. None of these responses carry

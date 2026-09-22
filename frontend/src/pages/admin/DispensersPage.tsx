@@ -48,6 +48,7 @@ import PartialFillDialog from "@/components/PartialFillDialog";
 import VesselDialog from "@/components/VesselDialog";
 import { reparentOrphans } from "@/lib/ingredientTree";
 import { filledAgo, isDescribed, percentFull, vesselNames } from "@/lib/vessels";
+import { LEVEL_OK, moved, standing } from "@/lib/dispensers";
 import Waiting from "@/components/Waiting";
 import PageShell from "@/components/PageShell";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
@@ -57,9 +58,6 @@ const STATUS_LABELS: Record<number, string> = {
   1: "OK",
   2: "Low",
 };
-
-/** The one of those three that is not a reason to fetch anything. */
-const LEVEL_OK = 1;
 
 /**
  * How full the vessel on this pump is, as something to glance at.
@@ -595,30 +593,7 @@ export default function DispensersPage() {
     // right in the same frame. The status *word* on the receiving pump is the
     // one thing left to the read-back: it is the machine's answer, worked out
     // from whether this bar has sensors, which this page is not told.
-    setDispensers((prev) =>
-      prev.map((d) => {
-        if (from && d.id === from.id) {
-          return {
-            ...d,
-            container: null,
-            ingredient_id: 0,
-            ingredient_name: "",
-            // A pump with nothing on it is the one level nothing can be wrong
-            // about, and it is what the machine answers for a bare pump.
-            level_state: LEVEL_OK,
-          };
-        }
-        if (pumpId && d.id === pumpId) {
-          return {
-            ...d,
-            container: { ...vessel, dispenser_id: pumpId },
-            ingredient_id: vessel.ingredient_id,
-            ingredient_name: vessel.ingredient_name,
-          };
-        }
-        return d;
-      })
-    );
+    setDispensers((prev) => moved(prev, from?.id ?? null, pumpId || null, vessel));
     setPutDown((prev) =>
       pumpId
         ? prev.filter((v) => v.id !== vesselId)
@@ -630,10 +605,8 @@ export default function DispensersPage() {
       if (pumpId) {
         // Out of the answer rather than out of a second request, so the card
         // is right before any refetch lands and right if one never does.
-        const moved = await loadDispenser(pumpId, { container_id: vesselId });
-        setDispensers((prev) =>
-          prev.map((d) => (d.id === pumpId ? { ...d, container: moved } : d))
-        );
+        const landed = await loadDispenser(pumpId, { container_id: vesselId });
+        setDispensers((prev) => standing(prev, pumpId, landed));
         toast.success(`On dispenser ${pumpId}, still holding what was in it`);
       } else {
         await unloadDispenser(from!.id);
@@ -756,7 +729,12 @@ export default function DispensersPage() {
       setInFlight((n) => n + 1);
 
       try {
-        await loadDispenser(dispenserId, { ingredient_id: ingredientId });
+        // The vessel it made, out of the answer. Without it the row keeps the
+        // one that was standing there -- which has just been retired -- until
+        // the refetch below lands, and that is a card showing the old bottle
+        // under the new name.
+        const made = await loadDispenser(dispenserId, { ingredient_id: ingredientId });
+        setDispensers((prev) => standing(prev, dispenserId, made));
         setSavedAt(Date.now());
         // The machine re-reads its levels when a dispenser changes hands, so
         // the reading shown here is stale the moment it is reassigned.
@@ -1248,11 +1226,7 @@ export default function DispensersPage() {
                                     // request. The row that comes back *is* the new one,
                                     // so the card is right before any refetch lands and
                                     // right even if one never does.
-                                    setDispensers((prev) =>
-                                      prev.map((row) =>
-                                        row.id === d.id ? { ...row, container: filled } : row
-                                      )
-                                    );
+                                    setDispensers((prev) => standing(prev, d.id, filled));
                                     load();
                                   }
                                 )
