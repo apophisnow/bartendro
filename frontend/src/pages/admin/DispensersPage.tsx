@@ -780,7 +780,10 @@ export default function DispensersPage() {
   }
 
   return (
-    <PageShell title="Dispensers" width="columns">
+    // As wide as it needs to be and no wider. `columns` leaves room for the
+    // shelf beside the pumps; without one there is nothing to leave room for,
+    // and the page stayed 896px around a card that wants about 580 of it.
+    <PageShell title="Dispensers" width={shelfShown ? "columns" : "wide"}>
       {/* Pick the answer once, then tap. Restocking is done with both hands
           full, and the alternative is finding a pump in a list while holding
           a two-litre jug. */}
@@ -941,8 +944,22 @@ export default function DispensersPage() {
             side, a bottle can be dragged from one to the other without the
             screen moving. One column under `lg`, where there is no room for
             two and the shelf follows the pumps as it did. */}
-        <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_17rem]">
-          <div className="space-y-2">
+        {/* Two tracks only when there is something to put in the second one.
+            It declared both unconditionally, so a bar with no shelf reserved
+            272px of the page for a column that was not rendered -- and the
+            page was sized for it. */}
+        <div
+          className={`grid items-start gap-3 ${
+            shelfShown ? "lg:grid-cols-[minmax(0,1fr)_17rem]" : ""
+          }`}
+        >
+          {/* Capped, because a dispenser card has nothing to do with the extra
+              room. The widest row in one is the six pump buttons at about
+              480px, and everything past that is the card stretching. This is
+              what catches the narrow-but-not-phone case: under `lg` the two
+              columns stack, so the pumps get the whole width whether or not a
+              shelf exists. */}
+          <div className="w-full max-w-[40rem] space-y-2">
             {dispensers.map((d) => (
               <DropZone key={d.id} id={`pump-${d.id}`} disabled={dragging === null}>
                 <Card
