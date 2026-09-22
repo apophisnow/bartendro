@@ -188,6 +188,14 @@ Two things follow that are easy to get wrong:
   tag. The same shape of rule as `showCost = priced > 0` on the orders page.
   A feature nobody has told anything hides itself.
 
+  **With exactly one exception, and it is deliberate.** A pump carrying an
+  unmeasured bottle draws an ∞ where its level bar would be, with a tooltip
+  saying that giving the bottle a size starts the counting. A bar that never
+  sees any of this otherwise has no way to learn it exists, and reading the
+  release notes is not a plan. Everything else on that card still waits to be
+  told; if a second one of these ever seems necessary, the rule has stopped
+  being a rule.
+
 Watch the level trap when writing anything that creates a vessel: `level_for`
 with a capacity and **no fill** returns `LEVEL_OUT`, not "unknown". Give a
 vessel a size without filling it and you empty the menu on every pump at once.
