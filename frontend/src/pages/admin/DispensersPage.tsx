@@ -343,7 +343,7 @@ function VesselBlock({
             inches wide. It takes what it needs; the slack goes to the gap
             before the buttons, which is where the header row above puts its
             slack too. */}
-        <div className="w-40 shrink-0 sm:w-52">
+        <div className="w-40 shrink-0 sm:w-48">
           <IngredientSelect
             list={ingredients}
             value={vessel.ingredient_id}
@@ -947,19 +947,24 @@ export default function DispensersPage() {
         {/* Two tracks only when there is something to put in the second one.
             It declared both unconditionally, so a bar with no shelf reserved
             272px of the page for a column that was not rendered -- and the
-            page was sized for it. */}
+            page was sized for it.
+
+            35rem is what puts the *Fill it up* row exactly above the pump row
+            beneath it: "Fill it up" over "Forward". That is the check worth
+            using, because two rows of buttons that nearly line up read as a
+            mistake, and the eye finds it well before a measurement does.
+
+            52.75rem is the same 35 plus the gap plus the shelf, so a card is
+            35rem whether or not one sits beside it. The cap is on the grid
+            rather than the column so the shelf gets it too -- under `lg` the
+            two stack, and a 35rem card above a 53rem shelf is the same
+            mistake stood on its head. */}
         <div
-          className={`grid items-start gap-3 ${
-            shelfShown ? "lg:grid-cols-[minmax(0,1fr)_17rem]" : ""
+          className={`mx-auto grid max-w-[35rem] items-start gap-3 ${
+            shelfShown ? "lg:max-w-[52.75rem] lg:grid-cols-[minmax(0,1fr)_17rem]" : ""
           }`}
         >
-          {/* Capped, because a dispenser card has nothing to do with the extra
-              room. The widest row in one is the six pump buttons at about
-              480px, and everything past that is the card stretching. This is
-              what catches the narrow-but-not-phone case: under `lg` the two
-              columns stack, so the pumps get the whole width whether or not a
-              shelf exists. */}
-          <div className="w-full max-w-[40rem] space-y-2">
+          <div className="min-w-0 space-y-2">
             {dispensers.map((d) => (
               <DropZone key={d.id} id={`pump-${d.id}`} disabled={dragging === null}>
                 <Card
@@ -1065,7 +1070,7 @@ export default function DispensersPage() {
                         rather than to the card, for the reason the vessel
                         block's row gives: the rest of the line is then usable
                         instead of being a band of nothing. */}
-                              <div className="w-40 shrink-0 sm:w-52">
+                              <div className="w-40 shrink-0 sm:w-48">
                                 <IngredientSelect
                                   list={ingredientList}
                                   value={d.ingredient_id}
