@@ -311,10 +311,22 @@ def _stand_on(container, dispenser):
     # to forget what it held as well as what was standing on it. A bulk write
     # of `vessel_id` alone left the old pump still claiming the ingredient, so
     # moving a jug from 3 to 4 put it on the menu twice.
+    moved_off = False
     for other in (db.session.query(Dispenser)
                   .filter(Dispenser.vessel_id == container.id,
                           Dispenser.id != dispenser.id).all()):
         loaded_with(other, None)
+        moved_off = True
+
+    # Written out before the pump below claims it, because `dispenser.vessel_id`
+    # is unique and SQLite checks that per row rather than at the end of the
+    # statement. Left to the session, both UPDATEs go out in one `executemany`
+    # in whatever order the identity map happens to hold them -- and on the half
+    # of the moves where the claim went first, the vessel was on two pumps for
+    # the length of one row and the constraint refused it. A 500 on moving a jug
+    # from 2 to 1, and none at all moving the same jug from 1 to 2.
+    if moved_off:
+        db.session.flush()
 
     # And whatever anonymous thing was standing here goes, rather than being
     # left as a row nothing points at. Its identity was this pump and the pump

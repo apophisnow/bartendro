@@ -399,6 +399,43 @@ def test_and_arrives_still_holding_what_it_held(bar):
     assert moved['ingredient_id'] == 3, "not the 11 that was sent"
 
 
+def test_a_jug_can_go_straight_from_one_pump_to_another(bar):
+    """Without passing through the shelf, which is what a drag does.
+
+    Every other move test here unloads first, so the pump it is leaving is
+    already clear by the time the new one claims it -- and that is the half of
+    the story the bug was not in. `dispenser.vessel_id` is unique, SQLite
+    checks it row by row, and both UPDATEs left the session in one
+    `executemany` in whatever order the identity map held them. Where the
+    claim went out first the jug was on two pumps for the length of one row
+    and the machine answered 500. Moving it back the other way worked.
+    """
+    scan(bar, '04A1', dispenser_id=1)
+    jug = vessels(bar)[0]['id']
+
+    res = load(bar, 2, 0, container_id=jug)
+
+    assert res.status_code == 200
+    assert pump(2).vessel_id == jug
+    assert pump(1).vessel_id is None, "and it is not standing on both"
+    assert pump(1).ingredient_id == 0, "the pump it left holds nothing"
+
+
+def test_and_back_again(bar):
+    """The other direction, which is the one that used to work. The order the
+    two UPDATEs go out in is not something a test can ask for, so both ways
+    round are asserted rather than one and an assumption."""
+    scan(bar, '04A1', dispenser_id=1)
+    jug = vessels(bar)[0]['id']
+    load(bar, 2, 0, container_id=jug)
+
+    res = load(bar, 1, 0, container_id=jug)
+
+    assert res.status_code == 200
+    assert pump(1).vessel_id == jug
+    assert pump(2).vessel_id is None
+
+
 def test_moving_one_onto_a_stocked_pump_is_refused(bar):
     """The same rule as loading by hand. Two tagged jugs cannot stand on one
     pump, and quietly putting the other one on the shelf is a thing to find
