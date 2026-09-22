@@ -5,7 +5,7 @@ type Width = "narrow" | "wide" | "columns";
 const WIDTHS: Record<Width, string> = {
   narrow: "max-w-lg",
   wide: "max-w-2xl",
-  columns: "max-w-6xl",
+  columns: "max-w-4xl",
 };
 
 /**
@@ -50,6 +50,11 @@ export default function PageShell({
    * dispensers page puts the pumps beside the shelf, and a bottle is dragged
    * from one to the other. At `wide` the two columns are 300px each and every
    * row of buttons in them wraps twice.
+   *
+   * Only a step past `wide`, not as far as the screen goes. It started at
+   * `6xl` because a level bar took every pixel of slack it was given, so the
+   * page was sized to a stretchy element rather than to anything anybody
+   * needed to read. The bar has a width of its own now.
    *
    * One choice rather than a second boolean beside the first. Two flags and a
    * sentence about which wins is three states pretending to be four, and the

@@ -67,9 +67,14 @@ const LEVEL_OK = 1;
  * figures underneath say how much and where the warnings sit; this says which
  * row to look at.
  *
- * It takes the whole width between the label and the status word rather than a
- * fixed stub, because reading fifteen of these down a page is a comparison and
- * a short bar puts every answer within a few pixels of every other.
+ * A set width rather than whatever is left over between the label and the
+ * status word. Reading fifteen of these down a page is a comparison, and a
+ * short bar puts every answer within a few pixels of every other -- but it
+ * took *all* of the slack, which on a wide screen came out as 900px of bar
+ * for a figure that needs a tenth of it, and which is most of why the page
+ * had to be that wide at all. At 8rem a percent is a pixel and a half, which
+ * tells a fifth from a quarter at a glance, and the slack goes to the name of
+ * the bottle instead.
  *
  * Nothing at all for a vessel nobody can answer for -- no size on it, or
  * nothing ever put in. An empty bar would report a full jug as dry, which is
@@ -84,7 +89,7 @@ function LevelBar({ vessel, state }: { vessel: Container; state: number }) {
   if (full === null) return null;
 
   return (
-    <span className="h-2 min-w-8 flex-1 overflow-hidden rounded-sm bg-muted" aria-hidden>
+    <span className="h-2 w-20 shrink-0 overflow-hidden rounded-sm bg-muted sm:w-32" aria-hidden>
       <span
         className={`block h-full rounded-sm ${
           state === LEVEL_OK ? "bg-primary/70" : "bg-amber-500"
@@ -298,7 +303,7 @@ function VesselBlock({
         />
         {/* Wrapped rather than given the flex classes itself: a className on
             it replaces the field styling instead of adding to it. */}
-        <div className="min-w-[10rem] flex-1 basis-40">
+        <div className="min-w-[7rem] flex-1 basis-28">
           <IngredientSelect
             list={ingredients}
             value={vessel.ingredient_id}
@@ -887,7 +892,7 @@ export default function DispensersPage() {
             side, a bottle can be dragged from one to the other without the
             screen moving. One column under `lg`, where there is no room for
             two and the shelf follows the pumps as it did. */}
-        <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_17rem]">
           <div className="space-y-2">
             {dispensers.map((d) => (
               <DropZone key={d.id} id={`pump-${d.id}`} disabled={dragging === null}>
@@ -916,7 +921,12 @@ export default function DispensersPage() {
                         aria-label={`Dispenser ${d.id}, ${d.ingredient_name || "nothing loaded"}`}
                       >
                         <CardTitle className="shrink-0 text-base">Dispenser {d.id}</CardTitle>
-                        <span className="min-w-0 max-w-[40%] shrink truncate text-sm text-muted-foreground">
+                        {/* Takes the slack the bar used to take. It is the
+                            thing on this line most likely to be long and the
+                            thing most worth reading, so it gets the room --
+                            and it is the one that should truncate when there
+                            is none, rather than the pump's own number. */}
+                        <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
                           {d.ingredient_name || "nothing loaded"}
                         </span>
                         {d.container && <LevelBar vessel={d.container} state={d.level_state} />}
@@ -926,7 +936,7 @@ export default function DispensersPage() {
                       position -- and it is advice for the one moment somebody
                       is looking into it, not a standing fact about the bar. */}
                         <span
-                          className="ml-auto shrink-0 text-sm text-muted-foreground"
+                          className="shrink-0 text-sm text-muted-foreground"
                           title={
                             d.connected === false
                               ? "Nothing answers here, so nothing loaded on it can pour. Check the cable, then restart from Settings."
@@ -981,7 +991,7 @@ export default function DispensersPage() {
                         rather than to the card, for the reason the vessel
                         block's row gives: the rest of the line is then usable
                         instead of being a band of nothing. */}
-                              <div className="min-w-[10rem] flex-1 basis-40">
+                              <div className="min-w-[7rem] flex-1 basis-28">
                                 <IngredientSelect
                                   list={ingredientList}
                                   value={d.ingredient_id}
@@ -1193,7 +1203,7 @@ export default function DispensersPage() {
                 </CardHeader>
                 <CardContent className="space-y-2 pt-3">
                   {putDown.map((vessel) => {
-                    const { lead, trail } = vesselNames(vessel);
+                    const { lead } = vesselNames(vessel);
                     return (
                       <div
                         key={vessel.id}
@@ -1213,7 +1223,13 @@ export default function DispensersPage() {
                             {vessel.capacity_ml > 0
                               ? `${units.volume(vessel.capacity_ml)} ${lead}`
                               : lead}
-                            {trail && ` · ${trail}`}
+                            {/* The label if somebody wrote one on it, and
+                                never the tag's number. `vesselNames` falls
+                                back to the uid, which is right where the
+                                number is the only way to tell two identical
+                                jars apart -- and here it filled the line with
+                                3049029380 and pushed out how much was left. */}
+                            {vessel.label && ` · ${vessel.label}`}
                             {percentFull(vessel) !== null && (
                               <> · {units.volume(vessel.remaining_ml)} left</>
                             )}
