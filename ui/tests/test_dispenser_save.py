@@ -91,7 +91,34 @@ def test_emptying_a_pump_is_saying_it_holds_nothing(stocked):
 # A vessel exists underneath every loaded pump now, and the whole of its job is
 # to be invisible until somebody tells it something.
 
-def test_the_plain_answer_counts_nothing(stocked, options):
+@pytest.fixture(params=[0, 750], ids=['unpriced', 'priced'])
+def legacy(request, stocked):
+    """The same bar twice: with and without a bottle size on the ingredient.
+
+    Both halves are legacy bars, and the distinction is the one that matters.
+    Typing a bottle size on the ingredients page is how a shot gets priced, and
+    it is a statement about a bottle in a shop -- not about the thing standing
+    on pump 1, and not a request to start counting anything.
+
+    The priced half is the case that broke. `_stand_on` lent the catalogue's
+    size to the vessel, nothing was ever put in it, and `level_for` reads a
+    size with no fill as *empty* rather than as unmeasured -- so one click on
+    the dropdown took that pump off the menu. Every assertion below used to be
+    made about ingredient 11 alone, which has no bottle in the catalogue, so
+    they all passed while the bug shipped.
+    """
+    from bartendro import db
+    from bartendro.model.ingredient import Ingredient
+
+    if request.param:
+        tito = db.session.get(Ingredient, 11)
+        tito.bottle_ml = request.param
+        tito.bottle_cost = 25
+        db.session.commit()
+    return stocked
+
+
+def test_the_plain_answer_counts_nothing(legacy, options):
     """A pump loaded with an ingredient alone reports OK and pours, exactly as
     it did before vessels existed. `counting` wants a measured vessel and a
     bottle nobody has measured is not one -- which is the fallback the whole
@@ -101,7 +128,7 @@ def test_the_plain_answer_counts_nothing(stocked, options):
     from bartendro import db
 
     options.use_liquid_level_sensors = False
-    load(stocked, 1, 11)
+    load(legacy, 1, 11)
 
     db.session.expire_all()
     pump = db.session.get(Dispenser, 1)
@@ -110,13 +137,32 @@ def test_the_plain_answer_counts_nothing(stocked, options):
     assert levels.state_of(pump) == levels.LEVEL_OK
 
 
-def test_the_plain_answer_describes_nothing(stocked):
+def test_and_the_pump_still_pours(legacy, options):
+    """The consequence, said in the words the menu uses. `state_of` reading OUT
+    is not a cosmetic wrong answer -- `_pourable` is what the availability
+    filter asks, and a pump that fails it loses its drinks."""
+    from bartendro.view.ws.drink import _pourable
+    from bartendro.model.dispenser import Dispenser
+    from bartendro import db
+
+    options.use_liquid_level_sensors = False
+    load(legacy, 1, 11)
+
+    db.session.expire_all()
+    assert _pourable(db.session.get(Dispenser, 1)) is True
+
+
+def test_the_plain_answer_describes_nothing(legacy):
     """Nothing for a screen to draw. The vessel has no tag, no shape, no size
     and no fill, so every row the dispensers page could put under the bottle
-    has nothing to say and the card stays as it was."""
-    load(stocked, 1, 11)
+    has nothing to say and the card stays as it was.
 
-    [vessel] = stocked.get('/ws/containers').get_json()['containers']
+    `capacity_ml` is the one that carries the bug: a size here is what
+    `isDescribed` reads to decide the card draws a bottle block at all, so the
+    priced bar got a block headed "750 ml" with no name after it."""
+    load(legacy, 1, 11)
+
+    [vessel] = legacy.get('/ws/containers').get_json()['containers']
     assert vessel['nfc_uid'] == ''
     assert vessel['type_id'] == 0
     assert vessel['capacity_ml'] == 0

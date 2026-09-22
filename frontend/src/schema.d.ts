@@ -401,7 +401,7 @@ export interface paths {
          * Say what is on this pump.
          * @description The everyday act, and the one the ingredient dropdown on the dispensers page performs: a bottle goes on pump 3 and somebody says which bottle. No tag, no size, no price -- an ingredient and nothing else is a complete answer, and leaves the machine behaving exactly as it did before any of this existed.
          *
-         *     Size and fill are the same act saying more, for a bar that wants its levels counted. Neither is required and neither is asked for twice: an ingredient with a catalogue bottle lends its size when nobody gives one.
+         *     Size and fill are the same act saying more, for a bar that wants its levels counted. Neither is required, and neither arrives on its own: an ingredient with a catalogue bottle used to lend its size here, which is how a bar that had priced a shot found the pump reading empty after one click. The catalogue is a default for the dialog that asks; it is not something that happens to a bottle nobody described.
          *
          *     A price is not among them. The rate is the catalogue's and nothing else's -- see `_what_that_much_costs` -- so loading an unpriced ingredient leaves an unpriced vessel, which is the correct answer rather than a gap.
          */

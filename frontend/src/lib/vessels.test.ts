@@ -150,4 +150,19 @@ describe("isDescribed", () => {
   it("notices a shape, which is somebody saying what the thing is", () => {
     expect(isDescribed({ ...nothing, type_id: 3 })).toBe(true);
   });
+
+  it("and a size alone leaves nothing to head the block with", () => {
+    // The pair that made the bug visible. A size is enough to draw the bottle
+    // block, and `vesselNames` has nothing to put in it -- no shape, no label,
+    // no tag -- so the card came out headed "750 ml " and stopped. The server
+    // no longer lends a size to a bottle nobody described, which is what makes
+    // this combination unreachable; asserted together so that if one of the
+    // two ever comes back, this says which.
+    const sizeOnly = { ...nothing, capacity_ml: 750 };
+    expect(isDescribed(sizeOnly)).toBe(true);
+    expect(vesselNames({ label: "", type_name: "", nfc_uid: "" })).toEqual({
+      lead: "",
+      trail: "",
+    });
+  });
 });

@@ -2141,9 +2141,10 @@ class DispenserLoad(BaseModel):
     #: jug knows, and it is the thing being moved. 0 for the everyday case,
     #: which is a bottle nobody has tagged.
     container_id: int = 0
-    #: How much it holds when full. Left out, an ingredient with a catalogue
-    #: bottle lends its size and anything else stays unmeasured -- which counts
-    #: nothing, and is what a machine with no sensors always did.
+    #: How much it holds when full. Left out, the bottle stays unmeasured,
+    #: which counts nothing and is what a machine with no sensors always did.
+    #: The catalogue bottle used to fill this in, and a size with no fill reads
+    #: as empty -- so the everyday click took the pump off the menu.
     capacity_ml: int = 0
     #: Whether it is going on full. A fill is what starts the count, so this is
     #: the difference between a pump that tracks its level and one that does

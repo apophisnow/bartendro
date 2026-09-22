@@ -254,6 +254,33 @@ def holds_now(container, ingredient_id):
     container.cost = _what_that_much_costs(container, container.filled_ml) or 0
 
 
+def _lend_a_size(container):
+    """Give a vessel nobody has measured the catalogue bottle's size.
+
+    **Only ever where a fill follows in the same act**, and that is the whole
+    of the rule. A size on its own does not mean "unmeasured" -- `level_for`
+    reads a capacity with no fill as `LEVEL_OUT` -- so a size lent without
+    anything going in takes the pump off the menu, which is what happened to a
+    bar whose only crime was typing a bottle size in to price a shot.
+
+    So this is called from the scan and from nowhere else. A tap is somebody
+    standing at the machine with a bottle in their hand, and the fill is part
+    of the same gesture; the dropdown on the card is not, and it leaves the
+    bottle unmeasured, which is the honest answer and the one a 2013 machine
+    behaved as.
+
+    A starting point rather than an answer, like every other use of these two:
+    the jug on the machine may be a decanted half of the bottle in the
+    catalogue. Never over a size somebody has given -- whoever measured theirs
+    is not overruled by a shop's idea of a bottle.
+    """
+    if container.capacity_ml or not container.ingredient_id:
+        return
+    catalogue = db.session.get(Ingredient, container.ingredient_id)
+    if catalogue is not None:
+        container.capacity_ml = catalogue.bottle_ml or 0
+
+
 def loaded_with(dispenser, container):
     """Point a pump at a vessel, or at nothing, and mirror what it holds.
 
@@ -340,22 +367,19 @@ def _stand_on(container, dispenser):
     handing it here, because there it is somebody holding an unknown jug
     against a stocked pump. Doing it in here fired it on every caller, and a
     pump being emptied on purpose took its old ingredient straight back.
-    """
-    # A vessel nobody has measured takes the catalogue bottle's size as it
-    # arrives, exactly as one entered by tapping it onto a pump does. One rule
-    # for how big the thing is, wherever it came from: without it a jar entered
-    # on the glassware page with no size stands on a pump holding nothing
-    # measurable, the fill below puts nothing in it, and the screen reads
-    # "0 of 828 ml, filled just now" over a jug somebody has just filled.
-    #
-    # A starting point rather than an answer, like every other use of these two
-    # -- the jug on the machine may be nothing like the bottle in the
-    # catalogue, and the dispensers page is where that gets corrected.
-    if not container.capacity_ml and container.ingredient_id:
-        catalogue = db.session.get(Ingredient, container.ingredient_id)
-        if catalogue is not None:
-            container.capacity_ml = catalogue.bottle_ml or 0
 
+    **Nothing here lends the vessel a size.** It used to: a vessel with no
+    capacity took the catalogue bottle's, on the argument that one rule for how
+    big a thing is beats two. But a capacity with no fill is not "unmeasured",
+    it is `LEVEL_OUT` -- `level_for` says so -- so one click on the ingredient
+    dropdown gave the pump a 750 ml bottle holding nothing and took it off the
+    menu. On a bar that had never asked for any of this, because somebody had
+    once typed a bottle size on the ingredients page to price a shot.
+
+    A size and a fill are one act or neither, and the act is a dialog somebody
+    accepted. The catalogue is where that dialog gets its defaults; it is not a
+    thing that happens to a vessel behind anybody's back.
+    """
     # Nobody is drinking out of a vessel with a tube in it. On a pump, in a
     # hand, or on the shelf -- never two of those, which is the invariant the
     # one vessel table rests on. Standing a glass on a pump is a perfectly
@@ -459,6 +483,12 @@ def ws_container_scan():
     #: below is created, because afterwards there is no telling them apart.
     known = container is not None
 
+    #: Whether this tap puts liquid in. Decided here, once, because the size
+    #: lent below is only safe when it is -- a capacity with no fill reads as
+    #: empty, so the two have to be the same decision rather than two that
+    #: happen to agree. See `_lend_a_size`.
+    filling = not (body.as_found and known)
+
     # Refused before anything is written rather than after: a vessel entered
     # and then rejected would be a row somebody has to go and find.
     if (dispenser is not None and going_on is None
@@ -475,14 +505,14 @@ def ws_container_scan():
         ingredient = going_on or (db.session.get(Ingredient,
                                                  dispenser.ingredient_id)
                                   if dispenser.ingredient_id else None)
+        # No size and no price here. Both used to be copied off the catalogue
+        # in this constructor, and both are handled below instead -- the size
+        # by `_lend_a_size`, which is the one place that rule now lives, and
+        # the price by the fill, which works it out as a rate times an amount.
+        # A new tag always fills, so it arrives with both.
         container = Glass(
             uid, '',
             ingredient_id=ingredient.id if ingredient else None,
-            # What a full one holds, and what one costs, as the catalogue
-            # records them. A starting point rather than an answer: the vessel
-            # on the machine may be a decanted half of that bottle.
-            capacity_ml=(ingredient.bottle_ml or 0) if ingredient else 0,
-            cost=(ingredient.bottle_cost or 0) if ingredient else 0,
             created_at=now)
         db.session.add(container)
         db.session.flush()
@@ -508,13 +538,19 @@ def ws_container_scan():
             # standing at the pump with the jug in their hand, and an empty
             # answer cannot overwrite a real one.
             holds_now(container, dispenser.ingredient_id)
+        # Now that it knows what it holds, and only if the tap is going to fill
+        # it. A jar entered on the glassware page with no size becomes a
+        # measured bottle here, which is how a bar starts counting without
+        # measuring anything itself.
+        if filling:
+            _lend_a_size(container)
         _stand_on(container, dispenser)
 
     # A vessel the machine has already measured keeps what is in it when the
     # screen says so. `known` rather than the flag alone: a tag seen for the
     # first time has nothing to put back, and honouring `as_found` there would
     # stand a brand-new bottle on a pump reading empty.
-    if not (body.as_found and known):
+    if filling:
         _fill_up(container, dispenser, now)
     # A full bottle is not an empty one, whatever the last sensor sweep said.
     # With the sensors on, the next sweep is ground truth and overwrites this;
@@ -525,9 +561,8 @@ def ws_container_scan():
     # Forcing OK there is the same lie in a smaller place: the jug that came
     # off nearly empty would go back on reading full, and the bar would find
     # out mid-drink.
-    dispenser.level_state = (levels.level_for(container)
-                             if body.as_found and known
-                             else mixer.LEVEL_OK)
+    dispenser.level_state = (mixer.LEVEL_OK if filling
+                             else levels.level_for(container))
     db.session.commit()
 
     _after_stocking()
@@ -562,8 +597,11 @@ def ws_dispenser_load(disp):
     this existed.
 
     Size and fill are the same act saying more, for a bar that wants its levels
-    counted. Neither is required and neither is asked for twice: an ingredient
-    with a catalogue bottle lends its size when nobody gives one.
+    counted. Neither is required, and neither arrives on its own: an ingredient
+    with a catalogue bottle used to lend its size here, which is how a bar that
+    had priced a shot found the pump reading empty after one click. The
+    catalogue is a default for the dialog that asks; it is not something that
+    happens to a bottle nobody described.
 
     A price is not among them. The rate is the catalogue's and nothing else's
     -- see `_what_that_much_costs` -- so loading an unpriced ingredient leaves
@@ -643,11 +681,16 @@ def ws_dispenser_load(disp):
         db.session.flush()
 
     holds_now(standing, body.ingredient_id)
+    # Only what was asked for. The catalogue's bottle size used to fill in here
+    # for a vessel that had none, which made the plainest act on this page --
+    # one click on the dropdown -- hand the pump a sized bottle with nothing in
+    # it, and a sized bottle with nothing in it reads as empty. See `_stand_on`.
+    #
+    # `model_fields_set` rather than a truthiness test, because an explicit 0 is
+    # somebody saying "unmeasured" and has to be told apart from a body that
+    # never mentioned it: the second must leave a measured bottle alone.
     if 'capacity_ml' in body.model_fields_set:
         standing.capacity_ml = max(0, body.capacity_ml or 0)
-    elif not standing.capacity_ml and ingredient is not None:
-        # The catalogue bottle as a starting point, exactly as a scan does it.
-        standing.capacity_ml = ingredient.bottle_ml or 0
 
     _stand_on(standing, dispenser)
     if body.fill:

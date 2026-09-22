@@ -987,7 +987,11 @@ def test_a_shape_used_for_both_counts_its_halves_apart(bar):
 def test_standing_an_unmeasured_vessel_on_a_pump_sizes_it(bar):
     """One rule for how big the thing is, wherever it came from. The tap that
     enters a new vessel takes the catalogue bottle's size; one that was already
-    a glass gets the same, or the fill below puts nothing into it."""
+    a glass gets the same, or the fill below puts nothing into it.
+
+    A tap and not the dropdown, which is the distinction the whole of
+    `_lend_a_size` exists for: somebody is standing at the machine with the
+    bottle in their hand and the fill is part of the same gesture."""
     db.session.add(Glass('04B0', 'the jar', 0, 0))
     db.session.commit()
 
@@ -995,6 +999,23 @@ def test_standing_an_unmeasured_vessel_on_a_pump_sizes_it(bar):
 
     [vessel] = [v for v in vessels(bar) if v['label'] == 'the jar']
     assert (vessel['capacity_ml'], vessel['remaining_ml']) == (750, 750)
+
+
+def test_but_putting_one_back_as_it_was_does_not_measure_it(bar):
+    """The other half of the same rule, and the reason it is one decision.
+
+    *Put back as it was* does not fill, so lending a size here would leave a
+    capacity with nothing in it -- which `level_for` reads as empty, not as
+    unmeasured, and the pump would come off the menu for having been tidied
+    up. A vessel nobody has measured stays unmeasured, and unmeasured pours."""
+    db.session.add(Glass('04B0', 'the jar', 0, 0))
+    db.session.commit()
+
+    scan(bar, '04B0', dispenser_id=1, as_found=True)
+
+    [vessel] = [v for v in vessels(bar) if v['label'] == 'the jar']
+    assert vessel['capacity_ml'] == 0
+    assert pump(1).level_state == levels.LEVEL_OK, "and it still pours"
 
 
 def test_and_prices_it_the_same_way(bar):
