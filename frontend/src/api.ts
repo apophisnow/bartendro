@@ -798,14 +798,27 @@ export async function fetchGlasses(): Promise<Vessel[]> {
   return listVessels("glassware");
 }
 
-export async function createGlass(draft: VesselDraft): Promise<Vessel> {
+/**
+ * Enter one or more vessels. `count` above 1 makes that many of the same.
+ *
+ * A list either way, because one call can enter a case of six -- and a
+ * response shape that changed with the count is a response nothing could be
+ * written against.
+ */
+export async function createVessels(draft: VesselDraft): Promise<Vessel[]> {
   const res = await fetch(`${API_BASE}/ws/vessels`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(draft),
   });
   if (!res.ok) throw new Error(await explain(res, `Could not add it: ${res.status}`));
-  return res.json();
+  return ((await res.json()) as VesselList).vessels;
+}
+
+/** The one vessel a caller that means one gets back. */
+export async function createGlass(draft: VesselDraft): Promise<Vessel> {
+  const [made] = await createVessels(draft);
+  return made;
 }
 
 export async function saveGlass(id: number, draft: VesselDraft): Promise<Vessel> {

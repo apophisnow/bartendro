@@ -57,6 +57,18 @@ def tap(bar, uid, type_id=None):
     return bar.post('/ws/vessels', json=body)
 
 
+def tapped(bar, uid, type_id=None):
+    """The one vessel a tap made.
+
+    The endpoint answers with a list, because one call can enter a case of six
+    bottles -- so a caller that means one says so by unpacking one.
+    """
+    res = tap(bar, uid, type_id)
+    assert res.status_code == 200, res.get_data(as_text=True)
+    [made] = res.get_json()['vessels']
+    return made
+
+
 def scan_service(bar, uid, state):
     return bar.post('/ws/vessels/service',
                     json={'nfc_uid': uid, 'service': state})
@@ -99,7 +111,7 @@ def test_scanning_a_crate_needs_no_typing(bar):
 
 def test_an_odd_glass_can_be_corrected_afterwards(bar):
     rocks = add_type(bar, 'Rocks', 300)
-    gid = tap(bar, '04A224B1', rocks).get_json()['id']
+    gid = tapped(bar, '04A224B1', rocks)['id']
 
     bar.post('/ws/vessels/%d' % gid, json={'capacity_ml': 280})
     assert db.session.get(Vessel, gid).capacity_ml == 280
@@ -130,7 +142,7 @@ def test_an_old_glass_can_be_given_a_shape_without_losing_itself(bar):
     """The reason this is an update and not a fresh row. Glasses entered
     before shapes existed have a history of pours behind them, and
     re-entering one would leave that pointing at a glass nobody has."""
-    gid = tap(bar, '04A224B1').get_json()['id']
+    gid = tapped(bar, '04A224B1')['id']
     rocks = add_type(bar, 'Rocks', 300)
 
     res = bar.post('/ws/vessels/%d' % gid,
@@ -146,7 +158,7 @@ def test_an_old_glass_can_be_given_a_shape_without_losing_itself(bar):
 
 def test_a_shape_can_be_taken_off_a_glass_again(bar):
     rocks = add_type(bar, 'Rocks', 300)
-    gid = tap(bar, '04A224B1', rocks).get_json()['id']
+    gid = tapped(bar, '04A224B1', rocks)['id']
 
     bar.post('/ws/vessels/%d' % gid, json={'type_id': 0})
 
@@ -265,7 +277,7 @@ def _pour_into(gid, *drinks):
 def test_a_glass_in_somebodys_hand_says_what_is_in_it(bar):
     """So a tray of glasses can be told apart by what is in them, which is how
     somebody clearing a table actually recognises one."""
-    gid = tap(bar, '04A224B1').get_json()['id']
+    gid = tapped(bar, '04A224B1')['id']
     _pour_into(gid, (100, 'Old Fashioned'), (200, 'Tequila Sunrise'))
     bar.post('/ws/vessels/claim', json={'nfc_uid': '04A224B1', 'name': 'sam'})
     as_staff(bar)
@@ -278,7 +290,7 @@ def test_a_glass_back_on_the_shelf_says_nothing(bar):
     """Telling a tray apart is the whole use of it, and a glass nobody is
     holding is not on a tray -- it is stock. The caption otherwise outlived
     the drinker by a week."""
-    gid = tap(bar, '04A224B1').get_json()['id']
+    gid = tapped(bar, '04A224B1')['id']
     _pour_into(gid, (200, 'Tequila Sunrise'))
     bar.post('/ws/vessels/claim', json={'nfc_uid': '04A224B1', 'name': 'sam'})
     as_staff(bar)
@@ -289,7 +301,7 @@ def test_a_glass_back_on_the_shelf_says_nothing(bar):
 
 
 def test_a_glass_nothing_was_poured_into_says_nothing(bar):
-    gid = tap(bar, '04A224B1').get_json()['id']
+    gid = tapped(bar, '04A224B1')['id']
     listed = {g['id']: g for g in bar.get('/ws/vessels?scope=glassware').get_json()['vessels']}
 
     assert listed[gid]['last_drink'] == ''
@@ -345,7 +357,7 @@ def test_a_glass_in_a_hand_is_counted_apart_from_the_shelf(bar):
 def test_a_claim_nobody_released_is_not_a_hand(bar):
     """Otherwise the bar goes looking for glasses sitting in front of it."""
     rocks = add_type(bar, 'Rocks', 300)
-    gid = tap(bar, '04A224B1', rocks).get_json()['id']
+    gid = tapped(bar, '04A224B1', rocks)['id']
     bar.post('/ws/vessels/claim', json={'nfc_uid': '04A224B1', 'name': 'Sam'})
 
     as_staff(bar)

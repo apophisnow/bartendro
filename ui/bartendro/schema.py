@@ -978,6 +978,16 @@ class VesselDraft(BaseModel):
     out_ml: float = 0
     #: One of "in", "washing", "gone".
     service: str = "in"
+    #: How many to enter, for a case of the same bottle arriving at once. Only
+    #: on the way in, and only without a tag: a tag names one bottle, so a
+    #: second one carrying it is a contradiction rather than a second bottle.
+    #: The cap is a guard against a typo in a number field, not an opinion
+    #: about how much stock a bar keeps.
+    count: int = Field(default=1, ge=1, le=99)
+    #: Fill each one as it is entered. A bottle somebody is carrying to the
+    #: machine is a full bottle, and the price is stamped on in the same act --
+    #: see `_fill_up`, which is what this runs.
+    fill: bool = False
 
 
 class VesselFill(BaseModel):

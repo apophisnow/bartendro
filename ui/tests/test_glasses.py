@@ -335,7 +335,9 @@ def test_glassware_is_staffs_business_and_not_only_admins(bar):
     made = bar.post('/ws/vessels', json={'nfc_uid': '0b:12:cc:09',
                                          'label': '9', 'capacity_ml': 300})
     assert made.status_code == 200, "enter a new one"
-    new_id = made.get_json()['id']
+    # A list, because one call can enter a case of six. One here.
+    [entered] = made.get_json()['vessels']
+    new_id = entered['id']
 
     assert bar.post('/ws/vessels/%d' % new_id,
                     json={'label': 'tall'}).status_code == 200, "relabel it"
@@ -350,7 +352,8 @@ def test_a_glass_can_be_entered_by_holding_it_against_a_phone(bar):
     res = bar.post('/ws/vessels', json={'nfc_uid': '0b:12:cc:01',
                                         'label': '4', 'capacity_ml': 400})
     assert res.status_code == 200
-    assert res.get_json()['nfc_uid'] == '0B12CC01', "normalised on the way in"
+    [made] = res.get_json()['vessels']
+    assert made['nfc_uid'] == '0B12CC01', "normalised on the way in"
     assert scan(bar, '0B12CC01')[1]['status'] == 'unclaimed'
 
 

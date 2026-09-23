@@ -33,7 +33,7 @@ import {
   dispenserTest,
   pourShot,
 } from "@/api";
-import { BottleWine, ChevronDown, GripVertical, Lightbulb } from "lucide-react";
+import { BottleWine, ChevronDown, GripVertical, Lightbulb, Trash2 } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Button } from "@/components/ui/button";
@@ -49,6 +49,7 @@ import VesselDialog from "@/components/VesselDialog";
 import { reparentOrphans } from "@/lib/ingredientTree";
 import { filledAgo, isDescribed, percentFull, vesselNames } from "@/lib/vessels";
 import { LEVEL_OK, moved, standing } from "@/lib/dispensers";
+import { shelfGroups } from "@/lib/shelf";
 import Waiting from "@/components/Waiting";
 import PageShell from "@/components/PageShell";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
@@ -632,6 +633,46 @@ export default function DispensersPage() {
       load();
     }
   };
+
+  /**
+   * Throw a bottle away, off the shelf.
+   *
+   * The act the rest of this page now depends on. Nothing retires a vessel on
+   * its own any more -- one taken off a pump is set down here holding what it
+   * held -- so without somewhere to throw one away the shelf only ever grows,
+   * and "the machine never destroys your stock" turns into "the machine never
+   * lets you get rid of anything".
+   *
+   * Retired, not deleted, which is what `/retire` has always meant: what it
+   * poured is real and the pour log points at it. What goes is its place on
+   * the shelf and the claim on its tag, so the sticker can go on the next one.
+   *
+   * Off the list first. A bottle somebody has just binned should leave the
+   * screen with the click, and the read-back in `finally` is what puts it back
+   * if the machine disagreed.
+   */
+  // `useCallback` for the same reason `assign` has one: eslint's purity rule
+  // reads a bare arrow called through `onClick={() => void bin(v)}` as render
+  // work, and `Date.now()` in render is exactly what that rule is for.
+  const bin = useCallback(
+    async (vessel: Vessel) => {
+      const were = putDown;
+      setPutDown((prev) => prev.filter((v) => v.id !== vessel.id));
+      setInFlight((n) => n + 1);
+      try {
+        await retireContainer(vessel.id);
+        toast.success(`${vessel.ingredient_name || "That bottle"} is gone`);
+        setSavedAt(Date.now());
+      } catch (err) {
+        setPutDown(were);
+        toast.error((err as Error).message);
+      } finally {
+        setInFlight((n) => n - 1);
+        load();
+      }
+    },
+    [putDown, load]
+  );
 
   const toggle = (id: number) =>
     setOpen((prev) => {
@@ -1390,28 +1431,30 @@ export default function DispensersPage() {
             <DropZone id="shelf" disabled={dragging === null} className="lg:sticky lg:top-4">
               <Card size="sm">
                 <CardHeader className="pb-0">
-                  {/* The one place a bottle comes into existence, and it wants
-                      a tag: what this dialog enters is a bottle somebody can
-                      put down and find again, and finding it again is what a
-                      tag is. The card itself is drawn either way now, because
-                      a bottle dragged off a pump lands here whether or not
-                      anybody can find it by tapping it. */}
+                  {/* The one place a bottle comes into existence, and it is
+                      offered to every bar now. It used to want a tag, on the
+                      rule that the shelf is for a bottle you can find again
+                      by tapping it -- so a bar with no reader had no way to
+                      enter the case it had just bought, only to drag bottles
+                      off pumps it had already stocked. */}
                   <CardTitle className="flex items-center justify-between gap-2 text-base">
                     On the shelf
-                    {tagsOnBottles && (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        title="Enter a bottle that has just arrived"
-                        onClick={() => setEntering(true)}
-                      >
-                        New bottle
-                      </Button>
-                    )}
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      title="Enter a bottle that has just arrived"
+                      onClick={() => setEntering(true)}
+                    >
+                      New bottle
+                    </Button>
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-2 pt-3">
-                  {putDown.map((vessel) => {
+                  {/* Folded, so a case of six is one row and a count rather
+                      than six lines nobody can scan. The rows underneath are
+                      still six -- see `shelfGroups` for why that is the right
+                      way round. */}
+                  {shelfGroups(putDown).map(({ key, vessel, count }) => {
                     const { lead } = vesselNames(vessel);
                     // Built up rather than written inline, because every part
                     // of it is optional and an untagged bottle nobody has
@@ -1440,21 +1483,34 @@ export default function DispensersPage() {
                       .join(" · ");
                     return (
                       <div
-                        key={vessel.id}
+                        key={key}
                         id={`vessel-${vessel.id}`}
                         className={`flex items-center gap-2 rounded-md text-sm ${
                           lit === vessel.id ? "ring-2 ring-primary" : ""
                         }`}
                       >
+                        {/* The group's first bottle, which is the one a drag
+                            moves. Any of them would do -- that they are
+                            interchangeable is the whole reason they are drawn
+                            as one row. */}
                         <DragHandle
                           id={`vessel-${vessel.id}`}
-                          label={`Move ${vessel.ingredient_name || "this bottle"} to a pump`}
+                          label={
+                            count > 1
+                              ? `Move one of the ${count} ${vessel.ingredient_name || "bottles"} to a pump`
+                              : `Move ${vessel.ingredient_name || "this bottle"} to a pump`
+                          }
                         />
                         <BottleWine
                           className="h-4 w-4 shrink-0 text-muted-foreground"
                           aria-hidden
                         />
                         <span className="min-w-0 flex-1 truncate">
+                          {/* In front of the name, where a count is read. The
+                              × is not an x: it is a multiplication sign, and
+                              a screen reader says "two times" rather than
+                              spelling a letter. */}
+                          {count > 1 && <span className="tabular-nums">{count}× </span>}
                           {vessel.ingredient_name || "Something"}
                           {detail && (
                             <span className="block truncate text-xs text-muted-foreground">
@@ -1462,18 +1518,40 @@ export default function DispensersPage() {
                             </span>
                           )}
                         </span>
+                        {/* The bin, which until now did not exist anywhere.
+                            Nothing on the machine destroys a bottle on its own
+                            any more -- taking one off a pump sets it down here
+                            instead of retiring it -- and the whole of that
+                            rule rests on somebody being able to throw one
+                            away on purpose. Without this the shelf fills up
+                            and there is no floor.
+
+                            One bottle, like the grip beside it: everything on
+                            this row is about one of them, and a click that
+                            binned a case of six would be the accident this
+                            arrangement exists to prevent. */}
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-7 w-7 shrink-0 text-muted-foreground hover:text-destructive"
+                          disabled={inFlight > 0}
+                          aria-label={
+                            count > 1
+                              ? `Throw away one of the ${count} ${vessel.ingredient_name || "bottles"}`
+                              : `Throw away this ${vessel.ingredient_name || "bottle"}`
+                          }
+                          title="Throw it away. What it poured is kept; its tag comes free."
+                          onClick={() => void bin(vessel)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
                       </div>
                     );
                   })}
                   {putDown.length === 0 && (
-                    /* Two ways onto the shelf where the bar tags its bottles
-                       and one where it does not, because entering a bottle
-                       asks for a tag -- so the sentence names the button only
-                       when the button is there. */
                     <p className="text-xs text-muted-foreground">
-                      {tagsOnBottles
-                        ? "Nothing here. Enter a new bottle, or drag one off a pump to set it down with what is in it."
-                        : "Nothing here. Drag a bottle off a pump to set it down with what is in it."}
+                      Nothing here. Enter a new bottle, or drag one off a pump to set it down with
+                      what is in it.
                     </p>
                   )}
                   {/* Said once for the card rather than on every row. */}
@@ -1590,6 +1668,7 @@ export default function DispensersPage() {
       {entering && (
         <NewBottleDialog
           ingredients={ingredientList}
+          tagsOn={tagsOnBottles}
           onClose={() => setEntering(false)}
           onSaved={load}
         />

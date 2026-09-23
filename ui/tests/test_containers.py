@@ -479,17 +479,71 @@ def test_a_bottle_can_be_entered_straight_onto_the_shelf(bar):
     entered like anything else in this table -- a tag, a size, and what is in
     it -- and then stands on the shelf until somebody puts it on a pump.
 
-    A tag, because that is what the shelf is for: a bottle you can put down and
-    find again. An untagged one has no way of being found."""
+    A tag if there is one on it, which is what makes it findable by tapping --
+    and no longer what makes it enterable at all."""
     made = bar.post('/ws/vessels', json={'nfc_uid': '04NEW1', 'label': 'gin 2',
                                          'ingredient_id': 3, 'capacity_ml': 700})
 
     assert made.status_code == 200
-    body = made.get_json()
+    [body] = made.get_json()['vessels']
     assert body['ingredient_id'] == 3
     assert body['capacity_ml'] == 700
     assert body['dispenser_id'] == 0, "on no pump"
     assert [v['nfc_uid'] for v in shelf(bar)] == ['04NEW1']
+
+
+def test_a_case_of_them_is_entered_in_one_go(bar):
+    """Six bottles of the same vodka is six rows, not one row with a number.
+
+    A row each because that is what is standing in the cupboard: two of the
+    six can be half empty and one can be on pump 4, and a count cannot say
+    any of that. What a count is for is the *screen*, which folds identical
+    rows back together -- see `shelfGroups`."""
+    made = bar.post('/ws/vessels', json={'ingredient_id': 3,
+                                         'capacity_ml': 750, 'count': 6})
+
+    assert made.status_code == 200
+    assert len(made.get_json()['vessels']) == 6
+    assert len(shelf(bar)) == 6
+    assert {v['capacity_ml'] for v in shelf(bar)} == {750}
+
+
+def test_a_case_can_be_filled_as_it_is_entered(bar):
+    """A bottle somebody is carrying to the machine is a full bottle, and the
+    price is stamped on in the same act. Six separate fills would be six
+    round trips and a half-entered case if one of them failed."""
+    bar.post('/ws/vessels', json={'ingredient_id': 3, 'capacity_ml': 750,
+                                  'count': 3, 'fill': True})
+
+    assert [v['remaining_ml'] for v in shelf(bar)] == [750, 750, 750]
+
+
+def test_and_unfilled_is_still_the_default(bar):
+    """An empty bottle entered on purpose is a real thing -- a jug somebody
+    is about to decant into -- so the fill is asked for rather than assumed."""
+    bar.post('/ws/vessels', json={'ingredient_id': 3, 'capacity_ml': 750,
+                                  'count': 2})
+
+    assert [v['remaining_ml'] for v in shelf(bar)] == [0, 0]
+
+
+def test_a_tag_cannot_be_on_six_bottles(bar):
+    """A tag names one bottle. The unique index would refuse the second write
+    anyway, a few rows in and half done, so it is refused before any of it."""
+    refused = bar.post('/ws/vessels', json={'nfc_uid': '04NEW9',
+                                            'ingredient_id': 3, 'count': 4})
+
+    assert refused.status_code == 400
+    assert shelf(bar) == [], "and none of the four was entered"
+
+
+def test_a_count_nobody_could_have_meant_is_refused(bar):
+    """A guard on the number field, not an opinion about how much stock a bar
+    keeps: 1000 in a box that wanted 10 should not make a thousand rows."""
+    assert bar.post('/ws/vessels', json={'ingredient_id': 3,
+                                         'count': 1000}).status_code == 422
+    assert bar.post('/ws/vessels', json={'ingredient_id': 3,
+                                         'count': 0}).status_code == 422
 
 
 def test_and_is_not_mistaken_for_a_glass(bar):
@@ -501,10 +555,17 @@ def test_and_is_not_mistaken_for_a_glass(bar):
     assert [v['nfc_uid'] for v in glassware] == []
 
 
-def test_a_bottle_of_nothing_is_refused_no_ingredient_but_a_tag_is_required(bar):
-    """The tag, not the ingredient. A vessel with no ingredient is a glass,
-    which is the other thing this endpoint makes."""
-    assert bar.post('/ws/vessels', json={'ingredient_id': 3}).status_code == 400
+def test_a_bottle_needs_no_tag_to_be_entered(bar):
+    """It used to, on the argument that an untagged vessel's identity is the
+    pump it stands on -- true until a bottle taken off a pump started going to
+    the shelf rather than being retired. The shelf holds untagged bottles now,
+    and a bar with no reader has nowhere else to enter a case of vodka."""
+    made = bar.post('/ws/vessels', json={'ingredient_id': 3})
+
+    assert made.status_code == 200
+    [body] = made.get_json()['vessels']
+    assert body['nfc_uid'] == ''
+    assert [v['id'] for v in shelf(bar)] == [body['id']]
 
 
 def test_and_the_same_is_true_when_it_is_tapped_there(bar):
@@ -1569,3 +1630,18 @@ def test_a_partial_fill_is_priced_as_a_part(bar):
 def test_a_partial_fill_cannot_go_past_the_brim(bar):
     jug = a_jug(bar)
     assert fill(bar, jug, volume_ml=3500, top_up=True).status_code == 400
+
+
+def test_correcting_a_vessel_refuses_the_fields_that_enter_one(bar):
+    """`count` and `fill` are create-only and share a draft with the save.
+
+    A field that quietly does nothing on one half of an endpoint pair is how
+    those two came to disagree about `capacity_ml`; this one says so instead.
+    """
+    scan(bar, '04A1', dispenser_id=1)
+    vessel = vessels(bar)[0]['id']
+
+    refused = bar.post('/ws/vessels/%d' % vessel, json={'fill': True})
+
+    assert refused.status_code == 400
+    assert 'refill' in refused.get_data(as_text=True)

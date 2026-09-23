@@ -947,7 +947,7 @@ def ws_vessels_list():
 
 @app.route('/ws/vessels', methods=['POST'])
 @staff_required
-@api.validate(json=VesselDraft, resp=Spec(HTTP_200=VesselOut))
+@api.validate(json=VesselDraft, resp=Spec(HTTP_200=VesselList))
 def ws_vessel_create():
     """Enter a vessel: a glass off a phone, or a bottle onto the shelf.
 
@@ -955,16 +955,36 @@ def ws_vessel_create():
     size; a bottle is entered with what is in it as well, and then stands on
     the shelf until somebody puts it on a pump. Neither is a different act.
 
-    A tag either way. What the shelf is *for* is a bottle you can put down and
-    find again, and an untagged one has no way of being found -- its identity
-    is the pump it stands on, so off a pump it is a row nobody can point at.
+    **A tag is no longer required.** It was, on the argument that an untagged
+    vessel's identity is the pump it stands on -- so off a pump it was a row
+    nobody could point at. That stopped being true when a bottle taken off a
+    pump started going to the shelf instead of being retired: the shelf holds
+    untagged bottles now, and a bar with no reader has nowhere else to enter
+    the case of vodka it just bought.
+
+    `count` is what that case wants. Six identical bottles is six rows, made
+    in one transaction, because six is what is standing in the cupboard and a
+    single row with a number in it is a different model -- one that cannot say
+    that two of the six are half empty and one is on pump 4.
+
+    A tag with a count above one is refused. A tag names *one* bottle; a
+    second bottle carrying it is not a second bottle, and the unique index on
+    a live tag would refuse the write anyway, a few rows in and half done.
     """
+    # Imported here rather than at the top: pump.py imports this module, and
+    # at module level the two would order each other. Same arrangement as the
+    # save and the delete below.
+    from bartendro.view.ws.pump import _fill_up
+
     draft = request.context.json
 
     uid = normalise(draft.nfc_uid)
-    if not uid:
-        raise BadRequest("A vessel needs the tag that is on it")
-    _refuse_a_taken_tag(uid)
+    if uid:
+        if draft.count > 1:
+            raise BadRequest(
+                "A tag is on one bottle. Enter that one on its own, or leave "
+                "the tag off to enter %d." % draft.count)
+        _refuse_a_taken_tag(uid)
 
     if draft.ingredient_id and db.session.get(
             Ingredient, draft.ingredient_id) is None:
@@ -980,21 +1000,43 @@ def ws_vessel_create():
     # did not say; nothing said leaves it unmeasured.
     capacity = draft.capacity_ml or (kind.capacity_ml if kind else None)
 
-    glass = Vessel(uid, draft.label.strip(), capacity, int(time()),
-                   type_id=kind.id if kind else None,
-                   # What is in it, for one entered as a bottle rather than as
-                   # something to drink out of. Null for a tumbler, which is
-                   # every vessel this endpoint used to make.
-                   ingredient_id=draft.ingredient_id or None,
-                   # Stamped on with the capacity, and for the same reason: they
-                   # are facts about the shape, and a vessel keeps its own copy
-                   # so re-measuring a shape later resizes nothing already
-                   # entered. Only ever read once it is standing on a pump.
-                   low_ml=(kind.low_ml if kind else 0),
-                   out_ml=(kind.out_ml if kind else 0))
-    db.session.add(glass)
+    now = int(time())
+    made = []
+    for _ in range(draft.count):
+        glass = Vessel(uid, draft.label.strip(), capacity, now,
+                       type_id=kind.id if kind else None,
+                       # What is in it, for one entered as a bottle rather than
+                       # as something to drink out of. Null for a tumbler,
+                       # which is every vessel this endpoint used to make.
+                       ingredient_id=draft.ingredient_id or None,
+                       # Stamped on with the capacity, and for the same reason:
+                       # they are facts about the shape, and a vessel keeps its
+                       # own copy so re-measuring a shape later resizes nothing
+                       # already entered. Only read once it is on a pump.
+                       low_ml=(kind.low_ml if kind else 0),
+                       out_ml=(kind.out_ml if kind else 0))
+        # `Vessel.__init__` builds a tag unconditionally, and a second one
+        # carrying the empty string collides with the first on
+        # `tag_uid_live_undx`. Dropped rather than never made, for the reason
+        # `_untagged` in pump.py gives at length: the row is unflushed and
+        # reachable only through the relationship, so clearing it leaves
+        # nothing behind, and the alternative is a second constructor that
+        # every column added to a vessel has to be remembered in.
+        if not uid:
+            glass.tag = None
+        db.session.add(glass)
+        made.append(glass)
+
+    # After the rows exist, because a fill writes a Refill pointing at one.
+    # In the same transaction as the rows themselves: half a case entered, at
+    # a price, is worse than none of it.
+    if draft.fill:
+        db.session.flush()
+        for glass in made:
+            _fill_up(glass, None, now)
+
     db.session.commit()
-    return _out(glass)
+    return VesselList(vessels=[_out(row) for row in made])
 
 
 @app.route('/ws/vessels/<int:vessel_id>', methods=['POST'])
@@ -1024,6 +1066,16 @@ def ws_vessel_save(vessel_id):
         raise NotFound("No such vessel: %d" % vessel_id)
 
     draft = request.context.json
+
+    # `count` and `fill` belong to entering a vessel and mean nothing to
+    # correcting one. Refused rather than ignored: this endpoint and the one
+    # above share a draft, and a field that quietly does nothing on one of
+    # them is how the two came to disagree about `capacity_ml` -- see 0009.
+    # Filling a vessel that already exists is `/refill`, which prices it.
+    if 'count' in draft.model_fields_set or 'fill' in draft.model_fields_set:
+        raise BadRequest(
+            "count and fill are for entering a vessel. To fill this one, "
+            "post to /ws/vessels/%d/refill." % vessel_id)
     sent = draft.model_fields_set
 
     if 'nfc_uid' in sent:

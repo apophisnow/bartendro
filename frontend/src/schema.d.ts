@@ -1728,7 +1728,11 @@ export interface paths {
          * Enter a vessel: a glass off a phone, or a bottle onto the shelf.
          * @description One verb, because it is one table. A tumbler is entered with a shape and a size; a bottle is entered with what is in it as well, and then stands on the shelf until somebody puts it on a pump. Neither is a different act.
          *
-         *     A tag either way. What the shelf is *for* is a bottle you can put down and find again, and an untagged one has no way of being found -- its identity is the pump it stands on, so off a pump it is a row nobody can point at.
+         *     **A tag is no longer required.** It was, on the argument that an untagged vessel's identity is the pump it stands on -- so off a pump it was a row nobody could point at. That stopped being true when a bottle taken off a pump started going to the shelf instead of being retired: the shelf holds untagged bottles now, and a bar with no reader has nowhere else to enter the case of vodka it just bought.
+         *
+         *     `count` is what that case wants. Six identical bottles is six rows, made in one transaction, because six is what is standing in the cupboard and a single row with a number in it is a different model -- one that cannot say that two of the six are half empty and one is on pump 4.
+         *
+         *     A tag with a count above one is refused. A tag names *one* bottle; a second bottle carrying it is not a second bottle, and the unique index on a live tag would refuse the write anyway, a few rows in and half done.
          */
         post: operations["post__ws_vessels"];
         delete?: never;
@@ -6045,6 +6049,16 @@ export interface components {
              */
             capacity_ml?: number | null;
             /**
+             * Count
+             * @default 1
+             */
+            count?: number;
+            /**
+             * Fill
+             * @default false
+             */
+            fill?: boolean;
+            /**
              * Ingredient Id
              * @default 0
              */
@@ -9387,7 +9401,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Vessel"];
+                    "application/json": components["schemas"]["VesselList"];
                 };
             };
             /** @description Unprocessable Content */
