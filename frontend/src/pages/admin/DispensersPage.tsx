@@ -393,10 +393,25 @@ function VesselBlock({
             )}
           </span>
         </button>
-        {/* Where it is on the row above, so the eye finds the same answer in
-            the same place whether the card is open or shut -- and by the same
-            rules, which is what sharing `Level` buys: no ∞ on a pump that does
-            not answer, there being no sense in calling it unlimited. */}
+        {/* The figure the bar is drawing, in front of it. The bar is for
+            comparing fifteen pumps down a page at a glance; the number is for
+            the one card somebody has opened, where the question has stopped
+            being "which of these needs a hand" and become "how much is in
+            this". Already rounded and clamped by `percentFull`, so the two
+            cannot disagree about a bottle that is nearly empty.
+
+            Not on the collapsed row, where the badge is squeezed to fit a
+            pump number, a name and a bar into 341px on a phone -- and where
+            the bar is the right instrument anyway.
+
+            Then the bar, where it is on the row above, so the eye finds the
+            same answer in the same place whether the card is open or shut --
+            and by the same rules, which is what sharing `Level` buys: no ∞ on
+            a pump that does not answer, there being no sense in calling it
+            unlimited. */}
+        {full !== null && (
+          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{full}%</span>
+        )}
         <Level d={d} />
       </div>
 
