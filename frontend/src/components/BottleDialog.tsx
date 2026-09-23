@@ -90,7 +90,17 @@ export default function BottleDialog({
     <AlertDialog open onOpenChange={(open) => !open && onClose()}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>New bottle of {ingredient.name}</AlertDialogTitle>
+          {/* Named for the act, and the act is not the same both times. On a
+              bottle nobody has measured this is somebody saying how big the
+              one standing on the pump is -- it does not become a new bottle by
+              being measured, any more than a jug becomes a new jug by being
+              refilled. On a measured one it is the next bottle, at whatever it
+              cost this time. */}
+          <AlertDialogTitle>
+            {container && !container.capacity_ml
+              ? `Configure this bottle of ${ingredient.name}`
+              : `New bottle of ${ingredient.name}`}
+          </AlertDialogTitle>
         </AlertDialogHeader>
         <div className="space-y-4">
           {/* Not "what this bottle holds and what it cost", which is the two

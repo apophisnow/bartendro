@@ -371,9 +371,9 @@ function VesselBlock({
                 ? vessel.capacity_ml
                   ? `${units.volume(vessel.capacity_ml)} ${lead}`
                   : lead
-                : "Not measured"}
+                : "Not configured"}
             </span>
-            {/* Nothing to report about a bottle nobody has measured: "never
+            {/* Nothing to report about a bottle nobody has configured: "never
                 filled" is true of it and is not news, and it reads as a
                 reproach beside a line that is already saying what is missing.
                 The figures arrive with the size that makes them mean
@@ -477,7 +477,7 @@ function VesselBlock({
               }
               onClick={onDescribe}
             >
-              New bottle
+              Configure bottle
             </Button>
           )}
           {/* *New bottle* used to be here, and a bottle does not become a new
