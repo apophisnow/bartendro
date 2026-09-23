@@ -444,10 +444,11 @@ const AUTOMATIC: Record<string, string> = {
   popular: "The most-poured drinks of the last week.",
   unfiled: "Every recipe you have not put in a section.",
   virgin: "Every recipe with no alcohol in it.",
-  // Said precisely, because the near miss is the one people expect: a recipe
-  // whose only extra is a cherry is not in here. The menu already offers that
-  // on its own for every drink that has one.
-  handcrafted: "Every recipe with a step in its method. A garnish alone is not one.",
+  // A garnish alone is not one, and the sentence saying so has gone: it
+  // answered a question nobody had asked yet, and the rule is one line away in
+  // `isHandCrafted`, where the reasoning belongs. A section drawn from this is
+  // the thing that tells somebody what is in it.
+  handcrafted: "Every recipe with a manual step.",
 };
 
 function SectionHeader({
