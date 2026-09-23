@@ -267,6 +267,7 @@ function DragHandle({ id, label }: { id: string; label: string }) {
  */
 function VesselBlock({
   vessel,
+  state,
   ingredients,
   onOpen,
   onSetIngredient,
@@ -274,6 +275,8 @@ function VesselBlock({
   onPartial,
 }: {
   vessel: Vessel;
+  /** The pump's reading, for the bar in the header. */
+  state: number;
   ingredients: Ingredient[];
   onOpen: () => void;
   onSetIngredient: (id: number) => void;
@@ -300,12 +303,17 @@ function VesselBlock({
     // `overflow-hidden` so the header's rule stops at the rounded corner
     // rather than running out past it.
     <div className="overflow-hidden rounded-md border bg-muted/40">
-      {/* The grip was here and is on the card's own row now, where it can be
-          reached without opening the card first. One bottle, one handle:
-          dnd-kit keys a draggable by its id, so two of them claiming
-          `vessel-7` is not two ways to pick the same bottle up, it is a
-          collision. */}
+      {/* The grip and the level bar, which belong to whichever drawing of this
+          bottle is on screen. Open, that is this panel; shut, it is the badge
+          on the row above, and the badge is not drawn while this is -- see
+          `badgeShown`. One bottle, one handle: dnd-kit keys a draggable by its
+          id, so two of them claiming `vessel-7` is not two ways to pick the
+          same bottle up, it is a collision. */}
       <div className="flex items-center gap-2 border-b bg-background/30 px-3 py-1.5">
+        <DragHandle
+          id={`vessel-${vessel.id}`}
+          label={`Move ${vessel.ingredient_name || "this bottle"} off dispenser ${vessel.dispenser_id}`}
+        />
         <button
           type="button"
           onClick={onOpen}
@@ -343,6 +351,9 @@ function VesselBlock({
             </span>
           </span>
         </button>
+        {/* Where it is on the row above, so the eye finds the same answer in
+            the same place whether the card is open or shut. */}
+        {vessel.capacity_ml ? <LevelBar vessel={vessel} state={state} /> : <Unlimited />}
       </div>
 
       {/* One line: what is in it, and the three ways of saying it has been
@@ -1034,18 +1045,27 @@ export default function DispensersPage() {
           }`}
         >
           <div className="min-w-0 space-y-2">
-            {dispensers.map((d) => (
-              <DropZone key={d.id} id={`pump-${d.id}`} disabled={dragging === null}>
-                <Card
-                  size="sm"
-                  className={`${d.connected === false ? "border-destructive/50" : ""} ${
-                    d.vessel && lit === d.vessel.id ? "ring-2 ring-primary" : ""
-                  }`}
-                  id={d.vessel ? `vessel-${d.vessel.id}` : undefined}
-                >
-                  <Collapsible open={open.has(d.id)} onOpenChange={() => toggle(d.id)}>
-                    <CardHeader className="pb-0">
-                      {/* Everything the scan down the page asks, in two groups
+            {dispensers.map((d) => {
+              // Which drawing of this bottle is on screen. The panel is the
+              // fuller one and wins whenever it is there: it has the figures,
+              // the controls and the room for them. The badge is what the card
+              // says about the bottle while it is shut -- and on a pump nobody
+              // has described there is no panel to hand over to, so the badge
+              // stays, open or shut. See `isDescribed`.
+              const blockShown = Boolean(d.vessel && isDescribed(d.vessel));
+              const badgeShown = Boolean(d.vessel) && !(open.has(d.id) && blockShown);
+              return (
+                <DropZone key={d.id} id={`pump-${d.id}`} disabled={dragging === null}>
+                  <Card
+                    size="sm"
+                    className={`${d.connected === false ? "border-destructive/50" : ""} ${
+                      d.vessel && lit === d.vessel.id ? "ring-2 ring-primary" : ""
+                    }`}
+                    id={d.vessel ? `vessel-${d.vessel.id}` : undefined}
+                  >
+                    <Collapsible open={open.has(d.id)} onOpenChange={() => toggle(d.id)}>
+                      <CardHeader className="pb-0">
+                        {/* Everything the scan down the page asks, in two groups
                     rather than four columns: the pump and whether it is all
                     right, then the bottle and how much is left in it.
 
@@ -1058,39 +1078,39 @@ export default function DispensersPage() {
                     `render`/`nativeButton` because a button may not contain
                     the chevron's own semantics -- see DrinkCard, same
                     reasoning. */}
-                      {/* `min-w-0` because `CardHeader` is a grid, and a grid
+                        {/* `min-w-0` because `CardHeader` is a grid, and a grid
                           item's automatic minimum size is its min-content --
                           so a row that will not shrink does not overflow the
                           card, it *widens* it. One long ingredient name pushed
                           its own card 15px past every other card on the page
                           and its chevron off the right edge. */}
-                      <div className="flex w-full min-w-0 items-center gap-2">
-                        <CollapsibleTrigger
-                          render={<div />}
-                          nativeButton={false}
-                          className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left"
-                          aria-label={`Dispenser ${d.id}, ${d.ingredient_name || "nothing loaded"}`}
-                        >
-                          <CardTitle className="shrink-0 text-base">Dispenser {d.id}</CardTitle>
-                          {/* The whole of what the dashed paragraph under here used to
+                        <div className="flex w-full min-w-0 items-center gap-2">
+                          <CollapsibleTrigger
+                            render={<div />}
+                            nativeButton={false}
+                            className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left"
+                            aria-label={`Dispenser ${d.id}, ${d.ingredient_name || "nothing loaded"}`}
+                          >
+                            <CardTitle className="shrink-0 text-base">Dispenser {d.id}</CardTitle>
+                            {/* The whole of what the dashed paragraph under here used to
                               say. It was three lines of red-bordered prose on a
                               card that is otherwise one line, repeated for every
                               unplugged position -- and it is advice for the one
                               moment somebody is looking into it, not a standing
                               fact about the bar. */}
-                          <span
-                            className="shrink-0 text-sm text-muted-foreground"
-                            title={
-                              d.connected === false
-                                ? "Nothing answers here, so nothing loaded on it can pour. Check the cable, then restart from Settings."
-                                : undefined
-                            }
-                          >
-                            {d.connected === false
-                              ? "No pump"
-                              : (STATUS_LABELS[d.level_state] ?? "Unknown")}
-                          </span>
-                          {/* The slack, taken before the bottle rather than
+                            <span
+                              className="shrink-0 text-sm text-muted-foreground"
+                              title={
+                                d.connected === false
+                                  ? "Nothing answers here, so nothing loaded on it can pour. Check the cable, then restart from Settings."
+                                  : undefined
+                              }
+                            >
+                              {d.connected === false
+                                ? "No pump"
+                                : (STATUS_LABELS[d.level_state] ?? "Unknown")}
+                            </span>
+                            {/* The slack, taken before the bottle rather than
                               after it, which is the whole of what right-
                               justifies the badge.
 
@@ -1100,8 +1120,8 @@ export default function DispensersPage() {
                               none of them lined up with the next. Against the
                               chevron they share an edge, and the eye has one
                               column to run down rather than a ragged one. */}
-                          <span className="min-w-0 flex-1" aria-hidden />
-                          {/* The bottle, drawn as one thing.
+                            <span className="min-w-0 flex-1" aria-hidden />
+                            {/* The bottle, drawn as one thing.
 
                               The glyph and the grip used to sit in a gutter to
                               the left of "Dispenser 1", which put them nearer
@@ -1127,10 +1147,19 @@ export default function DispensersPage() {
                               a bottle is there, and everything that would need
                               somebody to have measured it still waits to be
                               told. See `isDescribed`, which still guards all
-                              of that. */}
-                          {d.vessel ? (
-                            <span className="flex min-w-0 items-center gap-1.5 rounded-md border bg-muted/40 py-0.5 pl-1 pr-2">
-                              {/* On every bottle, tagged or not. The grip was
+                              of that.
+
+                              And only while the panel below is not drawn. The
+                              two were the same bottle twice -- a glyph and a
+                              name up here, a glyph and a different name down
+                              there, one object rendered as two things sitting
+                              one above the other. Open, the panel is where the
+                              bottle lives, and it takes the grip and the bar
+                              with it; shut, this is. One bottle, one place,
+                              always. */}
+                            {badgeShown ? (
+                              <span className="flex min-w-0 items-center gap-1.5 rounded-md border bg-muted/40 py-0.5 pl-1 pr-2">
+                                {/* On every bottle, tagged or not. The grip was
                                   the tagged ones' alone because dragging an
                                   untagged one off a pump destroyed it, and a
                                   drag is far too easy to do by accident to
@@ -1138,43 +1167,45 @@ export default function DispensersPage() {
                                   shelf like anything else -- see
                                   `ws_dispenser_unload` -- so there is nothing
                                   left for the rule to protect. */}
-                              <DragHandle
-                                id={`vessel-${d.vessel.id}`}
-                                label={`Move ${d.ingredient_name || "this bottle"} off dispenser ${d.id}`}
-                              />
-                              <BottleWine
-                                className="h-3.5 w-3.5 shrink-0 text-foreground/70"
-                                aria-hidden
-                              />
-                              <span className="truncate text-sm">
-                                {d.ingredient_name || "nothing loaded"}
-                              </span>
-                              {/* Inside the badge, because how full it is is
+                                <DragHandle
+                                  id={`vessel-${d.vessel!.id}`}
+                                  label={`Move ${d.ingredient_name || "this bottle"} off dispenser ${d.id}`}
+                                />
+                                <BottleWine
+                                  className="h-3.5 w-3.5 shrink-0 text-foreground/70"
+                                  aria-hidden
+                                />
+                                <span className="truncate text-sm">
+                                  {d.ingredient_name || "nothing loaded"}
+                                </span>
+                                {/* Inside the badge, because how full it is is
                                     a fact about this bottle and not about the
                                     pump it happens to be standing on. */}
-                              <Level d={d} />
-                            </span>
-                          ) : (
-                            /* A pump with nothing on it, which is the only row
-                               left with no badge -- and the right-hand column
-                               is where what is in a pump is read, so it says so
-                               there rather than in a gap. */
-                            <span className="truncate text-sm text-muted-foreground">
-                              nothing loaded
-                            </span>
-                          )}
-                          <ChevronDown
-                            className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${
-                              open.has(d.id) ? "rotate-180" : ""
-                            }`}
-                            aria-hidden
-                          />
-                        </CollapsibleTrigger>
-                      </div>
-                    </CardHeader>
-                    <CollapsibleContent>
-                      <CardContent className="space-y-3 pt-3">
-                        {/* What is loaded, which is the whole question this page answers
+                                <Level d={d} />
+                              </span>
+                            ) : d.vessel ? null : (
+                              /* A pump with nothing on it. Not the same as a
+                                 badge that has handed over to the panel below,
+                                 which is the other way this slot can be empty
+                                 -- and saying "nothing loaded" over an open
+                                 card describing a mason jar of water was one
+                                 row of the card contradicting the next. */
+                              <span className="truncate text-sm text-muted-foreground">
+                                nothing loaded
+                              </span>
+                            )}
+                            <ChevronDown
+                              className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${
+                                open.has(d.id) ? "rotate-180" : ""
+                              }`}
+                              aria-hidden
+                            />
+                          </CollapsibleTrigger>
+                        </div>
+                      </CardHeader>
+                      <CollapsibleContent>
+                        <CardContent className="space-y-3 pt-3">
+                          {/* What is loaded, which is the whole question this page answers
                   when you are stocking the machine -- asked in one of two
                   places, and never in both.
 
@@ -1189,34 +1220,34 @@ export default function DispensersPage() {
                   all the same -- see `loadDispenser` -- but nothing on this
                   card mentions it, because nobody has said anything about it
                   yet. See `isDescribed`. */}
-                        <div className="space-y-2">
-                          {!(d.vessel && isDescribed(d.vessel)) && (
-                            <div className="flex flex-wrap items-center gap-2">
-                              <Thumb
-                                item={
-                                  ingredientList.find((b) => b.id === d.ingredient_id) ?? {
-                                    name: d.ingredient_name || "?",
-                                    image_light: "",
-                                    image_dark: "",
+                          <div className="space-y-2">
+                            {!(d.vessel && isDescribed(d.vessel)) && (
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Thumb
+                                  item={
+                                    ingredientList.find((b) => b.id === d.ingredient_id) ?? {
+                                      name: d.ingredient_name || "?",
+                                      image_light: "",
+                                      image_dark: "",
+                                    }
                                   }
-                                }
-                                size={36}
-                              />
-                              {/* Wrapped rather than given the flex classes itself: a
+                                  size={36}
+                                />
+                                {/* Wrapped rather than given the flex classes itself: a
                         className on it replaces the field styling instead of
                         adding to it. Sized to what an ingredient name needs
                         rather than to the card, for the reason the vessel
                         block's row gives: the rest of the line is then usable
                         instead of being a band of nothing. */}
-                              <div className="w-40 shrink-0 sm:w-48">
-                                <IngredientSelect
-                                  list={ingredientList}
-                                  value={d.ingredient_id}
-                                  onChange={(id) => assign(d.id, id)}
-                                  aria-label={`Ingredient in dispenser ${d.id}`}
-                                />
-                              </div>
-                              {/* Pricing a bottle where there is no vessel to fill.
+                                <div className="w-40 shrink-0 sm:w-48">
+                                  <IngredientSelect
+                                    list={ingredientList}
+                                    value={d.ingredient_id}
+                                    onChange={(id) => assign(d.id, id)}
+                                    aria-label={`Ingredient in dispenser ${d.id}`}
+                                  />
+                                </div>
+                                {/* Pricing a bottle where there is no vessel to fill.
                             With one on the pump this sits in the block
                             instead, beside the other two ways a bottle gets
                             restocked; without one there is no level to count
@@ -1243,124 +1274,125 @@ export default function DispensersPage() {
                             disabled control beside its own remedy reads as an
                             instruction. "No pump" is fixed by going and
                             looking at a cable, and the row above says so. */}
-                              {d.connected !== false && (
-                                <Button
-                                  size="sm"
-                                  variant="secondary"
-                                  className="ml-auto"
-                                  disabled={!d.ingredient_id}
-                                  title={
-                                    !d.ingredient_id
-                                      ? "Nothing loaded in this dispenser"
-                                      : // On a pump nobody has described this is the whole
-                                        // upgrade path, so it says what it starts rather
-                                        // than only what it records.
-                                        "Say how big this bottle is and what it cost, and the machine starts counting what is left"
-                                  }
-                                  onClick={() => setPricing(d.id)}
-                                >
-                                  New bottle
-                                </Button>
-                              )}
-                            </div>
-                          )}
-                          {d.vessel && isDescribed(d.vessel) && (
-                            <VesselBlock
-                              vessel={d.vessel}
-                              ingredients={ingredientList}
-                              onOpen={() => setDetails(d.id)}
-                              // Said of the vessel, and the pump follows. Through the
-                              // container rather than the pump because the pump will
-                              // refuse to be told anything about a tagged jug -- which
-                              // is the rule this whole arrangement rests on.
-                              onSetIngredient={(id) =>
-                                handleAction("What it holds", () =>
-                                  saveContainer(d.vessel!.id, { ingredient_id: id })
-                                )
-                              }
-                              onFill={() =>
-                                handleAction(
-                                  `${d.ingredient_name || "That bottle"} is full`,
-                                  async () => {
-                                    // No body: an empty fill means to the top, which is
-                                    // the only thing this button has ever meant.
-                                    const filled = await refillContainer(d.vessel!.id);
-                                    // Out of the answer rather than out of a second
-                                    // request. The row that comes back *is* the new one,
-                                    // so the card is right before any refetch lands and
-                                    // right even if one never does.
-                                    setDispensers((prev) => standing(prev, d.id, filled));
-                                    load();
-                                  }
-                                )
-                              }
-                              onPartial={() => setPartial(d.id)}
-                            />
-                          )}
-                          {/* Not a fault, but worth saying: a drink pours the amount it
+                                {d.connected !== false && (
+                                  <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    className="ml-auto"
+                                    disabled={!d.ingredient_id}
+                                    title={
+                                      !d.ingredient_id
+                                        ? "Nothing loaded in this dispenser"
+                                        : // On a pump nobody has described this is the whole
+                                          // upgrade path, so it says what it starts rather
+                                          // than only what it records.
+                                          "Say how big this bottle is and what it cost, and the machine starts counting what is left"
+                                    }
+                                    onClick={() => setPricing(d.id)}
+                                  >
+                                    New bottle
+                                  </Button>
+                                )}
+                              </div>
+                            )}
+                            {d.vessel && isDescribed(d.vessel) && (
+                              <VesselBlock
+                                vessel={d.vessel}
+                                state={d.level_state}
+                                ingredients={ingredientList}
+                                onOpen={() => setDetails(d.id)}
+                                // Said of the vessel, and the pump follows. Through the
+                                // container rather than the pump because the pump will
+                                // refuse to be told anything about a tagged jug -- which
+                                // is the rule this whole arrangement rests on.
+                                onSetIngredient={(id) =>
+                                  handleAction("What it holds", () =>
+                                    saveContainer(d.vessel!.id, { ingredient_id: id })
+                                  )
+                                }
+                                onFill={() =>
+                                  handleAction(
+                                    `${d.ingredient_name || "That bottle"} is full`,
+                                    async () => {
+                                      // No body: an empty fill means to the top, which is
+                                      // the only thing this button has ever meant.
+                                      const filled = await refillContainer(d.vessel!.id);
+                                      // Out of the answer rather than out of a second
+                                      // request. The row that comes back *is* the new one,
+                                      // so the card is right before any refetch lands and
+                                      // right even if one never does.
+                                      setDispensers((prev) => standing(prev, d.id, filled));
+                                      load();
+                                    }
+                                  )
+                                }
+                                onPartial={() => setPartial(d.id)}
+                              />
+                            )}
+                            {/* Not a fault, but worth saying: a drink pours the amount it
                     asked for from one of them, not that amount from each.
                     Indented to the text column above rather than the card, so
                     it reads as another line about this pump. */}
-                          {duplicates.has(d.id) && (
-                            <p className="text-xs text-muted-foreground">
-                              Also in dispenser {duplicates.get(d.id)!.join(" and ")}. Drinks pour
-                              from whichever is emptier, so one runs dry and can be swapped while
-                              the other keeps going.
-                            </p>
-                          )}
-                        </div>
-                        <div className="flex gap-2 flex-wrap">
-                          {/* Which of fifteen identical pumps is this one. Asked and
+                            {duplicates.has(d.id) && (
+                              <p className="text-xs text-muted-foreground">
+                                Also in dispenser {duplicates.get(d.id)!.join(" and ")}. Drinks pour
+                                from whichever is emptier, so one runs dry and can be swapped while
+                                the other keeps going.
+                              </p>
+                            )}
+                          </div>
+                          <div className="flex gap-2 flex-wrap">
+                            {/* Which of fifteen identical pumps is this one. Asked and
                     answered in the same moment, which is why it replaced the
                     colours: nothing to remember, and nothing to go stale when
                     a bottle moves to another pump. */}
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            onClick={async () => {
-                              // Not handleAction: the answer carries how long the rest
-                              // stay dark, and a screen that does not say so leaves
-                              // somebody wondering whether they have broken the bar.
-                              try {
-                                const { seconds } = await pointAtDispenser(d.id);
-                                toast.success(
-                                  `Dispenser ${d.id} is lit — the rest go dark for ${seconds} seconds`
-                                );
-                              } catch (err) {
-                                toast.error((err as Error).message);
-                              }
-                            }}
-                          >
-                            <Lightbulb className="mr-1.5 h-3.5 w-3.5" />
-                            Show me this one
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            onClick={() => handleAction("Test done", () => dispenserTest(d.id))}
-                          >
-                            Test
-                          </Button>
-                          {/* Pours one standard measure of whatever is loaded here. The
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={async () => {
+                                // Not handleAction: the answer carries how long the rest
+                                // stay dark, and a screen that does not say so leaves
+                                // somebody wondering whether they have broken the bar.
+                                try {
+                                  const { seconds } = await pointAtDispenser(d.id);
+                                  toast.success(
+                                    `Dispenser ${d.id} is lit — the rest go dark for ${seconds} seconds`
+                                  );
+                                } catch (err) {
+                                  toast.error((err as Error).message);
+                                }
+                              }}
+                            >
+                              <Lightbulb className="mr-1.5 h-3.5 w-3.5" />
+                              Show me this one
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => handleAction("Test done", () => dispenserTest(d.id))}
+                            >
+                              Test
+                            </Button>
+                            {/* Pours one standard measure of whatever is loaded here. The
                     amount is the Standard pour setting on the Menu page. */}
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            disabled={!d.ingredient_id}
-                            title={
-                              d.ingredient_id
-                                ? `Pour ${units.volume(display.shot_size)} of ${d.ingredient_name}`
-                                : "Nothing loaded in this dispenser"
-                            }
-                            onClick={() =>
-                              handleAction(`Poured ${units.volume(display.shot_size)}`, () =>
-                                pourShot(d.ingredient_id)
-                              )
-                            }
-                          >
-                            Shot
-                          </Button>
-                          {/* Behind a switch, off by default. These run a pump for as
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={!d.ingredient_id}
+                              title={
+                                d.ingredient_id
+                                  ? `Pour ${units.volume(display.shot_size)} of ${d.ingredient_name}`
+                                  : "Nothing loaded in this dispenser"
+                              }
+                              onClick={() =>
+                                handleAction(`Poured ${units.volume(display.shot_size)}`, () =>
+                                  pourShot(d.ingredient_id)
+                                )
+                              }
+                            >
+                              Shot
+                            </Button>
+                            {/* Behind a switch, off by default. These run a pump for as
                     long as somebody holds the button, which is the one pour on
                     this page that nobody counts -- the machine cannot know how
                     long it was held, so a bottle emptied this way leaves a
@@ -1371,42 +1403,43 @@ export default function DispensersPage() {
                     about the person, which is why it is a setting and not a
                     role. The server refuses them with the switch off too; a
                     button nobody can see is not a permission. */}
-                          {handRun && (
-                            <>
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={() =>
-                                  handleAction("Running forward", () => dispenserOn(d.id))
-                                }
-                              >
-                                Forward
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={() =>
-                                  handleAction("Running reverse", () => dispenserReverse(d.id))
-                                }
-                              >
-                                Reverse
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={() => handleAction("Stopped", () => dispenserOff(d.id))}
-                              >
-                                Stop
-                              </Button>
-                            </>
-                          )}
-                        </div>
-                      </CardContent>
-                    </CollapsibleContent>
-                  </Collapsible>
-                </Card>
-              </DropZone>
-            ))}
+                            {handRun && (
+                              <>
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  onClick={() =>
+                                    handleAction("Running forward", () => dispenserOn(d.id))
+                                  }
+                                >
+                                  Forward
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  onClick={() =>
+                                    handleAction("Running reverse", () => dispenserReverse(d.id))
+                                  }
+                                >
+                                  Reverse
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  onClick={() => handleAction("Stopped", () => dispenserOff(d.id))}
+                                >
+                                  Stop
+                                </Button>
+                              </>
+                            )}
+                          </div>
+                        </CardContent>
+                      </CollapsibleContent>
+                    </Collapsible>
+                  </Card>
+                </DropZone>
+              );
+            })}
           </div>
 
           {/* What is off the pumps and still holding something.
