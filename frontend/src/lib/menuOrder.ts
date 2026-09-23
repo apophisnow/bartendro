@@ -51,6 +51,7 @@ export interface MenuStyle {
   id: number;
   name: string;
   sort_order: number;
+  shown: boolean;
 }
 
 export interface MenuDrink {
@@ -68,20 +69,36 @@ export interface MenuSection {
   dynamic: DynamicKind;
   /** Whether a drink dropped here lands somewhere that can be stored. */
   accepts: boolean;
+  /**
+   * Whether the menu draws it.
+   *
+   * One field for both kinds, though they are stored a layer apart -- a
+   * column for a section somebody made, a setting for one the machine works
+   * out. The arranger used to ask that question two ways and could only
+   * answer it for the second, which is why a section somebody made could not
+   * be hidden at all.
+   */
+  shown: boolean;
 }
 
 /**
- * The two headings the machine works out, as the display options hold them.
+ * The headings the machine works out, as the display options hold them.
  *
- * A name and a place, which is everything a heading has that is not its
- * drinks. Whether to draw them on the customer menu is a separate setting the
- * arranger writes on its own; it has no bearing on the order.
+ * A name, a place and whether the menu draws it -- three settings each, where
+ * a section somebody made has three columns. That symmetry is what lets one
+ * list carry both kinds and one control answer for either.
  */
+interface DynamicSection {
+  name: string;
+  sort_order: number;
+  shown: boolean;
+}
+
 export interface DynamicSections {
-  popular: { name: string; sort_order: number };
-  unfiled: { name: string; sort_order: number };
-  virgin: { name: string; sort_order: number };
-  handcrafted: { name: string; sort_order: number };
+  popular: DynamicSection;
+  unfiled: DynamicSection;
+  virgin: DynamicSection;
+  handcrafted: DynamicSection;
 }
 
 /** A section as `POST /ws/styles/save` takes it. `id: 0` with no kind creates. */
@@ -90,6 +107,7 @@ export interface SectionDraft {
   name: string;
   sort_order: number;
   dynamic: DynamicKind;
+  shown: boolean;
 }
 
 export type MenuRow =
@@ -132,6 +150,7 @@ export function menuSections(styles: MenuStyle[], dynamic: DynamicSections): Men
     sort_order: style.sort_order ?? 0,
     dynamic: "",
     accepts: true,
+    shown: style.shown,
   }));
 
   const all: MenuSection[] = [
@@ -140,6 +159,7 @@ export function menuSections(styles: MenuStyle[], dynamic: DynamicSections): Men
       id: POPULAR_ID,
       name: dynamic.popular.name,
       sort_order: dynamic.popular.sort_order ?? 0,
+      shown: dynamic.popular.shown,
       dynamic: "popular",
       // Nothing can be dropped here: its members are whatever has been poured,
       // and there is no way to write "put this one in" down.
@@ -149,6 +169,7 @@ export function menuSections(styles: MenuStyle[], dynamic: DynamicSections): Men
       id: VIRGIN_ID,
       name: dynamic.virgin.name,
       sort_order: dynamic.virgin.sort_order ?? 0,
+      shown: dynamic.virgin.shown,
       dynamic: "virgin",
       // Worked out from the recipe, so there is nothing to drop in: a drink
       // is here because of what is in it.
@@ -158,6 +179,7 @@ export function menuSections(styles: MenuStyle[], dynamic: DynamicSections): Men
       id: HANDCRAFTED_ID,
       name: dynamic.handcrafted.name,
       sort_order: dynamic.handcrafted.sort_order ?? 0,
+      shown: dynamic.handcrafted.shown,
       dynamic: "handcrafted",
       accepts: false,
     },
@@ -165,6 +187,7 @@ export function menuSections(styles: MenuStyle[], dynamic: DynamicSections): Men
       id: UNFILED_ID,
       name: dynamic.unfiled.name,
       sort_order: dynamic.unfiled.sort_order ?? 0,
+      shown: dynamic.unfiled.shown,
       dynamic: "unfiled",
       // This one does accept a drop, because dropping here takes a drink out
       // of its section rather than putting it in one -- and "in no section" is
@@ -372,5 +395,6 @@ export function sectionDrafts(sections: MenuSection[]): SectionDraft[] {
     name: s.name,
     sort_order: s.sort_order,
     dynamic: s.dynamic,
+    shown: s.shown,
   }));
 }

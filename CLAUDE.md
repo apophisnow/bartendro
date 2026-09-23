@@ -145,7 +145,7 @@ models with `create_all` and never run one. A green suite says nothing about
 whether a migration works, so check it the same way: against a copy of a real
 database, comparing before with after.
 
-The chain is `0001` → `0008` and ordinary alembic from `0002` on.
+The chain is `0001` → `0010` and ordinary alembic from `0002` on.
 
 `0008` is the one to copy for a rename. It builds each referencing table
 by hand and swaps it in, because batch mode reflects what it can see and

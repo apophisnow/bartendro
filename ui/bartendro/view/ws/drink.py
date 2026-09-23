@@ -380,6 +380,10 @@ def _drink_json(drink, dispensers, pour_counts):
         'style': drink.style.name if drink.style else '',
         'style_id': drink.style_id or 0,
         'style_rank': (drink.style.sort_order or 0) if drink.style else 0,
+        # True for an unfiled drink, whose heading is the Other one and whose
+        # switch is a setting. A drink cannot be in a section that is not
+        # there, so the only False here is a section somebody hid.
+        'style_shown': bool(drink.style.shown) if drink.style else True,
         'sort_order': drink.sort_order or 0,
         # Can it be poured right now, given what is loaded.
         'available': not blockers,
@@ -1112,15 +1116,15 @@ def ws_drink_image_delete(drink_id):
 
 # --- menu sections ---------------------------------------------------------
 
-#: The headings the menu works out for itself, and the settings that stand
-#: in for the row they do not have: what each is called, and where it sits
-#: among the sections. Whether to draw them is a third setting each, written
-#: from the switch on the heading rather than by arranging anything.
+#: The headings the menu works out for itself, and the settings that stand in
+#: for the row they do not have: what each is called, where it sits among the
+#: sections, and whether the menu draws it. Three settings where an ordinary
+#: section has three columns, which is what lets one list carry both kinds.
 DYNAMIC_SECTIONS = {
-    'popular': ('popular_label', 'popular_rank'),
-    'unfiled': ('unfiled_label', 'unfiled_rank'),
-    'virgin': ('virgin_label', 'virgin_rank'),
-    'handcrafted': ('handcrafted_label', 'handcrafted_rank'),
+    'popular': ('popular_label', 'popular_rank', 'show_popular'),
+    'unfiled': ('unfiled_label', 'unfiled_rank', 'show_unfiled'),
+    'virgin': ('virgin_label', 'virgin_rank', 'show_virgin'),
+    'handcrafted': ('handcrafted_label', 'handcrafted_rank', 'show_handcrafted'),
 }
 
 
@@ -1191,9 +1195,15 @@ def ws_styles_save():
                     else index)
 
         if row.dynamic:
-            label, rank = DYNAMIC_SECTIONS[row.dynamic]
+            label, rank, shown = DYNAMIC_SECTIONS[row.dynamic]
             settings[label] = row.name.strip()
             settings[rank] = position
+            # The same field an ordinary section writes to a column. Left out
+            # of the body it defaults to True, which is what every caller that
+            # predates the eye sends -- and those callers are arranging, not
+            # hiding, so they would have been turning Popular back on.
+            if 'shown' in row.model_fields_set:
+                settings[shown] = row.shown
             continue
 
         if row.id:
@@ -1205,6 +1215,12 @@ def ws_styles_save():
             db.session.add(style)
         style.name = row.name.strip()
         style.sort_order = position
+        # Only when it was said, for the reason the dynamic branch gives: a
+        # body that never mentions it is arranging, and arranging must not
+        # quietly put a hidden section back on the menu. A new section with no
+        # opinion is shown, which is the column's own default.
+        if 'shown' in row.model_fields_set:
+            style.shown = row.shown
         out.append(style)
 
     # Both halves of one arrangement, so a failure cannot leave the rows

@@ -1195,6 +1195,11 @@
             "title": "Style Rank",
             "type": "integer"
           },
+          "style_shown": {
+            "default": true,
+            "title": "Style Shown",
+            "type": "boolean"
+          },
           "sugg_size": {
             "default": 0,
             "title": "Sugg Size",
@@ -1224,6 +1229,7 @@
           "style",
           "style_id",
           "style_rank",
+          "style_shown",
           "sugg_size",
           "unavailable_because"
         ],
@@ -1452,6 +1458,11 @@
             "title": "Name",
             "type": "string"
           },
+          "shown": {
+            "default": true,
+            "title": "Shown",
+            "type": "boolean"
+          },
           "sort_order": {
             "default": 0,
             "title": "Sort Order",
@@ -1462,6 +1473,7 @@
           "drinks",
           "id",
           "name",
+          "shown",
           "sort_order"
         ],
         "title": "DrinkStyle",
@@ -4089,6 +4101,11 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "shown": {
+            "default": true,
+            "title": "Shown",
+            "type": "boolean"
           },
           "sort_order": {
             "default": 0,

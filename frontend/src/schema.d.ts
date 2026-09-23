@@ -2838,6 +2838,11 @@ export interface components {
              */
             style_rank: number;
             /**
+             * Style Shown
+             * @default true
+             */
+            style_shown: boolean;
+            /**
              * Sugg Size
              * @default 0
              */
@@ -2976,6 +2981,11 @@ export interface components {
              * @default
              */
             name: string;
+            /**
+             * Shown
+             * @default true
+             */
+            shown: boolean;
             /**
              * Sort Order
              * @default 0
@@ -4968,6 +4978,11 @@ export interface components {
             id?: number;
             /** Name */
             name: string;
+            /**
+             * Shown
+             * @default true
+             */
+            shown?: boolean;
             /**
              * Sort Order
              * @default 0

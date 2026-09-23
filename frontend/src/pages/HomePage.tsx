@@ -322,6 +322,14 @@ export default function HomePage() {
       });
       continue;
     }
+    // A section somebody took off the menu, and its drinks with it. They are
+    // on the menu *because* this section is -- there is no second heading
+    // they appear under -- which is the same rule Other follows above, and
+    // the reason hiding a section is not the same act as deleting one.
+    //
+    // Search included, for the same reason: off means off, and a drink that
+    // cannot be found by scrolling should not be findable by typing.
+    if (!styleDrinks[0].style_shown) continue;
     shelves.push({
       key: `style:${id}`,
       title: styleDrinks[0].style,

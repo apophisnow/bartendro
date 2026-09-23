@@ -18,7 +18,16 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ChevronDown, ChevronRight, ChevronUp, GripVertical, Plus, Trash2 } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
+  Eye,
+  EyeOff,
+  GripVertical,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import type { Drink, DrinkStyle } from "@/types";
 import {
   arrangeRecipes,
@@ -35,7 +44,6 @@ import {
   planMove,
   sectionDrafts,
   visibleRows,
-  type DynamicKind,
   type MenuRow,
   type MenuSection,
 } from "@/lib/menuOrder";
@@ -65,24 +73,6 @@ import { Switch } from "@/components/ui/switch";
  */
 
 const COLLAPSED_KEY = "barbot.menuSections.collapsed";
-
-/**
- * The setting behind each worked-out heading's switch.
- *
- * A table rather than a chain of comparisons, so adding a heading is adding a
- * line -- which is how Virgin and Hand Crafted arrived without touching the
- * switch, the arrows or the renaming.
- */
-const SHOWN: Record<
-  DynamicKind,
-  "show_popular" | "show_unfiled" | "show_virgin" | "show_handcrafted" | ""
-> = {
-  "": "",
-  popular: "show_popular",
-  unfiled: "show_unfiled",
-  virgin: "show_virgin",
-  handcrafted: "show_handcrafted",
-};
 
 /** Which sections are folded up. A convenience, so refused storage is fine. */
 function readCollapsed(): Set<number> {
@@ -138,23 +128,40 @@ export default function MenuArranger({
   // fresh each render would wipe every drag before the machine answered.
   const dynamic = useMemo(
     () => ({
-      popular: { name: display.popular_label, sort_order: display.popular_rank },
-      unfiled: { name: display.unfiled_label, sort_order: display.unfiled_rank },
-      virgin: { name: display.virgin_label, sort_order: display.virgin_rank },
+      popular: {
+        name: display.popular_label,
+        sort_order: display.popular_rank,
+        shown: display.show_popular,
+      },
+      unfiled: {
+        name: display.unfiled_label,
+        sort_order: display.unfiled_rank,
+        shown: display.show_unfiled,
+      },
+      virgin: {
+        name: display.virgin_label,
+        sort_order: display.virgin_rank,
+        shown: display.show_virgin,
+      },
       handcrafted: {
         name: display.handcrafted_label,
         sort_order: display.handcrafted_rank,
+        shown: display.show_handcrafted,
       },
     }),
     [
       display.popular_label,
       display.popular_rank,
+      display.show_popular,
       display.unfiled_label,
       display.unfiled_rank,
+      display.show_unfiled,
       display.virgin_label,
       display.virgin_rank,
+      display.show_virgin,
       display.handcrafted_label,
       display.handcrafted_rank,
+      display.show_handcrafted,
     ]
   );
   const sections = useMemo(() => menuSections(styles, dynamic), [styles, dynamic]);
@@ -262,10 +269,18 @@ export default function MenuArranger({
     }
   };
 
-  const setShownOnMenu = (section: MenuSection, on: boolean) => {
-    const key = SHOWN[section.dynamic];
-    if (key) void setOption(key, on);
-  };
+  /**
+   * On the menu, or off it. One path for both kinds of heading.
+   *
+   * Through the arrangement endpoint rather than through the settings, even
+   * for a dynamic heading whose answer lands in an option: it is the endpoint
+   * that knows a dynamic section's three settings stand in for an ordinary
+   * one's three columns, and asking it means the screen does not have to.
+   * `commitSections` then reloads both, which is what it already did for a
+   * rename.
+   */
+  const setShownOnMenu = (section: MenuSection, on: boolean) =>
+    commitSections(sections.map((s) => (s.id === section.id ? { ...s, shown: on } : s)));
 
   const remove = async (id: number, name: string) => {
     setBusy(true);
@@ -294,7 +309,7 @@ export default function MenuArranger({
     // rather than below it. Other is the leftovers, and a menu that reads
     // Classics, Tiki, Other, Featured puts a heading somebody just made
     // underneath the drinks they have not got round to filing.
-    const made = { id: 0, name, dynamic: "" as const, accepts: true, sort_order: 0 };
+    const made = { id: 0, name, dynamic: "" as const, accepts: true, sort_order: 0, shown: true };
     const last = sections.findIndex((s) => s.dynamic === "unfiled");
     const next = [...sections];
     next.splice(last === -1 ? next.length : last, 0, made);
@@ -310,10 +325,6 @@ export default function MenuArranger({
   const order = sections.map((s) => s.id);
   const draggedDrink =
     dragging?.startsWith("drink:") && rows.find((r) => r.kind === "drink" && r.key === dragging);
-  const drawn = (section: MenuSection) => {
-    const key = SHOWN[section.dynamic];
-    return key ? Boolean(display[key]) : true;
-  };
 
   return (
     <div className="space-y-4">
@@ -387,7 +398,7 @@ export default function MenuArranger({
                   busy={busy}
                   first={row.section.id === order[0]}
                   last={row.section.id === order[order.length - 1]}
-                  shownOnMenu={drawn(row.section)}
+                  shownOnMenu={row.section.shown}
                   folded={collapsed.has(row.section.id)}
                   onMove={(delta) => move(row.section.id, delta)}
                   onRename={(name) => rename(row.section, name)}
@@ -496,7 +507,7 @@ function SectionHeader({
       ref={setNodeRef}
       className="mt-4 flex flex-wrap items-center gap-2 border-y bg-foreground/[0.06] px-2 py-1.5 first:mt-0"
     >
-      {/* Left of the name, where the eye runs down a column of them. Its own
+      {/* Left of the name, so a column of them reads down the page. Its own
           button rather than the whole heading, because the heading is a text
           field and clicking into a name to edit it must not fold the section
           under your cursor. */}
@@ -511,6 +522,35 @@ function SectionHeader({
         {folded ? <ChevronRight className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
       </Button>
 
+      {/* Whether it is on the menu, said as the thing an eye says.
+
+          It was a switch out at the right margin, a column away from the
+          heading it governs and in among the arrows that move it -- so the one
+          fact worth reading down this list, which of these a guest sees, was
+          the hardest thing on the row to find. In front of the name it is read
+          in the same movement as the name, and a column of open and shut eyes
+          answers the question for the whole menu at a glance.
+
+          On every heading. It used to be on the four the machine works out,
+          because those have no row to delete and so needed some way to be
+          refused -- and a section somebody typed could only be deleted, which
+          unfiles every drink under it. Tiki comes off the menu in February and
+          back on in June, and that is not the same act. */}
+      <Button
+        variant="ghost"
+        size="icon"
+        className={`h-8 w-8 shrink-0 ${shownOnMenu ? "" : "text-muted-foreground"}`}
+        disabled={busy}
+        aria-pressed={shownOnMenu}
+        aria-label={`Show ${section.name} on the menu`}
+        title={
+          shownOnMenu ? `Take ${section.name} off the menu` : `Put ${section.name} on the menu`
+        }
+        onClick={() => onShowOnMenu(!shownOnMenu)}
+      >
+        {shownOnMenu ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+      </Button>
+
       <Input
         value={name}
         onChange={(e) => setName(e.target.value)}
@@ -521,6 +561,20 @@ function SectionHeader({
       />
 
       <span className="text-xs tabular-nums text-muted-foreground">{count}</span>
+
+      {/* What goes with it, for the headings whose drinks leave the menu when
+          the heading does: a section somebody made, and Other. The other three
+          are second homes -- a drink is in Popular *and* in Classics -- so
+          turning one off takes away a heading and no drinks.
+
+          Said as a count because an operator turning this off is entitled to
+          know what goes with it, and because the drinks are folded up out of
+          sight at the moment they would find out. */}
+      {!shownOnMenu && count > 0 && (section.dynamic === "" || section.dynamic === "unfiled") && (
+        <span className="text-xs text-muted-foreground">
+          {count} {count === 1 ? "drink is" : "drinks are"} off the menu
+        </span>
+      )}
 
       {automatic && (
         <span className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -548,26 +602,6 @@ function SectionHeader({
       )}
 
       <span className="ml-auto flex items-center gap-0.5">
-        {automatic && (
-          <span className="mr-2 flex items-center gap-2">
-            {/* Only Other's drinks leave the menu when it is off. The worked
-                out headings are second homes: their drinks are on the menu
-                under their own sections either way. Said as a count because
-                an operator turning this off is entitled to know what goes
-                with it. */}
-            {section.dynamic === "unfiled" && !shownOnMenu && count > 0 && (
-              <span className="text-xs text-muted-foreground">
-                {count} {count === 1 ? "drink is" : "drinks are"} off the menu
-              </span>
-            )}
-            <Switch
-              checked={shownOnMenu}
-              disabled={busy}
-              onCheckedChange={onShowOnMenu}
-              aria-label={`Show ${section.name} on the menu`}
-            />
-          </span>
-        )}
         <Button
           variant="ghost"
           size="icon"

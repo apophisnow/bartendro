@@ -248,3 +248,94 @@ def test_hiding_a_section_is_not_the_section_list_s_business(menu):
     assert shown(menu, 'show_unfiled') is False
     assert names(menu) == ['Martini', 'Negroni', 'Mai Tai', 'Something New'], \
         "what the menu draws is the screen's business, not the endpoint's"
+
+
+# --- taking a section off the menu -------------------------------------------
+
+def test_a_section_somebody_made_can_be_hidden(menu):
+    """The whole reason for the column. Popular, Other, Virgin and Hand
+    Crafted have each had a setting for this since they arrived, because they
+    have no row to delete -- and a section somebody typed had no way at all,
+    so a bar wanting Tiki off the menu until June had to delete it and unfile
+    eleven drinks."""
+    styles = menu.get('/ws/styles').get_json()
+    assert all(s['shown'] for s in styles), "everything starts on the menu"
+
+    res = menu.post('/ws/styles/save', json=[
+        dict(s, shown=s['name'] != 'Tiki') for s in styles
+    ])
+
+    assert res.status_code == 200
+    after = {s['name']: s['shown'] for s in menu.get('/ws/styles').get_json()}
+    assert after == {'Classics': True, 'Tiki': False}
+
+
+def test_and_its_drinks_say_so(menu):
+    """The menu is drawn from the drinks, so the answer has to reach them.
+    They are still listed -- the admin screens need them -- and each carries
+    whether the heading it sits under is on the menu."""
+    styles = menu.get('/ws/styles').get_json()
+    menu.post('/ws/styles/save', json=[
+        dict(s, shown=s['name'] != 'Tiki') for s in styles
+    ])
+
+    drinks = {d['name']: d['style_shown'] for d in menu.get('/ws/drinks').get_json()}
+
+    assert drinks['Mai Tai'] is False
+    assert drinks['Martini'] is True
+    assert drinks['Something New'] is True, \
+        "unfiled, and what governs those is the Other heading's own setting"
+
+
+def test_arranging_does_not_put_a_hidden_section_back(menu):
+    """`shown` is left alone by a body that does not mention it, which is what
+    every caller written before the eye sends. Those callers are reordering,
+    and a drag that quietly puts Tiki back on the menu is the kind of thing
+    somebody finds out about from a guest."""
+    styles = menu.get('/ws/styles').get_json()
+    menu.post('/ws/styles/save', json=[dict(s, shown=s['name'] != 'Tiki')
+                                       for s in styles])
+
+    # The reorder in test_reordering_a_section_reorders_the_menu, verbatim:
+    # names and positions, no `shown` anywhere in the body.
+    flipped = [{'id': s['id'], 'name': s['name'],
+                'sort_order': 1 - s['sort_order']}
+               for s in menu.get('/ws/styles').get_json()]
+    assert menu.post('/ws/styles/save', json=flipped).status_code == 200
+
+    after = {s['name']: s['shown'] for s in menu.get('/ws/styles').get_json()}
+    assert after == {'Classics': True, 'Tiki': False}
+
+
+def test_a_dynamic_heading_hides_through_the_same_field(menu):
+    """It lands in a setting rather than a column, because those headings have
+    no row -- but the screen says `shown` for either kind and the endpoint is
+    what knows the difference."""
+    assert shown(menu, 'show_popular') is True
+
+    res = menu.post('/ws/styles/save', json=[
+        {'dynamic': 'popular', 'name': 'Popular', 'shown': False},
+    ])
+
+    assert res.status_code == 200
+    assert shown(menu, 'show_popular') is False
+
+
+def test_and_arranging_leaves_that_alone_too(menu):
+    """The same guard, on the other side of the branch."""
+    menu.post('/ws/styles/save', json=[{'dynamic': 'popular',
+                                        'name': 'Popular', 'shown': False}])
+
+    menu.post('/ws/styles/save', json=[{'dynamic': 'popular',
+                                        'name': 'Most poured',
+                                        'sort_order': 3}])
+
+    assert shown(menu, 'show_popular') is False
+
+
+def test_a_new_section_arrives_on_the_menu(menu):
+    """Nobody makes a heading in order not to use it."""
+    res = menu.post('/ws/styles/save', json=[{'id': 0, 'name': 'Featured'}])
+
+    assert res.status_code == 200
+    assert res.get_json()[0]['shown'] is True

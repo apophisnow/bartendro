@@ -13,8 +13,8 @@ import {
 import type { DynamicSections, MenuDrink, MenuStyle } from "./menuOrder";
 
 const styles: MenuStyle[] = [
-  { id: 1, name: "Classics", sort_order: 0 },
-  { id: 2, name: "Tiki", sort_order: 1 },
+  { id: 1, name: "Classics", sort_order: 0, shown: true },
+  { id: 2, name: "Tiki", sort_order: 1, shown: true },
 ];
 
 const drinks: MenuDrink[] = [
@@ -27,10 +27,10 @@ const drinks: MenuDrink[] = [
 /** Where they start life: Popular above every section, Other below every one,
  *  and the two worked out from the recipes between the sections and Other. */
 const dynamic: DynamicSections = {
-  popular: { name: "Popular", sort_order: -1 },
-  unfiled: { name: "Other", sort_order: 1000 },
-  virgin: { name: "Virgin", sort_order: 900 },
-  handcrafted: { name: "Hand Crafted", sort_order: 901 },
+  popular: { name: "Popular", sort_order: -1, shown: true },
+  unfiled: { name: "Other", sort_order: 1000, shown: true },
+  virgin: { name: "Virgin", sort_order: 900, shown: true },
+  handcrafted: { name: "Hand Crafted", sort_order: 901, shown: true },
 };
 
 const sections = (over: Partial<DynamicSections> = {}) =>
@@ -61,7 +61,7 @@ describe("every heading the menu has", () => {
   it("puts them wherever they have been arranged, not first and last", () => {
     // The whole point: a section somebody made can sit above Popular, which is
     // how a bar gets a Featured section without anybody writing one.
-    const moved = sections({ popular: { name: "Popular", sort_order: 1.5 } });
+    const moved = sections({ popular: { name: "Popular", sort_order: 1.5, shown: true } });
     expect(moved.map((s) => s.name)).toEqual([
       "Classics",
       "Tiki",
@@ -370,13 +370,27 @@ describe("moving a section", () => {
 describe("what gets saved", () => {
   it("sends the whole list, with the dynamic rows named by kind", () => {
     expect(sectionDrafts(sections())).toEqual([
-      { id: 0, name: "Popular", sort_order: -1, dynamic: "popular" },
-      { id: 1, name: "Classics", sort_order: 0, dynamic: "" },
-      { id: 2, name: "Tiki", sort_order: 1, dynamic: "" },
-      { id: 0, name: "Virgin", sort_order: 900, dynamic: "virgin" },
-      { id: 0, name: "Hand Crafted", sort_order: 901, dynamic: "handcrafted" },
-      { id: 0, name: "Other", sort_order: 1000, dynamic: "unfiled" },
+      { id: 0, name: "Popular", sort_order: -1, dynamic: "popular", shown: true },
+      { id: 1, name: "Classics", sort_order: 0, dynamic: "", shown: true },
+      { id: 2, name: "Tiki", sort_order: 1, dynamic: "", shown: true },
+      { id: 0, name: "Virgin", sort_order: 900, dynamic: "virgin", shown: true },
+      { id: 0, name: "Hand Crafted", sort_order: 901, dynamic: "handcrafted", shown: true },
+      { id: 0, name: "Other", sort_order: 1000, dynamic: "unfiled", shown: true },
     ]);
+  });
+
+  it("carries whether each is on the menu, both kinds the same way", () => {
+    // The one field that has to travel for either kind, though they land a
+    // layer apart: a column for a section somebody made, a setting for one the
+    // machine works out. The screen says `shown` and the endpoint files it.
+    const hidden = menuSections([{ id: 1, name: "Tiki", sort_order: 0, shown: false }], {
+      ...dynamic,
+      popular: { name: "Popular", sort_order: -1, shown: false },
+    });
+    const drafts = sectionDrafts(hidden);
+    expect(drafts.find((d) => d.name === "Tiki")!.shown).toBe(false);
+    expect(drafts.find((d) => d.dynamic === "popular")!.shown).toBe(false);
+    expect(drafts.find((d) => d.dynamic === "unfiled")!.shown).toBe(true);
   });
 
   it("carries no row id for a section that has no row", () => {

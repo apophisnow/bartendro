@@ -1511,6 +1511,9 @@ class Drink(BaseModel):
     style: str = ""
     style_id: int = 0
     style_rank: int = 0
+    #: Whether that section is on the menu. An unfiled drink is always True:
+    #: what governs those is the Other heading's own setting.
+    style_shown: bool = True
     #: Position within the section.
     sort_order: int = 0
     #: Can it be poured right now, given what is loaded.
@@ -1538,6 +1541,10 @@ class DrinkStyle(BaseModel):
     name: str = ""
     sort_order: int = 0
     drinks: int = 0
+    #: Whether the menu draws it. Off takes its drinks off the menu with it,
+    #: there being nowhere else they appear -- which is what makes hiding a
+    #: section different from deleting one, and worth a switch of its own.
+    shown: bool = True
 
 
 class Poured(BaseModel):
@@ -2012,6 +2019,9 @@ class StyleDraft(BaseModel):
     #: the name and the position are kept as settings instead, and this says
     #: which pair. Blank is an ordinary section.
     dynamic: Literal["", "popular", "unfiled", "virgin", "handcrafted"] = ""
+    #: Whether the menu draws it. A dynamic heading keeps this in its own
+    #: setting rather than a column, the same way its name and rank are kept.
+    shown: bool = True
 
 
 class StyleDrafts(ArrayBody, RootModel[List[StyleDraft]]):
