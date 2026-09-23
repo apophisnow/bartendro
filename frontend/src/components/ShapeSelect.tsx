@@ -28,6 +28,7 @@ export default function ShapeSelect({
   onChange,
   onCreated,
   id,
+  inMl,
   noneLabel = "No shape",
   "aria-label": ariaLabel = "Shape",
 }: {
@@ -38,6 +39,15 @@ export default function ShapeSelect({
   /** A shape was just made. Selected here; the page re-reads its own list. */
   onCreated?: (shape: VesselType) => void;
   id?: string;
+  /**
+   * Millilitres, because this one is choosing the shape of a *bottle*.
+   *
+   * A shape is neutral -- the same table names a rocks glass and a mason jar
+   * -- so which unit it reads in is a fact about the screen asking, not about
+   * the shape. Off the glassware page it is what a guest gets told, and in a
+   * bottle's dialog it is a number off a label. See `units.bottle`.
+   */
+  inMl?: boolean;
   noneLabel?: string;
   "aria-label"?: string;
 }) {
@@ -61,7 +71,9 @@ export default function ShapeSelect({
         {shapes.map((shape) => (
           <option key={shape.id} value={shape.id}>
             {shape.name}
-            {shape.capacity_ml ? ` · ${units.volume(shape.capacity_ml)}` : ""}
+            {shape.capacity_ml
+              ? ` · ${inMl ? units.bottle(shape.capacity_ml) : units.volume(shape.capacity_ml)}`
+              : ""}
           </option>
         ))}
         <option value={NEW}>New shape…</option>
@@ -69,6 +81,7 @@ export default function ShapeSelect({
 
       {adding && (
         <ShapeDialog
+          inMl={inMl}
           onClose={() => setAdding(false)}
           onCreated={(shape) => {
             // Chosen as well as made: somebody naming a shape while holding

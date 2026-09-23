@@ -369,7 +369,7 @@ function VesselBlock({
             >
               {described
                 ? vessel.capacity_ml
-                  ? `${units.volume(vessel.capacity_ml)} ${lead}`
+                  ? `${units.bottle(vessel.capacity_ml)} ${lead}`
                   : lead
                 : "Not configured"}
             </span>
@@ -386,7 +386,7 @@ function VesselBlock({
 
               The millilitres and not the percentage: the bar beside the pump's
               label is the percentage, and better at it than a number here. */}
-                {full !== null && <> · {units.volume(vessel.remaining_ml)} left</>}
+                {full !== null && <> · {units.bottle(vessel.remaining_ml)} left</>}
                 {" · "}
                 {filledAgo(vessel.filled_at)}
               </span>
@@ -1551,7 +1551,7 @@ export default function DispensersPage() {
                     // stops.
                     const detail = [
                       vessel.capacity_ml
-                        ? `${units.volume(vessel.capacity_ml)} ${lead}`.trim()
+                        ? `${units.bottle(vessel.capacity_ml)} ${lead}`.trim()
                         : lead,
                       // The label if somebody wrote one on it, and never the
                       // tag's number. `vesselNames` falls back to the uid,
@@ -1563,7 +1563,7 @@ export default function DispensersPage() {
                       // "11.8 oz 7 · 7".
                       vessel.label && vessel.label !== lead ? vessel.label : "",
                       percentFull(vessel) !== null
-                        ? `${units.volume(vessel.remaining_ml)} left`
+                        ? `${units.bottle(vessel.remaining_ml)} left`
                         : "",
                     ]
                       .filter(Boolean)

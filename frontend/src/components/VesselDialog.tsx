@@ -126,8 +126,8 @@ export default function VesselDialog({
                 {!vessel.capacity_ml
                   ? "Nobody has said how big it is"
                   : full === null
-                    ? `Never filled — it holds ${units.volume(vessel.capacity_ml)}`
-                    : `${units.volume(vessel.remaining_ml)} of ${units.volume(vessel.capacity_ml)}`}
+                    ? `Never filled — it holds ${units.bottle(vessel.capacity_ml)}`
+                    : `${units.bottle(vessel.remaining_ml)} of ${units.bottle(vessel.capacity_ml)}`}
               </dd>
             </div>
             <div>
@@ -145,7 +145,7 @@ export default function VesselDialog({
             {vessel.filled_ml > 0 && (
               <div>
                 <dt className="text-xs text-muted-foreground">Went in</dt>
-                <dd>{units.volume(vessel.filled_ml)}</dd>
+                <dd>{units.bottle(vessel.filled_ml)}</dd>
               </div>
             )}
           </dl>
@@ -180,13 +180,14 @@ export default function VesselDialog({
             <div className="flex items-center gap-2">
               <VolumeInput
                 min={0}
+                alwaysMl
                 value={vessel.capacity_ml ?? 0}
                 className="w-28"
-                aria-label={`How big it is, in ${units.unit}`}
+                aria-label="How big it is, in ml"
                 onCommit={(ml) => void commit(() => onSetSize(ml || null))}
               />
               <span className="text-xs text-muted-foreground">
-                {vessel.capacity_ml ? units.unit : "not measured"}
+                {vessel.capacity_ml ? "ml" : "not measured"}
               </span>
             </div>
           </label>
@@ -196,6 +197,7 @@ export default function VesselDialog({
           <label className="block space-y-1">
             <span className="text-sm font-medium">Shape</span>
             <ShapeSelect
+              inMl
               shapes={shapes}
               value={vessel.type_id}
               aria-label="Shape of this bottle"
@@ -210,12 +212,13 @@ export default function VesselDialog({
               <div className="flex items-center gap-2">
                 <VolumeInput
                   min={0}
+                  alwaysMl
                   value={draft.low_ml}
                   className="w-24"
-                  aria-label={`Low at, in ${units.unit}`}
+                  aria-label="Low at, in ml"
                   onCommit={(ml) => setDraft({ ...draft, low_ml: ml })}
                 />
-                <span className="text-xs text-muted-foreground">{units.unit}</span>
+                <span className="text-xs text-muted-foreground">ml</span>
               </div>
             </label>
             <label className="space-y-1">
@@ -223,12 +226,13 @@ export default function VesselDialog({
               <div className="flex items-center gap-2">
                 <VolumeInput
                   min={0}
+                  alwaysMl
                   value={draft.out_ml}
                   className="w-24"
-                  aria-label={`Empty at, in ${units.unit}`}
+                  aria-label="Empty at, in ml"
                   onCommit={(ml) => setDraft({ ...draft, out_ml: ml })}
                 />
-                <span className="text-xs text-muted-foreground">{units.unit}</span>
+                <span className="text-xs text-muted-foreground">ml</span>
               </div>
             </label>
             <Button size="sm" disabled={busy} onClick={() => void commit(() => onSetLevels(draft))}>
@@ -252,8 +256,8 @@ export default function VesselDialog({
             {vessel.low_at_ml !== null && vessel.out_at_ml !== null && (
               <>
                 {" "}
-                In force now: low at {units.volume(vessel.low_at_ml)}, empty at{" "}
-                {units.volume(vessel.out_at_ml)}.
+                In force now: low at {units.bottle(vessel.low_at_ml)}, empty at{" "}
+                {units.bottle(vessel.out_at_ml)}.
               </>
             )}
           </p>
@@ -352,7 +356,7 @@ export default function VesselDialog({
                   Take it off
                 </Button>
                 <span className="ml-3 text-xs text-muted-foreground">
-                  Onto the shelf, still holding {units.volume(vessel.remaining_ml)}. Tap it back on
+                  Onto the shelf, still holding {units.bottle(vessel.remaining_ml)}. Tap it back on
                   when it goes back.
                 </span>
               </div>

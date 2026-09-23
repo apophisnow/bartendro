@@ -69,7 +69,7 @@ export default function PartialFillDialog({
     setBusy(true);
     try {
       await refillContainer(vessel.id, { volume_ml: wentIn, top_up: true });
-      toast.success(`${units.volume(wentIn)} into ${vessel.label || "that bottle"}`);
+      toast.success(`${units.bottle(wentIn)} into ${vessel.label || "that bottle"}`);
       onFilled?.();
       onClose();
     } catch (err) {
@@ -89,13 +89,26 @@ export default function PartialFillDialog({
         <div className="space-y-4">
           <p className="text-muted-foreground text-sm">
             {vessel.ingredient_name || "Nothing named"} ·{" "}
-            {vessel.capacity_ml ? `holds ${units.volume(vessel.capacity_ml)}` : "no size set"}
-            {left > 0 && ` · ${units.volume(left)} already in it`}
+            {vessel.capacity_ml ? `holds ${units.bottle(vessel.capacity_ml)}` : "no size set"}
+            {left > 0 && ` · ${units.bottle(left)} already in it`}
           </p>
 
           <label className="block space-y-1">
             <span className="text-sm font-medium">How much goes in</span>
-            <VolumeInput value={wentIn} onCommit={(ml: number) => setVolume(String(ml))} />
+            {/* Named now that it is forced metric. It followed the bar's unit
+                before and needed no label, an oz box on an oz machine; a box
+                that reads in millilitres whatever the bar reads has to say so.
+                Beside the input in muted text, with the aria-label carrying
+                it, which is what every other number field here does. */}
+            <div className="flex items-center gap-2">
+              <VolumeInput
+                alwaysMl
+                value={wentIn}
+                aria-label="How much goes in, in ml"
+                onCommit={(ml: number) => setVolume(String(ml))}
+              />
+              <span className="text-xs text-muted-foreground">ml</span>
+            </div>
             <span className="text-muted-foreground block text-xs">
               {perMl === null
                 ? `Nobody has priced ${ingredient?.name || "this"}, so it goes in unpriced.`
@@ -109,8 +122,8 @@ export default function PartialFillDialog({
             <div className="flex justify-between gap-4">
               <span className="text-muted-foreground">Ends up holding</span>
               <span className="font-medium tabular-nums">
-                {units.volume(endsAt)}
-                {!!vessel.capacity_ml && ` of ${units.volume(vessel.capacity_ml)}`}
+                {units.bottle(endsAt)}
+                {!!vessel.capacity_ml && ` of ${units.bottle(vessel.capacity_ml)}`}
               </span>
             </div>
             <div className="flex justify-between gap-4">

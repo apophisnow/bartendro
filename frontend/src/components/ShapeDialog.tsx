@@ -31,14 +31,23 @@ import {
  * resizes nothing already entered.
  */
 export default function ShapeDialog({
+  inMl,
   onCreated,
   onClose,
 }: {
+  /**
+   * Millilitres, because the screen that opened this is about a bottle.
+   *
+   * The shape itself is neutral -- the same row names a rocks glass and a
+   * mason jar -- so the unit follows whoever is asking. See `ShapeSelect`.
+   */
+  inMl?: boolean;
   /** The shape that was just made, so a caller can select it. */
   onCreated: (shape: VesselType) => void;
   onClose: () => void;
 }) {
   const units = useUnits();
+  const unit = inMl ? "ml" : units.unit;
   const [draft, setDraft] = useState({ name: "", capacity_ml: 300, low_ml: 0, out_ml: 0 });
   const [busy, setBusy] = useState(false);
 
@@ -86,12 +95,13 @@ export default function ShapeDialog({
               <div className="flex items-center gap-2">
                 <VolumeInput
                   min={0}
+                  alwaysMl={inMl}
                   value={draft.capacity_ml}
                   className="w-24"
-                  aria-label={`Holds, in ${units.unit}`}
+                  aria-label={`Holds, in ${unit}`}
                   onCommit={(ml) => setDraft({ ...draft, capacity_ml: ml })}
                 />
-                <span className="text-xs text-muted-foreground">{units.unit}</span>
+                <span className="text-xs text-muted-foreground">{unit}</span>
               </div>
             </label>
             <label className="space-y-1">
@@ -99,12 +109,13 @@ export default function ShapeDialog({
               <div className="flex items-center gap-2">
                 <VolumeInput
                   min={0}
+                  alwaysMl={inMl}
                   value={draft.low_ml}
                   className="w-24"
-                  aria-label={`Low at, in ${units.unit}`}
+                  aria-label={`Low at, in ${unit}`}
                   onCommit={(ml) => setDraft({ ...draft, low_ml: ml })}
                 />
-                <span className="text-xs text-muted-foreground">{units.unit}</span>
+                <span className="text-xs text-muted-foreground">{unit}</span>
               </div>
             </label>
             <label className="space-y-1">
@@ -112,12 +123,13 @@ export default function ShapeDialog({
               <div className="flex items-center gap-2">
                 <VolumeInput
                   min={0}
+                  alwaysMl={inMl}
                   value={draft.out_ml}
                   className="w-24"
-                  aria-label={`Empty at, in ${units.unit}`}
+                  aria-label={`Empty at, in ${unit}`}
                   onCommit={(ml) => setDraft({ ...draft, out_ml: ml })}
                 />
-                <span className="text-xs text-muted-foreground">{units.unit}</span>
+                <span className="text-xs text-muted-foreground">{unit}</span>
               </div>
             </label>
           </div>

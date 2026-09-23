@@ -177,7 +177,7 @@ export default function IngredientRow({
           {item.priced && (
             <span
               className="hidden text-sm tabular-nums text-muted-foreground sm:inline"
-              title={`${units.money(item.bottle_cost)} for ${units.volume(item.bottle_ml)}`}
+              title={`${units.money(item.bottle_cost)} for ${units.bottle(item.bottle_ml)}`}
             >
               {units.money(item.cost_per_ml * 44)}
             </span>
