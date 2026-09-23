@@ -266,28 +266,37 @@ function DragHandle({ id, label }: { id: string; label: string }) {
  * is standing on, and 3049029380 says nothing anybody needs.
  */
 function VesselBlock({
+  d,
   vessel,
-  state,
   ingredients,
   onOpen,
   onSetIngredient,
   onFill,
   onPartial,
+  onDescribe,
 }: {
+  /** The pump it is standing on, for the reading and whether one answers. */
+  d: DispenserInfo;
+  /** `d.vessel`, narrowed by the caller. */
   vessel: Vessel;
-  /** The pump's reading, for the bar in the header. */
-  state: number;
   ingredients: Ingredient[];
   onOpen: () => void;
   onSetIngredient: (id: number) => void;
   onFill: () => void;
   onPartial: () => void;
+  /** Give it a size, a price and a fill -- the one act that describes one. */
+  onDescribe: () => void;
 }) {
   const units = useUnits();
   // The shape, not the sticker, and the size in front of it: "28 oz Mason Jar"
   // is the sentence somebody would say out loud about this pump.
   const { lead } = vesselNames(vessel);
   const full = percentFull(vessel);
+  // Whether anybody has said anything about this bottle: a size, a shape or a
+  // tag. The panel is drawn either way and the *shape* of it does not change,
+  // which is the point -- describing a bottle should fill a card in, not
+  // replace it with a different one.
+  const described = isDescribed(vessel);
 
   return (
     // Solid and filled, not a dashed outline. Dashes read as a placeholder --
@@ -316,9 +325,18 @@ function VesselBlock({
         />
         <button
           type="button"
-          onClick={onOpen}
+          // A bottle nobody has described leads to the one dialog that can
+          // describe one. Not to `VesselDialog`, which would let somebody set
+          // a size without a fill -- and a size with no fill reads as empty,
+          // which takes the pump off the menu. See `_lend_a_size`: a size and
+          // a fill are one act or neither.
+          onClick={described ? onOpen : onDescribe}
           className="group flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md text-left"
-          aria-label={`Details of the ${lead} on dispenser ${vessel.dispenser_id}`}
+          aria-label={
+            described
+              ? `Details of the ${lead} on dispenser ${vessel.dispenser_id}`
+              : `Say how big the bottle on dispenser ${vessel.dispenser_id} is`
+          }
         >
           {/* A bottle rather than a cylinder. Both are true of a vessel on a
               pump and only one of them is what somebody would draw: a cylinder
@@ -335,25 +353,51 @@ function VesselBlock({
               was filled are facts *about* the jug, and reading them at the
               same weight as its name was most of why none of it stood out. */}
           <span className="min-w-0 flex-1 truncate">
-            <span className="text-sm font-medium group-hover:underline">
-              {vessel.capacity_ml ? `${units.volume(vessel.capacity_ml)} ${lead}` : lead}
+            {/* A bottle nobody has described has no name to give -- no size,
+                no shape, no sticker -- so it says what is missing instead,
+                in the muted weight of a thing that is fine as it is. Gently,
+                because a bar that has never measured anything is not doing
+                it wrong; it is doing it the way the 2013 machine did.
+
+                The same line in the same place as the name it becomes, so
+                describing a bottle fills this card in rather than swapping
+                it for a different one. */}
+            <span
+              className={`text-sm group-hover:underline ${
+                described ? "font-medium" : "text-muted-foreground"
+              }`}
+            >
+              {described
+                ? vessel.capacity_ml
+                  ? `${units.volume(vessel.capacity_ml)} ${lead}`
+                  : lead
+                : "Not measured"}
             </span>
-            <span className="text-xs text-muted-foreground">
-              {/* A vessel with a size but no fill has nothing to report as left,
+            {/* Nothing to report about a bottle nobody has measured: "never
+                filled" is true of it and is not news, and it reads as a
+                reproach beside a line that is already saying what is missing.
+                The figures arrive with the size that makes them mean
+                something. */}
+            {described && (
+              <span className="text-xs text-muted-foreground">
+                {/* A vessel with a size but no fill has nothing to report as left,
               and "0 oz left" reads as empty rather than as unanswered -- so it
               says what it holds and stops there.
 
               The millilitres and not the percentage: the bar beside the pump's
               label is the percentage, and better at it than a number here. */}
-              {full !== null && <> · {units.volume(vessel.remaining_ml)} left</>}
-              {" · "}
-              {filledAgo(vessel.filled_at)}
-            </span>
+                {full !== null && <> · {units.volume(vessel.remaining_ml)} left</>}
+                {" · "}
+                {filledAgo(vessel.filled_at)}
+              </span>
+            )}
           </span>
         </button>
         {/* Where it is on the row above, so the eye finds the same answer in
-            the same place whether the card is open or shut. */}
-        {vessel.capacity_ml ? <LevelBar vessel={vessel} state={state} /> : <Unlimited />}
+            the same place whether the card is open or shut -- and by the same
+            rules, which is what sharing `Level` buys: no ∞ on a pump that does
+            not answer, there being no sense in calling it unlimited. */}
+        <Level d={d} />
       </div>
 
       {/* One line: what is in it, and the three ways of saying it has been
@@ -407,12 +451,35 @@ function VesselBlock({
             these wrap -- "Fill it up" ended up on the right of one line with
             the other two left on the next. */}
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="secondary" title="Filled to the top" onClick={onFill}>
-            Fill it up
-          </Button>
-          <Button size="sm" variant="ghost" title="Say how much went in" onClick={onPartial}>
-            Partial fill
-          </Button>
+          {/* Nothing that needs a measurement, until there is one. Filling a
+              bottle whose size nobody knows writes down an amount the machine
+              cannot check, and *Partial fill* asks for a number against a
+              total that does not exist. What is offered instead is the one
+              thing that would make them mean something. */}
+          {described ? (
+            <>
+              <Button size="sm" variant="secondary" title="Filled to the top" onClick={onFill}>
+                Fill it up
+              </Button>
+              <Button size="sm" variant="ghost" title="Say how much went in" onClick={onPartial}>
+                Partial fill
+              </Button>
+            </>
+          ) : (
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={!vessel.ingredient_id}
+              title={
+                vessel.ingredient_id
+                  ? "Say how big this bottle is and what it cost, and the machine starts counting what is left"
+                  : "Nothing loaded in this dispenser"
+              }
+              onClick={onDescribe}
+            >
+              New bottle
+            </Button>
+          )}
           {/* *New bottle* used to be here, and a bottle does not become a new
               bottle -- the jug on pump 3 is the same jug however many times it
               is refilled from a different one. Entering a new bottle is
@@ -421,9 +488,16 @@ function VesselBlock({
               What it was doing for a bottle already on a pump was two things
               at once: correcting the size and re-pricing what goes into it.
               Both are edits, so this is Edit. */}
-          <Button size="sm" variant="ghost" title="Its size, its price, its shape" onClick={onOpen}>
-            Edit
-          </Button>
+          {described && (
+            <Button
+              size="sm"
+              variant="ghost"
+              title="Its size, its price, its shape"
+              onClick={onOpen}
+            >
+              Edit
+            </Button>
+          )}
         </div>
       </div>
     </div>
@@ -1046,14 +1120,12 @@ export default function DispensersPage() {
         >
           <div className="min-w-0 space-y-2">
             {dispensers.map((d) => {
-              // Which drawing of this bottle is on screen. The panel is the
-              // fuller one and wins whenever it is there: it has the figures,
-              // the controls and the room for them. The badge is what the card
-              // says about the bottle while it is shut -- and on a pump nobody
-              // has described there is no panel to hand over to, so the badge
-              // stays, open or shut. See `isDescribed`.
-              const blockShown = Boolean(d.vessel && isDescribed(d.vessel));
-              const badgeShown = Boolean(d.vessel) && !(open.has(d.id) && blockShown);
+              // Which drawing of this bottle is on screen. Never both: the
+              // panel has the figures, the controls and the room for them, so
+              // it wins while the card is open and the badge is what the card
+              // says about the bottle while it is shut. Every bottle has a
+              // panel now, described or not, so the rule is just the chevron.
+              const badgeShown = Boolean(d.vessel) && !open.has(d.id);
               return (
                 <DropZone key={d.id} id={`pump-${d.id}`} disabled={dragging === null}>
                   <Card
@@ -1205,110 +1277,70 @@ export default function DispensersPage() {
                       </CardHeader>
                       <CollapsibleContent>
                         <CardContent className="space-y-3 pt-3">
-                          {/* What is loaded, which is the whole question this page answers
-                  when you are stocking the machine -- asked in one of two
-                  places, and never in both.
+                          {/* What is loaded, asked of the bottle, in one place.
 
-                  With a vessel on the pump it is asked of the vessel, in the
-                  block below: the jug is the thing full of orange juice, and a
-                  pump that could be told otherwise is how one came to be
-                  labelled water while it was still full of vodka.
+                  It was asked in two: of the vessel in the panel below where
+                  somebody had described one, and of the pump in a bare row of
+                  controls where nobody had. Two arrangements of the same
+                  question, and a bar crossing from one to the other watched
+                  the card it had been using replaced by a different card --
+                  which is a poor reward for finally saying how big a bottle
+                  is.
 
-                  Without one, it is asked here, and this is the whole of
-                  stocking a machine that tags nothing and counts nothing. One
-                  dropdown, one click. What it writes underneath is a vessel
-                  all the same -- see `loadDispenser` -- but nothing on this
-                  card mentions it, because nobody has said anything about it
-                  yet. See `isDescribed`. */}
+                  One panel, in both states. A bottle nobody has described
+                  wears the same shape and says so in the line where its name
+                  will go; describing it fills the card in rather than
+                  swapping it. See `isDescribed`, which still decides what the
+                  figures and the fill buttons wait for. */}
                           <div className="space-y-2">
-                            {!(d.vessel && isDescribed(d.vessel)) && (
+                            {/* A pump with nothing on it. Not a bottle panel:
+                                there is no bottle, and drawing one for a pump
+                                that is pumping air is the sentence this whole
+                                model exists to delete. Just the control that
+                                puts something there, which is what stocking an
+                                empty pump has always been -- one dropdown, one
+                                click, and the vessel it writes underneath
+                                arrives with it. */}
+                            {!d.vessel && (
                               <div className="flex flex-wrap items-center gap-2">
                                 <Thumb
-                                  item={
-                                    ingredientList.find((b) => b.id === d.ingredient_id) ?? {
-                                      name: d.ingredient_name || "?",
-                                      image_light: "",
-                                      image_dark: "",
-                                    }
-                                  }
+                                  item={{ name: "?", image_light: "", image_dark: "" }}
                                   size={36}
                                 />
-                                {/* Wrapped rather than given the flex classes itself: a
-                        className on it replaces the field styling instead of
-                        adding to it. Sized to what an ingredient name needs
-                        rather than to the card, for the reason the vessel
-                        block's row gives: the rest of the line is then usable
-                        instead of being a band of nothing. */}
                                 <div className="w-40 shrink-0 sm:w-48">
                                   <IngredientSelect
                                     list={ingredientList}
-                                    value={d.ingredient_id}
+                                    value={0}
                                     onChange={(id) => assign(d.id, id)}
                                     aria-label={`Ingredient in dispenser ${d.id}`}
                                   />
                                 </div>
-                                {/* Pricing a bottle where there is no vessel to fill.
-                            With one on the pump this sits in the block
-                            instead, beside the other two ways a bottle gets
-                            restocked; without one there is no level to count
-                            and no block to put it in, so the press means the
-                            other thing worth recording at this machine --
-                            what a bottle of this costs.
-
-                            That is the catalogue, so it opens the catalogue
-                            editor rather than making somebody find it two
-                            pages away. It is also the upgrade path: it sets a
-                            size and fills, which is what turns the invisible
-                            vessel underneath into one the card will draw.
-
-                            Gone on a pump that does not answer, because the ∞
-                            on the row above is the sign for this door and that
-                            already hides there -- the sign was gone and the
-                            door was still standing open. What it offers to
-                            start is counting down a bottle as the pump pours
-                            it, and a pump nothing answers for pours nothing.
-
-                            Hidden rather than disabled, which is the other
-                            state this button has: *nothing loaded* is fixed by
-                            the dropdown immediately to its left, and a
-                            disabled control beside its own remedy reads as an
-                            instruction. "No pump" is fixed by going and
-                            looking at a cable, and the row above says so. */}
-                                {d.connected !== false && (
-                                  <Button
-                                    size="sm"
-                                    variant="secondary"
-                                    className="ml-auto"
-                                    disabled={!d.ingredient_id}
-                                    title={
-                                      !d.ingredient_id
-                                        ? "Nothing loaded in this dispenser"
-                                        : // On a pump nobody has described this is the whole
-                                          // upgrade path, so it says what it starts rather
-                                          // than only what it records.
-                                          "Say how big this bottle is and what it cost, and the machine starts counting what is left"
-                                    }
-                                    onClick={() => setPricing(d.id)}
-                                  >
-                                    New bottle
-                                  </Button>
-                                )}
                               </div>
                             )}
-                            {d.vessel && isDescribed(d.vessel) && (
+                            {d.vessel && (
                               <VesselBlock
+                                d={d}
                                 vessel={d.vessel}
-                                state={d.level_state}
                                 ingredients={ingredientList}
                                 onOpen={() => setDetails(d.id)}
                                 // Said of the vessel, and the pump follows. Through the
-                                // container rather than the pump because the pump will
+                                // vessel rather than the pump because the pump will
                                 // refuse to be told anything about a tagged jug -- which
                                 // is the rule this whole arrangement rests on.
+                                //
+                                // Except where nobody has described the bottle, which is
+                                // the plainest act on this page: one dropdown, one click,
+                                // and the machine re-reads its levels afterwards because
+                                // a dispenser changing hands makes the old reading stale.
+                                // `assign` is that path and it is the one Workflow A has
+                                // always used; there is no tagged jug it could be lying
+                                // about, because nobody has tagged anything.
                                 onSetIngredient={(id) =>
-                                  handleAction("What it holds", () =>
-                                    saveContainer(d.vessel!.id, { ingredient_id: id })
-                                  )
+                                  isDescribed(d.vessel!)
+                                    ? handleAction("What it holds", () =>
+                                        saveContainer(d.vessel!.id, { ingredient_id: id })
+                                      )
+                                    : assign(d.id, id)
                                 }
                                 onFill={() =>
                                   handleAction(
@@ -1327,6 +1359,7 @@ export default function DispensersPage() {
                                   )
                                 }
                                 onPartial={() => setPartial(d.id)}
+                                onDescribe={() => setPricing(d.id)}
                               />
                             )}
                             {/* Not a fault, but worth saying: a drink pours the amount it
