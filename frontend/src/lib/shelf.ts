@@ -26,24 +26,31 @@ export interface ShelfGroup {
 /**
  * What makes two bottles interchangeable.
  *
- * Every field the row draws, and the two it does not: `cost`, because a case
+ * Every field the row draws, and one it does not: `cost`, because a case
  * bought on offer and one bought at list are not the same stock however alike
- * they look, and `type_id`, because a shape is what the row names a shapeless
- * bottle by.
+ * they look.
  *
- * A tagged bottle is never in here. A tag is an identity -- somebody put a
- * sticker on that one so they could find *that one* -- and "2×" over two
- * identities hides which of them the drag is about. Same for a label: a bottle
- * somebody wrote "gin 2" on is asking to be kept apart.
+ * **The label is part of the key, not a bar to grouping.** It was a bar, on
+ * the thought that a bottle somebody wrote on is asking to be kept apart --
+ * which is true of "gin 2" against "gin 3" and false of six bottles a case
+ * that all say "Gin". A label somebody typed once for the whole case is the
+ * commonest thing in the box, and it kept every case from folding at all.
+ * In the key it separates the two that differ and folds the six that do not,
+ * which is what the field was for either way round.
+ *
+ * A tagged bottle is still never in here, and that one is not a near miss: a
+ * tag is an identity, somebody put a sticker on *that* one so they could find
+ * it again, and "6×" over six identities hides which of them a drag is about.
  */
 function sameness(vessel: Vessel): string | null {
-  if (vessel.nfc_uid || vessel.label) return null;
+  if (vessel.nfc_uid) return null;
   return [
     vessel.ingredient_id,
     vessel.capacity_ml ?? "",
     vessel.type_id,
     vessel.remaining_ml,
     vessel.cost,
+    vessel.label,
   ].join("/");
 }
 

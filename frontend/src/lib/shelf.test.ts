@@ -58,11 +58,27 @@ describe("shelfGroups", () => {
     expect(rows.map((r) => r.count)).toEqual([1, 1]);
   });
 
-  it("never folds a labelled one in either", () => {
+  it("folds bottles that share a label", () => {
+    // The case that was missed. A label typed once for a whole case -- "Gin"
+    // on six of them -- is the commonest thing in the box, and treating any
+    // label as a reason to keep bottles apart stopped every such case from
+    // folding at all.
+    const rows = shelfGroups([bottle({ id: 1, label: "Gin" }), bottle({ id: 2, label: "Gin" })]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].count).toBe(2);
+  });
+
+  it("keeps bottles with different labels apart", () => {
+    // Which is what somebody writing on them meant by it.
     const rows = shelfGroups([
       bottle({ id: 1, label: "gin 2" }),
-      bottle({ id: 2, label: "gin 2" }),
+      bottle({ id: 2, label: "gin 3" }),
     ]);
+    expect(rows).toHaveLength(2);
+  });
+
+  it("keeps a labelled one apart from an unlabelled one", () => {
+    const rows = shelfGroups([bottle({ id: 1, label: "gin 2" }), bottle({ id: 2 })]);
     expect(rows).toHaveLength(2);
   });
 

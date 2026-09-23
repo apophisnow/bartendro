@@ -1455,7 +1455,13 @@ export default function DispensersPage() {
                       still six -- see `shelfGroups` for why that is the right
                       way round. */}
                   {shelfGroups(putDown).map(({ key, vessel, count }) => {
-                    const { lead } = vesselNames(vessel);
+                    // Not when it is the ingredient's name said again, which
+                    // is what a whole case labelled "Gin" produces: the line
+                    // above already says Gin, and "25.4 oz Gin" under it reads
+                    // as a second, different fact. Same rule as the label
+                    // against the lead below -- see "11.8 oz 7 · 7".
+                    const named = vesselNames(vessel).lead;
+                    const lead = named === vessel.ingredient_name ? "" : named;
                     // Built up rather than written inline, because every part
                     // of it is optional and an untagged bottle nobody has
                     // measured has none of them -- which drew an empty grey
