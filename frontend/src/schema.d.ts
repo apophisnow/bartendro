@@ -2870,6 +2870,11 @@ export interface components {
              */
             amount: string;
             /**
+             * By Hand
+             * @default false
+             */
+            by_hand: boolean;
+            /**
              * Character
              * @default none
              * @enum {string}

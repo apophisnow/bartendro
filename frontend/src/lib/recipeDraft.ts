@@ -1,5 +1,4 @@
 import type { DraftIngredientState, Drink, RecipeDraftState } from "@/types";
-import { NON_DISPENSABLE_UNITS } from "@/types";
 
 /**
  * A recipe on its way in and out of the editor.
@@ -62,10 +61,15 @@ export function draftFrom(drink: Drink): RecipeDraftState {
       value: i.value,
       unit: i.unit,
       step: i.step_id !== null ? (stepIndex.get(i.step_id) ?? null) : null,
-      // `manual` on the wire means "nobody is pumping this", which is also true
-      // when an ingredient simply is not loaded. Only the deliberate flag
-      // belongs in the draft.
-      manual: i.manual && !NON_DISPENSABLE_UNITS.includes(i.unit) && i.dispensed,
+      // The recipe as written, which is the only one of the wire's four
+      // by-hand-ish fields that survives a round trip. `manual` there means
+      // "nobody is pumping this", which is equally true of a bottle that is
+      // simply not loaded, and `dispensed` is its exact negation -- so the
+      // `manual && dispensed` this used to compute was false for every line
+      // ever sent. A recipe opened in the editor showed every ingredient as
+      // machine-poured, and saving it wrote that back over whatever the
+      // recipe actually said.
+      manual: i.by_hand,
     })),
   };
 }

@@ -1249,6 +1249,11 @@
             "title": "Amount",
             "type": "string"
           },
+          "by_hand": {
+            "default": false,
+            "title": "By Hand",
+            "type": "boolean"
+          },
           "character": {
             "default": "none",
             "enum": [
@@ -1388,6 +1393,7 @@
         "required": [
           "abv",
           "amount",
+          "by_hand",
           "character",
           "dispensed",
           "external",

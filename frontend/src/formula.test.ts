@@ -35,6 +35,7 @@ const line = (
   role: "machine",
   dispensed: true,
   manual: false,
+  by_hand: false,
   step_id: null,
   parts: ml,
   ...rest,

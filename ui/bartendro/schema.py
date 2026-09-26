@@ -1508,6 +1508,11 @@ class DrinkIngredient(BaseModel):
     dispensed: bool = False
     #: True for both "hand" and "missing". Superseded by role.
     manual: bool = True
+    #: What the recipe itself says, as against what the machine can do with it
+    #: tonight. Every other flag here is worked out from the bottles that
+    #: happen to be loaded; this one is the line as it was written down, and it
+    #: is what the editor has to read to show the recipe back unchanged.
+    by_hand: bool = False
     step_id: Optional[int] = None
     #: The old payload called every amount `parts`. Superseded by value/unit.
     parts: float = 0

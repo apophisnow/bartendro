@@ -47,6 +47,68 @@ describe("draftFrom", () => {
   });
 });
 
+/**
+ * One recipe line as the machine reports it.
+ *
+ * The four by-hand-ish fields are set independently here on purpose: on the
+ * wire they are worked out from tonight's bottles, and only `by_hand` is the
+ * recipe's own. A test that set them consistently would agree with the bug.
+ */
+const withLine = (line: Record<string, unknown>) =>
+  ({
+    ...(drink(true, true) as unknown as Record<string, unknown>),
+    ingredients: [
+      {
+        ingredient_id: 26,
+        value: 17,
+        unit: "ml",
+        step_id: null,
+        role: "hand",
+        dispensed: false,
+        manual: true,
+        by_hand: false,
+        ...line,
+      },
+    ],
+  }) as unknown as Drink;
+
+describe("draftFrom and the by-hand flag", () => {
+  it("opens a by-hand line as by hand", () => {
+    // What the editor could not show: the recipe says a person pours this.
+    // It used to compute `manual && dispensed` -- two fields that are exact
+    // negations -- so every line opened as machine-poured whatever was
+    // stored, and saving wrote that back over the recipe.
+    expect(draftFrom(withLine({ by_hand: true })).ingredients[0].manual).toBe(true);
+  });
+
+  it("opens a pumped line as pumped", () => {
+    expect(
+      draftFrom(withLine({ by_hand: false, role: "machine", dispensed: true, manual: false }))
+        .ingredients[0].manual
+    ).toBe(false);
+  });
+
+  it("does not read a missing bottle as a by-hand line", () => {
+    // The distinction the draft exists to make: nothing is pouring this
+    // tonight, but the recipe never asked anybody to pour it by hand.
+    const missing = withLine({ by_hand: false, role: "missing", dispensed: false, manual: true });
+    expect(draftFrom(missing).ingredients[0].manual).toBe(false);
+  });
+
+  it("does not read an external bottle as a by-hand line either", () => {
+    // Bitters on the bar: the machine reports role "hand", but the recipe
+    // did not say so and editing it must not start saying so.
+    const external = withLine({
+      by_hand: false,
+      external: true,
+      role: "hand",
+      dispensed: false,
+      manual: true,
+    });
+    expect(draftFrom(external).ingredients[0].manual).toBe(false);
+  });
+});
+
 describe("newDraft", () => {
   it("starts a recipe on the menu", () => {
     // Somebody writing one is adding it to the bar, not hiding it.

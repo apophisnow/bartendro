@@ -323,6 +323,12 @@ def _line_json(line, total_ml, total_parts, dispensers):
         'role': role,
         'dispensed': role == ROLE_MACHINE,
         'manual': role != ROLE_MACHINE,
+        # The stored flag, which none of the three above can be read back as:
+        # `manual` here means "nobody is pumping this", which is equally true
+        # of a bottle that is simply not loaded, and `role` collapses a
+        # deliberate by-hand line together with an external one and with an
+        # amount too small to pump. The editor needs the recipe as written.
+        'by_hand': bool(line.manual),
         'step_id': line.step_id,
         # The old payload called every amount `parts`; kept so existing
         # callers keep working while they move to `value` and `unit`.
