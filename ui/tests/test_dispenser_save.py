@@ -193,12 +193,15 @@ class HandStub:
     driver and see what the endpoint decided, which is the part under test.
     """
 
-    def __init__(self):
+    def __init__(self, hears_direction=True):
         self.said = []
+        # A board that never acknowledges being told which way to turn. The
+        # real driver answers False for that, having asked three times.
+        self.hears_direction = hears_direction
 
     def set_motor_direction(self, index, direction):
         self.said.append(('direction', index, direction))
-        return True
+        return self.hears_direction
 
     def start(self, index):
         self.said.append(('start', index))
@@ -254,3 +257,80 @@ def test_the_measured_ones_are_not_behind_it(hands):
     available to whoever is working the bar. It is not refused with the switch
     off, which is the whole distinction."""
     assert hands.post('/ws/dispenser/1/test').status_code != 403
+
+
+# --- which way it turns -------------------------------------------------------
+#
+# A board keeps the last direction it was given, and `off` leaves that
+# forwards. So a direction packet that goes missing does not stop a pump: it
+# runs the one that was asked for backwards forwards instead, quietly, back
+# into the bottle. The machine's own log had eighteen of those packets timing
+# out in three hours.
+
+def _driver(monkeypatch, **kw):
+    from bartendro import app
+
+    stub = HandStub(**kw)
+    monkeypatch.setattr(app, 'driver', stub, raising=False)
+    return stub
+
+
+def test_reverse_tells_the_pump_before_it_starts_it(hands, options, monkeypatch):
+    from bartendro.router.driver import MOTOR_DIRECTION_BACKWARD
+
+    options.manual_pump_control = True
+    stub = _driver(monkeypatch)
+
+    assert hands.post('/ws/dispenser/2/on/reverse').status_code == 200
+    assert stub.said == [('direction', 1, MOTOR_DIRECTION_BACKWARD), ('start', 1)]
+
+
+def test_a_pump_that_never_heard_the_direction_is_not_started(hands, options, monkeypatch):
+    """The whole of the bug: starting anyway is a pump running the other way."""
+    options.manual_pump_control = True
+    stub = _driver(monkeypatch, hears_direction=False)
+
+    res = hands.post('/ws/dispenser/2/on/reverse')
+
+    assert res.status_code == 200
+    assert res.get_json()['ok'] is False
+    assert 'start' not in [said[0] for said in stub.said], "it turned anyway"
+
+
+def test_the_same_guard_covers_forwards(hands, options, monkeypatch):
+    """Forwards is the direction a board falls back to, so a lost packet there
+    is usually harmless -- but "usually" is not a thing to start a motor on."""
+    options.manual_pump_control = True
+    stub = _driver(monkeypatch, hears_direction=False)
+
+    assert hands.post('/ws/dispenser/2/on').get_json()['ok'] is False
+    assert 'start' not in [said[0] for said in stub.said]
+
+
+def test_the_direction_is_asked_more_than_once(monkeypatch):
+    """One dropped packet on a noisy line should not decide anything, which is
+    the rule the adopt ping already follows."""
+    from bartendro.router import driver as driver_module
+
+    bot = driver_module.RouterDriver.__new__(driver_module.RouterDriver)
+    bot.software_only = False
+    tries = []
+    # Refuses twice and then answers, as a noisy line does.
+    monkeypatch.setattr(bot, '_send_packet8',
+                        lambda *a: tries.append(a) or len(tries) > 2, raising=False)
+
+    assert bot.set_motor_direction(1, driver_module.MOTOR_DIRECTION_BACKWARD) is True
+    assert len(tries) == 3
+
+
+def test_a_pump_that_never_answers_is_reported_as_such(monkeypatch):
+    from bartendro.router import driver as driver_module
+
+    bot = driver_module.RouterDriver.__new__(driver_module.RouterDriver)
+    bot.software_only = False
+    tries = []
+    monkeypatch.setattr(bot, '_send_packet8',
+                        lambda *a: tries.append(a) and False, raising=False)
+
+    assert bot.set_motor_direction(1, driver_module.MOTOR_DIRECTION_BACKWARD) is False
+    assert len(tries) == driver_module.SET_DIRECTION_TRIES

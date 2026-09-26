@@ -119,10 +119,18 @@ def _refuse_if_hand_running_is_off():
 
 def run_dispenser(disp, forward):
     _refuse_if_hand_running_is_off()
-    if forward:
-        app.driver.set_motor_direction(disp - 1, MOTOR_DIRECTION_FORWARD)
-    else:
-        app.driver.set_motor_direction(disp - 1, MOTOR_DIRECTION_BACKWARD)
+    direction = MOTOR_DIRECTION_FORWARD if forward else MOTOR_DIRECTION_BACKWARD
+
+    # Nothing is started unless the pump said which way it is about to turn.
+    # A board keeps the last direction it was given and `off` below leaves that
+    # forwards, so a dropped packet is not a pump that fails to start -- it is
+    # a pump that runs forwards while somebody holds the Reverse button, empties
+    # the line back into the bottle and reads as the machine ignoring them.
+    if not app.driver.set_motor_direction(disp - 1, direction):
+        err = ("Dispenser %d did not say which way it would turn, so it was "
+               "not started." % disp)
+        log.error(err)
+        return Outcome(ok=False, message=err)
 
     if not app.driver.start(disp - 1):
         err = "Failed to start dispenser %d" % disp
@@ -156,7 +164,15 @@ def ws_dispenser_off(disp):
         err = "Failed to stop dispenser %d" % disp
         log.error(err)
 
-    app.driver.set_motor_direction(index, MOTOR_DIRECTION_FORWARD)
+    # Left pointing forwards, which is what everything else assumes it will
+    # find. Said out loud when it does not take rather than passed over: the
+    # board keeps whatever it last heard, so a pump this failed on is sitting
+    # in reverse, and the only sign of it otherwise is the next thing to run
+    # going the wrong way. Not folded into `err`, because the pump did stop
+    # and that is what was asked for.
+    if not app.driver.set_motor_direction(index, MOTOR_DIRECTION_FORWARD):
+        log.warning("Dispenser %d did not take the direction reset; it is "
+                    "still set to run backwards.", disp)
 
     return Outcome(ok=not err, message=err)
 

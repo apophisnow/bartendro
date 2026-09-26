@@ -61,6 +61,13 @@ DISPENSER_MAP_FILE = os.environ.get('BARTENDRO_DISPENSER_MAP', 'dispensers.json'
 # How many times a remembered pump is asked before it is written off.
 ADOPT_PING_TRIES = 3
 
+# How many times the direction is sent before it is taken as unheard. The same
+# noisy line the adopt ping allows for, and this is the packet that least
+# tolerates being dropped: a board keeps the last direction it was given, so a
+# lost one does not leave a pump undecided -- it leaves it pointing whichever
+# way it was pointing before, which `off` deliberately sets to forwards.
+SET_DIRECTION_TRIES = 3
+
 # Stand-in readings for software-only mode. The sensor reads HIGHER the more
 # liquid there is -- check_levels() calls it out at `level <= out` and low at
 # `level <= low` -- so low sits above out, and a healthy bottle reads above
@@ -264,11 +271,6 @@ class RouterDriver(object):
 
     def get_startup_log(self):
         return self.startup_log
-    
-    def set_motor_direction(self, dispenser, dir):
-        if self.software_only:
-            return True
-        return self._send_packet8(dispenser, PACKET_SET_MOTOR_DIRECTION, dir)
 
     def ask_dispenser_version(self, dispenser):
         """Ask one pump what firmware it is running. -1 if it will not say.
@@ -688,9 +690,25 @@ class RouterDriver(object):
         return self._send_packet8(dispenser, PACKET_SET_MOTOR_SPEED, 255, True)
 
     def set_motor_direction(self, dispenser, direction):
+        """Point a pump forwards or backwards. False if it never said it heard.
+
+        Asked more than once, like the adopt ping and for the same reason: a
+        running motor makes the line noisy, and this packet was being dropped
+        often enough to see -- eighteen of them in three hours on one machine.
+
+        The answer is worth checking, and by the caller, because a board keeps
+        the direction it was last given. A dropped packet does not stop the
+        pump, it runs it the way it ran last time; `off` leaves that forwards,
+        so a lost reverse is a pump that runs forwards when somebody asked for
+        the opposite. There is nothing in the reply to tell the two apart
+        afterwards, which is why the refusal belongs before the motor starts.
+        """
         if self.software_only:
             return True
-        return self._send_packet8(dispenser, PACKET_SET_MOTOR_DIRECTION, direction)
+        for _ in range(SET_DIRECTION_TRIES):
+            if self._send_packet8(dispenser, PACKET_SET_MOTOR_DIRECTION, direction):
+                return True
+        return False
 
     def stop(self, dispenser):
         if self.software_only:

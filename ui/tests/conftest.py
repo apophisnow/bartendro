@@ -171,4 +171,8 @@ class FakeDriver(object):
         pass
 
     def set_motor_direction(self, dispenser, direction):
+        # True, as the real one answers when the board acknowledges. A stub
+        # that returns None reads as a pump that never heard, and callers now
+        # refuse to start one of those.
         self.directions.append(dispenser)
+        return True
