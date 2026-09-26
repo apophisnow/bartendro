@@ -17,6 +17,7 @@ from bartendro.router.driver import MOTOR_DIRECTION_FORWARD
 from bartendro.model.ingredient import Ingredient
 from bartendro import substitution, composition
 from bartendro.model.dispenser import Dispenser
+from bartendro.model.drink_ingredient import DrinkIngredient
 from bartendro.model.ingredient_component import IngredientComponent
 from bartendro.global_lock import BartendroLock
 from bartendro.error import BartendroBrokenError, BartendroCantPourError, BartendroCurrentSenseError, BartendroBusyError
@@ -572,24 +573,34 @@ class Mixer(object):
             if composition.can_make(mix, available):
                 ingredient_dict[mix.id] = 1
 
-        drinks = db.session.query(text("drink_id"), text("ingredient_id")) \
-            .from_statement(text("SELECT d.id AS drink_id, db.ingredient_id AS ingredient_id FROM drink d, drink_ingredient db WHERE db.drink_id = d.id ORDER BY d.id, db.ingredient_id")) \
-            .all()
-        last_drink = -1
-        ingredients = []
-        can_make = []
-        for drink_id, ingredient_id in drinks:
-            if last_drink < 0:
-                last_drink = drink_id
-            if drink_id != last_drink:
-                if self._can_make_drink(ingredients, ingredient_dict):
-                    can_make.append(last_drink)
-                ingredients = []
-            ingredients.append(ingredient_id)
-            last_drink = drink_id
+        # Only the lines the pumps were ever going to deliver. A recipe can say
+        # a line is somebody's job -- a squeeze of lemon poured in by hand so it
+        # sits on top, a dash, a cherry -- and this list is about what the
+        # machine is out of, so being out of a thing nobody plumbed in is not a
+        # fact about it.
+        #
+        # `is_dispensable` rather than a rule of our own: it is the same
+        # property the menu asks, so the two agree about which lines count.
+        # They did not, and the disagreement ran one way -- the menu offered a
+        # drink with a by-hand ingredient in it, this list left the drink out,
+        # and `_state_pre_pour` refuses every pour while the list is empty. A
+        # bar with gin and syrup on the pumps and a lemon on the counter could
+        # not pour anything at all, and the refusal named neither the drink nor
+        # the lemon.
+        rows = (db.session.query(DrinkIngredient)
+                .order_by(DrinkIngredient.drink_id, DrinkIngredient.ingredient_id)
+                .all())
+        wanted = {}
+        for line in rows:
+            if not line.is_dispensable:
+                continue
+            wanted.setdefault(line.drink_id, []).append(line.ingredient_id)
 
-        if self._can_make_drink(ingredients, ingredient_dict):
-            can_make.append(last_drink)
+        # A recipe with nothing to pump is left out rather than counted as one
+        # more drink the machine can make: it is a page of instructions, and
+        # the question this list answers is what the pumps can still produce.
+        can_make = [drink_id for drink_id, ingredients in wanted.items()
+                    if self._can_make_drink(ingredients, ingredient_dict)]
 
         self.mc.set("available_drink_list", can_make)
         return can_make

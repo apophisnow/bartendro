@@ -46,7 +46,12 @@ def bar(tree, options, globals_stub):
         state['missing'] = missing
 
     def menu(recipes):
-        """{drink name: [ingredient_id]} -> {name: drink id}."""
+        """{drink name: [line]} -> {name: drink id}.
+
+        A line is an ingredient id, or a pair of one and the fields to set on
+        it -- `manual`, a unit -- for the recipes whose point is that the
+        pumps are not pouring all of it.
+        """
         ids = {}
         for name, ingredient_ids in recipes.items():
             drink = Drink()
@@ -56,9 +61,13 @@ def bar(tree, options, globals_stub):
             drink.popular = False
             db.session.add(drink)
             db.session.flush()
-            for ingredient_id in ingredient_ids:
-                db.session.add(DrinkIngredient(
-                    drink=drink, ingredient=db.session.get(Ingredient, ingredient_id), value=1))
+            for spec in ingredient_ids:
+                ingredient_id, fields = spec if isinstance(spec, tuple) else (spec, {})
+                line = DrinkIngredient(
+                    drink=drink, ingredient=db.session.get(Ingredient, ingredient_id), value=1)
+                for field, value in fields.items():
+                    setattr(line, field, value)
+                db.session.add(line)
             ids[name] = drink.id
         db.session.commit()
         state['ids'] = ids
@@ -111,6 +120,45 @@ def test_a_spare_bottle_keeps_the_drink_on(bar):
 def test_a_recipe_naming_a_product_is_not_satisfied_by_its_category(bar):
     bar.stock([(12, LEVEL_OK)])                       # the generic bottle
     bar.menu({'citron martini': [13]})                # recipe insists on Absolut Citron
+    assert bar.available() == set()
+
+
+# --- lines the pumps were never going to pour -------------------------------
+#
+# The menu resolves these to "a person's job" and offers the drink. This list
+# used to demand every line be plumbed in, so it left the drink out -- and
+# `_state_pre_pour` refuses every pour while the list is empty. A bar with the
+# spirits on the pumps and a lemon on the counter could pour nothing at all.
+
+def test_a_by_hand_ingredient_does_not_block_the_drink(bar):
+    """The lemon squeezed in by hand is not a thing the pumps can be out of."""
+    bar.stock([(3, LEVEL_OK)])                        # Eagle Rare, and nothing else
+    bar.menu({'sour': [1, (10, {'manual': 1})]})      # Whiskey, plus vodka by hand
+    assert bar.available() == {'sour'}
+
+
+def test_a_dash_does_not_block_the_drink(bar):
+    """Below what a pump can meter, so always somebody's own pour."""
+    from bartendro.model import units
+
+    bar.stock([(3, LEVEL_OK)])
+    bar.menu({'old fashioned': [1, (10, {'unit': units.UNIT_DASH})]})
+    assert bar.available() == {'old fashioned'}
+
+
+def test_a_missing_pumped_ingredient_still_blocks(bar):
+    """The other half of the rule: skipping too much would put a drink on the
+    menu that the pour then refuses, which is what this list is here to stop."""
+    bar.stock([(3, LEVEL_OK)])
+    bar.menu({'vodka sour': [1, 10]})                 # vodka is on no pump
+    assert bar.available() == set()
+
+
+def test_a_recipe_the_pumps_do_not_touch_is_not_a_drink_they_can_make(bar):
+    """Every line by hand is a page of instructions. Counting it would say the
+    machine can still make something when not one pump is loaded."""
+    bar.stock([(3, LEVEL_OK)])
+    bar.menu({'shaken by hand': [(10, {'manual': 1}), (12, {'manual': 1})]})
     assert bar.available() == set()
 
 
