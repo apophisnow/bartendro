@@ -767,8 +767,12 @@ def ws_shots(ingredient_id):
     if app.options.must_login_to_dispense and not current_user.is_authenticated:
         raise Unauthorized("Log in to pour")
 
+    # `ingredient_id` is filtered before it is looked up, because 0 is the
+    # sentinel an empty pump carries: asking for a shot of ingredient 0 found
+    # the first pump with nothing on it and read it as a bottle of something.
     dispenser = (db.session.query(Dispenser)
-                 .filter(Dispenser.ingredient_id == ingredient_id).first())
+                 .filter(Dispenser.ingredient_id == ingredient_id).first()
+                 if ingredient_id else None)
     if not dispenser:
         return Outcome(ok=False, message="Nothing on the machine holds that.")
 

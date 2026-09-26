@@ -132,10 +132,33 @@ class Mixer(object):
         with BartendroLock(app.globals):
             self.do_event(fsm.EVENT_CHECK_LEVELS)
 
+    def _standing_on(self, dispenser):
+        """The ingredient on a pump, or None where the pump is bare.
+
+        An empty pump carries `ingredient_id` 0 -- the sentinel `loaded_with`
+        writes, since the column is `nullable=False` -- and there is no
+        ingredient row 0, so the relationship comes back None. The column is
+        what is asked, as everywhere else that asks this: it is the fact, where
+        the relationship is a lookup that has to have happened.
+
+        Both callers below built their recipe out of `dispenser.ingredient.id`
+        without asking, which on a bare pump read `.id` off that None: a 500
+        and a traceback in the log for a state anybody can put the machine in
+        by taking a bottle off.
+        """
+        return dispenser.ingredient if dispenser.ingredient_id else None
+
     def dispense_shot(self, dispenser, ml):
+        ingredient = self._standing_on(dispenser)
+        if ingredient is None:
+            # Where a test dispense is happy to run a bare pump, a shot is a
+            # drink: there is nothing to pour, nothing to charge for and
+            # nothing to write in the log against it.
+            raise BartendroCantPourError(
+                "There is nothing loaded in dispenser %d." % dispenser.id)
         r = Recipe()
-        r.data = {dispenser.ingredient.id: ml}
-        r.ingredient = dispenser.ingredient
+        r.data = {ingredient.id: ml}
+        r.ingredient = ingredient
 
         # Published to the state machine only once this thread has the lock.
         #
@@ -151,9 +174,20 @@ class Mixer(object):
         return r.served_by
 
     def dispense_ml(self, dispenser, ml):
+        # A bare pump is allowed, and is most of what this is for: run a
+        # measured splash through pump 6 to find out which tube in the chain
+        # pump 6 actually is, before putting a bottle on it. So the recipe is
+        # keyed on 0 -- the same sentinel the pump itself carries -- rather
+        # than on an ingredient that is not there.
+        #
+        # Nothing downstream wants the ingredient. `_state_test_dispense` runs
+        # the pump named in `r.dispenser` and uses the key only to say which
+        # pump served it, and `levels.drew` already leaves a pump with no
+        # vessel alone, there being no bottle to take the millilitres off.
+        ingredient = self._standing_on(dispenser)
         r = Recipe()
-        r.data = {dispenser.ingredient.id: ml}
-        r.ingredient = dispenser.ingredient
+        r.data = {ingredient.id if ingredient is not None else 0: ml}
+        r.ingredient = ingredient
         r.dispenser = dispenser
 
         with BartendroLock(app.globals):
