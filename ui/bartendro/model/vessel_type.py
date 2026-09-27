@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 from bartendro import db
-from sqlalchemy import Column, Float, Integer, UnicodeText
+from sqlalchemy import Column, Float, Integer, UnicodeText, UniqueConstraint
 
 
 class VesselType(db.Model):
@@ -19,10 +19,11 @@ class VesselType(db.Model):
     """
 
     __tablename__ = 'vessel_type'
+    __table_args__ = (UniqueConstraint('name', name='vessel_type_name_undx'),)
     id = Column(Integer, primary_key=True)
     #: "Rocks", "Coupe". Unique, because two types with one name is two
     #: answers to the same question.
-    name = Column(UnicodeText, nullable=False, unique=True)
+    name = Column(UnicodeText, nullable=False)
     #: Filled to the brim, in ml. Null means nobody has measured one, and a
     #: vessel entered as this shape is left unmeasured rather than given a 0.
     capacity_ml = Column(Integer, nullable=True)
@@ -34,9 +35,9 @@ class VesselType(db.Model):
     # the shape of the bottom and where the tube sits in it, which is the same
     # for every Cambro the bar owns. Saying it once per shape beats saying it
     # per jar, which is the whole argument for this table.
-    low_ml = Column(Float, nullable=False, default=0)
-    out_ml = Column(Float, nullable=False, default=0)
-    created_at = Column(Integer, nullable=False, default=0)
+    low_ml = Column(Float, nullable=False, default=0, server_default='0')
+    out_ml = Column(Float, nullable=False, default=0, server_default='0')
+    created_at = Column(Integer, nullable=False, default=0, server_default='0')
 
     query = db.session.query_property()
 

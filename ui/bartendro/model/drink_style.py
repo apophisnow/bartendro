@@ -15,7 +15,7 @@ class DrinkStyle(db.Model):
     id = Column(Integer, primary_key=True)
     name = Column(UnicodeText, nullable=False)
     # Where this section sits on the menu. Lowest first.
-    sort_order = Column(Integer, default=0)
+    sort_order = Column(Integer, default=0, server_default='0')
     # Whether the menu draws it. Off takes its drinks with it -- they are on
     # the menu because this section is, and there is nowhere else they appear.
     # Which is why it is not the same act as deleting the section: that unfiles

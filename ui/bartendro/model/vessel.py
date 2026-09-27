@@ -61,7 +61,7 @@ class Vessel(db.Model):
     # two tables is unique in each and ambiguous between them. `nfc_uid`
     # below still reads as it always did.
     #: What is printed on it, if anything -- "7", "the tall one". For staff.
-    label = Column(UnicodeText, nullable=False, default='')
+    label = Column(UnicodeText, nullable=False, default='', server_default='')
     #: Filled to the brim, in ml, or **null for one nobody has measured**.
     #:
     #: What a pour is measured against, so the machine can refuse to put 300 ml
@@ -78,20 +78,22 @@ class Vessel(db.Model):
     capacity_ml = Column(Integer, nullable=True)
     #: The shape it is, or null for one entered before types existed. Only a
     #: default for the capacity above and a way to count the shelf by shape --
-    #: nothing at pour time reads it.
-    type_id = Column(Integer, ForeignKey('vessel_type.id'), nullable=True)
+    #: nothing at pour time reads it. No foreign key, as on every machine: the
+    #: column arrived in a table rebuild that carried none, and `Vessel.type`
+    #: states its join instead.
+    type_id = Column(Integer, nullable=True)
     #: Whether it is available to be picked up, and if not, why. One of
     #: SERVICE_STATES below. Kept rather than deleted whatever the answer, so
     #: the pours attributed to it stay attributed.
-    service = Column(UnicodeText, nullable=False, default='in')
-    created_at = Column(Integer, nullable=False, default=0)
+    service = Column(UnicodeText, nullable=False, default='in', server_default='in')
+    created_at = Column(Integer, nullable=False, default=0, server_default='0')
 
     #: Who is drinking out of it. Null when nobody is.
     user_id = Column(Integer, ForeignKey('user.id'), nullable=True)
     #: When they picked it up. See CLAIM_SECONDS in view/ws/vessel.py: a claim
     #: older than that is treated as nobody's, because a party ends and nobody
     #: goes round releasing glasses.
-    claimed_at = Column(Integer, nullable=False, default=0)
+    claimed_at = Column(Integer, nullable=False, default=0, server_default='0')
 
     # --- what is in it, for a vessel standing on a pump ----------------------
     #
@@ -104,17 +106,17 @@ class Vessel(db.Model):
     ingredient_id = Column(Integer, ForeignKey('ingredient.id'), nullable=True)
     #: What is believed to be left, counted down from a fill rather than
     #: measured. See bartendro/levels.py.
-    remaining_ml = Column(Float, nullable=False, default=0)
+    remaining_ml = Column(Float, nullable=False, default=0, server_default='0')
     #: How much actually went in at the last fill, which is not the capacity.
     #: Three litres of juice in a four-litre jug is a fill of 3000, and pricing
     #: it against 4000 would make every drink out of it a quarter too cheap.
     #: 0 means nobody has filled it.
-    filled_ml = Column(Float, nullable=False, default=0)
+    filled_ml = Column(Float, nullable=False, default=0, server_default='0')
     #: What that fill cost, in whatever currency the bar counts in. Separate
     #: from `ingredient.bottle_cost` because two pumps of the same gin can have
     #: been bought at different prices, and because a decanted jug cost
     #: whatever went into it. 0 means nobody has said.
-    cost = Column(Float, nullable=False, default=0)
+    cost = Column(Float, nullable=False, default=0, server_default='0')
 
     # Where this vessel reads as low and where it reads as empty, in ml. Both
     # 0 for the house rule -- see LOW_FRACTION and OUT_ML in levels.py.
@@ -126,9 +128,9 @@ class Vessel(db.Model):
     # small vessel it does not leave the two room to differ: a fifth of a
     # 200 ml bottle is under the dregs of most of them.
     #: Under this much left, it reads as low. 0 uses the house rule.
-    low_ml = Column(Float, nullable=False, default=0)
+    low_ml = Column(Float, nullable=False, default=0, server_default='0')
     #: At or under this much left, it reads as empty. 0 uses the house rule.
-    out_ml = Column(Float, nullable=False, default=0)
+    out_ml = Column(Float, nullable=False, default=0, server_default='0')
 
     query = db.session.query_property()
 

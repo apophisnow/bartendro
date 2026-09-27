@@ -8,7 +8,11 @@ class DatabaseVersion(db.Model):
     """
 
     __tablename__ = 'version'
-    schema = Column(Integer, primary_key=True)
+    # No primary key, which is how the 2013 table was written and how every
+    # machine still has it. The mapper needs one to tell rows apart, so it is
+    # told which column to use rather than the table being given one.
+    schema = Column(Integer)
+    __mapper_args__ = {'primary_key': [schema]}
 
     query = db.session.query_property()
     

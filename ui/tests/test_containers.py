@@ -940,7 +940,7 @@ def test_retiring_takes_it_off_the_pump(bar):
 
 
 def test_and_lets_the_sticker_go(bar):
-    """A number belongs to tags that still answer. See migration 0021.
+    """A number belongs to tags that still answer: `tag_uid_live_undx`.
 
     The ingredient has to be said again, where it used to be inherited: a
     thrown-away bottle leaves the pump holding nothing, and a pump holding

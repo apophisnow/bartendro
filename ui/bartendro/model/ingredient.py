@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 from bartendro import db
-from sqlalchemy import (Column, Float, Integer, UnicodeText, UniqueConstraint,
-                        Index, Boolean, ForeignKey)
+from sqlalchemy import Column, Float, Integer, UnicodeText, Index, Boolean
 
 # What an ingredient tastes of: a flavour axis and nothing else. `sweet` and
 # `tart` are what the sweetness and tartness adjustments move.
@@ -92,32 +91,33 @@ class Ingredient(db.Model):
     desc = Column(UnicodeText, nullable=False)
     abv = Column(Integer, default=0)
     #: What it tastes of. Read by the pour arithmetic and nothing else.
-    character = Column(Integer, default=0)
+    character = Column(Integer, default=0, server_default='0')
     #: What kind of bottle it is. Read by the shots list, by whether a thing is
     #: pumped at all, and by anything else that wants the shelf's answer rather
     #: than the palate's.
-    type = Column(Integer, nullable=False, default=0)
+    type = Column(Integer, nullable=False, default=0, server_default='0')
     # A picture that reads on a light card and one that reads on a dark
     # one; either may be blank and the other stands in.
-    image_light = Column(UnicodeText, default='')
-    image_dark = Column(UnicodeText, default='')
+    image_light = Column(UnicodeText, default='', server_default='')
+    image_dark = Column(UnicodeText, default='', server_default='')
 
     # Nobody pumps this one: an egg white, a sprig of mint, or a bottle that
     # is on the bar but not plumbed in. The mixer skips it and never counts it
     # against a drink's availability, while character still says what it tastes
     # like, so the amounts a person is asked for stay right.
-    external = Column(Boolean, default=False)
+    external = Column(Boolean, default=False, server_default='0')
 
     # What this sits under. Any ingredient may hold others, so "Citrus Vodka"
     # is just an ingredient that happens to have bottles filed beneath it --
     # nameable in a recipe, and pourable in its own right if that is really
     # what is loaded. Nesting goes as deep as it needs: Eagle Rare under
-    # Bourbon under Whiskey all resolve.
-    parent_id = Column(Integer, ForeignKey('ingredient.id'), nullable=True)
+    # Bourbon under Whiskey all resolve. No foreign key, as on every machine;
+    # `Ingredient.children` states its join instead.
+    parent_id = Column(Integer, nullable=True)
     # Preference order among siblings; lowest is reached for first.
-    substitute_rank = Column(Integer, default=0)
+    substitute_rank = Column(Integer, default=0, server_default='0')
     # Cleared for a bottle that should never stand in for its category.
-    can_substitute = Column(Boolean, default=True)
+    can_substitute = Column(Boolean, default=True, server_default='1')
 
     # Kept off the shots list by hand. The list already drops what has no
     # alcohol in it and what the shelf files as bitters, which covers most of
@@ -126,7 +126,7 @@ class Ingredient(db.Model):
     # Somebody standing behind the bar knows which those are and there is no
     # rule that will work it out for them, so this is a switch rather than an
     # inference.
-    exclude_from_shots = Column(Boolean, nullable=False, default=False)
+    exclude_from_shots = Column(Boolean, nullable=False, default=False, server_default='0')
 
     # --- what the bottle costs ----------------------------------------------
     #
@@ -153,16 +153,13 @@ class Ingredient(db.Model):
     # here counts down.
 
     #: What a full bottle of it holds. 0 means nobody has said.
-    bottle_ml = Column(Float, nullable=False, default=0)
+    bottle_ml = Column(Float, nullable=False, default=0, server_default='0')
     #: What that bottle cost, in whatever currency the bar is counting in --
     #: there is one bar and it buys in one place. 0 means nobody has said.
-    bottle_cost = Column(Float, nullable=False, default=0)
+    bottle_cost = Column(Float, nullable=False, default=0, server_default='0')
     #: When that price was last set, so the ingredient list can say how stale
     #: it is. 0 for never.
-    bottle_priced_at = Column(Integer, nullable=False, default=0)
-
-    # add unique constraint for name
-    UniqueConstraint('name', name='ingredient_name_undx')
+    bottle_priced_at = Column(Integer, nullable=False, default=0, server_default='0')
 
     query = db.session.query_property()
 

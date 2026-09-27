@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 from bartendro import db
-from sqlalchemy import Column, Integer, ForeignKey
+from sqlalchemy import Column, Integer, ForeignKey, Index
 
 
 class Dispenser(db.Model):
@@ -25,14 +25,15 @@ class Dispenser(db.Model):
     # to know a vessel exists, and scanning one writes both -- so the pour path
     # is untouched by any of this.
     #
-    # Unique because a vessel stands on one pump. Nullable columns can repeat
-    # NULL in SQLite, so this constrains the vessels and not the empties.
-    vessel_id = Column(Integer, ForeignKey('vessel.id'), nullable=True,
-                       unique=True)
+    # Unique because a vessel stands on one pump -- `dispenser_vessel_undx`,
+    # below. Nullable columns can repeat NULL in SQLite, so it constrains the
+    # vessels and not the empties.
+    vessel_id = Column(Integer, ForeignKey('vessel.id', name='dispenser_vessel_fk'),
+                       nullable=True)
     # Raw reading from the liquid level sensor.
-    level_reading = Column(Integer, default=0)
+    level_reading = Column(Integer, default=0, server_default='0')
     # Tri-state derived from the reading: LEVEL_OUT / LEVEL_OK / LEVEL_LOW.
-    level_state = Column(Integer, default=0)
+    level_state = Column(Integer, default=0, server_default='0')
 
     query = db.session.query_property()
 
@@ -52,3 +53,6 @@ class Dispenser(db.Model):
 
     def __repr__(self):
         return "<Dispenser('%s','%s')>" % (self.id, self.ingredient_id)
+
+
+Index('dispenser_vessel_undx', Dispenser.vessel_id, unique=True)

@@ -1454,7 +1454,7 @@ export interface paths {
          * Stop answering to a number, without losing what it did.
          * @description Retired rather than deleted, like everything else a pour might point at. A band cut off at the end of a night is not a way back in, and a sticker peeled off a broken glass is not a glass -- but the drinks poured while it was either of those still happened.
          *
-         *     The number itself is let go: uniqueness applies to tags that still answer, so the same sticker can be entered again on something else. See migration 0021.
+         *     The number itself is let go: uniqueness applies to tags that still answer, so the same sticker can be entered again on something else. That is `tag_uid_live_undx`, a unique index over live rows only.
          */
         delete: operations["delete__ws_tags_{tag_id}"];
         options?: never;

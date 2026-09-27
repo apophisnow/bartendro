@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 from bartendro import db
 from sqlalchemy import (Boolean, CheckConstraint, Column, ForeignKey, Index,
-                        Integer, UnicodeText, text)
+                        Integer, UnicodeText, UniqueConstraint, text)
 
 
 class Tag(db.Model):
@@ -46,6 +46,7 @@ class Tag(db.Model):
         # drop it, along with the check above. `0001` creates both.
         Index('tag_uid_live_undx', 'uid', unique=True,
               sqlite_where=text('retired = 0')),
+        UniqueConstraint('vessel_id', name='tag_vessel_undx'),
     )
 
     id = Column(Integer, primary_key=True)
@@ -55,15 +56,14 @@ class Tag(db.Model):
     #: The vessel it is stuck to -- a glass, or a jug standing on a pump. At
     #: most one tag per vessel, which the unique index below enforces: a glass
     #: with two tags is two glasses.
-    vessel_id = Column(Integer, ForeignKey('vessel.id'), nullable=True,
-                       unique=True)
+    vessel_id = Column(Integer, ForeignKey('vessel.id'), nullable=True)
     #: Whose wristband it is. Deliberately not unique: bands are lost, cut off
     #: and replaced, and somebody who has been given three over a season is
     #: still one person.
     user_id = Column(Integer, ForeignKey('user.id'), nullable=True)
     #: Stops answering, keeps its history.
-    retired = Column(Boolean, nullable=False, default=False)
-    created_at = Column(Integer, nullable=False, default=0)
+    retired = Column(Boolean, nullable=False, default=False, server_default='0')
+    created_at = Column(Integer, nullable=False, default=0, server_default='0')
 
     query = db.session.query_property()
 

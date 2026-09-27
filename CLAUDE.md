@@ -145,11 +145,25 @@ models with `create_all` and never run one. A green suite says nothing about
 whether a migration works, so check it the same way: against a copy of a real
 database, comparing before with after.
 
-The chain is `0001` → `0010` and ordinary alembic from `0002` on.
+One thing is held by a test: `test_models_match_the_migration` runs the chain
+on an empty database and compares it with `create_all`, table by table --
+columns, NOT NULL, server defaults, keys, constraints, indexes. So a model
+changed without a migration, or a migration without its model, fails the
+suite. It knows nothing about the 2013 path or about data, which is why the
+before-and-after check above still stands. The models had drifted a long way
+before it existed: no server defaults at all, six indexes missing, two unique
+constraints no machine had.
 
-`0008` is the one to copy for a rename. It builds each referencing table
-by hand and swaps it in, because batch mode reflects what it can see and
-what it cannot see here is the whole problem -- and because SQLite rewrites
+Everything up to the first release is in `0001`; the next change is `0002`,
+as ordinary alembic. `0002`-`0010` existed before release and were folded in.
+`alembic/env.py` re-stamps a database at the old `0010` as `0001` (giving it
+two `pour` indexes the old chain had lost) and refuses one stamped partway,
+so the machine that was already there needs nothing done by hand.
+
+**For a rename, build the new table and swap it in** -- `_dispenser_is_rebuilt`
+in `0001` is the shape of it, and the old `0008` (in `45e87ae`) does four tables at
+once, CHECK constraint and partial index included. Batch mode reflects what
+it can see, and what it cannot see is the whole problem. And SQLite rewrites
 foreign keys on a table rename, so moving the old table aside first points
 every referrer at a name that is about to be dropped. Build the new one
 under a temporary name and rename *it* into place.

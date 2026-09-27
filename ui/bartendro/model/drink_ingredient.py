@@ -22,7 +22,7 @@ class DrinkIngredient(db.Model):
     step_id = Column(Integer, ForeignKey('drink_step.id'), nullable=True)
     # Set when this must never be pumped even though it could be. Garnishes and
     # dashes are excluded by their unit and do not need the flag.
-    manual = Column(Integer, default=0)
+    manual = Column(Integer, default=0, server_default='0')
 
     query = db.session.query_property()
 

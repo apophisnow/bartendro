@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 from bartendro import db
-from sqlalchemy import Column, Float, ForeignKey, Integer
+from sqlalchemy import Column, Float, ForeignKey, Index, Integer
 
 
 class Refill(db.Model):
@@ -22,8 +22,9 @@ class Refill(db.Model):
 
     __tablename__ = 'refill'
     id = Column(Integer, primary_key=True)
-    #: The vessel that was filled.
-    vessel_id = Column(Integer, ForeignKey('vessel.id'), nullable=False)
+    #: The vessel that was filled. Always set, and nullable only because it
+    #: is on every machine -- see test_models_match_the_migration.
+    vessel_id = Column(Integer, ForeignKey('vessel.id'), nullable=True)
     #: Which pump it was standing on. Null for one filled off the machine.
     dispenser_id = Column(Integer, ForeignKey('dispenser.id'), nullable=True)
     #: What it was filled with, as of then. A vessel that gets repurposed does
@@ -32,7 +33,7 @@ class Refill(db.Model):
     #: How much went in. Not the vessel's capacity: three litres of juice in a
     #: four-litre jug is a fill of 3000, and it is this number the price below
     #: is divided by.
-    volume_ml = Column(Float, nullable=False, default=0)
+    volume_ml = Column(Float, nullable=False, default=0, server_default='0')
     #: What the vessel holds when full, as it stood. Kept beside the volume
     #: because "filled to 3 of its 4 litres" is a different fact from "filled
     #: 3 litres", and a report reading this later cannot tell them apart from
@@ -43,8 +44,8 @@ class Refill(db.Model):
     #: written down identically and never be told apart again.
     capacity_ml = Column(Float, nullable=True)
     #: What that much of it cost.
-    cost = Column(Float, nullable=False, default=0)
-    at = Column(Integer, nullable=False, default=0)
+    cost = Column(Float, nullable=False, default=0, server_default='0')
+    at = Column(Integer, nullable=False, default=0, server_default='0')
     #: Who did it, when the machine knows. Null for a fill by a browser nobody
     #: was logged into, which is the ordinary state of the bar tablet.
     by_user_id = Column(Integer, ForeignKey('user.id'), nullable=True)
@@ -65,3 +66,7 @@ class Refill(db.Model):
     def __repr__(self):
         return "<Refill(%s,vessel %s,at %s)>" % (
             self.id or -1, self.vessel_id, self.at)
+
+
+# A vessel's fills in order, which is how its history and its price are read.
+Index('ix_refill_vessel', Refill.vessel_id, Refill.at)

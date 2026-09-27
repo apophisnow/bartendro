@@ -43,7 +43,7 @@ class User(UserMixin, db.Model):
     #: What they are called, and what they type to log in. Unique so that two
     #: people cannot both be "Sam" and share an evening's drinking.
     name = Column(UnicodeText, nullable=False, unique=True)
-    role = Column(UnicodeText, nullable=False, default=ROLE_GUEST)
+    role = Column(UnicodeText, nullable=False, default=ROLE_GUEST, server_default='guest')
     #: Null means there is no password, not that the password is blank. Only a
     #: guest may be in that state.
     password_hash = Column(UnicodeText)
@@ -67,13 +67,13 @@ class User(UserMixin, db.Model):
     #: is sent to it. Not unique, because a claim at the welcome screen must
     #: not fail for a reason somebody standing at a drinks machine cannot act
     #: on. "" means not given.
-    email = Column(UnicodeText, nullable=False, default='')
+    email = Column(UnicodeText, nullable=False, default='', server_default='')
     #: Optional, like the address, and read by nobody: no message is sent to
     #: it. "" means not given.
-    phone = Column(UnicodeText, nullable=False, default='')
+    phone = Column(UnicodeText, nullable=False, default='', server_default='')
     #: A picture taken at the tablet when they first claimed a glass. Stored
     #: the way drink and ingredient pictures are: a URL under the uploads dir.
-    photo = Column(UnicodeText, nullable=False, default='')
+    photo = Column(UnicodeText, nullable=False, default='', server_default='')
 
     # --- what the blood-alcohol estimate needs ------------------------------
     #
@@ -84,10 +84,10 @@ class User(UserMixin, db.Model):
     #: Pounds. 0 means not given. Stored as entered rather than converted, so a
     #: number somebody typed reads back as the number they typed; the estimate
     #: converts once, where the arithmetic is.
-    weight_lb = Column(Float, nullable=False, default=0)
+    weight_lb = Column(Float, nullable=False, default=0, server_default='0')
     #: '', 'male' or 'female'. Asked because the two have different average
     #: body-water fractions, which is the whole of its use here.
-    sex = Column(UnicodeText, nullable=False, default='')
+    sex = Column(UnicodeText, nullable=False, default='', server_default='')
     #: Keep my name off the wall.
     #:
     #: The board in the room says who ordered what, which is a bartender saying
@@ -99,13 +99,13 @@ class User(UserMixin, db.Model):
     #: Only the public board. The reports behind a staff login still say who
     #: poured what: that is the machine's record of its own night, and a guest
     #: opting out of a wall display is not opting out of being served.
-    hide_on_wall = Column(Boolean, nullable=False, default=False)
-    created_at = Column(Integer, nullable=False, default=0)
+    hide_on_wall = Column(Boolean, nullable=False, default=False, server_default='0')
+    created_at = Column(Integer, nullable=False, default=0, server_default='0')
     #: Last swipe or login, and 0 for somebody who has never turned up at all.
     #: What a "clear the guests from last night" action sorts on -- deleting
     #: someone mid-party because they nursed one drink for two hours is worse
     #: than a stale list.
-    last_seen = Column(Integer, nullable=False, default=0)
+    last_seen = Column(Integer, nullable=False, default=0, server_default='0')
 
     query = db.session.query_property()
 

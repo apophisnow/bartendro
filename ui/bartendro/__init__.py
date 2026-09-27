@@ -117,7 +117,11 @@ from bartendro.model.pour import Pour, PourIngredient
 from bartendro.model.device import Device, PairingCode
 
 Drink.name = relationship(DrinkName, backref=backref("drink"))
-Drink.style = relationship(DrinkStyle, backref=backref("drinks"))
+# style_id, type_id and parent_id carry no foreign key on any machine, so these
+# three say how they join rather than leaving the ORM to find one.
+Drink.style = relationship(DrinkStyle, backref=backref("drinks"),
+                           primaryjoin=DrinkStyle.id == Drink.style_id,
+                           foreign_keys=[Drink.style_id])
 
 # In the order the recipe was written, which is the order it is read in -- on
 # the card, on the drink page, and in the editor somebody dragged them into.
@@ -166,6 +170,7 @@ IngredientComponent.component = relationship(
 Ingredient.children = relationship(
     Ingredient,
     backref=backref("parent", remote_side=[Ingredient.id]),
+    primaryjoin=Ingredient.id == Ingredient.parent_id,
     foreign_keys=[Ingredient.parent_id],
 )
 # The tag on a vessel, and the bands somebody has been given. One tag table so
@@ -181,7 +186,9 @@ User.bands = relationship(Tag, backref=backref("wearer"),
                           cascade="all, delete-orphan")
 # The shape a vessel is. Only a default for its capacity and its thresholds,
 # and a way to count the shelf by shape -- nothing at pour time reads it.
-Vessel.type = relationship(VesselType, backref=backref("vessels"))
+Vessel.type = relationship(VesselType, backref=backref("vessels"),
+                           primaryjoin=VesselType.id == Vessel.type_id,
+                           foreign_keys=[Vessel.type_id])
 CustomDrink.drink = relationship(Drink, backref=backref("custom_drink"))
 
 # A pour keeps the drink's name of its own, so this is for reading forward

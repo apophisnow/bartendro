@@ -6,7 +6,8 @@ an open door -- nothing can log into it -- it is an unclaimed machine, and
 these are the endpoints that claim it.
 
 The thing being replaced is a constant in the repository that was the admin
-password on every Bartendro ever built. See migration 0019.
+password on every Bartendro ever built. See `_seed_the_first_admin` in
+alembic/versions/0001.
 """
 import time
 

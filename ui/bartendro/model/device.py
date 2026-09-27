@@ -35,24 +35,26 @@ class Device(db.Model):
     id = Column(Integer, primary_key=True)
     #: What somebody would call it when deciding whether to revoke it: "bar
     #: tablet", "tv in the corner".
-    name = Column(UnicodeText, nullable=False, default='')
+    name = Column(UnicodeText, nullable=False, default='', server_default='')
     #: ROLE_CONTROL or ROLE_DISPLAY. Chosen by the admin when they make the
     #: code, not by the device redeeming it -- the person standing at the bar
     #: knows which screen this is, and a screen that could name its own role
     #: could name the more powerful one.
-    role = Column(UnicodeText, nullable=False, default=ROLE_CONTROL)
+    role = Column(UnicodeText, nullable=False, default=ROLE_CONTROL, server_default='control')
     #: SHA-256 of the cookie's token. A fast hash on purpose, unlike the
     #: password and PIN beside it: those are short and guessable so they are
     #: made expensive to try, while this is 32 random bytes that no amount of
     #: guessing reaches, and it is checked on every single request.
-    token_hash = Column(UnicodeText, nullable=False, unique=True)
+    #: Indexed rather than unique, as every machine has it; 32 random bytes do
+    #: not collide.
+    token_hash = Column(UnicodeText, nullable=False, index=True)
     #: Who paired it, kept so a list of screens can say who let each one in.
     #: Null if that account has since been deleted.
     paired_by = Column(Integer, ForeignKey('user.id'), nullable=True)
-    created_at = Column(Integer, nullable=False, default=0)
+    created_at = Column(Integer, nullable=False, default=0, server_default='0')
     #: Last request this device made, so a list can show which screens are
     #: still in the building and which were unplugged months ago.
-    last_seen = Column(Integer, nullable=False, default=0)
+    last_seen = Column(Integer, nullable=False, default=0, server_default='0')
 
     query = db.session.query_property()
 
@@ -92,15 +94,15 @@ class PairingCode(db.Model):
     code_hash = Column(UnicodeText, nullable=False)
     #: What the device being paired will be called, and what it will be
     #: allowed to do. Both are settled here, when the admin makes the code.
-    name = Column(UnicodeText, nullable=False, default='')
-    role = Column(UnicodeText, nullable=False, default=ROLE_CONTROL)
+    name = Column(UnicodeText, nullable=False, default='', server_default='')
+    role = Column(UnicodeText, nullable=False, default=ROLE_CONTROL, server_default='control')
     made_by = Column(Integer, ForeignKey('user.id'), nullable=True)
-    created_at = Column(Integer, nullable=False, default=0)
+    created_at = Column(Integer, nullable=False, default=0, server_default='0')
     #: Unix seconds. Past this it is not a code any more.
-    expires_at = Column(Integer, nullable=False, default=0)
+    expires_at = Column(Integer, nullable=False, default=0, server_default='0')
     #: Set when it is redeemed. A used code stays a used code.
-    used_at = Column(Integer, nullable=False, default=0)
-    used = Column(Boolean, nullable=False, default=False)
+    used_at = Column(Integer, nullable=False, default=0, server_default='0')
+    used = Column(Boolean, nullable=False, default=False, server_default='0')
 
     query = db.session.query_property()
 

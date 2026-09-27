@@ -22,15 +22,15 @@ class IngredientComponent(db.Model):
     id = Column(Integer, primary_key=True)
     ingredient_id = Column(Integer, ForeignKey('ingredient.id'), nullable=False)
     component_id = Column(Integer, ForeignKey('ingredient.id'), nullable=False)
-    parts = Column(Float, default=1)
+    parts = Column(Float, default=1, server_default='1')
     # Rows sharing a group are related to each other; share_mode says how.
     # Zero stands alone, which is what most components are.
-    share_group = Column(Integer, default=0)
+    share_group = Column(Integer, default=0, server_default='0')
     # SHARE_AND   every row is needed, each with its own share
     # SHARE_OR    the first one loaded, at its own share; the rest are fallbacks
     # SHARE_AND_OR whichever are loaded divide the share between them
-    share_mode = Column(String(8), default='and')
-    sequence = Column(Integer, default=0)
+    share_mode = Column(String(8), default='and', server_default='and')
+    sequence = Column(Integer, default=0, server_default='0')
 
     query = db.session.query_property()
 

@@ -1,12 +1,31 @@
 # -*- coding: utf-8 -*-
 from bartendro import db
-from sqlalchemy import Column, Integer, UnicodeText, ForeignKey, Boolean
+from sqlalchemy import Column, Integer, UnicodeText, ForeignKey
+from sqlalchemy.types import TypeDecorator
 from bartendro.model.drink_name import DrinkName
 from operator import attrgetter
 
 # Last-resort default only. The serving size a drink actually pours comes from
 # its own sugg_size, falling back to the drink_size option -- see _drink_json.
 DEFAULT_SUGGESTED_DRINK_SIZE = 120  # ml
+
+
+class IntegerFlag(TypeDecorator):
+    """A yes/no that the 2013 schema stores as INTEGER.
+
+    Boolean would read the same and declare BOOLEAN, which puts a database
+    built from the models on a different schema from every machine -- one of
+    the drifts test_models_match_the_migration exists to catch.
+    """
+
+    impl = Integer
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        return None if value is None else int(bool(value))
+
+    def process_result_value(self, value, dialect):
+        return None if value is None else bool(value)
 
 
 class Drink(db.Model):
@@ -18,14 +37,16 @@ class Drink(db.Model):
     id = Column(Integer, primary_key=True)
     desc = Column(UnicodeText, nullable=False)
     name_id = Column(Integer, ForeignKey('drink_name.id'), nullable=False)
-    sugg_size = Column(Integer)
-    # The menu section this belongs to, and where it sits within it.
-    style_id = Column(Integer, ForeignKey('drink_style.id'), nullable=True)
-    sort_order = Column(Integer, default=0)
-    image_light = Column(UnicodeText, default='')
-    image_dark = Column(UnicodeText, default='')
-    popular = Column(Boolean)
-    available = Column(Boolean)
+    sugg_size = Column(Integer, nullable=False, server_default='118')
+    # The menu section this belongs to, and where it sits within it. No
+    # foreign key, as on every machine: the column arrived in a table rebuild
+    # that carried none, and `Drink.style` states its join instead.
+    style_id = Column(Integer, nullable=True)
+    sort_order = Column(Integer, default=0, server_default='0')
+    image_light = Column(UnicodeText, default='', server_default='')
+    image_dark = Column(UnicodeText, default='', server_default='')
+    popular = Column(IntegerFlag, server_default='0')
+    available = Column(IntegerFlag)
     # How many of this recipe's steps happen before the machine pours.
     #
     # A recipe is a procedure and the pour is one step in it. Everything above

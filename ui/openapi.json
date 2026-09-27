@@ -8795,7 +8795,7 @@
     },
     "/ws/tags/{tag_id}": {
       "delete": {
-        "description": "Retired rather than deleted, like everything else a pour might point at. A band cut off at the end of a night is not a way back in, and a sticker peeled off a broken glass is not a glass -- but the drinks poured while it was either of those still happened.\n\nThe number itself is let go: uniqueness applies to tags that still answer, so the same sticker can be entered again on something else. See migration 0021.",
+        "description": "Retired rather than deleted, like everything else a pour might point at. A band cut off at the end of a night is not a way back in, and a sticker peeled off a broken glass is not a glass -- but the drinks poured while it was either of those still happened.\n\nThe number itself is let go: uniqueness applies to tags that still answer, so the same sticker can be entered again on something else. That is `tag_uid_live_undx`, a unique index over live rows only.",
         "operationId": "delete__ws_tags_{tag_id}",
         "parameters": [
           {

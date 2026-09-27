@@ -1070,7 +1070,8 @@ def ws_vessel_save(vessel_id):
     # `count` and `fill` belong to entering a vessel and mean nothing to
     # correcting one. Refused rather than ignored: this endpoint and the one
     # above share a draft, and a field that quietly does nothing on one of
-    # them is how the two came to disagree about `capacity_ml` -- see 0009.
+    # them is how the two came to disagree about `capacity_ml`, which is why
+    # an unmeasured one is NULL rather than 0.
     # Filling a vessel that already exists is `/refill`, which prices it.
     if 'count' in draft.model_fields_set or 'fill' in draft.model_fields_set:
         raise BadRequest(
@@ -1530,8 +1531,8 @@ def ws_tag_retire(tag_id):
     was either of those still happened.
 
     The number itself is let go: uniqueness applies to tags that still answer,
-    so the same sticker can be entered again on something else. See migration
-    0021.
+    so the same sticker can be entered again on something else. That is
+    `tag_uid_live_undx`, a unique index over live rows only.
     """
     tag = db.session.get(Tag, tag_id)
     if tag is None:

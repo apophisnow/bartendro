@@ -8,7 +8,8 @@ how it stops being either.
 
 The alternative was shipping a password, which is what this replaces. A
 constant in the repository is a password on every machine ever built, and
-0019 takes it away from the ones that already have it.
+the first migration takes it away from the ones that already have it -- see
+`_seed_the_first_admin` in alembic/versions/0001.
 
 **Pending is derived, never stored.** "No administrator has a password" is a
 question the database can always answer, so there is no flag to set, forget to

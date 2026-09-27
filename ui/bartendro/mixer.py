@@ -530,9 +530,9 @@ class Mixer(object):
         # merely low would be read against the wrong pump.
         #
         # level_state: 0 out, 1 ok, 2 low -- so "not empty" is 1 or 2. The
-        # column was called `out` until migration 0003 renamed it, and this
-        # raw SQL was missed, so switching the sensors on took the server down
-        # with "no such column: out".
+        # column used to be called `out`, and when it was renamed this raw SQL
+        # was missed, so switching the sensors on took the server down with
+        # "no such column: out".
         rows = db.session.query(Dispenser).order_by(Dispenser.id).all()
         ingredients = []
         for i, row in enumerate(rows[:self.disp_count]):

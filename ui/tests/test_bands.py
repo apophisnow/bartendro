@@ -346,8 +346,9 @@ def test_a_retired_tag_keeps_its_history(bar):
 
 
 def test_a_retired_number_can_be_used_again(bar):
-    """The bug this had before 0021: `tag_for` said the number was free while
-    the database still held it, so the next use was an IntegrityError."""
+    """The bug this had before `tag_uid_live_undx` went partial: `tag_for`
+    said the number was free while the database still held it, so the next
+    use was an IntegrityError."""
     claim(bar, 'DEADBEEF', 'Sam', kind='band')
     bar.delete('/ws/session')
     behind_the_bar(bar)

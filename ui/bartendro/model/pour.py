@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 from bartendro import db
-from sqlalchemy import Column, Float, ForeignKey, Integer, UnicodeText
+from sqlalchemy import Column, Float, ForeignKey, Index, Integer, UnicodeText
 
 
 class Pour(db.Model):
@@ -18,7 +18,7 @@ class Pour(db.Model):
 
     __tablename__ = 'pour'
     id = Column(Integer, primary_key=True)
-    time = Column(Integer, nullable=False, default=0)
+    time = Column(Integer, nullable=False, default=0, server_default='0')
 
     #: The recipe, where there was one. Null for a shot or a custom mix, and
     #: null again if the recipe is later deleted -- history is not a reason to
@@ -33,11 +33,11 @@ class Pour(db.Model):
     #: name, a shot or a custom mix has none. The id cannot do that job -- it
     #: is cleared when a recipe is deleted, which would quietly reclassify
     #: every drink of it as a shot.
-    drink_name = Column(UnicodeText, nullable=False, default='')
+    drink_name = Column(UnicodeText, nullable=False, default='', server_default='')
 
     #: What was asked for. Not the sum of the lines below: a mix is split
     #: between its parts, and the drink is still one drink of that size.
-    size_ml = Column(Integer, nullable=False, default=0)
+    size_ml = Column(Integer, nullable=False, default=0, server_default='0')
 
     #: Which glass it went into, and whose it was at the time. Both null when
     #: nobody swiped -- an unattributed pour is a normal thing, not a gap.
@@ -82,7 +82,7 @@ class PourIngredient(db.Model):
     id = Column(Integer, primary_key=True)
     pour_id = Column(Integer, ForeignKey('pour.id'), nullable=False)
     ingredient_id = Column(Integer, ForeignKey('ingredient.id'), nullable=False)
-    ml = Column(Float, nullable=False, default=0)
+    ml = Column(Float, nullable=False, default=0, server_default='0')
 
     # --- what was true at the time -------------------------------------------
     #
@@ -125,3 +125,9 @@ class PourIngredient(db.Model):
     def __repr__(self):
         return "<PourIngredient(%s,%s,%sml)>" % (
             self.pour_id or -1, self.ingredient_id or -1, self.ml)
+
+
+# Every report is a window of time, and everybody's own history is theirs.
+Index('ix_pour_time', Pour.time)
+Index('ix_pour_user', Pour.user_id)
+Index('ix_pour_ingredient_pour', PourIngredient.pour_id)
