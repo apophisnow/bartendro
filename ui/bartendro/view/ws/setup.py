@@ -31,7 +31,7 @@ from flask_login import login_user
 from spectree import Response as Spec
 from werkzeug.exceptions import Conflict, Forbidden
 
-from bartendro import app, db
+from bartendro import app, db, samesite
 from bartendro.model.user import User, ROLE_ADMIN
 from bartendro.schema import FirstAdmin, SetupClaimed, Session
 from bartendro.spec import api
@@ -99,7 +99,7 @@ def ws_setup_claim():
     @after_this_request
     def remember(answer):
         answer.set_cookie(CLAIM_COOKIE, token, max_age=CLAIM_SECONDS,
-                          httponly=True, samesite='Lax')
+                          httponly=True, samesite=samesite.samesite())
         return answer
 
     return SetupClaimed(claimed=True)

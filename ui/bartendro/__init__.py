@@ -60,6 +60,26 @@ app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 #
 # HttpOnly is Flask's default and is left to it.
 
+
+from flask.sessions import SecureCookieSessionInterface  # noqa: E402
+from bartendro import samesite  # noqa: E402
+
+
+class _SessionCookie(SecureCookieSessionInterface):
+    """The login cookie, Lax except to the one browser that cannot use it.
+
+    Asked per request rather than read once from the config, because the
+    answer depends on who is asking -- see samesite.py. An after_request hook
+    cannot do this: Flask writes the session cookie after every one of those
+    has run.
+    """
+
+    def get_cookie_samesite(self, app):
+        return samesite.samesite()
+
+
+app.session_interface = _SessionCookie()
+
 db = SQLAlchemy(app)
 
 login_manager = LoginManager()

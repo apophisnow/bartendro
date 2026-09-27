@@ -28,9 +28,8 @@ from time import time
 from flask import request
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from bartendro import app, db
-from bartendro.model.device import (Device, PairingCode, DEVICE_ROLES,
-                                    ROLE_CONTROL, ROLE_DISPLAY)
+from bartendro import app, db, samesite
+from bartendro.model.device import Device, PairingCode, ROLE_CONTROL
 
 #: The cookie naming this screen. Long-lived: a tablet paired at the start of a
 #: season should still be paired at the end of it.
@@ -175,7 +174,7 @@ def redeem(code, now=None):
 def remember(answer, token):
     """Put a freshly minted token on the response that announces it."""
     answer.set_cookie(COOKIE, token, max_age=COOKIE_YEARS,
-                      httponly=True, samesite='Lax')
+                      httponly=True, samesite=samesite.samesite())
     return answer
 
 

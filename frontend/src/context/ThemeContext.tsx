@@ -38,6 +38,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const mq = window.matchMedia?.("(prefers-color-scheme: dark)");
     if (!mq) return;
     const onChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
+    // Safari before 14 has only the deprecated addListener. A throw here
+    // unmounts the whole tree, so on the iOS 12 iPad it was a blank page.
+    if (!mq.addEventListener) {
+      mq.addListener(onChange);
+      return () => mq.removeListener(onChange);
+    }
     mq.addEventListener("change", onChange);
     return () => mq.removeEventListener("change", onChange);
   }, []);

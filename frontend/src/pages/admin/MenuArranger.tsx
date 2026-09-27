@@ -4,13 +4,13 @@ import {
   DndContext,
   DragOverlay,
   KeyboardSensor,
-  PointerSensor,
   closestCenter,
   useSensor,
   useSensors,
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
+import { usePressSensor } from "@/hooks/usePressSensor";
 import {
   SortableContext,
   sortableKeyboardCoordinates,
@@ -197,7 +197,7 @@ export default function MenuArranger({
   const visible = useMemo(() => visibleRows(rows, collapsed), [rows, collapsed]);
 
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    usePressSensor(),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   );
 

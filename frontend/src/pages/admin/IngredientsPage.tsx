@@ -4,7 +4,6 @@ import {
   DndContext,
   DragOverlay,
   KeyboardSensor,
-  PointerSensor,
   closestCenter,
   useSensor,
   useSensors,
@@ -13,6 +12,7 @@ import {
   type DragOverEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
+import { usePressSensor } from "@/hooks/usePressSensor";
 import {
   SortableContext,
   sortableKeyboardCoordinates,
@@ -156,7 +156,7 @@ export default function IngredientsPage() {
 
   const sensors = useSensors(
     // A few pixels of slop, or every tap on the handle would start a drag.
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    usePressSensor(),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   );
 

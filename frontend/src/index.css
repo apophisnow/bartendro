@@ -194,6 +194,29 @@
   html {
     @apply font-sans;
   }
+
+  /* Base UI hides the real range input inside a slider thumb with an inline
+     `clip-path` -- on a fixed, full-width box, so VoiceOver's outline fits.
+     Safari before 13.1 knows clip-path only as -webkit-clip-path, which the
+     legacy stylesheet adds from this line, and without it the iOS 12 iPad
+     draws a native slider straight across the screen when the thumb is
+     touched. Everywhere else the inline style already says the same thing. */
+  [data-slot="slider-thumb"] > input {
+    clip-path: inset(50%);
+  }
+
+  /* The thumb itself is placed inline with `inset-inline-start` and the
+     `translate` property, both Safari 14.1, so on iOS 12 it sat at the left
+     end whatever the value. Base UI keeps the position in --position; this
+     says the same in properties the iPad has. Behind @supports because a
+     modern browser would add this transform to its own translate and offset
+     the thumb twice. */
+  @supports not (translate: 0) {
+    [data-slot="slider-thumb"] {
+      left: var(--position);
+      transform: translate(-50%, -50%);
+    }
+  }
 }
 
 /* What the machine chose for you, when you asked it to choose.

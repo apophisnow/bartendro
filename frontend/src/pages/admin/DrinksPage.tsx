@@ -4,11 +4,11 @@ import {
   DndContext,
   type DragEndEvent,
   KeyboardSensor,
-  PointerSensor,
   closestCenter,
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
+import { usePressSensor } from "@/hooks/usePressSensor";
 import {
   SortableContext,
   arrayMove,
@@ -271,7 +271,7 @@ export default function DrinksPage() {
     );
 
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    usePressSensor(),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   );
 

@@ -2,14 +2,13 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import {
   DndContext,
   DragOverlay,
-  PointerSensor,
   useDraggable,
   useDroppable,
-  useSensor,
   useSensors,
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
+import { usePressSensor } from "@/hooks/usePressSensor";
 import { toast } from "sonner";
 import type { Vessel, DispenserInfo, VesselType, Ingredient } from "@/types";
 import {
@@ -641,7 +640,7 @@ export default function DispensersPage() {
 
   // A few pixels before a drag starts, so a click on the handle is still a
   // click. The same figure the other two dragging screens use.
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
+  const sensors = useSensors(usePressSensor());
 
   const carriedId = dragging ? Number(dragging.replace("vessel-", "")) : 0;
   const carried =

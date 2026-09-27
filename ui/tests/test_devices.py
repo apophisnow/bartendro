@@ -343,3 +343,60 @@ def test_a_television_is_not_a_control_screen(bar):
     pair(app.test_client(), offer['code'])
 
     assert bar.get('/ws/session').get_json()['control_paired'] is False
+
+
+# --- iOS 12, which keeps a Lax cookie from the page's own requests ----------
+
+IPAD_12 = ('Mozilla/5.0 (iPad; CPU OS 12_5_8 like Mac OS X) AppleWebKit/605.1.15 '
+           '(KHTML, like Gecko) Version/12.1.2 Mobile/15E148 Safari/604.1')
+CHROME_ON_IPAD_12 = ('Mozilla/5.0 (iPad; CPU OS 12_5_8 like Mac OS X) AppleWebKit/605.1.15 '
+                     '(KHTML, like Gecko) CriOS/92.0.4515.90 Mobile/15E148 Safari/604.1')
+IPAD_17 = ('Mozilla/5.0 (iPad; CPU OS 17_4 like Mac OS X) AppleWebKit/605.1.15 '
+           '(KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1')
+DESKTOP = ('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 '
+           '(KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36')
+
+
+def _cookie(res, name):
+    for header in res.headers.getlist('Set-Cookie'):
+        if header.startswith(name + '='):
+            return header
+    raise AssertionError("no %s cookie in %r" % (name, res.headers.getlist('Set-Cookie')))
+
+
+@pytest.mark.parametrize('agent', [IPAD_12, CHROME_ON_IPAD_12])
+def test_ios_12_is_paired_with_a_cookie_it_will_send(bar, agent):
+    """Found on the bar's iPad: with SameSite=Lax the address bar sent the
+    cookie and every fetch the menu made went without it, so the machine
+    never knew which screen the menu was on."""
+    login(bar)
+    _, offer = make_code(bar)
+    bar.delete('/ws/session')
+
+    res = app.test_client().post('/ws/devices/pair', json={'code': offer['code']},
+                                 headers={'User-Agent': agent})
+    assert res.status_code == 200
+    assert 'samesite' not in _cookie(res, pairing.COOKIE).lower()
+
+
+@pytest.mark.parametrize('agent', [IPAD_12, CHROME_ON_IPAD_12])
+def test_ios_12_is_logged_in_with_a_cookie_it_will_send(bar, agent):
+    """The same for the login, or a guest logged in by tapping a glass would
+    be logged out again by the menu's next request."""
+    res = bar.post('/ws/session', json={'name': 'karl', 'password': 'boozemeup'},
+                   headers={'User-Agent': agent})
+    assert res.status_code == 200
+    assert 'samesite' not in _cookie(res, 'session').lower()
+
+
+@pytest.mark.parametrize('agent', [IPAD_17, DESKTOP, ''])
+def test_everybody_else_keeps_lax(bar, agent):
+    res = bar.post('/ws/session', json={'name': 'karl', 'password': 'boozemeup'},
+                   headers={'User-Agent': agent})
+    assert 'samesite=lax' in _cookie(res, 'session').lower()
+
+    _, offer = make_code(bar)
+    bar.delete('/ws/session')
+    res = app.test_client().post('/ws/devices/pair', json={'code': offer['code']},
+                                 headers={'User-Agent': agent})
+    assert 'samesite=lax' in _cookie(res, pairing.COOKIE).lower()
