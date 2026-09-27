@@ -18,12 +18,10 @@ SQLALCHEMY_DATABASE_URI = os.environ.get(
 
 STATIC_PATH = "/static"
 STATIC_FOLDER = "content/static"
-TEMPLATE_FOLDER = "content/templates"
 
 app = Flask(__name__,
             static_url_path=STATIC_PATH,
-            static_folder=os.path.join("..", STATIC_FOLDER),
-            template_folder=os.path.join("..", TEMPLATE_FOLDER))
+            static_folder=os.path.join("..", STATIC_FOLDER))
 app.config.from_object(__name__)
 
 # Per machine, made on first boot and kept in the instance directory. This was
@@ -101,8 +99,8 @@ from bartendro.model.ingredient import Ingredient
 from bartendro.model.ingredient_component import IngredientComponent
 
 from bartendro.model.dispenser import Dispenser
-from bartendro.model.version import DatabaseVersion
-from bartendro.model.option import Option
+from bartendro.model.version import DatabaseVersion  # noqa: F401 -- registers the model
+from bartendro.model.option import Option  # noqa: F401 -- registers the model
 
 # Who drank what, and out of which vessel.
 from bartendro.model.vessel import Vessel
@@ -114,7 +112,7 @@ from bartendro.model.pour import Pour, PourIngredient
 
 # Which screens the bar has been introduced to. Nothing to do with who is
 # standing at them; see bartendro/pairing.py.
-from bartendro.model.device import Device, PairingCode
+from bartendro.model.device import Device, PairingCode  # noqa: F401 -- registers the models
 
 Drink.name = relationship(DrinkName, backref=backref("drink"))
 # style_id, type_id and parent_id carry no foreign key on any machine, so these
@@ -209,13 +207,15 @@ PourIngredient.ingredient = relationship(Ingredient)
 # an HTML form, and until it went, `dev.sh` put a convincing but dead copy of
 # the machine on port 8080 next to the real one on 5173.
 from bartendro.auth import load_user, unauthorized  # noqa: F401 -- registers both
-from bartendro.view.ws import ingredient as ws_ingredient, dispenser as ws_dispenser, drink as ws_drink, \
-                              misc as ws_misc, liquidlevel, option as ws_options, \
-                              network as ws_network, report as ws_report, \
-                              user as ws_user, vessel as ws_vessel, \
-                              pours as ws_pours, bac as ws_bac, \
-                              setup as ws_setup, device as ws_device, \
-                              pump as ws_pump, email as ws_email
+# Imported for the routes they register, and for nothing else.
+from bartendro.view.ws import (  # noqa: F401
+    ingredient as ws_ingredient, dispenser as ws_dispenser, drink as ws_drink,
+    misc as ws_misc, liquidlevel, option as ws_options,
+    network as ws_network, report as ws_report,
+    user as ws_user, vessel as ws_vessel,
+    pours as ws_pours, bac as ws_bac,
+    setup as ws_setup, device as ws_device,
+    pump as ws_pump, email as ws_email)
 
 
 @app.after_request

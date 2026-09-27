@@ -12,8 +12,7 @@ only when the thing itself is not loaded: a bottle of sweet and sour on the
 shelf beats making it, every time.
 """
 from bartendro import substitution
-from bartendro.model.ingredient_component import (
-    SHARE_AND, SHARE_OR, SHARE_AND_OR)
+from bartendro.model.ingredient_component import SHARE_AND, SHARE_OR
 
 
 def plan(ingredient, dispensers, ml):

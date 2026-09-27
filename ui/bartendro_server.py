@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 
-from bartendro import app, db, SQLALCHEMY_DATABASE_FILE
+from bartendro import app, SQLALCHEMY_DATABASE_FILE
 import logging
 import logging.handlers
 import os
@@ -114,13 +114,6 @@ parser.add_argument(
 )
 
 args = parser.parse_args()
-
-try:
-    import uwsgi
-    have_uwsgi = True
-except ImportError:
-    have_uwsgi = False
-
 
 def print_software_only_notice():
     print("""If you're trying to run this code without having Bartendro hardware,
@@ -243,7 +236,7 @@ app.startup_err = startup_err
 with app.app_context():
     if app.startup_err:
         logger.info("Bartendro failed to start:")
-        logger.error(err)
+        logger.error(app.startup_err)
     else:
         app.options = load_options()
 

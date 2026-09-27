@@ -582,10 +582,6 @@ class OptionsResponse(BaseModel):
     options: SystemOptions
 
 
-class OptionsSaved(BaseModel):
-    reload: bool = False
-
-
 class DisplayOptions(BaseModel):
     """What the drinks screen is allowed to know.
 
@@ -781,10 +777,6 @@ class PourHistory(BaseModel):
     #: the length of the list means `cost` is a floor, not a total, and the
     #: screen has to say so rather than presenting it as the bill.
     priced: int = 0
-
-
-class UserAccounts(BaseModel):
-    users: List[UserAccount] = Field(default_factory=list)
 
 
 class AccountClaim(BaseModel):

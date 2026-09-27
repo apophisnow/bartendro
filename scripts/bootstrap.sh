@@ -88,11 +88,20 @@ run_root "chown \$(id -un):\$(id -gn) $REMOTE"
 
 say "Copying the source"
 # --info=stats1 is deliberately absent: macOS ships openrsync, which rejects it.
+#
+# The machine's own data is excluded exactly as deploy.sh excludes it. This
+# script is safe to re-run, and without these a re-run copied the laptop's
+# database, session key and pump map over the robot's -- and a first run
+# landed the laptop's bartendro.db before provision.sh looked for one, so a
+# fresh robot came up with the developer's users and passwords in it.
 rsync -az \
     --exclude '.git/' --exclude '.venv/' --exclude '__pycache__/' \
     --exclude 'frontend/' \
     --exclude '.mypy_cache/' --exclude '.DS_Store' --exclude 'ui/logs/' \
     --exclude 'ui/.db-backups/' --exclude 'www/' \
+    --exclude 'ui/bartendro.db' --exclude 'ui/bartendro.db.backup-*' \
+    --exclude 'ui/dispensers.json' --exclude 'ui/instance/' \
+    --exclude 'ui/content/static/images/' --exclude 'ui/content/static/sounds/' \
     "$REPO/" "$PI:$REMOTE/"
 
 # A power cut mid-copy leaves ext4 with the filenames but none of the contents,

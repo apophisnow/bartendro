@@ -27,11 +27,10 @@ BARTENDRO=http://bartendro.local npm run dev   # robot on your network
 BARTENDRO=http://10.0.0.1 npm run dev          # joined to the robot's own AP
 ```
 
-Only three things are proxied ([vite.config.ts](vite.config.ts)): `/ws`,
-`/static` (uploaded drink photos, served by Flask), and the two auth routes
-`/admin/login` and `/admin/logout`. Everything else under `/admin` is a
-client-side route — proxying all of it would 404 on a refresh or a pasted link,
-since Flask has no such routes.
+Only two things are proxied ([vite.config.ts](vite.config.ts)): `/ws`, which
+is the whole API including logging in, and `/static` (uploaded drink photos,
+served by Flask). Everything under `/admin` is a client-side route — proxying
+it would 404 on a refresh or a pasted link, since Flask has no such routes.
 
 ### Commands
 
@@ -83,7 +82,7 @@ wire will accept in pieces — the recipe editor, say — `types.ts` names that
 with `Required<...>`.
 
 `API_BASE` is the empty string, so every request is relative. The same bundle
-works behind the Vite dev proxy and behind nginx on the robot, with no
+works behind the Vite dev proxy and behind Caddy on the robot, with no
 build-time switch and nothing to configure at runtime.
 
 Two conventions hold across the API. Every `/ws/` endpoint answers with JSON,
@@ -110,7 +109,7 @@ cd .. && ./scripts/deploy.sh --ui     # build here, rsync to /opt/bartendro/www
 
 The build runs on your laptop — the Pi has no Node, and `frontend/` is excluded
 from the source that goes to the robot. Only `dist/` is copied, into `www/`,
-where nginx serves it straight off disk.
+where Caddy serves it straight off disk.
 
 ## Layout
 
@@ -124,7 +123,7 @@ src/
   pages/          One file per screen. pages/admin/ is the staff side.
   components/     Shared pieces. components/ui/ is shadcn, mostly untouched.
   context/        Auth, theme, machine status, display options.
-  hooks/          useLiveOptions -- reads and writes the options table.
+  hooks/          Shared React hooks: options, live refresh, idle, sound, units.
   lib/            Logic with no React in it, and its tests.
 ```
 

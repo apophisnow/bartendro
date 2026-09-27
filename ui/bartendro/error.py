@@ -50,9 +50,5 @@ class BartendroLiquidLevelReadError(BartendroError):
     """A sensor would not say how full a bottle is."""
 
 
-class I2CIOError(Exception):
-    pass
-
-
 class SerialIOError(Exception):
     pass

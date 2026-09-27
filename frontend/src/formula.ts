@@ -1,77 +1,10 @@
-import type { DrinkIngredient, PourVolume, UnitName } from "./types";
+import type { DrinkIngredient, UnitName } from "./types";
 import { ML_PER_OZ, formatVolume } from "./lib/units";
 
 // The conversions live in lib/units, with the formatting that goes with them.
 // Re-exported here because this module is where half the app already reaches
 // for arithmetic about drinks.
 export { ML_PER_OZ, mlToOz, ozToMl } from "./lib/units";
-
-const WARNING_ML = 8 * ML_PER_OZ; // 8oz warning threshold
-
-export interface PourOptions {
-  sizeScale?: number;
-  totalMl?: number;
-  isDouble?: boolean;
-  sweetnessAdj?: number;
-  tartnessAdj?: number;
-}
-
-/**
- * Calculate pour volumes for a drink recipe.
- *
- * ingredients: array from API with { name, parts, abv, type }
- * suggSize: total drink volume in ml for the standard recipe
- * sizeScale: multiplier for the whole drink (1.0 = standard, 0.5 = half, etc.)
- * isDouble: if true, doubles only the alcohol ingredients
- * sweetnessAdj: ml to add/subtract from sweet ingredients
- * tartnessAdj: ml to add/subtract from tart ingredients
- *
- * Returns array of { name, ml } with final pour volumes.
- */
-export function calculatePourVolumes(
-  ingredients: DrinkIngredient[],
-  suggSize: number,
-  {
-    sizeScale = 1.0,
-    totalMl,
-    isDouble = false,
-    sweetnessAdj = 0,
-    tartnessAdj = 0,
-  }: PourOptions = {}
-): PourVolume[] {
-  const totalParts = ingredients.reduce((sum, ing) => sum + ing.parts, 0);
-  if (totalParts === 0) return [];
-
-  const baseMl = totalMl ?? suggSize * sizeScale;
-
-  return ingredients.map((ing) => {
-    let ml = baseMl * (ing.parts / totalParts);
-
-    if (isDouble && isAlcoholic(ing)) {
-      ml *= 2;
-    }
-
-    if (ing.character === "sweet") {
-      ml += sweetnessAdj;
-    } else if (ing.character === "tart") {
-      ml += tartnessAdj;
-    }
-
-    ml = Math.round(Math.max(0, ml) * 10) / 10;
-
-    return { name: ing.name, ml };
-  });
-}
-
-export function totalVolumeMl(pourVolumes: PourVolume[]): number {
-  return pourVolumes.reduce((sum, v) => sum + v.ml, 0);
-}
-
-export function isOverWarningThreshold(pourVolumes: PourVolume[]): boolean {
-  return totalVolumeMl(pourVolumes) > WARNING_ML;
-}
-
-export { WARNING_ML };
 
 // --- Recipe strength -------------------------------------------------------
 //

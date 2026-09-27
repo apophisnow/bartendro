@@ -1,11 +1,8 @@
 # -*- coding: utf-8 -*-
-import os
-import json
 import logging
 from time import sleep
 from werkzeug.exceptions import BadRequest, InternalServerError
-from bartendro import app, db
-from flask import Flask, request, Response
+from bartendro import app
 from spectree import Response as Spec
 from bartendro.spec import api
 from bartendro.auth import staff_required
@@ -114,7 +111,6 @@ def ws_liquidlevel_low_set(disp):
     return LevelSet(level=low)
 
 
-from random import randint
 
 @app.route('/ws/liquidlevel/out/all/set', methods=['POST'])
 @staff_required

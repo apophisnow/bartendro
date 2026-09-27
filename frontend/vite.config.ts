@@ -50,11 +50,10 @@ export default defineConfig({
   },
   server: {
     proxy: {
+      // Logging in is POST /ws/session, so this is the whole of the API. Not
+      // /admin: every path under it is a client-side route, and Flask has
+      // none of them -- proxying it makes a refresh or a pasted link 404.
       "/ws": { target, changeOrigin: true, secure },
-      // Only Flask's own auth endpoints. Everything else under /admin is a
-      // client-side route -- proxying all of /admin makes the admin pages 404
-      // on refresh or a pasted link, since Flask has no such routes.
-      "^/admin/(login|logout)$": { target, changeOrigin: true, secure },
       // Flask serves uploaded drink images out of content/static
       "/static": { target, changeOrigin: true, secure },
     },

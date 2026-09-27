@@ -3,7 +3,6 @@ from bartendro import db
 from sqlalchemy import Column, Integer, UnicodeText, ForeignKey
 from sqlalchemy.types import TypeDecorator
 from bartendro.model.drink_name import DrinkName
-from operator import attrgetter
 
 # Last-resort default only. The serving size a drink actually pours comes from
 # its own sugg_size, falling back to the drink_size option -- see _drink_json.
@@ -63,9 +62,6 @@ class Drink(db.Model):
     steps_before_pour = Column(Integer, nullable=False, default=0,
                                server_default='0')
 
-    # Not for storing in the DB, but for telling the UI if a drink is lucky
-    am_lucky = 0
-
     query = db.session.query_property()
 
     def __init__(self, desc='', data=None, size=DEFAULT_SUGGESTED_DRINK_SIZE, popular=False, available=True):
@@ -79,33 +75,6 @@ class Drink(db.Model):
         self.available = available
         self.sugg_size = 0
         db.session.add(self)
-
-    def set_ingredients_text(self, txt=""):
-        self.display_ingredients = [{'name': txt,
-                             'id': 0,
-                             'parts': 1,
-                             'character': 0
-                             }]
-
-    def process_ingredients(self):
-        """Flatten the ingredient rows into display dicts for the templates.
-
-        Kept separate from the `ingredients` relationship: assigning the dicts
-        over the relationship would detach it from the session.
-        """
-        rows = sorted(self.ingredients,
-                      key=attrgetter('ingredient.abv', 'ingredient.name'),
-                      reverse=True)
-        self.display_ingredients = [{'name': r.ingredient.name,
-                                     'id': r.ingredient.id,
-                                     'parts': r.value,
-                                     'unit': r.unit,
-                                     'manual': bool(r.manual),
-                                     'character': r.ingredient.character,
-                                     } for r in rows]
-
-    def set_lucky(self, lucky):
-        self.am_lucky = lucky
 
     def __repr__(self):
         return "<Drink>(%d,%s,%s,%s)>" % (self.id or -1, self.name.name, self.desc, " ".join(["<DrinkIngredient>(%d)" % (r.id or -1) for r in self.ingredients]))

@@ -311,7 +311,6 @@ def test_a_quiet_period_costs_nothing_rather_than_being_unpriceable(bar):
 @pytest.fixture
 def pumps(bar):
     """Two pumps of the same gin, each with a vessel of its own."""
-    from bartendro.model.vessel import Vessel
     from bartendro.model.dispenser import Dispenser
 
     client, users = bar

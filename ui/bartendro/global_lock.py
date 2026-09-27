@@ -24,12 +24,6 @@ import threading
 from bartendro import fsm
 from bartendro.error import BartendroBusyError
 
-try:
-    import uwsgi
-    have_uwsgi = True
-except ImportError:
-    have_uwsgi = False
-
 
 class BartendroLock(object):
     def __init__(self, globals):
@@ -44,8 +38,13 @@ class BartendroLock(object):
 
 
 class BartendroGlobalLock(object):
-    '''This class manages the few global settings that Bartendro needs including a global state and
-       a global Bartendro lock to prevent concurrent access to the hardware'''
+    """The machine's state, and the lock that keeps two pours off one bus.
+
+    One process with a thread per request, so an ordinary lock and an ordinary
+    attribute are the whole of it. There was a second implementation of both
+    in uwsgi's shared memory, for when this ran under uwsgi; it has not for
+    years, and uwsgi is not a dependency.
+    """
 
     def __init__(self):
         self.state = fsm.STATE_START
@@ -55,74 +54,28 @@ class BartendroGlobalLock(object):
         self.lock = threading.Lock()
 
     def lock_bartendro(self):
-        """Call this function before making a drink or doing anything that where two users' action may conflict.
-           This function will return True if the lock was granted, of False is someone else has already locked
-           Bartendro."""
+        """True if the machine is now this caller's, False if somebody has it.
 
-        # Off uwsgi this is one process with a thread per request, so an
-        # ordinary lock is the whole of what is needed. Without blocking: the
-        # answer to a second pour is "busy", said now, and not a queue of
-        # people holding glasses under a machine that will get to them.
-        if not have_uwsgi:
-            return self.lock.acquire(blocking=False)
-
-        uwsgi.lock()
-        is_locked = uwsgi.sharedarea_read8(0, 0)
-        if is_locked:
-            uwsgi.unlock()
-            return False
-        uwsgi.sharedarea_write8(0, 0, 1)
-        uwsgi.unlock()
-
-        return True
+        Without blocking: the answer to a second pour is "busy", said now, and
+        not a queue of people holding glasses under a machine that will get to
+        them.
+        """
+        return self.lock.acquire(blocking=False)
 
     def unlock_bartendro(self):
-        """Call this function when you've previously locked bartendro and now you want to unlock it."""
+        """Let go. False for an unlock nobody locked.
 
-        # False for an unlock nobody locked, matching what the uwsgi path
-        # answers below. Releasing an open lock raises rather than returning,
-        # so the check is the answer and the catch is for losing the race
-        # between the two lines.
-        if not have_uwsgi:
-            try:
-                self.lock.release()
-            except RuntimeError:
-                return False
-            return True
-
-        uwsgi.lock()
-        is_locked = uwsgi.sharedarea_read8(0, 0)
-        if not is_locked:
-            uwsgi.unlock()
+        Releasing an open lock raises rather than returning, so the catch is
+        the answer -- and it also covers losing a race between two releases.
+        """
+        try:
+            self.lock.release()
+        except RuntimeError:
             return False
-        uwsgi.sharedarea_write8(0, 0, 0)
-        uwsgi.unlock()
-
         return True
 
     def get_state(self):
-        '''Get the current state of Bartendro'''
-
-        # If we're not running inside uwsgi, then we can't keep global state
-        if not have_uwsgi:
-            return self.state
-
-        uwsgi.lock()
-        state = uwsgi.sharedarea_read8(0, 1)
-        uwsgi.unlock()
-
-        return state
+        return self.state
 
     def set_state(self, state):
-        """Set the current state of Bartendro"""
-
-        # If we're not running inside uwsgi, then don't try to use the lock
-        if not have_uwsgi: 
-            self.state = state
-            return
-
-        uwsgi.lock()
-        uwsgi.sharedarea_write8(0, 1, state)
-        uwsgi.unlock()
-
-        return True
+        self.state = state

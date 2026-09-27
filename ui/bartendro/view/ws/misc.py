@@ -7,22 +7,18 @@ import subprocess
 import logging
 from werkzeug.exceptions import (ServiceUnavailable, InternalServerError,
                                  BadRequest, Unauthorized)
-from bartendro import (app, db, changes, stepup, SQLALCHEMY_DATABASE_FILE,
-                       fsm, images, STATIC_FOLDER)
+from bartendro import app, db, changes, stepup, SQLALCHEMY_DATABASE_FILE, fsm, images
 from bartendro.build import app_build
-from flask import Flask, request, Response, stream_with_context
+from flask import request, Response, stream_with_context
 from spectree import Response as Spec
 from bartendro.spec import api
 from bartendro.auth import admin_required, staff_required
 from bartendro.schema import (Ok, Outcome, Status, Session, Restarting,
                               Credentials, ImageSaved)
 from flask_login import login_user, logout_user, login_required, current_user
-from bartendro.model.drink import Drink
 from bartendro.model.user import ROLE_GUEST
 from bartendro.auth import authenticate
-from bartendro.model.ingredient import Ingredient
-from bartendro.error import BartendroBusyError, BartendroBrokenError, BartendroCantPourError, BartendroCurrentSenseError
-import codecs
+from bartendro.error import BartendroBusyError, BartendroBrokenError, BartendroCantPourError
 import sqlite3
 
 log = logging.getLogger('bartendro')

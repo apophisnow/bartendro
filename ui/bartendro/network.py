@@ -7,8 +7,7 @@ where the machine wants to sit on the house network alongside everything else.
 This module lets the machine do either, and is driven from the admin UI.
 
 Everything here shells out to NetworkManager, which is the stock network stack
-on Raspberry Pi OS bookworm and later. The legacy hostapd/dnsmasq configs under
-ui/admin are not used when running this way.
+on Raspberry Pi OS bookworm and later.
 
 The dangerous move is switching *to* client mode: the machine is headless, so a
 wrong password means nobody can reach it again without pulling the SD card. So a
@@ -28,8 +27,7 @@ AP_CONN = "bartendro-ap"
 CLIENT_CONN = "bartendro-client"
 
 # Keep the historic AP address. Caddy answers on 10.0.0.1 and names it in the
-# certificate it issues itself, and the admin password-recovery check keys off
-# a 10.0.0.x peer, so this is not arbitrary.
+# certificate it issues itself, so this is not arbitrary.
 AP_IP = "10.0.0.1"
 AP_CIDR = "10.0.0.1/24"
 

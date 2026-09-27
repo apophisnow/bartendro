@@ -165,8 +165,13 @@ in `0001` is the shape of it, and the old `0008` (in `45e87ae`) does four tables
 once, CHECK constraint and partial index included. Batch mode reflects what
 it can see, and what it cannot see is the whole problem. And SQLite rewrites
 foreign keys on a table rename, so moving the old table aside first points
-every referrer at a name that is about to be dropped. Build the new one
-under a temporary name and rename *it* into place.
+every referrer at a name that is about to be dropped. Build the new one under
+a temporary name and rename *it* into place.
+
+**Anything that reads the database before alembic starts must finish its own
+transaction.** SQLAlchemy opens one on the first query; alembic finds it open,
+takes it for the caller's, and never commits. SQLite keeps the DDL and drops
+every row, and the run exits 0. See `_restamp_the_folded` in `alembic/env.py`.
 
 ## A pump does not hold an ingredient, it holds a bottle
 
@@ -383,11 +388,17 @@ and assert `session['authenticated'] is False` to prove the setup is what you
 think it is. Then mutation-test the gate: stub it permanently open and confirm
 the test fails.
 
-## flake8 noise is pre-existing
+## flake8: the errors are enforced, the noise is not
 
-`E501`, and a handful of `F401`/`E302` in older modules. Compare before and
-after rather than chasing the count to zero; the line length in particular is
-not enforced anywhere.
+CI runs `flake8 --select=F ui` (bar the 2014 factory harness), which is
+pyflakes: an undefined name, a test shadowed by another of the same name, an
+unused import. The first two had shipped -- a `NameError` on the startup path
+that exists to avoid a crash loop, and a test that had never run. An import
+kept for its side effect says so with `# noqa: F401`; see `bartendro/__init__.py`.
+
+Everything else is pre-existing style noise, `E501` and `E302` mostly. Compare
+before and after rather than chasing the count to zero; the line length in
+particular is not enforced anywhere.
 
 ## House style
 
@@ -441,7 +452,8 @@ and then describes the box under it; the box is already a box. The label stays
 a name, the unit sits beside the input in muted text, and the `aria-label`
 carries it -- `aria-label={`${label}, in ${units.unit}`}` -- because a screen
 reader loses it otherwise. `NumberRow` takes a `unit` prop for this; the
-hand-rolled inputs on the drinks, people, glasses and profile pages, in
-`VesselShelf` and in `BottleDialog` all spell it out the same way. The one
+hand-rolled inputs on the drinks, people, glasses and profile pages, and in
+`VesselDialog`, `ShapeDialog`, `BottleDialog` and `NewBottleDialog`, all spell
+it out the same way. The one
 place `({units.unit})` still belongs is inside a value -- "Standard (5 oz)" on
 a drink card is not a field.

@@ -128,7 +128,6 @@ def test_a_client_can_still_pour_by_the_readable_name(tree, options, globals_stu
 # extend. `name_pattern` is the one deliberate exception: it is the stored
 # form, and the ingredient editor is what it is for.
 
-import json
 import time
 
 import pytest

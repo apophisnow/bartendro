@@ -14,7 +14,6 @@ slowed down when guessed at.
 """
 
 from time import time
-from typing import List
 
 from flask import after_this_request, request
 from flask_login import current_user

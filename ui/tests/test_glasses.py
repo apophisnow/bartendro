@@ -19,8 +19,7 @@ from bartendro.model.ingredient import Ingredient
 from bartendro.model.vessel import Vessel
 from bartendro.model.tag import Tag
 from bartendro.model.pour import Pour
-from bartendro.model.user import (User, ROLE_ADMIN, ROLE_GUEST,
-                                  ROLE_STAFF)
+from bartendro.model.user import User, ROLE_ADMIN, ROLE_STAFF
 from bartendro.view.ws.vessel import CLAIM_SECONDS, normalise
 
 

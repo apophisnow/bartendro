@@ -66,8 +66,17 @@ if [ "$DO_API" = 1 ]; then
         --exclude 'www/' \
         "$REPO/" "$PI:$REMOTE/"
 
+    # The same choice provision.sh makes, asked of the board every time: the
+    # two extras install one module name between them, so syncing the wrong
+    # one swaps a Pi 5's rpi-lgpio back to an RPi.GPIO that cannot drive it.
+    MODEL="$(ssh "$PI" "tr -d '\\0' < /proc/device-tree/model 2>/dev/null" || true)"
+    case "$MODEL" in
+        *"Raspberry Pi 5"*) GPIO_EXTRA="hardware-pi5" ;;
+        *)                  GPIO_EXTRA="hardware" ;;
+    esac
+
     say "Updating dependencies and schema"
-    ssh "$PI" "cd $REMOTE && uv sync --extra hardware && cd ui && uv run --no-sync alembic upgrade head"
+    ssh "$PI" "cd $REMOTE && uv sync --extra $GPIO_EXTRA && cd ui && uv run --no-sync alembic upgrade head"
 
     say "Restarting the service"
     ssh "$PI" "sudo systemctl restart bartendro"

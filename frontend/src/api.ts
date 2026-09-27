@@ -536,19 +536,6 @@ export async function createGlassType(draft: {
   return res.json();
 }
 
-export async function saveGlassType(
-  id: number,
-  draft: { name?: string; capacity_ml?: number | null; low_ml?: number; out_ml?: number }
-): Promise<VesselType> {
-  const res = await fetch(`${API_BASE}/ws/vessel-types/${id}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(draft),
-  });
-  if (!res.ok) throw new Error(await explain(res, `Could not save it: ${res.status}`));
-  return res.json();
-}
-
 export async function deleteGlassType(id: number): Promise<void> {
   await act(`/ws/vessel-types/${id}`, { method: "DELETE" });
 }
@@ -959,17 +946,6 @@ export async function pourShot(ingredientId: number): Promise<void> {
   await act(`/ws/shots/${ingredientId}`);
 }
 
-/**
- * A glass of water, for somebody the bar has stopped serving.
- *
- * Its own endpoint because it is the one pour that has to work for the person
- * every other pour is refusing. Throws when no pump holds water, which is how
- * a screen told to offer it quietly finds out that it could not.
- */
-export async function pourWater(): Promise<void> {
-  await act(`/ws/water`);
-}
-
 export async function fetchOptions(): Promise<SystemOptions> {
   const res = await fetch(`${API_BASE}/ws/options`);
   if (!res.ok) throw new Error(`Failed to fetch options: ${res.status}`);
@@ -977,14 +953,13 @@ export async function fetchOptions(): Promise<SystemOptions> {
   return data.options;
 }
 
-export async function saveOptions(options: OptionsPatch): Promise<{ reload: boolean }> {
+export async function saveOptions(options: OptionsPatch): Promise<void> {
   const res = await fetch(`${API_BASE}/ws/options`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ options, logout: false }),
   });
   if (!res.ok) throw new Error(`Failed to save options: ${res.status}`);
-  return res.json();
 }
 
 // --- Dispensers ---
@@ -1025,9 +1000,6 @@ export const dispenserOff = (id: number) => act(`/ws/dispenser/${id}/off`);
 export const dispenserTest = (id: number) => act(`/ws/dispenser/${id}/test`);
 export const cleanAll = () => act("/ws/clean");
 export const resetSystem = () => act("/ws/reset");
-
-/** Ping every pump that should be there. Rejects naming the one that did not. */
-export const testChain = () => act("/ws/test");
 
 // --- Ingredient ---
 

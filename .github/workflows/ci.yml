@@ -24,6 +24,12 @@ jobs:
       # No --extra hardware: the GPIO and I2C packages only build on a Pi, and
       # the suite runs against the simulated driver anyway.
       - run: uv sync
+      # pyflakes, all of it. An undefined name here was a NameError on the one
+      # startup path that exists to avoid a crash loop, and a second test with
+      # the same name meant the first never ran -- neither fails anything else
+      # in CI. The factory harness is kept as it was written, for the day a
+      # board needs programming, and is not held to this.
+      - run: uv run flake8 --select=F ui --exclude ui/program_and_test_dispenser.py
       - run: uv run pytest -q
 
   frontend:

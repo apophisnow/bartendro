@@ -4160,14 +4160,6 @@ export interface components {
             logout?: boolean;
             options: components["schemas"]["OptionsPatch"];
         };
-        /** OptionsSaved */
-        OptionsSaved: {
-            /**
-             * Reload
-             * @default false
-             */
-            reload: boolean;
-        };
         /**
          * Outcome
          * @description An action that can fail without it being an HTTP error.
@@ -7902,7 +7894,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OptionsSaved"];
+                    "application/json": components["schemas"]["Ok"];
                 };
             };
             /** @description Unprocessable Content */

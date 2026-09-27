@@ -134,7 +134,7 @@ def test_a_glass_of_no_particular_shape_is_still_a_glass(bar):
     assert bar.get('/ws/vessels?scope=glassware').get_json()['vessels'][0]['type_name'] == ''
 
 
-def test_a_shape_that_does_not_exist_is_refused(bar):
+def test_a_tap_with_a_shape_that_does_not_exist_is_refused(bar):
     assert tap(bar, '04A224B1', 999).status_code == 400
 
 
@@ -231,7 +231,7 @@ def test_a_bar_that_keeps_no_shapes_can_still_enter_one(bar):
     assert res.get_json()['capacity_ml'] is None, "unmeasured, not zero"
 
 
-def test_a_shape_that_does_not_exist_is_refused(bar):
+def test_entering_a_shape_that_does_not_exist_is_refused(bar):
     res = bar.post('/ws/vessels/service',
                    json={'nfc_uid': 'DEADBEEF', 'service': 'in',
                          'enter': True, 'type_id': 999})

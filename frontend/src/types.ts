@@ -108,9 +108,6 @@ export type VesselDraft = S["VesselDraft"];
 /** What a swipe of a tag turned out to mean. */
 export type ScanResult = S["ScanResult"];
 
-/** unknown: nobody entered that tag. unclaimed: ask who this is. claimed: they are logged in. */
-export type ScanStatus = ScanResult["status"];
-
 /** What a guest may turn an unknown tag into. Not the same list as TagKind: a
  *  bottle is entered behind the bar, never offered at the welcome screen. */
 export type ClaimableKind = ScanResult["kinds"][number];
@@ -134,12 +131,6 @@ export type Outcome = S["Outcome"];
 
 /** The five ways a recipe amount can be written down. */
 export type UnitName = DrinkIngredient["unit"];
-
-/** What an ingredient contributes to a drink. */
-export type CharacterName = DrinkIngredient["character"];
-
-/** Who delivers an ingredient: the pump, a person by design, or nobody. */
-export type PourRole = DrinkIngredient["role"];
 
 /** How the rows of a group relate to each other. */
 export type ShareMode = IngredientComponent["share_mode"];
@@ -311,7 +302,3 @@ export type NetworkConfig = S["NetworkConfig"];
 // What is left: shapes that exist on this side of the wire and nowhere else.
 
 /** A named amount offered on the pour screen. */
-export interface PourVolume {
-  name: string;
-  ml: number;
-}

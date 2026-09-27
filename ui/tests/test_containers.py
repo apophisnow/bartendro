@@ -17,7 +17,6 @@ from bartendro import app, db, levels
 from bartendro.model.vessel import Vessel
 from bartendro.model.refill import Refill
 from bartendro.model.dispenser import Dispenser
-from bartendro.model.vessel import Vessel
 from bartendro.model.ingredient import Ingredient
 from bartendro.model.user import User, ROLE_STAFF
 

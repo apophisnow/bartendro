@@ -6,7 +6,6 @@ and answered locally, so the reports work with nothing else running and
 whatever reads them next -- a dashboard, a home automation box -- is getting a
 copy rather than the only record.
 """
-import json
 import os
 import platform
 import time

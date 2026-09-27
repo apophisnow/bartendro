@@ -152,10 +152,12 @@ quietly drift from http. Caddy logs to the journal:
 Flask runs as root: the router board is reached over I²C and the serial port,
 the status LED over GPIO, and the wifi switching shells out to `nmcli`.
 
-Four things on the machine are never overwritten by a deploy, because the
-robot's copies are the real ones: `ui/bartendro.db`, `ui/dispensers.json`
-(which pump is on which port), the uploaded images under
-`ui/content/static/images/`, and `.venv` (built for the Pi's architecture).
+What is on the machine and nowhere else is never overwritten by a deploy or
+by re-running bootstrap, because the robot's copies are the real ones:
+`ui/bartendro.db`, `ui/dispensers.json` (which pump is on which port),
+`ui/instance/` (the session signing key, made on first boot), the uploaded
+images and sounds under `ui/content/static/`, the logs, and `.venv` (built
+for the Pi's architecture).
 
 ## The tag reader
 

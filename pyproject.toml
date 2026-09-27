@@ -33,7 +33,8 @@ dependencies = [
 # only, and optional even there: without it tags are typed in instead.
 hardware = ["smbus2>=0.5", "RPi.GPIO>=0.7.1 ; sys_platform == 'linux'",
             "evdev>=1.7 ; sys_platform == 'linux'"]
-hardware-pi5 = ["smbus2>=0.5", "rpi-lgpio>=0.6 ; sys_platform == 'linux'"]
+hardware-pi5 = ["smbus2>=0.5", "rpi-lgpio>=0.6 ; sys_platform == 'linux'",
+                "evdev>=1.7 ; sys_platform == 'linux'"]
 
 [dependency-groups]
 # playwright drives a browser for scripts/shoot.py, which is how you look at a

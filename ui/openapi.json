@@ -2939,20 +2939,6 @@
         "title": "OptionsSave",
         "type": "object"
       },
-      "OptionsSaved": {
-        "properties": {
-          "reload": {
-            "default": false,
-            "title": "Reload",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "reload"
-        ],
-        "title": "OptionsSaved",
-        "type": "object"
-      },
       "Outcome": {
         "description": "An action that can fail without it being an HTTP error.\n\nA pump that will not answer a ping is a fact about the hardware, not a bad\nrequest, and the caller wants the sentence rather than a status code.",
         "properties": {
@@ -7748,7 +7734,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/OptionsSaved"
+                  "$ref": "#/components/schemas/Ok"
                 }
               }
             },

@@ -1,10 +1,8 @@
 # -*- coding: utf-8 -*-
-import json
 from sqlalchemy import asc, func
 from bartendro import app, db, images, naming
-from flask import Flask, request
+from flask import request
 from werkzeug.exceptions import BadRequest, NotFound
-from bartendro.model.drink import Drink
 from bartendro.model.ingredient import Ingredient, TYPE_GARNISH
 from bartendro.model.ingredient_component import IngredientComponent
 from typing import List

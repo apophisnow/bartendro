@@ -9,8 +9,6 @@
 *.hex
 *.ar
 ui/logs
-dispenser/old
-master/old
 firmware/dispenser/last_pump_id.txt
 .vscode/
 __pycache__/
@@ -27,6 +25,7 @@ ui/content/static/images/drinks/
 ui/content/static/images/ingredients/
 ui/content/static/images/guests/
 ui/content/static/images/background/
+ui/content/static/sounds/
 
 # Which pump is on which port. A fact about one particular machine,
 # written by the server and never by hand.

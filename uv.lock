@@ -49,6 +49,7 @@ hardware = [
     { name = "smbus2" },
 ]
 hardware-pi5 = [
+    { name = "evdev", marker = "sys_platform == 'linux'" },
     { name = "rpi-lgpio", marker = "sys_platform == 'linux'" },
     { name = "smbus2" },
 ]
@@ -64,6 +65,7 @@ dev = [
 requires-dist = [
     { name = "alembic", specifier = ">=1.19.1" },
     { name = "evdev", marker = "sys_platform == 'linux' and extra == 'hardware'", specifier = ">=1.7" },
+    { name = "evdev", marker = "sys_platform == 'linux' and extra == 'hardware-pi5'", specifier = ">=1.7" },
     { name = "flask", specifier = ">=3.1,<4" },
     { name = "flask-login", specifier = ">=0.6.3,<0.7" },
     { name = "flask-sqlalchemy", specifier = ">=3.1,<4" },

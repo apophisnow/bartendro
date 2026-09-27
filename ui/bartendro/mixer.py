@@ -1,6 +1,5 @@
 # -*- coding: utf-8 -*-
 import logging
-import sys
 from time import sleep, time
 from sqlalchemy import text
 from bartendro import db, app
@@ -20,7 +19,7 @@ from bartendro.model.dispenser import Dispenser
 from bartendro.model.drink_ingredient import DrinkIngredient
 from bartendro.model.ingredient_component import IngredientComponent
 from bartendro.global_lock import BartendroLock
-from bartendro.error import BartendroBrokenError, BartendroCantPourError, BartendroCurrentSenseError, BartendroBusyError
+from bartendro.error import BartendroBrokenError, BartendroCantPourError, BartendroCurrentSenseError, BartendroBusyError  # noqa: F401 -- read as mixer.BartendroBusyError
 
 TICKS_PER_ML = 2.78
 CALIBRATE_ML = 60
@@ -266,20 +265,14 @@ class Mixer(object):
                     raise BartendroBrokenError("Internal error. Bartendro has had one too many.")
 
             except BartendroBrokenError:
-                exc_type, exc_value, exc_traceback = sys.exc_info()
-                # traceback.print_tb(exc_traceback)
                 self._state_error()
                 app.globals.set_state(fsm.STATE_ERROR)
                 raise
 
             except BartendroCantPourError:
-                exc_type, exc_value, exc_traceback = sys.exc_info()
-                # traceback.print_tb(exc_traceback)
                 raise
 
             except BartendroCurrentSenseError as err:
-                exc_type, exc_value, exc_traceback = sys.exc_info()
-                # traceback.print_tb(exc_traceback)
                 raise BartendroBrokenError(err)
 
             cur_state = next_state

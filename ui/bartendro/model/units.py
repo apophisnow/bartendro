@@ -34,10 +34,6 @@ ML_PER_DASH = 0.92
 # person's job regardless of whether the bottle happens to be plumbed.
 NON_DISPENSABLE_UNITS = frozenset([UNIT_DASH, UNIT_PIECE])
 
-# Below this, a pumped amount stops being trustworthy. Used to warn in the
-# recipe editor.
-MIN_MEANINGFUL_ML = 2.0
-
 # An ingredient the machine cannot pour only makes a drink unavailable if it
 # carries real volume. Below this it falls through to an instruction instead,
 # which is what keeps a garnish or a splash of bitters from greying out an

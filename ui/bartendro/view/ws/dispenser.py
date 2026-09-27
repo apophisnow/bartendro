@@ -1,19 +1,14 @@
 # -*- coding: utf-8 -*-
-import json
 import logging
 import threading
 from typing import List
-from time import sleep
 from werkzeug.exceptions import (ServiceUnavailable, InternalServerError,
                                  BadRequest, Forbidden, Unauthorized)
 from bartendro import app, db, levels, mixer, naming
-from flask import Flask
 from flask_login import current_user
-from bartendro.model.drink import Drink
-from bartendro.model.ingredient import Ingredient
 from bartendro.model.dispenser import Dispenser
 from bartendro import fsm
-from bartendro.error import BartendroBusyError, BartendroBrokenError, BartendroCantPourError, BartendroCurrentSenseError
+from bartendro.error import BartendroBusyError, BartendroBrokenError, BartendroCantPourError
 from bartendro.router import driver
 from bartendro.router.driver import MOTOR_DIRECTION_FORWARD, MOTOR_DIRECTION_BACKWARD
 from spectree import Response as Spec

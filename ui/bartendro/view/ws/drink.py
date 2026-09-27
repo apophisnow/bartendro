@@ -1,8 +1,6 @@
 # -*- coding: utf-8 -*-
 """Drink and recipe web services, backed by the database."""
 
-import json
-import os
 from time import time
 
 from flask import request

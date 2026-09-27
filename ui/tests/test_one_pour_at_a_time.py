@@ -23,7 +23,7 @@ from time import sleep
 import pytest
 
 from bartendro.error import BartendroBusyError
-from bartendro.global_lock import BartendroGlobalLock, BartendroLock, have_uwsgi
+from bartendro.global_lock import BartendroGlobalLock, BartendroLock
 from bartendro.router import driver as driver_module
 from bartendro.router.driver import PACKET_ACK_TIMEOUT, RouterDriver
 
@@ -31,16 +31,6 @@ from bartendro.router.driver import PACKET_ACK_TIMEOUT, RouterDriver
 @pytest.fixture
 def guard():
     return BartendroGlobalLock()
-
-
-def test_the_machine_is_not_running_under_uwsgi():
-    """The premise of every test below, asserted rather than assumed.
-
-    Both halves of `lock_bartendro` are real, and only one of them is the one
-    this machine takes. If uwsgi ever comes back, these tests go on passing
-    while testing the other branch -- so say which branch is under test.
-    """
-    assert have_uwsgi is False
 
 
 # --- the lock ----------------------------------------------------------------
@@ -58,7 +48,7 @@ def test_letting_go_lets_the_next_one_in(guard):
 
 
 def test_an_unlock_nobody_locked_says_so(guard):
-    """False rather than an exception, which is what the uwsgi path answers."""
+    """False rather than an exception."""
     assert guard.unlock_bartendro() is False
 
 

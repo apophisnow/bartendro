@@ -1,5 +1,4 @@
 # -*- coding: utf-8 -*-
-import json
 import os
 import sqlite3
 import shutil
@@ -7,7 +6,7 @@ from time import time
 from tempfile import mktemp
 from sqlalchemy import asc, func
 from bartendro import app, db, images, mixer, sounds
-from flask import Flask, request
+from flask import request
 from flask_login import logout_user
 from werkzeug.exceptions import InternalServerError, BadRequest
 from bartendro.model.option import Option
@@ -20,7 +19,7 @@ from spectree import Response as Spec
 from bartendro.spec import api
 from bartendro.auth import admin_required
 from bartendro.schema import (ImageSaved, Ok, Outcome, SystemOptions,
-                              OptionsResponse, OptionsSaved, DisplayOptions,
+                              OptionsResponse, DisplayOptions,
                               UploadAccepted, OptionsSave, UploadConfirm,
                               Sound, SoundList)
 
@@ -195,7 +194,7 @@ def ws_options_get():
 
 @app.route('/ws/options', methods=["POST"])
 @admin_required
-@api.validate(json=OptionsSave, resp=Spec(HTTP_200=OptionsSaved))
+@api.validate(json=OptionsSave, resp=Spec(HTTP_200=Ok))
 def ws_options_save():
     """Write the options that were sent, and only those."""
 
@@ -220,13 +219,7 @@ def ws_options_save():
     store_options(data)
 
     db.session.commit()
-    try:
-        import uwsgi
-        uwsgi.reload()
-        reload = True
-    except ImportError:
-        reload = False
-    return OptionsSaved(reload=reload)
+    return Ok()
 
 @app.route('/ws/upload', methods=["POST"])
 @admin_required
