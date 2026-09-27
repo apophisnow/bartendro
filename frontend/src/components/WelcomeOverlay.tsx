@@ -238,7 +238,7 @@ export default function WelcomeOverlay({ mustLogin }: { mustLogin: boolean }) {
 
   useEffect(() => {
     if (!tappable) return;
-    return watchScans(handleTap);
+    return watchScans(handleTap, "guest");
   }, [handleTap, tappable]);
 
   const enterPin = async (uid: string) => {

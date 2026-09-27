@@ -401,7 +401,9 @@ def test_a_simulated_tap_goes_down_the_same_stream_a_real_one_does(bar):
     listener = scanner.hub.subscribe()
     try:
         assert bar.post('/ws/scans', json={'nfc_uid': '04:a2:24:b1'}).status_code == 200
-        assert listener.get_nowait() == '04A224B1'
+        # Staff's, never the reader's: a tap typed in or read on a phone is not
+        # somebody arriving at the counter.
+        assert listener.get_nowait() == ('04A224B1', 'staff')
     finally:
         scanner.hub.unsubscribe(listener)
 

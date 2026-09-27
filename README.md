@@ -269,28 +269,40 @@ back into service.
 Tags are never typed in as part of using the machine -- a glass is identified
 by being tapped, and nothing else. What a bench without a reader has instead is
 `POST /ws/scans`, which publishes a tag into the same hub the reader publishes
-into, so everything downstream is the real path rather than an imitation of it:
+into, so everything downstream is the real path rather than an imitation of it.
+`tap.sh` marks its tag as the reader's, which only an administrator may do:
 
 ```sh
 ./scripts/tap.sh 04:A2:24:B1                 # the dev server
 ./scripts/tap.sh 04A224B1 bartendro.local    # a real machine
 ```
 
-Staff-only, since putting arbitrary tags on every screen in the building is not
-something to leave open; `BARTENDRO_USER` and `BARTENDRO_PASSWORD` override the
-credentials. The glasses page has the same thing behind "No reader plugged in?
-Simulate a tap", for when you are already looking at it.
+`BARTENDRO_USER` and `BARTENDRO_PASSWORD` say whose login to use.
 
-An Android phone can be the reader too. Open the glasses page on one and it
-offers "Scan with this phone": each tag read goes to `POST /ws/scans` and comes
-back down the stream, so it lands in the glasses list exactly as a tap on the
-machine's own reader would. That is the answer to entering a boxful of new
-glasses -- you carry the reader to the box rather than the box to the reader.
-It needs https, which is the next section.
+### Two kinds of tap
 
-The same reader on its own, with no glasses list attached, is at
-`/admin/scan`, for checking that a tag reads at all. No menu lists it: it is
-on its way to being what a phone paired as a scanner shows.
+Every scan says where it came from. **reader** is the reader plugged into the
+machine, which guests tap to say who they are. **staff** is anything posted to
+`POST /ws/scans` -- a phone reading glasses into the back of the bar. The
+server sets it from who posted, never from what the browser claims, and sends
+staff scans only to staff: the counter tablet never hears one, so entering a
+crate of glasses in the back does not open a welcome for each of them, and a
+band being set up does not log anybody in.
+
+Staff pages -- Glassware, Wristbands, the dispensers -- hear both, so a bar
+whose only reader is the one on the machine still enters its glasses with it.
+"Listen to the machine's reader" on the Glassware and Wristbands pages turns
+the reader off for them in that browser, for a bar with a scanner phone and a
+queue of guests at the counter.
+
+An Android phone can be the reader for staff. Open the glasses page on one and
+it offers "Scan with this phone", or pair a phone as a **scanner** at Settings
+-> Devices and it opens onto `/scanner`: a tag reader and nothing else, with
+nobody logged in on it. Either way each tag read goes to `POST /ws/scans` and
+comes back down the stream to the page that is entering glasses or handing out
+bands. That is the answer to a boxful of new glasses -- you carry the reader to
+the box rather than the box to the reader. It needs https, which is the next
+section.
 
 None of it is required to pour. No reader, no `evdev`, or a device that will
 not open leaves the machine serving drinks exactly as before; guests just go
@@ -530,6 +542,13 @@ that can only tell you it has already happened is an option in the way. What
 takes its place is the name it was paired under, small and grey in the corner of
 that menu -- a label for staff standing in front of one of four identical
 tablets, not somewhere to go.
+
+A screen is paired as one of three things, chosen by the admin making the code
+rather than by the screen: a **control** (the tablet at the counter, which
+pours and hears the reader), a **display** (the dashboard on the wall), or a
+**scanner** (a phone that reads tags for the staff pages -- see "Two kinds of
+tap"). A scanner's pairing is a credential whether or not the bar is asking
+screens to pair, because it is what stands in for a login on that phone.
 
 ### Running a pump by hand
 

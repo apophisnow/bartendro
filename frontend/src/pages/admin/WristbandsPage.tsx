@@ -17,6 +17,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import ReaderSwitch from "@/components/ReaderSwitch";
 import PageShell from "@/components/PageShell";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 
@@ -67,7 +68,7 @@ export default function WristbandsPage() {
 
   // A tag held against the reader fills the box, so nobody types a number off
   // the side of a wristband.
-  useEffect(() => watchScans(setUid), []);
+  useEffect(() => watchScans(setUid, "staff"), []);
 
   const chosen = people.find((p) => p.id === wearer) ?? null;
   /**
@@ -135,6 +136,8 @@ export default function WristbandsPage() {
               className="font-mono"
             />
           </label>
+
+          <ReaderSwitch />
 
           <label className="block space-y-1">
             <span className="text-sm font-medium">Whose</span>

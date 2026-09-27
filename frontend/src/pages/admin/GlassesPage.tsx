@@ -8,7 +8,7 @@ import {
   deleteGlass,
   releaseGlass,
   releaseAllGlasses,
-  simulateScan,
+  postScan,
   watchScans,
   fetchGlassTypes,
   setGlassService,
@@ -20,6 +20,7 @@ import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import VolumeInput from "@/components/VolumeInput";
+import ReaderSwitch from "@/components/ReaderSwitch";
 import { useUnits } from "@/hooks/useUnits";
 import { useSound } from "@/hooks/useSound";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
@@ -396,7 +397,7 @@ export default function GlassesPage() {
         } catch (err) {
           toast.error((err as Error).message);
         }
-      }),
+      }, "staff"),
     [heard, load, reshape]
   );
 
@@ -472,7 +473,7 @@ export default function GlassesPage() {
         // A phone held against a glass reports for as long as it is held
         // there, and every one of those would be another tap on every screen.
         onTag: ignoreRepeats((uid) => {
-          simulateScan(uid).catch((err) => toast.error((err as Error).message));
+          postScan(uid).catch((err) => toast.error((err as Error).message));
         }),
         onTrouble: (message) => toast.error(message),
       });
@@ -652,6 +653,8 @@ export default function GlassesPage() {
               and it can read the glasses itself.
             </p>
           )}
+
+          <ReaderSwitch />
         </CardContent>
       </Card>
 

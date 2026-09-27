@@ -1,4 +1,5 @@
 import { sentenceFrom } from "@/lib/errors";
+import { hears, listensToReader, sourceOf, type Audience } from "@/lib/scans";
 import type {
   PourReport,
   PublicDashboard,
@@ -323,14 +324,23 @@ export async function scanTag(nfc_uid: string): Promise<ScanResult> {
  * device. Server-sent events: one-way traffic, and EventSource reconnects by
  * itself if the machine restarts mid-party.
  *
+ * Only the taps `audience` acts on reach `onScan` -- see lib/scans. The
+ * preference for hearing the reader is read at each tap rather than once, so
+ * flipping the switch on a page takes effect without reconnecting.
+ *
  * Returns the function that stops listening.
  */
-export function watchScans(onScan: (nfcUid: string) => void): () => void {
+export function watchScans(onScan: (nfcUid: string) => void, audience: Audience): () => void {
   const source = new EventSource(`${API_BASE}/ws/scans`);
   source.addEventListener("scan", (event) => {
     try {
-      const { nfc_uid } = JSON.parse((event as MessageEvent).data) as { nfc_uid?: string };
-      if (nfc_uid) onScan(nfc_uid);
+      const frame = JSON.parse((event as MessageEvent).data) as {
+        nfc_uid?: string;
+        source?: string;
+      };
+      if (frame.nfc_uid && hears(audience, sourceOf(frame), listensToReader())) {
+        onScan(frame.nfc_uid);
+      }
     } catch {
       // A frame we cannot read is not a reason to tear the stream down; the
       // next tap will send another.
@@ -385,19 +395,19 @@ export function watchChanges(
 }
 
 /**
- * Put a tag on the stream as though the reader had read it.
+ * A tag read by this phone, for the staff pages listening.
  *
- * For a machine with no reader plugged in. It goes through the same hub a real
- * read goes through, so everything after this point is the real path rather
- * than an imitation of it. Staff only.
+ * It goes through the same hub the machine's reader publishes into, marked as
+ * staff's -- so the glassware page answers it and the counter's welcome never
+ * does. Staff, or a phone paired as a scanner.
  */
-export async function simulateScan(nfc_uid: string): Promise<void> {
+export async function postScan(nfc_uid: string): Promise<void> {
   const res = await fetch(`${API_BASE}/ws/scans`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ nfc_uid }),
   });
-  if (!res.ok) throw new Error(await explain(res, `Could not simulate that: ${res.status}`));
+  if (!res.ok) throw new Error(await explain(res, `Could not send that tag: ${res.status}`));
 }
 
 /**

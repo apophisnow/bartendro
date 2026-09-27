@@ -97,8 +97,8 @@ def test_every_screen_gets_the_scan():
     kiosk, phone = hub.subscribe(), hub.subscribe()
 
     hub.publish('04A224B1')
-    assert kiosk.get_nowait() == '04A224B1'
-    assert phone.get_nowait() == '04A224B1', "not taken by whoever read it first"
+    assert kiosk.get_nowait() == ('04A224B1', 'reader')
+    assert phone.get_nowait() == ('04A224B1', 'reader'), "not taken by whoever read it first"
 
 
 def test_a_screen_that_left_stops_being_sent_scans():
@@ -122,7 +122,7 @@ def test_a_screen_that_stopped_reading_does_not_grow_without_limit():
 
     held = [listener.get_nowait() for _ in range(listener.qsize())]
     assert len(held) == 2
-    assert held[-1] == '04'
+    assert held[-1] == ('04', 'reader')
 
 
 # --- the wire between the reader and the screen ------------------------------
@@ -151,6 +151,9 @@ def test_a_scan_reaches_a_listening_screen(client):
     # Normalised on the way out, so a screen never has to know that readers
     # disagree about case and separators.
     assert '"nfc_uid": "04A224B1"' in frame
+    # The reader thread says nothing about where a tag came from, so the hub
+    # has to: it is the one guests tap.
+    assert '"source": "reader"' in frame
 
     res.close()
 

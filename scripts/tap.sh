@@ -5,14 +5,15 @@
 #     ./scripts/tap.sh 04:A2:24:B1          # against the dev server
 #     ./scripts/tap.sh 04A224B1 bartendro.local
 #
-# The tag goes into the same hub the real reader publishes into, so every
-# screen watching /ws/scans sees it exactly as it would see a real tap -- this
-# is the bench substitute for the hardware, not a shortcut past it.
+# The tag goes into the same hub the real reader publishes into, marked as the
+# reader's, so every screen watching /ws/scans sees it exactly as it would see
+# a real tap -- the counter's welcome included. This is the bench substitute
+# for the hardware, not a shortcut past it.
 #
 # Case and separators do not matter: 04:A2:24:B1 and 04a224b1 are one glass.
 #
-# Needs an admin or staff login, because putting arbitrary tags on every screen
-# in the building is not something to leave open. Say who with BARTENDRO_USER
+# Needs an admin login: standing in for the reader is the one tap that logs
+# somebody in at the counter, so staff and scanner phones cannot claim it. Say who with BARTENDRO_USER
 # and BARTENDRO_PASSWORD -- there is no default password to fall back on, because
 # a machine no longer ships with one.
 
@@ -57,7 +58,7 @@ fi
 code=$(curl -sS -b "$JAR" -o /dev/null -w '%{http_code}' \
     -X POST "$BASE/ws/scans" \
     -H 'Content-Type: application/json' \
-    -d "{\"nfc_uid\":\"$TAG\"}")
+    -d "{\"nfc_uid\":\"$TAG\",\"source\":\"reader\"}")
 if [ "$code" != "200" ]; then
     echo "the machine would not take that tag (HTTP $code)" >&2
     exit 1

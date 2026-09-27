@@ -80,6 +80,11 @@ export default function AppLayout() {
   if (session.device === "display" && pathname === "/") {
     return <Navigate to="/dashboard" replace />;
   }
+  // And a scanner is a phone for reading tags into the staff pages. The menu
+  // would be a page of drinks it is not allowed to pour.
+  if (session.device === "scanner" && pathname === "/") {
+    return <Navigate to="/scanner" replace />;
+  }
 
   return (
     <div className={`min-h-screen ${papered ? "" : "bg-background"}`}>

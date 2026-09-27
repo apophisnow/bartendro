@@ -86,8 +86,22 @@ class Decoder(object):
         return None
 
 
+#: The reader plugged into the machine: the one guests tap. What it reads is
+#: somebody arriving, and the counter tablet answers it with a welcome.
+SOURCE_READER = 'reader'
+#: A tap that came in over POST /ws/scans -- a phone paired as a scanner, or
+#: staff reading with the phone in their hand. Back-of-house work: entering
+#: glasses, handing out bands. Never a guest arriving, so no counter tablet is
+#: sent one.
+SOURCE_STAFF = 'staff'
+
+
 class Hub(object):
     """Fans one scan out to every screen that is listening.
+
+    Each scan goes out as `(tag, source)`. Which screens are *sent* which
+    source is decided at the stream, by who is asking; the hub hands everything
+    to everybody, so one place holds the rule.
 
     A queue per listener rather than a shared one: a scan goes to all of them,
     and a browser that has stopped reading must not take the tag away from the
@@ -110,18 +124,26 @@ class Hub(object):
         with self._lock:
             self._listeners.discard(listener)
 
-    def publish(self, tag):
+    def publish(self, tag, source=SOURCE_READER):
+        """Put a scan on every listener.
+
+        The source defaults to the reader because the reader thread is the
+        caller that cannot be told otherwise -- read_forever hands over a tag
+        and nothing else. Everything posted is said to be staff's by the view
+        that posts it.
+        """
+        scan = (tag, source)
         with self._lock:
             listeners = list(self._listeners)
         for listener in listeners:
             try:
-                listener.put_nowait(tag)
+                listener.put_nowait(scan)
             except queue.Full:
                 # Drop the oldest and take the newest: a screen catching up
                 # wants the glass in somebody's hand now, not five minutes ago.
                 try:
                     listener.get_nowait()
-                    listener.put_nowait(tag)
+                    listener.put_nowait(scan)
                 except (queue.Empty, queue.Full):
                     pass
 

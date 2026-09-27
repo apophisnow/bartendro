@@ -843,7 +843,7 @@ export default function DispensersPage() {
       } catch (err) {
         toast.error((err as Error).message);
       }
-    });
+    }, "staff");
   }, [load, tagsOnBottles]);
 
   /**

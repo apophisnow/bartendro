@@ -490,7 +490,8 @@
             "enum": [
               "",
               "control",
-              "display"
+              "display",
+              "scanner"
             ],
             "title": "Role",
             "type": "string"
@@ -2964,7 +2965,8 @@
             "enum": [
               "",
               "control",
-              "display"
+              "display",
+              "scanner"
             ],
             "title": "Role",
             "type": "string"
@@ -3005,7 +3007,8 @@
             "enum": [
               "",
               "control",
-              "display"
+              "display",
+              "scanner"
             ],
             "title": "Role",
             "type": "string"
@@ -3675,6 +3678,15 @@
           "nfc_uid": {
             "title": "Nfc Uid",
             "type": "string"
+          },
+          "source": {
+            "default": "staff",
+            "enum": [
+              "staff",
+              "reader"
+            ],
+            "title": "Source",
+            "type": "string"
           }
         },
         "required": [
@@ -3797,7 +3809,8 @@
             "enum": [
               "",
               "control",
-              "display"
+              "display",
+              "scanner"
             ],
             "title": "Device",
             "type": "string"
@@ -8131,7 +8144,7 @@
     },
     "/ws/scans": {
       "post": {
-        "description": "For a machine with no reader plugged in, and for testing one that has. It publishes into the same hub the reader publishes into, so everything after this point -- the stream, the browser, the scan, the claim -- is the real path rather than an imitation of it.\n\nStaff only. Reading a tag is something you do by holding a glass against the machine; inventing one is not, and an open endpoint that puts arbitrary tags on every screen in the building is a nuisance waiting to happen.",
+        "description": "A phone paired as a scanner, or staff reading with the phone in their hand. It publishes into the same hub the reader publishes into, so the stream and the glassware page are the real path rather than an imitation of it -- but always as staff's, never as the reader's. Only the reader plugged into the machine is somebody arriving at the bar; see ws_scan_stream for who is sent which.\n\nNot open. Reading a tag is something you do by holding a glass against the machine; inventing one is not, and an open endpoint that puts arbitrary tags in front of staff is a nuisance waiting to happen.\n\nAn administrator may say a tap is the reader's, which is how a bench with no reader stands in for a guest arriving (scripts/tap.sh). Nobody else may: that is the one claim that logs somebody in at the counter, and a scanner making it would be a phone that can be anybody.",
         "operationId": "post__ws_scans",
         "parameters": [],
         "requestBody": {
@@ -8166,7 +8179,7 @@
             "description": "Unprocessable Content"
           }
         },
-        "summary": "Put a tag on the stream as though the reader had read it.",
+        "summary": "A tag read somewhere other than the machine's own reader.",
         "tags": []
       }
     },

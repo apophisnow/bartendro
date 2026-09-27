@@ -14,7 +14,8 @@ import time
 import pytest
 
 from bartendro import app, db, pairing
-from bartendro.model.device import Device, PairingCode, ROLE_DISPLAY
+from bartendro import scanner
+from bartendro.model.device import Device, PairingCode, ROLE_DISPLAY, ROLE_SCANNER
 from bartendro.model.user import User, ROLE_ADMIN, ROLE_STAFF
 
 
@@ -230,6 +231,94 @@ def test_a_control_screen_does(bar):
     than about pairing failing quietly."""
     tablet = a_paired(bar, 'control')
     assert tablet.post('/ws/scan', json={'nfc_uid': 'DEADBEEF'}).status_code == 200
+
+
+def test_a_scanner_reads_tags_with_nobody_logged_in(bar):
+    """The phone in a bartender's pocket. Pairing it is instead of a login."""
+    phone = a_paired(bar, ROLE_SCANNER)
+    listener = scanner.hub.subscribe()
+    try:
+        assert phone.post('/ws/scans', json={'nfc_uid': '04a224b1'}).status_code == 200
+        assert listener.get_nowait() == ('04A224B1', scanner.SOURCE_STAFF)
+    finally:
+        scanner.hub.unsubscribe(listener)
+
+
+def test_a_scanner_reads_tags_when_the_bar_is_not_asking_for_pairing(bar, options):
+    """Pairing enforced is about anonymous screens, and a scanner is not one.
+    Its cookie is the only credential it has."""
+    phone = a_paired(bar, ROLE_SCANNER)
+    options.devices_must_be_paired = False
+    assert phone.post('/ws/scans', json={'nfc_uid': '04A224B1'}).status_code == 200
+
+
+def test_a_scanner_does_not_pour_or_hear_tags(bar):
+    """It is where scans come from, not where they go."""
+    phone = a_paired(bar, ROLE_SCANNER)
+    assert phone.post('/ws/scan', json={'nfc_uid': 'DEADBEEF'}).status_code == 403
+    assert phone.get('/ws/scans').status_code == 403
+
+
+def test_a_control_screen_does_not_post_tags(bar):
+    """The counter tablet hears the reader; it does not get to be one."""
+    tablet = a_paired(bar, 'control')
+    assert tablet.post('/ws/scans', json={'nfc_uid': '04A224B1'}).status_code == 401
+
+
+def test_only_an_admin_stands_in_for_the_reader(bar):
+    """The reader's tap is the one that logs somebody in at the counter. A
+    bench needs to fake it; a phone in a bartender's pocket must not."""
+    as_reader = {'nfc_uid': '04A224B1', 'source': 'reader'}
+
+    phone = a_paired(bar, ROLE_SCANNER)
+    assert phone.post('/ws/scans', json=as_reader).status_code == 403
+
+    login(bar, 'sam', 'pouring')
+    assert bar.post('/ws/scans', json=as_reader).status_code == 403
+    bar.delete('/ws/session')
+
+    login(bar)
+    listener = scanner.hub.subscribe()
+    try:
+        assert bar.post('/ws/scans', json=as_reader).status_code == 200
+        assert listener.get_nowait() == ('04A224B1', scanner.SOURCE_READER)
+    finally:
+        scanner.hub.unsubscribe(listener)
+
+
+def _next_scan(res):
+    frames = (chunk.decode() for chunk in res.response)
+    assert 'event: ready' in next(frames)
+    return frames
+
+
+def test_the_counter_is_not_sent_what_staff_scan(bar):
+    """A glass being entered in the back is not somebody arriving. Sent to the
+    tablet, it would open a welcome for a glass nobody is holding -- or log
+    somebody in off a band that is still being set up."""
+    tablet = a_paired(bar, 'control')
+    res = tablet.get('/ws/scans', buffered=False)
+    frames = _next_scan(res)
+
+    scanner.hub.publish('0000STAF', scanner.SOURCE_STAFF)
+    scanner.hub.publish('04A224B1')
+    frame = next(frames)
+    assert '"nfc_uid": "04A224B1"' in frame, "the staff scan should have been skipped"
+    assert '"source": "reader"' in frame
+    res.close()
+
+
+def test_staff_are_sent_both(bar):
+    """A bar with only the reader on the machine still enters its glasses."""
+    login(bar, 'sam', 'pouring')
+    res = bar.get('/ws/scans', buffered=False)
+    frames = _next_scan(res)
+
+    scanner.hub.publish('0000STAF', scanner.SOURCE_STAFF)
+    assert '"source": "staff"' in next(frames)
+    scanner.hub.publish('04A224B1')
+    assert '"source": "reader"' in next(frames)
+    res.close()
 
 
 def test_the_screen_does_not_choose_its_own_role(bar):

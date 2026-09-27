@@ -38,7 +38,7 @@ from werkzeug.exceptions import (BadRequest, Conflict, Forbidden,
 
 from bartendro import app, db, levels, naming
 from bartendro import scanner, stepup
-from bartendro.auth import (acting_as_admin, device_required,
+from bartendro.auth import (acting_as_admin, device_required, scanner_required,
                             staff_required)
 from bartendro.model.dispenser import Dispenser
 from bartendro.model.ingredient import Ingredient
@@ -831,8 +831,17 @@ def ws_scan_stream():
 
     Deliberately open, like the scan itself -- the screen a guest walks up to
     is not logged into anything.
+
+    Every scan says where it came from, and staff scans go only to staff. A
+    phone entering a crate of glasses is not a guest arriving, and a counter
+    tablet sent one would open a welcome for a glass nobody is holding -- or,
+    worse, log somebody in on the strength of a band being set up in the back.
+    Filtered here rather than left to the page, because a screen that is never
+    sent a scan cannot act on it whatever its code says.
     """
 
+    hears_staff = (app.config.get('LOGIN_DISABLED')
+                   or (current_user.is_authenticated and current_user.is_staff))
     listener = scanner.hub.subscribe()
 
     @stream_with_context
@@ -843,14 +852,16 @@ def ws_scan_stream():
             yield "event: ready\ndata: {}\n\n"
             while True:
                 try:
-                    tag = listener.get(timeout=HEARTBEAT_SECONDS)
+                    tag, source = listener.get(timeout=HEARTBEAT_SECONDS)
                 except queue.Empty:
                     # A comment. Keeps the connection open, and is how a write
                     # to a browser that has gone away finally fails.
                     yield ": .\n\n"
                     continue
+                if source != scanner.SOURCE_READER and not hears_staff:
+                    continue
                 yield "event: scan\ndata: %s\n\n" % json.dumps(
-                    {"nfc_uid": normalise(tag), "at": int(time())})
+                    {"nfc_uid": normalise(tag), "source": source, "at": int(time())})
         finally:
             scanner.hub.unsubscribe(listener)
 
@@ -866,25 +877,39 @@ def ws_scan_stream():
 
 
 @app.route('/ws/scans', methods=['POST'])
-@staff_required
+@scanner_required
 @api.validate(json=ScanRequest, resp=Spec(HTTP_200=Ok))
-def ws_scan_simulate():
-    """Put a tag on the stream as though the reader had read it.
+def ws_scan_post():
+    """A tag read somewhere other than the machine's own reader.
 
-    For a machine with no reader plugged in, and for testing one that has. It
-    publishes into the same hub the reader publishes into, so everything after
-    this point -- the stream, the browser, the scan, the claim -- is the real
-    path rather than an imitation of it.
+    A phone paired as a scanner, or staff reading with the phone in their
+    hand. It publishes into the same hub the reader publishes into, so the
+    stream and the glassware page are the real path rather than an imitation
+    of it -- but always as staff's, never as the reader's. Only the reader
+    plugged into the machine is somebody arriving at the bar; see
+    ws_scan_stream for who is sent which.
 
-    Staff only. Reading a tag is something you do by holding a glass against
-    the machine; inventing one is not, and an open endpoint that puts arbitrary
-    tags on every screen in the building is a nuisance waiting to happen.
+    Not open. Reading a tag is something you do by holding a glass against the
+    machine; inventing one is not, and an open endpoint that puts arbitrary
+    tags in front of staff is a nuisance waiting to happen.
+
+    An administrator may say a tap is the reader's, which is how a bench with
+    no reader stands in for a guest arriving (scripts/tap.sh). Nobody else may:
+    that is the one claim that logs somebody in at the counter, and a scanner
+    making it would be a phone that can be anybody.
     """
-    uid = normalise(request.context.json.nfc_uid)
+    body = request.context.json
+    uid = normalise(body.nfc_uid)
     if not uid:
         raise BadRequest("That scan carried no tag")
 
-    scanner.hub.publish(uid)
+    source = scanner.SOURCE_STAFF
+    if body.source == scanner.SOURCE_READER:
+        if not acting_as_admin():
+            raise Forbidden("Only an administrator can stand in for the reader")
+        source = scanner.SOURCE_READER
+
+    scanner.hub.publish(uid, source)
     return Ok()
 
 

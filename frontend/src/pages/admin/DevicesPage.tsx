@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Monitor, Tablet, Trash2 } from "lucide-react";
+import { Monitor, Smartphone, Tablet, Trash2 } from "lucide-react";
 import { listDevices, makePairingCode, revokeDevice } from "@/api";
 import { useAuth } from "@/context/AuthContext";
 import type { Device, DeviceRole, PairingOffer } from "@/types";
@@ -31,7 +31,8 @@ import { useLiveRefresh } from "@/hooks/useLiveRefresh";
  *
  * Pairing only ever gates screens nobody is logged into. Staff and admins
  * reach what they always did from any browser at all -- which is also what
- * keeps a phone usable as a tag reader without pairing it first.
+ * keeps a phone usable as a tag reader without pairing it first. Pairing one
+ * as a scanner is for the phone nobody wants to log in on.
  */
 
 const ROLES: { value: DeviceRole; label: string; detail: string }[] = [
@@ -45,7 +46,15 @@ const ROLES: { value: DeviceRole; label: string; detail: string }[] = [
     label: "Display",
     detail: "Shows the dashboard. Cannot pour and is not sent tags.",
   },
+  {
+    value: "scanner",
+    label: "Scanner",
+    detail: "A phone that reads tags for the glassware and wristband pages. Cannot pour.",
+  },
 ];
+
+/** What a row calls its role. From the list above, so a fourth cannot be missed. */
+const roleLabel = (role: DeviceRole) => ROLES.find((r) => r.value === role)?.label ?? "Control";
 
 function seen(at: number) {
   if (!at) return "never";
@@ -107,7 +116,7 @@ export default function DevicesPage() {
     <PageShell title="Devices" width="wide">
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Pair a screen</CardTitle>
+          <CardTitle className="text-lg">Pair a device</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           {offer ? (
@@ -133,7 +142,7 @@ export default function DevicesPage() {
                 />
               </label>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid gap-2 sm:grid-cols-3">
                 {ROLES.map((choice) => (
                   <button
                     key={choice.value}
@@ -172,6 +181,8 @@ export default function DevicesPage() {
               <div key={device.id} className="flex items-center gap-3 rounded-md border p-3">
                 {device.role === "display" ? (
                   <Monitor className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
+                ) : device.role === "scanner" ? (
+                  <Smartphone className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
                 ) : (
                   <Tablet className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
                 )}
@@ -183,8 +194,7 @@ export default function DevicesPage() {
                     )}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {device.role === "display" ? "Display" : "Control"}, seen{" "}
-                    {seen(device.last_seen)}
+                    {roleLabel(device.role)}, seen {seen(device.last_seen)}
                     {device.paired_by ? `, paired by ${device.paired_by}` : ""}
                   </p>
                 </div>

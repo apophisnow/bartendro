@@ -12,10 +12,6 @@ describe("the step back up", () => {
     expect(parentOf(SYSTEM.to)).toBe(SETTINGS);
   });
 
-  it("goes to the hub from a page no menu lists", () => {
-    expect(parentOf("/admin/scan")).toBe(SETTINGS);
-  });
-
   it("is not offered on the hub, which has the tab", () => {
     expect(parentOf(SETTINGS.to)).toBeNull();
   });

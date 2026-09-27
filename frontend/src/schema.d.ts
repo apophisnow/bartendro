@@ -1151,10 +1151,12 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Put a tag on the stream as though the reader had read it.
-         * @description For a machine with no reader plugged in, and for testing one that has. It publishes into the same hub the reader publishes into, so everything after this point -- the stream, the browser, the scan, the claim -- is the real path rather than an imitation of it.
+         * A tag read somewhere other than the machine's own reader.
+         * @description A phone paired as a scanner, or staff reading with the phone in their hand. It publishes into the same hub the reader publishes into, so the stream and the glassware page are the real path rather than an imitation of it -- but always as staff's, never as the reader's. Only the reader plugged into the machine is somebody arriving at the bar; see ws_scan_stream for who is sent which.
          *
-         *     Staff only. Reading a tag is something you do by holding a glass against the machine; inventing one is not, and an open endpoint that puts arbitrary tags on every screen in the building is a nuisance waiting to happen.
+         *     Not open. Reading a tag is something you do by holding a glass against the machine; inventing one is not, and an open endpoint that puts arbitrary tags in front of staff is a nuisance waiting to happen.
+         *
+         *     An administrator may say a tap is the reader's, which is how a bench with no reader stands in for a guest arriving (scripts/tap.sh). Nobody else may: that is the one claim that logs somebody in at the counter, and a scanner making it would be a phone that can be anybody.
          */
         post: operations["post__ws_scans"];
         delete?: never;
@@ -2310,7 +2312,7 @@ export interface components {
              * @default control
              * @enum {string}
              */
-            role: "" | "control" | "display";
+            role: "" | "control" | "display" | "scanner";
         };
         /** DeviceList */
         DeviceList: {
@@ -4183,7 +4185,7 @@ export interface components {
              * @default control
              * @enum {string}
              */
-            role: "" | "control" | "display";
+            role: "" | "control" | "display" | "scanner";
         };
         /**
          * PairingRequest
@@ -4208,7 +4210,7 @@ export interface components {
              * @default control
              * @enum {string}
              */
-            role?: "" | "control" | "display";
+            role?: "" | "control" | "display" | "scanner";
         };
         /**
          * PinLogin
@@ -4695,6 +4697,12 @@ export interface components {
         ScanRequest: {
             /** Nfc Uid */
             nfc_uid: string;
+            /**
+             * Source
+             * @default staff
+             * @enum {string}
+             */
+            source?: "staff" | "reader";
         };
         /**
          * ScanResult
@@ -4776,7 +4784,7 @@ export interface components {
              * @default
              * @enum {string}
              */
-            device: "" | "control" | "display";
+            device: "" | "control" | "display" | "scanner";
             /**
              * Device Name
              * @default

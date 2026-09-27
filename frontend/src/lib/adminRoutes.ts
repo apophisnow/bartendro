@@ -225,25 +225,14 @@ export const SETTINGS: Menu = {
 const MENUS = [SETTINGS, HARDWARE, SYSTEM];
 
 /**
- * Pages under Settings that no menu lists.
- *
- * The tag reader sat behind a "Show advanced tools" switch, which was a
- * setting whose only effect was one more link. It is on its way to being what
- * a phone paired as a scanner shows, and until then an old link still gets
- * the page and the way back out of it.
- */
-const UNLISTED = ["/admin/scan"];
-
-/**
  * The menu a page is reached from, for the step back up above it.
  *
  * Null for the hub itself, which has the tab, and for anything outside the
- * admin area's settings. An unlisted page goes back to the hub: it has no
- * other way out but the browser's.
+ * admin area's settings.
  */
 export function parentOf(pathname: string): Menu | null {
   for (const menu of MENUS) {
     if (menu.groups.some((g) => g.sections.some((s) => s.to === pathname))) return menu;
   }
-  return UNLISTED.includes(pathname) ? SETTINGS : null;
+  return null;
 }

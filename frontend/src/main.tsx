@@ -34,7 +34,7 @@ const MaintenancePage = lazy(() => import("@/pages/admin/MaintenancePage"));
 const BackupPage = lazy(() => import("@/pages/admin/BackupPage"));
 const PeoplePage = lazy(() => import("@/pages/admin/PeoplePage"));
 const GlassesPage = lazy(() => import("@/pages/admin/GlassesPage"));
-const ScanPage = lazy(() => import("@/pages/admin/ScanPage"));
+const ScannerPage = lazy(() => import("@/pages/ScannerPage"));
 const SoundsPage = lazy(() => import("./pages/admin/SoundsPage"));
 const DevicesPage = lazy(() => import("@/pages/admin/DevicesPage"));
 const TagsPage = lazy(() => import("@/pages/admin/TagsPage"));
@@ -63,6 +63,17 @@ const router = createBrowserRouter([
         element: (
           <Suspense fallback={<Waiting />}>
             <PairPage />
+          </Suspense>
+        ),
+      },
+      {
+        // Public: a phone paired as a scanner is logged into nothing. The page
+        // says so to anything that is neither staff nor a scanner, and the
+        // POST behind it refuses one.
+        path: "/scanner",
+        element: (
+          <Suspense fallback={<Waiting />}>
+            <ScannerPage />
           </Suspense>
         ),
       },
@@ -229,12 +240,9 @@ const router = createBrowserRouter([
             ),
           },
           {
+            // What it was called while it was an admin tool.
             path: "/admin/scan",
-            element: (
-              <Suspense fallback={<Waiting />}>
-                <ScanPage />
-              </Suspense>
-            ),
+            element: <Navigate to="/scanner" replace />,
           },
           {
             path: "/admin/dashboard",

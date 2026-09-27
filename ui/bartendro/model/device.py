@@ -9,7 +9,12 @@ ROLE_CONTROL = 'control'
 #: tags, and it lands on the dashboard rather than the menu.
 ROLE_DISPLAY = 'display'
 
-DEVICE_ROLES = (ROLE_CONTROL, ROLE_DISPLAY)
+#: A phone staff carry to read tags with -- a crate of glasses, a box of
+#: bands. It posts what it reads and does nothing else: no menu, no pouring,
+#: and it is sent no scans, because it is where they come from.
+ROLE_SCANNER = 'scanner'
+
+DEVICE_ROLES = (ROLE_CONTROL, ROLE_DISPLAY, ROLE_SCANNER)
 
 
 class Device(db.Model):
@@ -36,7 +41,7 @@ class Device(db.Model):
     #: What somebody would call it when deciding whether to revoke it: "bar
     #: tablet", "tv in the corner".
     name = Column(UnicodeText, nullable=False, default='', server_default='')
-    #: ROLE_CONTROL or ROLE_DISPLAY. Chosen by the admin when they make the
+    #: One of DEVICE_ROLES. Chosen by the admin when they make the
     #: code, not by the device redeeming it -- the person standing at the bar
     #: knows which screen this is, and a screen that could name its own role
     #: could name the more powerful one.
@@ -70,6 +75,10 @@ class Device(db.Model):
     @property
     def is_control(self):
         return self.role == ROLE_CONTROL
+
+    @property
+    def is_scanner(self):
+        return self.role == ROLE_SCANNER
 
     def __repr__(self):
         return "<Device(%s,'%s',%s)>" % (self.id or -1, self.name, self.role)

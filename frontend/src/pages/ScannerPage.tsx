@@ -1,27 +1,30 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { simulateScan } from "@/api";
+import { postScan } from "@/api";
 import { nfcSupport, explainNfcFailure, ignoreRepeats, readTags } from "@/lib/webnfc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Nfc, ShieldAlert, Smartphone } from "lucide-react";
 import PageShell from "@/components/PageShell";
+import { useAuth } from "@/context/AuthContext";
 
 /**
- * The phone you are holding, as a bare tag reader.
+ * The phone you are holding, as a tag reader for staff.
  *
- * Entering glasses does not come here -- the glasses page reads tags with the
- * phone looking at it, which is where somebody with a boxful is already
- * standing. What is left is the reader on its own: checking that a tag reads
- * at all, that a particular glass still answers, or putting a tap on the
- * stream while working on something else. No menu lists it: it is on its way
- * to being what a phone paired as a scanner shows.
+ * What a phone paired as a scanner opens onto, and reachable by staff from any
+ * phone logged in. Carry it to the crate of glasses or the box of bands; the
+ * page they are being entered on -- Glassware, Wristbands, a tablet across the
+ * room -- answers each tap.
  *
- * It works because nothing downstream knows where a tag came from. What is
- * read here is posted to `/ws/scans`, the same hub the wired reader publishes
- * into, and comes back down the stream to every screen watching. A tap here
- * raises the welcome screen on the bar tablet exactly as a real tap does:
- * this is the real path, not an imitation of it.
+ * It works because nothing downstream has to know where a tag came from
+ * beyond one word. What is read here is posted to `/ws/scans`, the same hub
+ * the wired reader publishes into, and the server marks it as staff's: so the
+ * glassware page hears it and the welcome on the counter never does. That is
+ * what makes a scanner safe to pair without a login -- it can offer any number
+ * it likes, and none of them logs anybody in.
+ *
+ * Public, like the menu, because the phone it is for is logged into nothing.
+ * The POST is what refuses a browser that is neither.
  */
 
 interface Tap {
@@ -30,7 +33,8 @@ interface Tap {
   sent: boolean;
 }
 
-export default function ScanPage() {
+export default function ScannerPage() {
+  const { isStaff, session } = useAuth();
   const [support] = useState(nfcSupport);
   const [reading, setReading] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -39,7 +43,7 @@ export default function ScanPage() {
 
   const send = useCallback((uid: string) => {
     setTaps((seen) => [{ uid, at: Date.now(), sent: false }, ...seen].slice(0, 25));
-    simulateScan(uid)
+    postScan(uid)
       .then(() =>
         setTaps((seen) => seen.map((t) => (t.uid === uid && !t.sent ? { ...t, sent: true } : t)))
       )
@@ -74,6 +78,25 @@ export default function ScanPage() {
   // in the background, and taps would go on arriving at the bar from a phone
   // in somebody's pocket.
   useEffect(() => () => stop.current?.(), []);
+
+  // Said up front rather than after the first tap is refused: somebody has
+  // carried this phone to a crate of glasses, and the tap is the wrong moment
+  // to find out it was never going to work.
+  if (!isStaff && session.device !== "scanner") {
+    return (
+      <PageShell title="Tag reader">
+        <Card>
+          <CardContent className="space-y-2 pt-6 text-sm text-muted-foreground">
+            <p>This phone is not one of the bar&rsquo;s scanners.</p>
+            <p>
+              Pair it as a scanner at Settings &rarr; Devices, or log in as staff, and it can read
+              tags for the glassware and wristband pages.
+            </p>
+          </CardContent>
+        </Card>
+      </PageShell>
+    );
+  }
 
   if (support !== "ready") {
     return (
@@ -146,7 +169,7 @@ export default function ScanPage() {
         <p className="text-sm text-muted-foreground">
           {reading
             ? "Hold the back of the phone against the base of a glass."
-            : "Every tag read here reaches the machine as though its own reader had read it."}
+            : "Every tag read here goes to the glassware and wristband pages."}
         </p>
         <Button
           size="lg"

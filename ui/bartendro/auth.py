@@ -153,7 +153,38 @@ def device_required(control=False):
             if device is None:
                 raise Forbidden("This screen has not been paired with the bar")
             if control and not device.is_control:
-                raise Forbidden("This screen is a display, not a control")
+                raise Forbidden("This screen is a %s, not a control" % device.role)
             return view(*args, **kwargs)
         return wrapper
     return decorator
+
+
+def scanner_required(view):
+    """Staff, or a phone the bar paired as a scanner.
+
+    For putting a tag on the scan stream. A scanner's cookie is the credential
+    here whether or not the bar is asking screens to pair: pairing enforced is
+    about what an *anonymous* screen may do, and a scanner is not anonymous --
+    an administrator made the code it redeemed. Nobody has to log in on the
+    phone in a bartender's pocket, which is the point of pairing it.
+
+    What it posts is always said to be staff's (see scanner.SOURCE_STAFF), so
+    the counter tablet is never sent it. That is what makes this safe to hand a
+    phone: it can offer any number it likes to the glassware page, and none of
+    them logs anybody in.
+    """
+    @wraps(view)
+    def wrapper(*args, **kwargs):
+        from bartendro import pairing
+
+        if current_app.config.get('LOGIN_DISABLED'):
+            return view(*args, **kwargs)
+        if current_user.is_authenticated and current_user.is_staff:
+            return view(*args, **kwargs)
+        device = pairing.this_device()
+        if device is not None and device.is_scanner:
+            return view(*args, **kwargs)
+        if not current_user.is_authenticated:
+            raise Unauthorized("Log in first")
+        raise Forbidden("This needs a staff login or a paired scanner")
+    return wrapper

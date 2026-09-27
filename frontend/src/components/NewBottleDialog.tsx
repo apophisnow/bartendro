@@ -87,7 +87,7 @@ export default function NewBottleDialog({
 
   // A tap fills the box rather than submitting, so the tag can be read before
   // the rest is decided and nothing is entered by waving a bottle past.
-  useEffect(() => watchScans((scanned) => setUid(scanned)), []);
+  useEffect(() => watchScans((scanned) => setUid(scanned), "staff"), []);
 
   // A tag names one bottle, so holding one against the reader while the box
   // says six is a contradiction the server refuses. Settled here instead, in

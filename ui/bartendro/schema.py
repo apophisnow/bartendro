@@ -96,7 +96,7 @@ IngredientType = Literal["alcohol", "mixer", "bitters", "garnish", "unknown"]
 #: A paired screen. "control" is the tablet people walk up to; "display" shows
 #: the room how the night is going and cannot pour. "" is a browser the bar has
 #: not paired.
-DeviceRole = Literal["", "control", "display"]
+DeviceRole = Literal["", "control", "display", "scanner"]
 
 
 class Session(BaseModel):
@@ -1890,6 +1890,11 @@ class ScanRequest(BaseModel):
     from curl, which is what makes this testable with no hardware at all."""
 
     nfc_uid: str
+    #: Who the tap is to be taken as coming from. "staff" unless an
+    #: administrator says otherwise: "reader" is somebody arriving at the
+    #: counter, which is what scripts/tap.sh stands in for on a bench with no
+    #: reader, and what a scanner phone must never be able to claim.
+    source: Literal["staff", "reader"] = "staff"
 
 
 class UserDraft(BaseModel):
