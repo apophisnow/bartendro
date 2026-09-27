@@ -5,7 +5,7 @@ import Background from "./Background";
 import AdminTabs from "./AdminTabs";
 import SettingsBar from "./SettingsBar";
 import WelcomeOverlay from "./WelcomeOverlay";
-import { isSettingsRoute } from "@/lib/adminRoutes";
+import { parentOf } from "@/lib/adminRoutes";
 import { tapsHappenOn } from "@/lib/welcome";
 import { useAuth } from "@/context/AuthContext";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
@@ -56,8 +56,8 @@ export default function AppLayout() {
   // menu is authenticated and never sees them.
   const inAdmin = isStaff && pathname.startsWith("/admin/");
   // Settings itself is a tab now, so the tabs stay up on it. What a sub-page
-  // still needs is the way back to the section it belongs to.
-  const inSettingsSubPage = inAdmin && isSettingsRoute(pathname) && pathname !== "/admin/settings";
+  // still needs is the way back to the menu it was reached from.
+  const parent = inAdmin ? parentOf(pathname) : null;
 
   // A machine nobody has claimed yet shows this and nothing else -- not the
   // menu, not the nav, not a way round it. There is no point offering drinks
@@ -88,7 +88,7 @@ export default function AppLayout() {
       <div className="relative z-10">
         {!OWN_TOP_BAR.includes(pathname) && <MainNav />}
         {inAdmin && <AdminTabs />}
-        {inSettingsSubPage && <SettingsBar />}
+        {parent && <SettingsBar to={parent.to} title={parent.title} />}
         <Outlet />
 
         {/* Beside the idle clock above, because the two answer each other: that

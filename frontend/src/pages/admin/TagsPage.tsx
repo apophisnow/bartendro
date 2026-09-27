@@ -136,7 +136,7 @@ export default function TagsPage() {
               {found && !found.running && found.attached.length > 0 && (
                 <p className="text-xs">
                   {found.attached.map((d) => d.name).join(", ")} is plugged in now. The reader is
-                  opened when the server starts, so restart from Settings to use it.
+                  opened when the server starts, so restart it from System → Diagnostics to use it.
                 </p>
               )}
 

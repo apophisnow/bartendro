@@ -980,11 +980,6 @@
             "title": "Unfiled Rank",
             "type": "integer"
           },
-          "use_shotbot_ui": {
-            "default": false,
-            "title": "Use Shotbot Ui",
-            "type": "boolean"
-          },
           "virgin_allows_bitters": {
             "default": true,
             "title": "Virgin Allows Bitters",
@@ -1060,7 +1055,6 @@
           "tequila_ingredient_id",
           "unfiled_label",
           "unfiled_rank",
-          "use_shotbot_ui",
           "virgin_allows_bitters",
           "virgin_label",
           "virgin_rank"
@@ -2706,11 +2700,6 @@
             "title": "Shot Size",
             "type": "integer"
           },
-          "show_advanced_tools": {
-            "default": false,
-            "title": "Show Advanced Tools",
-            "type": "boolean"
-          },
           "show_bac": {
             "default": true,
             "title": "Show Bac",
@@ -2864,11 +2853,6 @@
           "use_liquid_level_sensors": {
             "default": false,
             "title": "Use Liquid Level Sensors",
-            "type": "boolean"
-          },
-          "use_shotbot_ui": {
-            "default": false,
-            "title": "Use Shotbot Ui",
             "type": "boolean"
           },
           "virgin_allows_bitters": {
@@ -4325,11 +4309,6 @@
             "title": "Shot Size",
             "type": "integer"
           },
-          "show_advanced_tools": {
-            "default": false,
-            "title": "Show Advanced Tools",
-            "type": "boolean"
-          },
           "show_bac": {
             "default": true,
             "title": "Show Bac",
@@ -4485,11 +4464,6 @@
             "title": "Use Liquid Level Sensors",
             "type": "boolean"
           },
-          "use_shotbot_ui": {
-            "default": false,
-            "title": "Use Shotbot Ui",
-            "type": "boolean"
-          },
           "virgin_allows_bitters": {
             "default": true,
             "title": "Virgin Allows Bitters",
@@ -4564,7 +4538,6 @@
           "popular_rank",
           "primary_color",
           "shot_size",
-          "show_advanced_tools",
           "show_bac",
           "show_double",
           "show_feeling_lucky",
@@ -4596,7 +4569,6 @@
           "unfiled_label",
           "unfiled_rank",
           "use_liquid_level_sensors",
-          "use_shotbot_ui",
           "virgin_allows_bitters",
           "virgin_label",
           "virgin_rank",

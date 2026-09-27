@@ -14,16 +14,18 @@ import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
-import { RefreshCw, TriangleAlert, FlaskConical } from "lucide-react";
+import { RefreshCw, FlaskConical } from "lucide-react";
 import Waiting from "@/components/Waiting";
 import PageShell from "@/components/PageShell";
+import { SwitchRow, SaveStatus } from "@/components/OptionRows";
+import { useLiveOptions } from "@/hooks/useLiveOptions";
 
 export default function LiquidLevelPage() {
   const [state, setState] = useState<LiquidLevelState | null>(null);
   const [dispensers, setDispensers] = useState<DispenserInfo[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
+  const { options, saving, savedAt, commit } = useLiveOptions();
 
   const apply = useCallback(([levels, disp]: [LiquidLevelState, DispenserInfo[]]) => {
     setState(levels);
@@ -82,15 +84,24 @@ export default function LiquidLevelPage() {
 
   return (
     <PageShell title="Liquid levels" width="wide">
-      {!state.enabled && (
-        <Alert>
-          <TriangleAlert />
-          <AlertTitle>Sensors are switched off</AlertTitle>
-          <AlertDescription>
-            You can calibrate here, but the machine will ignore the readings until &ldquo;Liquid
-            level sensors&rdquo; is enabled on the Options page.
-          </AlertDescription>
-        </Alert>
+      {/* The switch was on the Settings hub, and this page carried a warning
+          sending people back there to find it. It belongs beside the
+          calibration it depends on. */}
+      {options && (
+        <Card>
+          <CardContent className="space-y-4">
+            <SwitchRow
+              label="Liquid level sensors"
+              hint="Refuse to pour from a bottle the sensors say is empty. Calibrating works either way."
+              checked={options.use_liquid_level_sensors}
+              onChange={(v) =>
+                void commit("use_liquid_level_sensors", v)
+                  .then(refresh)
+                  .catch(() => undefined)
+              }
+            />
+          </CardContent>
+        </Card>
       )}
 
       <Card>
@@ -255,6 +266,7 @@ export default function LiquidLevelPage() {
           })}
         </CardContent>
       </Card>
+      <SaveStatus saving={saving} savedAt={savedAt} />
     </PageShell>
   );
 }

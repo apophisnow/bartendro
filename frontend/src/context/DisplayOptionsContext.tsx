@@ -32,7 +32,6 @@ const DEFAULTS: DisplayOptions = {
   show_taster: false,
   show_feeling_lucky: false,
   strength_steps: 2,
-  use_shotbot_ui: false,
   must_login_to_dispense: false,
   // Which fields the welcome form puts up. Matching the machine's own
   // defaults: if it cannot be reached, somebody claiming a glass gets the

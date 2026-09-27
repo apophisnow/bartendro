@@ -45,7 +45,6 @@ DISPLAY_OPTIONS = (
     'show_taster',
     'show_feeling_lucky',
     'strength_steps',
-    'use_shotbot_ui',
     'must_login_to_dispense',
     'guests_may_add_glasses',
     'ask_for_photo',

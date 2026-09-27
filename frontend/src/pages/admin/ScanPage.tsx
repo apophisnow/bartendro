@@ -14,8 +14,8 @@ import PageShell from "@/components/PageShell";
  * phone looking at it, which is where somebody with a boxful is already
  * standing. What is left is the reader on its own: checking that a tag reads
  * at all, that a particular glass still answers, or putting a tap on the
- * stream while working on something else. That is a set-up and diagnosis job,
- * so it sits behind Settings -> Show advanced tools.
+ * stream while working on something else. No menu lists it: it is on its way
+ * to being what a phone paired as a scanner shows.
  *
  * It works because nothing downstream knows where a tag came from. What is
  * read here is posted to `/ws/scans`, the same hub the wired reader publishes

@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import { RefreshCw } from "lucide-react";
-import { fetchDebugInfo } from "@/api";
+import { fetchDebugInfo, restartServer } from "@/api";
 import type { DebugInfo } from "@/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,7 @@ export default function DebugPage() {
   const [info, setInfo] = useState<DebugInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
+  const [restarting, setRestarting] = useState(false);
 
   useEffect(() => {
     let current = true;
@@ -116,6 +117,39 @@ export default function DebugPage() {
           <LogCard title="Log" hint={info.log_path} text={info.log} tail />
         </>
       )}
+
+      {/* Outside the branch above, because a machine that did not answer is
+          the one most worth restarting. Three pages told people to "restart
+          from Settings", and the only restart button there appeared when the
+          simulate switch disagreed with the machine -- a reader plugged in
+          after boot, or a pump board that stopped answering, had no way to
+          ask for one. */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">Restart the server</CardTitle>
+          <p className="text-xs text-muted-foreground">
+            Finds the pumps and the tag reader again. Anything pouring stops.
+          </p>
+        </CardHeader>
+        <CardContent>
+          <Button
+            variant="secondary"
+            disabled={restarting}
+            onClick={async () => {
+              setRestarting(true);
+              try {
+                await restartServer();
+                toast.success("Restarting -- the screen will come back on its own");
+              } catch (err) {
+                toast.error((err as Error).message);
+                setRestarting(false);
+              }
+            }}
+          >
+            {restarting ? "Restarting..." : "Restart now"}
+          </Button>
+        </CardContent>
+      </Card>
     </PageShell>
   );
 }

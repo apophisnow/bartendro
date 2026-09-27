@@ -263,7 +263,6 @@ export default function GlassesPage() {
   //: A tag tapped in a service mode that the machine has never seen. Held
   //: here until somebody says what it is, because the machine cannot tell.
   const [stranger, setStranger] = useState<{ uid: string; mode: Mode } | null>(null);
-  const [simulated, setSimulated] = useState("");
   // Whether the device looking at this page can read a tag itself. Settled
   // once: it cannot change without a reload, and it decides whether this page
   // offers a button or waits on the reader wired to the machine.
@@ -890,36 +889,6 @@ export default function GlassesPage() {
           </AlertDialogContent>
         </AlertDialog>
       )}
-
-      {/* A bench tool, and the only place a tag is ever typed. It publishes
-          into the same stream the reader publishes into, so what it exercises
-          is the real path and not a shortcut past it. */}
-      <details className="bg-card rounded-lg border px-3 py-2">
-        <summary className="cursor-pointer text-xs text-muted-foreground">
-          No reader plugged in? Simulate a tap
-        </summary>
-        <form
-          className="flex gap-2 pt-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const uid = simulated.trim();
-            if (!uid) return;
-            simulateScan(uid)
-              .then(() => setSimulated(""))
-              .catch((err) => toast.error((err as Error).message));
-          }}
-        >
-          <Input
-            value={simulated}
-            spellCheck={false}
-            placeholder="04:A2:24:B1"
-            onChange={(e) => setSimulated(e.target.value)}
-          />
-          <Button type="submit" variant="secondary" disabled={!simulated.trim()}>
-            Tap
-          </Button>
-        </form>
-      </details>
 
       <AlertDialog open={clearing} onOpenChange={setClearing}>
         <AlertDialogContent>

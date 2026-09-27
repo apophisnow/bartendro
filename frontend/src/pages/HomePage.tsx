@@ -464,20 +464,20 @@ export default function HomePage() {
             )}
           </div>
 
-          {/* Shotbot mode, which was a setting long before it was a screen.
-              Beside Feeling lucky because it is the same kind of thing: one
-              press, no choosing, straight in the glass. */}
-          {display.use_shotbot_ui && (
-            <Button
-              variant="outline"
-              size="lg"
-              className="shrink-0"
-              onClick={() => navigate("/shots")}
-            >
-              <FlaskConical className="mr-1.5 h-4 w-4" />
-              Shots
-            </Button>
-          )}
+          {/* Beside Feeling lucky because it is the same kind of thing: one
+              press, no choosing, straight in the glass. This was behind
+              "Shotbot mode", which once made the whole menu shots and by the
+              end only decided whether this button was drawn. Retired until a
+              one-pump machine gets a menu of its own again. */}
+          <Button
+            variant="outline"
+            size="lg"
+            className="shrink-0"
+            onClick={() => navigate("/shots")}
+          >
+            <FlaskConical className="mr-1.5 h-4 w-4" />
+            Shots
+          </Button>
 
           {/* Pours on the spot once somebody presses it, so it goes with the
               pour buttons rather than offering a drink this screen cannot

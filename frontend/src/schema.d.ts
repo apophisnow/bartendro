@@ -2718,11 +2718,6 @@ export interface components {
              */
             unfiled_rank: number;
             /**
-             * Use Shotbot Ui
-             * @default false
-             */
-            use_shotbot_ui: boolean;
-            /**
              * Virgin Allows Bitters
              * @default true
              */
@@ -3947,11 +3942,6 @@ export interface components {
              */
             shot_size?: number;
             /**
-             * Show Advanced Tools
-             * @default false
-             */
-            show_advanced_tools?: boolean;
-            /**
              * Show Bac
              * @default true
              */
@@ -4106,11 +4096,6 @@ export interface components {
              * @default false
              */
             use_liquid_level_sensors?: boolean;
-            /**
-             * Use Shotbot Ui
-             * @default false
-             */
-            use_shotbot_ui?: boolean;
             /**
              * Virgin Allows Bitters
              * @default true
@@ -5202,11 +5187,6 @@ export interface components {
              */
             shot_size: number;
             /**
-             * Show Advanced Tools
-             * @default false
-             */
-            show_advanced_tools: boolean;
-            /**
              * Show Bac
              * @default true
              */
@@ -5361,11 +5341,6 @@ export interface components {
              * @default false
              */
             use_liquid_level_sensors: boolean;
-            /**
-             * Use Shotbot Ui
-             * @default false
-             */
-            use_shotbot_ui: boolean;
             /**
              * Virgin Allows Bitters
              * @default true

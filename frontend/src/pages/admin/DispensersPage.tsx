@@ -1196,7 +1196,7 @@ export default function DispensersPage() {
                               className="shrink-0 text-sm text-muted-foreground"
                               title={
                                 d.connected === false
-                                  ? "Nothing answers here, so nothing loaded on it can pour. Check the cable, then restart from Settings."
+                                  ? "Nothing answers here, so nothing loaded on it can pour. Check the cable, then restart from System → Diagnostics."
                                   : undefined
                               }
                             >

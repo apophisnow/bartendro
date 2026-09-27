@@ -288,8 +288,9 @@ machine's own reader would. That is the answer to entering a boxful of new
 glasses -- you carry the reader to the box rather than the box to the reader.
 It needs https, which is the next section.
 
-The same reader on its own, with no glasses list attached, is at Settings ->
-Show advanced tools -> Tag reader, for checking that a tag reads at all.
+The same reader on its own, with no glasses list attached, is at
+`/admin/scan`, for checking that a tag reads at all. No menu lists it: it is
+on its way to being what a phone paired as a scanner shows.
 
 None of it is required to pour. No reader, no `evdev`, or a device that will
 not open leaves the machine serving drinks exactly as before; guests just go
@@ -516,7 +517,7 @@ code each half of it mirrors -- if the two ever disagree, the server is right.
 
 A screen the bar has not been introduced to may read the menu and log in, and
 that is all, once `devices_required` is on. Somebody behind the bar makes a code
-at Settings -> Screens and it is typed in on the tablet, from the menu behind
+at Settings -> Devices and it is typed in on the tablet, from the menu behind
 the face in the top bar -- "Pair this screen", which asks for no login of its
 own. Being handed the code is the credential, and making somebody log in on the
 screen they are setting up would defeat what pairing is for: the tablet on the
@@ -534,7 +535,7 @@ tablets, not somewhere to go.
 
 Forward, Reverse and Stop on each pump of the Dispensers page run the motor for
 as long as somebody holds the button. They are behind a switch at Settings ->
-Maintenance, off by default.
+Hardware -> Cleaning & Maintenance, off by default.
 
 That one pour is the only thing on the page nobody counts. `levels.drew`
 deliberately ignores a hand-run pump, because the machine cannot know how long
@@ -553,8 +554,8 @@ otherwise leave a pump running and no way to stop it.
 
 ### Everything else, by hand
 
-Settings -> Maintenance: flush the lines, reset the pumps, re-read the levels,
-refresh the lights. These were a row across the top of the Dispensers page,
+Settings -> Hardware -> Cleaning & Maintenance: flush the lines, reset the
+pumps, re-read the levels, refresh the lights. These were a row across the top of the Dispensers page,
 which is the page somebody works *during* a party -- so "empty every pump into
 whatever is underneath" sat a thumb's width from "this bottle is full again".
 
@@ -593,7 +594,7 @@ that does not want names on a wall does not hang the wall.
 
 ## Email
 
-Settings -> Email, admin only. The machine cannot be a mail server: it sits
+Settings -> System -> Email, admin only. The machine cannot be a mail server: it sits
 behind a domestic router, often on its own access point with no route out, and
 mail from an address nobody can verify is mail nobody receives. So the bar
 supplies a server -- host, port, encryption, credentials, a from-address.
@@ -619,8 +620,9 @@ log for whoever asks why the email never came.
 
 ## What has been poured
 
-Two pages, answering two different questions. **Pours** (Settings -> Pours) is
-totals: how many, how much, top drinks, a chart by day. **Orders** is the log
+Two pages, answering two different questions. The **Dashboard** (Settings ->
+Dashboard) is totals: how many, how much, what it cost, top drinks and
+drinkers, a chart by the hour or the day. **Orders** is the log
 -- one row per drink, newest first, with the name it had at the time and whose
 hand it went into, filterable by person. That is the one asked during a party:
 did that go through, what did they have.

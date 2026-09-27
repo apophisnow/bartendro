@@ -14,13 +14,15 @@ import ProtectedRoute from "@/components/ProtectedRoute";
 import HomePage from "@/pages/HomePage";
 import LoginPage from "@/pages/LoginPage";
 import Waiting from "./components/Waiting";
+import { HARDWARE, SETTINGS, SYSTEM } from "@/lib/adminRoutes";
 
 // The admin pages are a small fraction of sessions and pull in the editor's
 // combobox, select and dialog machinery. Keeping them out of the entry chunk
 // means a customer walking up to the kiosk never downloads them.
 const MenuPage = lazy(() => import("@/pages/admin/MenuPage"));
 const BatchPage = lazy(() => import("@/pages/admin/BatchPage"));
-const SettingsPage = lazy(() => import("@/pages/admin/SettingsPage"));
+const SectionMenu = lazy(() => import("@/components/SectionMenu"));
+const PumpsPage = lazy(() => import("@/pages/admin/PumpsPage"));
 const ExperiencePage = lazy(() => import("@/pages/admin/ExperiencePage"));
 const DispensersPage = lazy(() => import("@/pages/admin/DispensersPage"));
 const IngredientsPage = lazy(() => import("@/pages/admin/IngredientsPage"));
@@ -46,7 +48,6 @@ const MyDrinksPage = lazy(() => import("@/pages/MyDrinksPage"));
 // browser in the building and the admin one by nobody during service.
 const DashboardPage = lazy(() => import("@/pages/DashboardPage"));
 const AdminDashboardPage = lazy(() => import("@/pages/admin/DashboardPage"));
-const ReportPage = lazy(() => import("./pages/admin/ReportPage"));
 const DebugPage = lazy(() => import("./pages/admin/DebugPage"));
 
 const router = createBrowserRouter([
@@ -161,12 +162,9 @@ const router = createBrowserRouter([
             element: <Navigate to="/admin/ingredients" replace />,
           },
           {
+            // Pours answered what the dashboard answers, with fewer figures.
             path: "/admin/reports",
-            element: (
-              <Suspense fallback={<Waiting />}>
-                <ReportPage />
-              </Suspense>
-            ),
+            element: <Navigate to="/admin/dashboard" replace />,
           },
           {
             path: "/admin/debug",
@@ -327,7 +325,31 @@ const router = createBrowserRouter([
             path: "/admin/settings",
             element: (
               <Suspense fallback={<Waiting />}>
-                <SettingsPage />
+                <SectionMenu menu={SETTINGS} />
+              </Suspense>
+            ),
+          },
+          {
+            path: "/admin/hardware",
+            element: (
+              <Suspense fallback={<Waiting />}>
+                <SectionMenu menu={HARDWARE} />
+              </Suspense>
+            ),
+          },
+          {
+            path: "/admin/system",
+            element: (
+              <Suspense fallback={<Waiting />}>
+                <SectionMenu menu={SYSTEM} />
+              </Suspense>
+            ),
+          },
+          {
+            path: "/admin/pumps",
+            element: (
+              <Suspense fallback={<Waiting />}>
+                <PumpsPage />
               </Suspense>
             ),
           },

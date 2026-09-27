@@ -121,17 +121,6 @@ def test_nothing_is_copied_out_that_the_screen_cannot_describe():
         "way out: %s" % sorted(extra))
 
 
-def test_the_advanced_tools_are_off_to_begin_with():
-    """Settings pages fill up with things nobody came for.
-
-    Named rather than left to the pair of tests above, because the value is
-    the point: this decides whether a set-up tool sits in front of everybody
-    running a bar for the rest of the machine's life.
-    """
-    assert bartendro_options['show_advanced_tools'] is False
-    assert SystemOptions.model_fields['show_advanced_tools'].default is False
-
-
 # --- saving them ------------------------------------------------------------
 #
 # None of this had any coverage until now: every save raised AttributeError on
@@ -199,11 +188,11 @@ def test_a_save_leaves_the_settings_it_was_not_sent_alone(client):
 
 def test_a_flag_survives_the_round_trip_as_a_flag(client):
     """Stored as 1/0, because load_options reads a flag back through int()."""
-    save(client, show_advanced_tools=True)
-    assert client.get('/ws/options').get_json()['options']['show_advanced_tools'] is True
+    save(client, show_taster=True)
+    assert client.get('/ws/options').get_json()['options']['show_taster'] is True
 
-    save(client, show_advanced_tools=False)
-    assert client.get('/ws/options').get_json()['options']['show_advanced_tools'] is False
+    save(client, show_taster=False)
+    assert client.get('/ws/options').get_json()['options']['show_taster'] is False
 
 
 def test_saving_an_unchanged_value_writes_nothing(client):

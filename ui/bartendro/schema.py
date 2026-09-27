@@ -397,7 +397,6 @@ class SystemOptions(BaseModel):
     show_size: bool = True
     show_taster: bool = False
     strength_steps: int = 2
-    use_shotbot_ui: bool = False
     show_feeling_lucky: bool = False
     #: Whether tapping an unknown glass offers the welcome form and enters the
     #: glass, or tells the guest to find a member of staff.
@@ -500,8 +499,6 @@ class SystemOptions(BaseModel):
     turbo_mode: bool = False
     #: Everyday ceiling on any one ingredient in a drink. Batch pours bypass it.
     max_ingredient_ml: int = 120
-    #: Whether the settings page offers the set-up and diagnosis tools.
-    show_advanced_tools: bool = False
     #: Where the machine sends mail from. `smtp_password` is deliberately not
     #: here, for the same reason the two wifi passwords below are not: this
     #: model is what /ws/options answers with, so a field on it is a secret
@@ -604,7 +601,6 @@ class DisplayOptions(BaseModel):
     show_taster: bool = False
     show_feeling_lucky: bool = False
     strength_steps: int = 2
-    use_shotbot_ui: bool = False
     must_login_to_dispense: bool = False
     #: Whether the welcome screen offers to enter a glass it has never seen.
     guests_may_add_glasses: bool = True

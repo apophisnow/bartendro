@@ -104,7 +104,7 @@ export default function DevicesPage() {
   };
 
   return (
-    <PageShell title="Screens" width="wide">
+    <PageShell title="Devices" width="wide">
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">Pair a screen</CardTitle>

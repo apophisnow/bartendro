@@ -43,7 +43,7 @@ export default function PairPage() {
           </CardHeader>
           <CardContent className="space-y-5">
             <p className="text-sm text-muted-foreground">
-              Somebody behind the bar can make a code at Settings → Screens. Until then this screen
+              Somebody behind the bar can make a code at Settings → Devices. Until then this screen
               can read the menu, and that is all.
             </p>
 

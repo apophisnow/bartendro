@@ -22,9 +22,11 @@ interface Tab {
 /**
  * The screens worked during a party: what is loaded, what can be poured, how
  * it is offered.
+ *
+ * Not the dashboard. It is takings and who has drunk how much, which nobody
+ * working the bar needs mid-service, so it moved under Admin.
  */
 const TABS: Tab[] = [
-  { to: "/admin/dashboard", label: "Dashboard" },
   { to: "/admin/dispensers", label: "Dispensers" },
   { to: "/admin/drinks", label: "Recipes" },
   { to: "/admin/ingredients", label: "Ingredients" },

@@ -1,50 +1,25 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { restartServer } from "@/api";
 import { useLiveOptions } from "@/hooks/useLiveOptions";
 import { useStatus } from "@/context/StatusContext";
-import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { SwitchRow, VolumeRow, SaveStatus } from "@/components/OptionRows";
-import { ChevronRight, Users } from "lucide-react";
 import Waiting from "@/components/Waiting";
 import PageShell from "@/components/PageShell";
-import { SECTIONS, ADVANCED, offered } from "@/lib/adminRoutes";
 
-function SectionLink({
-  to,
-  icon: Icon,
-  title,
-  detail,
-}: {
-  to: string;
-  icon: typeof Users;
-  title: string;
-  detail: string;
-}) {
-  return (
-    <Link
-      to={to}
-      className="bg-card flex items-center gap-3 rounded-lg border p-3 transition-colors hover:bg-accent"
-    >
-      <Icon className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm font-medium">{title}</span>
-        <span className="block text-xs text-muted-foreground">{detail}</span>
-      </span>
-      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-    </Link>
-  );
-}
-
-export default function SettingsPage() {
+/**
+ * The pumps, and what the machine does when it pours.
+ *
+ * These were the Machine card at the foot of the Settings hub, under a dozen
+ * links, which made the hub half a menu and half a settings page. The level
+ * sensors went to their own page, beside the calibration they depend on, and
+ * the test dispense to Cleaning & Maintenance, beside the button it sizes.
+ */
+export default function PumpsPage() {
   const { options, loading, saving, savedAt, commit } = useLiveOptions();
   const { status } = useStatus();
-  // Which sections are worth offering: a page about reading tags is furniture
-  // on a machine that is not reading any.
-  const { options: display } = useDisplayOptions();
   const [restarting, setRestarting] = useState(false);
 
   if (loading) {
@@ -53,22 +28,14 @@ export default function SettingsPage() {
   if (!options) return null;
 
   return (
-    <PageShell title="Settings">
-      <div className="space-y-2">
-        {offered(SECTIONS, display).map((section) => (
-          <SectionLink key={section.to} {...section} />
-        ))}
-      </div>
-
+    <PageShell title="Pumps & pouring">
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Machine</CardTitle>
+          <CardTitle className="text-lg">The pumps</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          {/* What it found, above the switches that change what it does with
-              it. This was a card of its own at the bottom of the page, which
-              put the answer to "is the hardware there" below three screens of
-              settings about the hardware. */}
+          {/* What it found, above the switch that changes what it does with
+              it: the answer to "is the hardware there" comes first. */}
           <div className="bg-card space-y-1 rounded-md border border-dashed px-3 py-2 text-sm">
             <div className="flex justify-between gap-4">
               <span className="text-muted-foreground">Dispensers found</span>
@@ -81,12 +48,6 @@ export default function SettingsPage() {
               </span>
             </div>
           </div>
-          <SwitchRow
-            label="Liquid level sensors"
-            hint="Refuse to pour from a bottle the sensors say is empty."
-            checked={options.use_liquid_level_sensors}
-            onChange={(v) => commit("use_liquid_level_sensors", v)}
-          />
           {/* Settled when the process comes up, so it cannot take effect on
               its own -- the serial port and the dispenser count are read once.
               Saying so, with the way to do it right there, beats a setting
@@ -131,17 +92,19 @@ export default function SettingsPage() {
                 </Button>
               </div>
             )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">Pouring</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
           <SwitchRow
             label="Turbo mode"
             hint="Full speed over 20 ml. Faster, a little less exact."
             checked={options.turbo_mode}
             onChange={(v) => commit("turbo_mode", v)}
-          />
-          <SwitchRow
-            label="Shotbot mode"
-            hint="Forced on when only one dispenser is found."
-            checked={options.use_shotbot_ui}
-            onChange={(v) => commit("use_shotbot_ui", v)}
           />
           <VolumeRow
             label="Max per ingredient in a drink"
@@ -149,30 +112,6 @@ export default function SettingsPage() {
             value={options.max_ingredient_ml}
             onCommit={(v) => commit("max_ingredient_ml", v)}
           />
-          <VolumeRow
-            label="Test dispense"
-            hint="How much the Test button on the Dispensers page pours."
-            value={options.test_dispense_ml}
-            onCommit={(v) => commit("test_dispense_ml", v)}
-          />
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Advanced</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <SwitchRow
-            label="Show advanced tools"
-            hint="Setup and diagnosis. None of it is needed to run a bar."
-            checked={options.show_advanced_tools}
-            onChange={(v) => commit("show_advanced_tools", v)}
-          />
-          {options.show_advanced_tools &&
-            offered(ADVANCED, display).map((section) => (
-              <SectionLink key={section.to} {...section} />
-            ))}
         </CardContent>
       </Card>
 

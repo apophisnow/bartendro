@@ -9,7 +9,7 @@ import {
 } from "@/api";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { SwitchRow, SaveStatus } from "@/components/OptionRows";
+import { SwitchRow, VolumeRow, SaveStatus } from "@/components/OptionRows";
 import { useLiveOptions } from "@/hooks/useLiveOptions";
 import PageShell from "@/components/PageShell";
 
@@ -48,6 +48,22 @@ import PageShell from "@/components/PageShell";
  *   and whatever the bar flushes with, and a confidently worded procedure that
  *   nobody checked is worse than no procedure at all.
  *
+ *   Two more moves belong in it, and in the unload on the Dispensers page:
+ *
+ *   - Priming. How much liquid it takes to fill a line from the bottle to
+ *     the nozzle is a property of each pump's tubing, and nothing records it.
+ *     Measured once per pump, it is how far to run forward after loading and
+ *     how far to run back before unloading -- and until then a first pour
+ *     after a swap comes out short by exactly that much.
+ *   - Reversing out on unload. Taking a bottle off a pump leaves the line
+ *     full of it, so the next bottle's first pour is the last one's dregs.
+ *     Unloading should run the line back into the bottle it came from before
+ *     the bottle is lifted away, which wants the priming figure above.
+ *
+ *   And the end of the night as a routine rather than a memory: every line
+ *   reversed out, flushed, and left dry, with the machine saying which step
+ *   it is on.
+ *
  *   The same goes for what Clean Left and Clean Right actually select. The
  *   code says two fixed sets of dispenser indices, both run forward; the
  *   machine's naming is said to mean motor direction. Whichever it is, the
@@ -67,7 +83,7 @@ export default function MaintenancePage() {
   };
 
   return (
-    <PageShell title="Maintenance">
+    <PageShell title="Cleaning & Maintenance">
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-lg">Flush the lines</CardTitle>
@@ -137,13 +153,24 @@ export default function MaintenancePage() {
             long as somebody holds the button.
           </p>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-4">
           <SwitchRow
             label="Manual pump controls"
             hint="The one pour the machine cannot count, so it leaves the levels wrong."
             checked={Boolean(options?.manual_pump_control)}
             onChange={(v) => commit("manual_pump_control", v)}
           />
+          {/* Here rather than with the pouring settings: it sizes a button
+              somebody presses while priming a line or checking a pump, which
+              is this page's work. */}
+          {options && (
+            <VolumeRow
+              label="Test dispense"
+              hint="How much the Test button on the Dispensers page pours."
+              value={options.test_dispense_ml}
+              onCommit={(v) => commit("test_dispense_ml", v)}
+            />
+          )}
         </CardContent>
       </Card>
 

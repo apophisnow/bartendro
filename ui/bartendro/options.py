@@ -50,7 +50,6 @@ bartendro_options = {
     'show_size': True,
     'show_taster': False,
     'strength_steps': 2,
-    'use_shotbot_ui': False,
     'show_feeling_lucky': False,
     # Whether a guest tapping a glass the machine has never seen is offered the
     # welcome form, and the glass entered for them. On, because at a party the
@@ -339,11 +338,6 @@ bartendro_options = {
     # a mistake, not an order. Batch pours deliberately bypass it; the hard
     # failsafe in mixer.MAX_DISPENSE still applies to everything.
     'max_ingredient_ml': 120,
-    # Whether the settings page offers the tools that are only wanted while
-    # setting a machine up or working out what is wrong with one. Off, because
-    # every entry on that page is something somebody has to read past to find
-    # what they came for, and these are not what anybody came for.
-    'show_advanced_tools': False,
     # Email. Where the machine sends from, when the bar has given it
     # somewhere to send. See bartendro/mail.py.
     #
@@ -509,11 +503,5 @@ def load_options():
             raise BadConfigOptionsError(o.key)
 
         setattr(options, o.key, value)
-
-    if app.driver.count() == 1:
-        setattr(options, "i_am_shotbot", True)
-        setattr(options, "use_shotbot_ui", True)
-    else:
-        setattr(options, "i_am_shotbot", False)
 
     return options
