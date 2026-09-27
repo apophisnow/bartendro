@@ -480,11 +480,41 @@ def apply_async(mode, ssid, psk, hidden, ap_ssid, ap_psk, on_success=None):
     threading.Thread(target=worker, name="bartendro-network", daemon=True).start()
 
 
-def apply_boot_config(options):
+def given_networks():
+    """Wifi profiles NetworkManager holds that this module did not make.
+
+    On a card flashed from the Bartendro image these are what Raspberry Pi
+    Imager was told -- written by its first-boot hook or by cloud-init,
+    depending on the release, which is why this asks NetworkManager rather
+    than reading either one's files.
+    """
+
+    rc, out, _ = _nmcli("-t", "-f", "NAME,TYPE", "connection", "show")
+    if rc != 0:
+        return []
+    names = []
+    for line in out.splitlines():
+        parts = _split_terse(line)
+        if (len(parts) >= 2 and parts[1] == "802-11-wireless"
+                and parts[0] not in (AP_CONN, CLIENT_CONN)):
+            names.append(parts[0])
+    return names
+
+
+def apply_boot_config(options, chosen=True):
     """Reassert the configured mode at startup.
 
     NetworkManager persists profiles on its own, so this is belt-and-braces for
     the case where the profiles were never created -- a freshly flashed card.
+
+    `chosen` is whether anybody has ever picked a mode on the Network page.
+    Until they have, the hotspot is only a default, and a machine that was
+    handed a network while its card was being flashed is given the chance to
+    join that first: somebody who typed their wifi into Raspberry Pi Imager
+    expects to find the machine on it, and forcing the hotspot would take down
+    the one network they are looking for it on. If it does not connect within
+    CLIENT_TIMEOUT, the hotspot comes up as usual, so a wrong password cannot
+    strand a headless machine. Once a mode has been chosen, it is obeyed.
     """
 
     ap_ssid = getattr(options, "ap_ssid", "bartendro") or "bartendro"
@@ -497,6 +527,20 @@ def apply_boot_config(options):
             return
 
         current = status()
+        if not chosen and mode == MODE_AP and current["mode"] != MODE_AP:
+            given = given_networks()
+            if given:
+                if current["mode"] == MODE_CLIENT and current["connected"]:
+                    log.info("Joined '%s', the network this card was given",
+                             current["ssid"])
+                    return
+                log.info("No network mode chosen yet; trying %s before the hotspot",
+                         ", ".join(given))
+                if _wait_for_ip(CLIENT_TIMEOUT):
+                    log.info("Joined the network this card was given")
+                    return
+                log.warning("The network this card was given did not connect; "
+                            "bringing up the hotspot")
         if mode == MODE_CLIENT and current["mode"] == MODE_CLIENT and current["connected"]:
             log.info("Already joined '%s'", current["ssid"])
             return

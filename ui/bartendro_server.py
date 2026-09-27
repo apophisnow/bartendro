@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 
-from bartendro import app, SQLALCHEMY_DATABASE_FILE
+from bartendro import app, db, SQLALCHEMY_DATABASE_FILE
 import logging
 import logging.handlers
 import os
@@ -246,7 +246,9 @@ with app.app_context():
         # The admin Network page still drives the real radio there -- only the
         # automatic boot-time switch is withheld.
         if not app.software_only:
-            network.apply_boot_config(app.options)
+            from bartendro.model.option import Option
+            chosen = db.session.query(Option).filter_by(key='wifi_mode').first() is not None
+            network.apply_boot_config(app.options, chosen=chosen)
 
         app.mixer = mixer.Mixer(app.driver, app.mc)
 
