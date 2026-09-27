@@ -555,6 +555,18 @@
             "title": "Level State",
             "type": "integer"
           },
+          "pump_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Pump Id"
+          },
           "vessel": {
             "anyOf": [
               {
@@ -574,6 +586,7 @@
           "ingredient_name",
           "level_reading",
           "level_state",
+          "pump_id",
           "vessel"
         ],
         "title": "DispenserInfo",

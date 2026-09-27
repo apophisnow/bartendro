@@ -110,3 +110,11 @@ export function moved<V extends Held, T extends Row<V>>(
   const off = from ? bare(rows, from) : rows;
   return to ? standing(off, to, vessel) : off;
 }
+
+/**
+ * A pump's own id as the driver's startup log prints it (`%02X`), so what the
+ * page says can be found in the log without converting anything.
+ */
+export function pumpIdLabel(id: number): string {
+  return id.toString(16).toUpperCase().padStart(2, "0");
+}

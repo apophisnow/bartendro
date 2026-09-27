@@ -61,6 +61,32 @@ def test_the_listing_reports_the_new_bottle(stocked):
         (1, "Tito's"), (2, "Tito's"), (3, 'Buffalo Trace')]
 
 
+def test_the_listing_names_the_pump_on_each_position(stocked, monkeypatch):
+    """The id is the board's, the position is the port's, and a gap in the
+    chain is a gap rather than the next pump along."""
+    from bartendro import app
+
+    class Chain:
+        software_only = False
+        dispenser_ids = [42, -1, 7]
+
+    monkeypatch.setattr(app, 'driver', Chain(), raising=False)
+    rows = stocked.get('/ws/dispensers').get_json()
+    assert [(r['id'], r['pump_id']) for r in rows] == [(1, 42), (2, None), (3, 7)]
+
+
+def test_without_hardware_there_is_no_pump_id(stocked, monkeypatch):
+    from bartendro import app
+
+    class Simulated:
+        software_only = True
+        dispenser_ids = [-1, -1, -1]
+
+    monkeypatch.setattr(app, 'driver', Simulated(), raising=False)
+    rows = stocked.get('/ws/dispensers').get_json()
+    assert [r['pump_id'] for r in rows] == [None, None, None]
+
+
 def test_a_dispenser_that_is_not_there_says_so(stocked):
     """Where the batch save quietly skipped it. A pump named in the path is
     either there or it is a typo, and answering 200 to a typo is how somebody

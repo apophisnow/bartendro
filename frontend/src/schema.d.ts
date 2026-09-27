@@ -2346,6 +2346,11 @@ export interface components {
              * @default 0
              */
             level_state: number;
+            /**
+             * Pump Id
+             * @default null
+             */
+            pump_id: number | null;
             /** @default null */
             vessel: components["schemas"]["Vessel"] | null;
         };

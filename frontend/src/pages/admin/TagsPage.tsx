@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { CupSoda, Nfc, Trash2, Watch } from "lucide-react";
-import { fetchTagReader, listTags, retireTag } from "@/api";
+import { fetchTagReader, listTags, retireTag, simulateScan } from "@/api";
 import type { Tag, TagReader } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -248,6 +248,22 @@ export default function TagsPage() {
                           : `Glass ${tag.vessel_label || tag.vessel_id}`}
                       </p>
                     </div>
+                    {/* Into the stream the reader publishes into, so every
+                        screen listening answers as it would to the real
+                        thing. Nothing on this page listens, hence the toast. */}
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Simulate a tap of ${tag.uid}`}
+                      title="Simulate a tap"
+                      onClick={() =>
+                        simulateScan(tag.uid)
+                          .then(() => toast.success(`Tapped ${tag.uid}`))
+                          .catch((err) => toast.error((err as Error).message))
+                      }
+                    >
+                      <Nfc className="h-4 w-4" />
+                    </Button>
                     <Button
                       variant="ghost"
                       size="icon"

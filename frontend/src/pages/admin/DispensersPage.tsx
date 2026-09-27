@@ -47,7 +47,7 @@ import PartialFillDialog from "@/components/PartialFillDialog";
 import VesselDialog from "@/components/VesselDialog";
 import { reparentOrphans } from "@/lib/ingredientTree";
 import { filledAgo, isDescribed, percentFull, vesselNames } from "@/lib/vessels";
-import { LEVEL_OK, moved, standing } from "@/lib/dispensers";
+import { LEVEL_OK, moved, pumpIdLabel, standing } from "@/lib/dispensers";
 import { shelfGroups } from "@/lib/shelf";
 import Waiting from "@/components/Waiting";
 import PageShell from "@/components/PageShell";
@@ -1178,6 +1178,14 @@ export default function DispensersPage() {
                             aria-label={`Dispenser ${d.id}, ${d.ingredient_name || "nothing loaded"}`}
                           >
                             <CardTitle className="shrink-0 text-base">Dispenser {d.id}</CardTitle>
+                            {d.pump_id != null && (
+                              <span
+                                className="shrink-0 text-xs text-muted-foreground tabular-nums"
+                                title="The pump's own id. It goes with the pump if it moves to another position."
+                              >
+                                ID {pumpIdLabel(d.pump_id)}
+                              </span>
+                            )}
                             {/* The whole of what the dashed paragraph under here used to
                               say. It was three lines of red-bordered prose on a
                               card that is otherwise one line, repeated for every

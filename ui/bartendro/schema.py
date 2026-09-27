@@ -250,6 +250,10 @@ class DispenserInfo(BaseModel):
     #: Whether a pump answers at this place in the chain. A bottle assigned to
     #: a position with no pump behind it cannot be poured.
     connected: bool = True
+    #: The id the pump itself answered discovery with, which belongs to the
+    #: board rather than the position: `id` is where it is plugged in, this is
+    #: which one it is. Null where nothing answers, and without hardware.
+    pump_id: Optional[int] = None
 
 
 class DispenserTicks(BaseModel):

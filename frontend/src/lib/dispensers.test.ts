@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { LEVEL_OK, bare, moved, standing } from "./dispensers";
+import { LEVEL_OK, bare, moved, pumpIdLabel, standing } from "./dispensers";
 
 const jug = { id: 7, ingredient_id: 3, ingredient_name: "Vodka", dispenser_id: 0 };
 const pump = (id: number, over: object = {}) => ({
@@ -91,5 +91,13 @@ describe("moved", () => {
   it("is a drag off the shelf when it came from nowhere", () => {
     const rows = moved([pump(1)], null, 1, jug);
     expect(rows[0].vessel!.id).toBe(7);
+  });
+});
+
+describe("pumpIdLabel", () => {
+  it("is two hex digits, as the startup log writes it", () => {
+    expect(pumpIdLabel(0)).toBe("00");
+    expect(pumpIdLabel(10)).toBe("0A");
+    expect(pumpIdLabel(0xfe)).toBe("FE");
   });
 });

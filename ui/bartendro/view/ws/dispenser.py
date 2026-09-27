@@ -36,6 +36,15 @@ def _connected(index):
         return True
 
 
+def _pump_id(index):
+    """The id the pump at this position reported, or None if none did."""
+    driver = getattr(app, 'driver', None)
+    ids = getattr(driver, 'dispenser_ids', None) or []
+    if getattr(driver, 'software_only', False) or not 0 <= index < len(ids):
+        return None
+    return ids[index] if ids[index] >= 0 else None
+
+
 @app.route('/ws/dispensers')
 @staff_required
 @api.validate(resp=Spec(HTTP_200=List[DispenserInfo]))
@@ -65,6 +74,7 @@ def ws_dispensers_list():
             # poured, and saying so here is the difference between a machine
             # that looks fine and one that explains itself.
             connected=_connected(i),
+            pump_id=_pump_id(i),
         )
         for i, d in enumerate(dispensers)
     ]
