@@ -76,7 +76,7 @@ if [ "$DO_API" = 1 ]; then
     esac
 
     say "Updating dependencies and schema"
-    ssh "$PI" "cd $REMOTE && uv sync --extra $GPIO_EXTRA && cd ui && uv run --no-sync alembic upgrade head"
+    ssh "$PI" "cd $REMOTE && uv sync --no-dev --extra $GPIO_EXTRA && cd ui && uv run --no-sync alembic upgrade head"
 
     say "Restarting the service"
     ssh "$PI" "sudo systemctl restart bartendro"

@@ -112,8 +112,14 @@ export BARTENDRO_DATABASE_URI=sqlite:////tmp/scratch.db
 
 ## Setting up a robot
 
-A Raspberry Pi that boots, is on the network, and has SSH enabled is the only
-prerequisite. From your laptop:
+The quickest way is the ready-made image: download `bartendro-<version>.img.xz`
+from Releases, write it with Raspberry Pi Imager, boot, and open
+`http://10.0.0.1/` on the `bartendro` wifi -- or `http://bartendro.local/`, if
+you gave Imager your own network. `./scripts/build-image.sh` builds one; see
+[docs/sdcard.md](docs/sdcard.md).
+
+To set one up from a checkout instead, a Raspberry Pi that boots, is on the
+network, and has SSH enabled is the only prerequisite. From your laptop:
 
 ```sh
 ./scripts/bootstrap.sh                  # bartendro@bartendro.local

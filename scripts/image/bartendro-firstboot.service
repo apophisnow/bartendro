@@ -1,0 +1,13 @@
+# Finish, on the Pi itself, what building the image could not know: which
+# board it is in, and who logs in to it. See firstboot.sh.
+[Unit]
+Description=Finish a Bartendro flashed from an image
+After=local-fs.target
+Before=bartendro.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/bartendro/scripts/image/firstboot.sh
+
+[Install]
+WantedBy=multi-user.target

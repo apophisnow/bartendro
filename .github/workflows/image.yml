@@ -1,0 +1,50 @@
+# The SD card image: Raspberry Pi OS Lite with Bartendro already on it, for a
+# bar that wants to flash a card and pour, not clone a repo and run scripts.
+#
+# Built by the same script as a local build (scripts/build-image.sh), on an
+# arm64 runner so what runs inside the image runs natively rather than under
+# emulation. A version tag publishes it to a release; a manual run leaves it as
+# a workflow artifact to try before tagging.
+
+name: Image
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # git describe names the image after the nearest tag.
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: (cd frontend && npm ci)
+      - run: ./scripts/build-image.sh
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        with:
+          name: bartendro-image
+          path: dist-image/
+          retention-days: 7
+
+      - name: Publish to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" dist-image/* --clobber

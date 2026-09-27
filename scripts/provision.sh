@@ -8,8 +8,17 @@
 #     sudo ./scripts/provision.sh
 #
 # Safe to re-run: every step checks before it changes anything.
+#
+# It also builds the SD card image. scripts/image/build.sh runs it inside the
+# mounted image with BARTENDRO_IMAGE=1, which is a chroot on some other
+# machine rather than a Pi: there is no board to ask for its model, no running
+# systemd to start anything in, no address worth putting in a certificate and
+# no login user to hand the checkout to. Each of those is skipped here and
+# done, where it has to be, by scripts/image/firstboot.sh on the Pi itself.
 
 set -euo pipefail
+
+IMAGE="${BARTENDRO_IMAGE:-0}"
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WWW="$REPO/www"
@@ -24,7 +33,11 @@ fi
 
 # --- work out what board and OS we are on ----------------------------------
 
-MODEL="$(tr -d '\0' < /proc/device-tree/model 2>/dev/null || echo unknown)"
+if [ "$IMAGE" = 1 ]; then
+    MODEL="(an image, for whichever board it is flashed for)"
+else
+    MODEL="$(tr -d '\0' < /proc/device-tree/model 2>/dev/null || echo unknown)"
+fi
 say "Board: $MODEL"
 
 # Bookworm moved the boot partition. Older releases still use /boot.
@@ -49,12 +62,15 @@ say "Installing system packages"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 # python3-dev and a compiler are not optional: RPi.GPIO ships as a source
-# distribution with a C extension and has no prebuilt aarch64 wheel.
+# distribution with a C extension and has no prebuilt aarch64 wheel. Nor does
+# lgpio, under the Pi 5's rpi-lgpio, which also wants swig and its own C
+# library to build against -- installed on every board, because an image is
+# built before anybody knows which board it is for.
 apt-get install -y -qq \
     memcached i2c-tools avahi-daemon network-manager \
     curl ca-certificates git sqlite3 \
     debian-keyring debian-archive-keyring apt-transport-https \
-    python3 python3-dev build-essential
+    python3 python3-dev build-essential swig liblgpio-dev
 
 # Caddy is the front door, and it is what makes https free: it runs a
 # certificate authority of its own and reissues from it every twelve hours,
@@ -107,8 +123,20 @@ if ! command -v uv >/dev/null 2>&1; then
     curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh
 fi
 cd "$REPO"
-# --extra pulls in smbus2 plus whichever GPIO package suits this board.
-uv sync --extra "$GPIO_EXTRA"
+if [ "$IMAGE" = 1 ]; then
+    # The board is not known until the card is in one, so both GPIO packages
+    # are built now and kept in a cache the image carries. firstboot.sh swaps
+    # to the Pi 5 one from that cache, offline -- a machine on its own hotspot
+    # has no internet to fetch it from. RPi.GPIO in particular has no aarch64
+    # wheel and is compiled from source, which is not a thing to do on a Pi at
+    # first boot anyway. The Debian python, never one uv would download.
+    export UV_CACHE_DIR=/var/cache/bartendro/uv UV_PYTHON=/usr/bin/python3
+    uv sync --no-dev --extra hardware-pi5
+fi
+# --extra pulls in smbus2 plus whichever GPIO package suits this board, and
+# --no-dev leaves out pytest and the browser driver the screenshots use, which
+# a machine pouring drinks has no use for.
+uv sync --no-dev --extra "$GPIO_EXTRA"
 
 # This script runs as root, so the venv it just built is root-owned -- and
 # deploy.sh runs as the login user, whose `uv sync` would then fail with a
@@ -129,6 +157,13 @@ else
     echo "    existing database backed up"
 fi
 uv run --no-sync alembic upgrade head
+if [ "$IMAGE" = 1 ]; then
+    # Running the migration imports the app, and importing the app makes this
+    # machine's session signing key if there is none. In an image that would
+    # be one key on every card flashed from it; without it, each makes its own
+    # the first time it starts.
+    rm -rf "$REPO/ui/instance"
+fi
 
 # --- frontend ---------------------------------------------------------------
 
@@ -162,7 +197,9 @@ sed "s#/opt/bartendro#$REPO#g" "$REPO/scripts/Caddyfile" > /etc/caddy/Caddyfile
 # before the connection does. Whatever the machine answers on right now goes in
 # here; re-running this after it moves networks refreshes it.
 ADDRESSES=""
-for addr in $(hostname -I 2>/dev/null || true); do
+# In an image, `hostname -I` is the build machine's addresses -- the names and
+# the hotspot are what every flashed card has in common.
+[ "$IMAGE" = 1 ] || for addr in $(hostname -I 2>/dev/null || true); do
     case "$addr" in
         127.*|10.0.0.1) ;;
         *.*.*.*) ADDRESSES="$ADDRESSES, https://$addr" ;;
@@ -195,13 +232,23 @@ fi
 
 # Said loudly if it fails: Caddy is the only thing exposed, so a config it
 # will not load is a machine nobody can reach at all.
-if caddy validate --config /etc/caddy/Caddyfile >/dev/null 2>&1; then
+# Somewhere to put whatever validating provisions, so none of it is left in
+# an image: `local_certs` can mint a certificate authority just by loading, and
+# one baked into an image would be the same authority on every machine.
+VALIDATE_HOME="$(mktemp -d)"
+if [ "${BARTENDRO_SKIP_CADDY_VALIDATE:-0}" = 1 ]; then
+    warn "not checking the Caddyfile: an emulated image build, where Caddy itself can crash"
+elif HOME="$VALIDATE_HOME" XDG_DATA_HOME="$VALIDATE_HOME" XDG_CONFIG_HOME="$VALIDATE_HOME" \
+        caddy validate --config /etc/caddy/Caddyfile >/dev/null 2>&1; then
     echo "    Caddyfile is valid"
 else
-    caddy validate --config /etc/caddy/Caddyfile 2>&1 | grep -v '"level":"info"' | tail -5
+    HOME="$VALIDATE_HOME" XDG_DATA_HOME="$VALIDATE_HOME" XDG_CONFIG_HOME="$VALIDATE_HOME" \
+        caddy validate --config /etc/caddy/Caddyfile 2>&1 | grep -v '"level":"info"' | tail -5
+    rm -rf "$VALIDATE_HOME"
     echo "Caddy will not load that config -- refusing to continue." >&2
     exit 1
 fi
+rm -rf "$VALIDATE_HOME"
 systemctl enable caddy
 
 say "Installing the bartendro service"
@@ -242,9 +289,15 @@ if [ -n "${SUDO_USER:-}" ]; then
     rm -f "$SUDOERS_TMP"
 fi
 
+# Enabled and started on a Pi; only enabled in an image, where there is no
+# running systemd to start anything in.
+enable_now() {
+    if [ "$IMAGE" = 1 ]; then systemctl enable "$@"; else systemctl enable --now "$@"; fi
+}
+
 say "Enabling NetworkManager"
 # The AP/client switching on the admin Network page is driven through nmcli.
-systemctl enable --now NetworkManager 2>/dev/null || \
+enable_now NetworkManager 2>/dev/null || \
     warn "Could not enable NetworkManager -- the Network admin page will not work."
 
 say "Checking the hostname"
@@ -253,8 +306,20 @@ say "Checking the hostname"
 # default -- a hostname the operator chose deliberately is not ours to take,
 # and renaming it out from under them breaks the address they are using to
 # talk to the machine right now.
-CURRENT_HOST="$(hostname)"
-if [ "$CURRENT_HOST" = "raspberrypi" ]; then
+if [ "$IMAGE" = 1 ]; then
+    # `hostname` here is the build container's. The image's own name is in
+    # its files, and Imager rewrites it at first boot if somebody chose one.
+    echo bartendro > /etc/hostname
+    sed -i -E 's/^127\.0\.1\.1[[:space:]].*/127.0.1.1\tbartendro/' /etc/hosts
+    grep -q "^127.0.1.1" /etc/hosts || printf '127.0.1.1\tbartendro\n' >> /etc/hosts
+    echo "    named 'bartendro'"
+    CURRENT_HOST=bartendro
+else
+    CURRENT_HOST="$(hostname)"
+fi
+if [ "$IMAGE" = 1 ]; then
+    :
+elif [ "$CURRENT_HOST" = "raspberrypi" ]; then
     hostnamectl set-hostname bartendro
     grep -q "127.0.1.1.*bartendro" /etc/hosts || echo "127.0.1.1 bartendro" >> /etc/hosts
     echo "    renamed from the default to 'bartendro'"
@@ -262,7 +327,25 @@ else
     grep -q "127.0.1.1.*$CURRENT_HOST" /etc/hosts || echo "127.0.1.1 $CURRENT_HOST" >> /etc/hosts
     echo "    keeping '$CURRENT_HOST'"
 fi
-systemctl enable --now avahi-daemon
+enable_now avahi-daemon
+
+if [ "$IMAGE" = 1 ]; then
+    say "Preparing the image's first boot"
+    # The radio stays soft-blocked on Raspberry Pi OS until a wifi country is
+    # set, and then the hotspot never appears. Imager replaces this with the
+    # country somebody picked; this is only what a card nobody customised has.
+    if ! grep -q 'cfg80211.ieee80211_regdom=' "$CMDLINE"; then
+        sed -i 's/$/ cfg80211.ieee80211_regdom=US/' "$CMDLINE"
+        echo "    wifi country US, until somebody says otherwise"
+    fi
+    install -m 0644 "$REPO/scripts/image/bartendro-firstboot.service" \
+        /etc/systemd/system/bartendro-firstboot.service
+    systemctl enable bartendro-firstboot
+    mkdir -p /var/lib/bartendro
+    touch /var/lib/bartendro/image-first-boot
+    apt-get clean
+    exit 0
+fi
 
 say "Starting everything"
 systemctl restart bartendro

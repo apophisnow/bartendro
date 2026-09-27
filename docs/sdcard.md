@@ -1,12 +1,65 @@
 # Building a Bartendro SD card
 
-The card is stock Raspberry Pi OS plus a provisioning script. There is no
-custom image to build: flash the official OS, boot it, and point
-`scripts/bootstrap.sh` at it from your laptop.
+Two ways, and they end in the same machine:
 
-Tested target: **Raspberry Pi OS 64-bit, Bookworm or newer**. The server needs
-Python 3.11+, which rules out the old Raspbian images the original Bartendro
-shipped on.
+- **Flash the ready-made image.** Nothing to clone and nothing to run -- write
+  it to a card, boot, and open a browser. Section 0.
+- **Flash stock Raspberry Pi OS and provision it from a checkout**, with
+  `scripts/bootstrap.sh`. The way to go when you are working on the code, and
+  what the image is built by. Sections 1 onwards.
+
+Either way the target is **Raspberry Pi OS 64-bit, Bookworm or newer**. The
+server needs Python 3.11+, which rules out the old Raspbian images the original
+Bartendro shipped on. Any Pi that runs it will do, the Pi 5 included.
+
+---
+
+## 0. The ready-made image
+
+Download `bartendro-<version>.img.xz` from the repository's GitHub Releases
+and write it with Raspberry Pi Imager (*Choose OS → Use custom*). Imager's
+settings are optional and all of them are honoured:
+
+- **Nothing set** -- the machine comes up as its own open wifi network,
+  `bartendro`. Join it and open `http://10.0.0.1/`.
+- **Wifi set** -- it joins your network instead, and is at
+  `http://bartendro.local/`. If it cannot connect within 45 seconds -- a
+  mistyped password, a network out of range -- it puts up the `bartendro`
+  hotspot anyway, so a headless machine is never stranded. Until somebody picks
+  a mode on **Admin → Network**, that is the rule; once they have, it is theirs.
+- **Wifi country** -- the hotspot needs one. The image assumes **US**; set yours
+  in Imager if you are elsewhere.
+- **A user and SSH** -- the image has neither, like stock Raspberry Pi OS. Set
+  both if you want a shell; the web interface needs neither. That user is
+  given the checkout on first boot, so `scripts/deploy.sh` works against the
+  machine from then on, exactly as on one set up by bootstrap.
+
+Then section 5: the first browser to open it makes the administrator.
+
+What the image does on its first boot, and nothing more: picks the GPIO
+package for the board it is in (a Pi 5 needs a different one, which the image
+carries, since a machine on its own hotspot has no internet), lifts the
+soft block on the radio, and makes the two secrets that must differ between
+machines -- Caddy's certificate authority and the session key. Neither is in
+the image.
+
+### Building the image
+
+```sh
+./scripts/build-image.sh      # -> dist-image/bartendro-<version>.img.xz
+```
+
+Needs Docker and Node. It downloads the pinned Raspberry Pi OS Lite release
+(checksum checked), builds the frontend, and runs `provision.sh` *inside* the
+image in a privileged arm64 container -- the same script bootstrap runs on a
+Pi, with the parts only a real Pi can answer left to
+`scripts/image/firstboot.sh`. On an arm64 machine that takes minutes; on an
+Intel one Docker emulates arm64 and it takes a good deal longer.
+
+Pushing a `v*` tag builds it on GitHub's arm64 runners and attaches it to the
+release (`.github/workflows/image.yml`); running the workflow by hand leaves it
+as an artifact to try first. To follow a new Raspberry Pi OS release, change
+the URL and checksum at the top of `build-image.sh` together.
 
 ---
 
@@ -77,7 +130,10 @@ rsyncs it over, reboots for the I2C and UART changes, and then waits for
 `/ws/status` to answer 200 before it says Ready. If the server is not healthy
 it prints the last 25 lines of the log rather than claiming success.
 
-Safe to re-run: it is the ordinary way to push a change to a machine.
+Safe to re-run -- the machine's own database, session key, pump map and
+uploads are never copied over -- but it is for setting a machine up. The
+ordinary way to push a change to one that is already running is
+`./scripts/deploy.sh`, or `./scripts/deploy.sh --ui` for the frontend alone.
 
 Everything below is what that command does, for when you want to do a piece of
 it by hand or work out why it did not.

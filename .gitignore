@@ -35,3 +35,8 @@ ui/dispensers.json
 # about one machine: committing it would put every deployment back on a shared
 # key, which is exactly what it replaced.
 ui/instance/
+
+# The SD card image build: the downloaded Raspberry Pi OS base, and what is
+# made from it. Both are large and both can be made again.
+.image-cache/
+dist-image/
