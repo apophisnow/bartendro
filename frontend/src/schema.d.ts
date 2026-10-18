@@ -3586,6 +3586,12 @@ export interface components {
              */
             finished_at: number;
             /**
+             * Mode
+             * @default
+             * @enum {string}
+             */
+            mode: "ap" | "client" | "";
+            /**
              * Phase
              * @default idle
              * @enum {string}

@@ -67,6 +67,30 @@ def test_a_given_network_that_will_not_connect_falls_back_to_the_hotspot(radio):
     assert radio["done"] == [("hotspot", "bartendro")]
 
 
+@pytest.fixture
+def nmcli(monkeypatch):
+    """Every nmcli call the profile code makes, each answered as a success."""
+    calls = []
+    monkeypatch.setattr(network, "wifi_device", lambda: "wlan0")
+    monkeypatch.setattr(network, "_nmcli",
+                        lambda *a, **k: calls.append(a) or (0, "", ""))
+    return calls
+
+
+def test_an_open_hotspot_says_nothing_about_security(nmcli):
+    """Blanking key-mgmt is what newer NetworkManager refuses outright. A
+    recreated profile is open already, so there is nothing to say."""
+    network._ensure_ap_profile("bartendro", "")
+    assert not [c for c in nmcli if any(str(a).startswith("wifi-sec") for a in c)]
+
+
+def test_a_hotspot_with_a_password_is_wpa(nmcli):
+    network._ensure_ap_profile("bartendro", "correct horse")
+    assert ("connection", "modify", network.AP_CONN,
+            "wifi-sec.key-mgmt", "wpa-psk",
+            "wifi-sec.psk", "correct horse") in nmcli
+
+
 def test_a_chosen_hotspot_is_a_hotspot_whatever_else_is_saved(radio):
     """Somebody picked it on the Network page. That beats a profile left over
     from the day the card was flashed."""

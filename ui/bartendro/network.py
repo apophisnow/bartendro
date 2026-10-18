@@ -48,6 +48,7 @@ _state = {
     "phase": "idle",
     "error": "",
     "target": "",
+    "mode": "",
     "finished_at": 0,
 }
 
@@ -329,8 +330,10 @@ def _ensure_ap_profile(ssid, psk):
         _check("connection", "modify", AP_CONN,
                "wifi-sec.key-mgmt", "wpa-psk",
                "wifi-sec.psk", psk)
-    else:
-        _check("connection", "modify", AP_CONN, "wifi-sec.key-mgmt", "")
+    # No else: the profile was just recreated, so it has no security section
+    # and is already open. Blanking key-mgmt to say so is how it used to be
+    # done, and newer NetworkManager answers it by adding an empty security
+    # section and refusing it -- "key-mgmt: property is missing".
 
 
 def _ensure_client_profile(ssid, psk, hidden=False):
@@ -451,6 +454,9 @@ def apply_async(mode, ssid, psk, hidden, ap_ssid, ap_psk, on_success=None):
             "phase": "applying",
             "error": "",
             "target": ssid if mode == MODE_CLIENT else ap_ssid,
+            # A failed join fell back to the hotspot; a failed hotspot did not
+            # fall back to anything, and the page should not say it did.
+            "mode": mode,
             "finished_at": 0,
         })
 

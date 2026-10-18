@@ -2281,6 +2281,16 @@
             "title": "Finished At",
             "type": "integer"
           },
+          "mode": {
+            "default": "",
+            "enum": [
+              "ap",
+              "client",
+              ""
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
           "phase": {
             "default": "idle",
             "enum": [
@@ -2302,6 +2312,7 @@
           "busy",
           "error",
           "finished_at",
+          "mode",
           "phase",
           "target"
         ],

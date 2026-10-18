@@ -141,8 +141,17 @@ export default function NetworkPage() {
           <TriangleAlert />
           <AlertTitle>Last attempt failed</AlertTitle>
           <AlertDescription>
-            Could not join &ldquo;{status.last_result.target}&rdquo;: {status.last_result.error}.
-            The machine fell back to its own network.
+            {status.last_result.mode === "ap" ? (
+              <>
+                Could not start the hotspot &ldquo;{status.last_result.target}&rdquo;:{" "}
+                {status.last_result.error}.
+              </>
+            ) : (
+              <>
+                Could not join &ldquo;{status.last_result.target}&rdquo;: {status.last_result.error}
+                . The machine fell back to its own network.
+              </>
+            )}
           </AlertDescription>
         </Alert>
       )}

@@ -319,6 +319,7 @@ class NetworkApplyResult(BaseModel):
     phase: Literal["idle", "applying", "ok", "failed"] = "idle"
     error: str = ""
     target: str = ""
+    mode: Literal["ap", "client", ""] = ""
     finished_at: int = 0
 
 
