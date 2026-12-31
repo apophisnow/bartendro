@@ -1,3 +1,6 @@
+import { IngredientHealth } from "@/components/IngredientHealth";
+import { fetchDrinks } from "@/api";
+import type { Drink } from "@/types";
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { toast } from "sonner";
 import {
@@ -95,7 +98,11 @@ export default function IngredientsPage() {
   const [overId, setOverId] = useState<number | null>(null);
   const [offsetX, setOffsetX] = useState(0);
 
+  const [recipes, setRecipes] = useState<Drink[]>([]);
   const load = () => {
+    fetchDrinks({ all: true })
+      .then(setRecipes)
+      .catch(() => toast.error("Unable to check recipe impact"));
     Promise.all([
       fetchIngredients(),
       // Which bottles are plumbed right now is the fact you are hunting when
@@ -183,6 +190,29 @@ export default function IngredientsPage() {
         });
 
       const after = applyMoves(list, rows);
+      const ids = new Set(
+        rows.flatMap((row) => [row.id, byId.get(row.id)?.parent_id, row.parent_id])
+      );
+      for (const id of ids) {
+        const parent = id && byId.get(id)?.parent_id;
+        if (parent) ids.add(parent);
+      }
+      const affected = recipes.filter((d) =>
+        d.ingredients.some(
+          (l) => ids.has(l.ingredient_id) || (!!l.choice?.preferred && ids.has(l.choice.preferred))
+        )
+      );
+      if (
+        affected.length &&
+        !confirm(
+          "Review recipes that may be affected by this change (" +
+            affected.length +
+            ")\n" +
+            affected.map((d) => d.name).join(", ") +
+            "\n\nApply changes?"
+        )
+      )
+        return false;
       setList(after);
       sync(after);
 
@@ -197,7 +227,7 @@ export default function IngredientsPage() {
         return false;
       }
     },
-    [list]
+    [list, recipes, byId]
   );
 
   const handleDragEnd = (event: DragEndEvent) => {
@@ -332,9 +362,11 @@ export default function IngredientsPage() {
 
   return (
     <PageShell title="Ingredients" width="wide">
+      <IngredientHealth list={list} loaded={loaded} drinks={recipes} refresh={load} />
       <p className="text-center text-sm text-muted-foreground">
         Drag a bottle onto a category to file it there, or up and down to set which one gets reached
-        for first. A recipe naming a category pours whatever is loaded beneath it.
+        for first. Recipes can use approved products beneath a category unless the recipe requires
+        an exact match.
       </p>
 
       <div className="flex flex-wrap items-center gap-2">

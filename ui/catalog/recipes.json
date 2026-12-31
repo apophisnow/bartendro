@@ -220,7 +220,7 @@
         "pump"
       ],
       [
-        "Cointreau",
+        "Triple Sec",
         15.0,
         "ml",
         "pump"
@@ -239,7 +239,10 @@
       ]
     ],
     "prepare": "Set a shaker under the spout.",
-    "finish": "Shake with ice and strain into a chilled coupe. Lemon twist."
+    "finish": "Shake with ice and strain into a chilled coupe. Lemon twist.",
+    "preferences": {
+      "Triple Sec": "Cointreau"
+    }
   },
   "Moscow Mule": {
     "section": "Highballs",
@@ -1205,7 +1208,7 @@
         "pump"
       ],
       [
-        "Cointreau",
+        "Triple Sec",
         30.0,
         "ml",
         "pump"
@@ -1230,7 +1233,10 @@
       ]
     ],
     "prepare": "Set a shaker under the spout.",
-    "finish": "Add absinthe. Shake with ice and strain into a chilled coupe. Orange zest."
+    "finish": "Add absinthe. Shake with ice and strain into a chilled coupe. Orange zest.",
+    "preferences": {
+      "Triple Sec": "Cointreau"
+    }
   },
   "Dark ’n’ Stormy": {
     "section": "Highballs",
@@ -1955,7 +1961,7 @@
         "pump"
       ],
       [
-        "Cointreau",
+        "Triple Sec",
         15.0,
         "ml",
         "pump"
@@ -1980,7 +1986,10 @@
       ]
     ],
     "prepare": "Put ice in a highball.",
-    "finish": "Stir gently. Top with cola. Lemon slice."
+    "finish": "Stir gently. Top with cola. Lemon slice.",
+    "preferences": {
+      "Triple Sec": "Cointreau"
+    }
   },
   "Martinez": {
     "section": "Stirred",
@@ -2907,7 +2916,7 @@
         "pump"
       ],
       [
-        "Cointreau",
+        "Triple Sec",
         7.5,
         "ml",
         "pump"
@@ -2944,7 +2953,10 @@
       ]
     ],
     "prepare": "Set a shaker under the spout.",
-    "finish": "Add Angostura bitters. Shake with ice and strain into a tall glass over ice. Pineapple and cherry."
+    "finish": "Add Angostura bitters. Shake with ice and strain into a tall glass over ice. Pineapple and cherry.",
+    "preferences": {
+      "Triple Sec": "Cointreau"
+    }
   },
   "Southside": {
     "section": "Sours",

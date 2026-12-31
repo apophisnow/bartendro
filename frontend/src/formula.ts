@@ -85,7 +85,9 @@ export function recipeStrength(
 export interface PlannedPour {
   /** Only what the machine will pump, keyed for the pour endpoint. */
   pours: {
-    /** The loaded product being poured -- what the endpoint needs. */
+    /** Keep a policy bound to its recipe line when two lines share one bottle. */
+    requested_id?: number;
+    /** The product currently expected to pour. */
     ingredient_id: number;
     name: string;
     /** What the recipe itself calls for, which may be a category. */
@@ -259,6 +261,7 @@ export function planPour(
       };
       pours.push({
         ...target,
+        ...(line.choice ? { requested_id: line.ingredient_id } : {}),
         // The recipe's own wording is kept: a substitution is worth showing,
         // but not at the cost of the drink no longer reading like its recipe.
         askedFor: line.name,

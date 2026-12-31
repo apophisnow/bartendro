@@ -583,11 +583,20 @@ class Mixer(object):
         rows = (db.session.query(DrinkIngredient)
                 .order_by(DrinkIngredient.drink_id, DrinkIngredient.ingredient_id)
                 .all())
+        from bartendro import preferences
+        choices = preferences.policies()
+        stock = dict.fromkeys((row[0] for row in ingredients), True)
         wanted = {}
         for line in rows:
             if not line.is_dispensable:
                 continue
-            wanted.setdefault(line.drink_id, []).append(line.ingredient_id)
+            rule = choices.get(preferences.PREFIX + str(line.drink_id), {}).get(str(line.ingredient_id))
+            key = line.ingredient_id
+            if rule and not line.ingredient.external:
+                key = -line.id
+                if preferences.plan(line.ingredient, stock, 1, rule):
+                    ingredient_dict[key] = 1
+            wanted.setdefault(line.drink_id, []).append(key)
 
         # A recipe with nothing to pump is left out rather than counted as one
         # more drink the machine can make: it is a page of instructions, and

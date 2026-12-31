@@ -19,3 +19,13 @@ For a one-time conversion, run the following with a separate, backed-up 83-recip
 The converter creates a new database, replaces menu sections and recipes, retains historical pour snapshots and preserves bottle IDs. It disables the legacy 44 ml override, fixes legacy 30% generic gin and tequila estimates, and adds product parents. Review the copy before restoring it. It does not upload photos or change a running machine. Never ship a robot backup as the default database.
 
 The frontend reads the featured sections, aliases and reference links from recipes.json. Rebuild it after edits. Run the catalog test to detect drift between the recipe data and the shipped database.
+
+## Product choices
+
+A pump line names its required ingredient. The optional preferences map in recipes.json names a preferred product for each category. The installer stores those rules in the option table under recipe_choices_<drink id>. Repeated uses of the same ingredient share one rule because the pour endpoint groups quantities by ingredient.
+
+The preferred bottle wins when loaded and approved. Otherwise the normal category, approved descendants and blends apply, followed by any individual bottles the operator explicitly allowed on that recipe. Exact mode requires the selected ingredient itself. Classification alone never authorizes a cut edge. The catalog's reviewed relationships are in normalize.py. Existing installations keep their own relationships and policies until explicitly updated.
+
+Use Ingredients → Ingredient health to review related bottles and duplicates. A merge retires the source and redirects recipe lines. History retains the original database row. Detach stock, blends, children and preferences first. Confirm that both records describe the same product. The retained record keeps its price and photos.
+
+Recipe fidelity in Optimize counts available drinks meeting all their product preferences. The guest menu flags an ingredient strength difference of at least five percentage points. The requested volume stays the same. Verify ABV against each bottle label, especially when a dispenser is assigned to a generic category.

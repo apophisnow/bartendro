@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 from sqlalchemy import asc, func
-from bartendro import app, db, images, naming
+from bartendro import app, db, images, naming, preferences
 from flask import request
 from werkzeug.exceptions import BadRequest, NotFound
 from bartendro.model.ingredient import Ingredient, TYPE_GARNISH
@@ -9,7 +9,7 @@ from typing import List
 from spectree import Response as Spec
 from bartendro.spec import api
 from bartendro.auth import admin_required, staff_required
-from bartendro.schema import (Ok, Ingredient as IngredientOut,
+from bartendro.schema import (Ok, MergeProducts, Ingredient as IngredientOut,
                               IngredientComponent as ComponentOut,
                               SavedId, BulkSaved, BottleLoad, ImageSaved,
                               IngredientDraft, IngredientPlacements,
@@ -20,6 +20,7 @@ from time import time
 @staff_required
 @api.validate(resp=Spec(HTTP_200=List[IngredientOut]))
 def ws_ingredient_list():
+    retired = preferences.archived()
     ingredients = Ingredient.query.order_by(asc(func.lower(Ingredient.name))).all()
     return [
         IngredientOut(
@@ -52,7 +53,7 @@ def ws_ingredient_list():
             cost_per_ml=b.cost_per_ml or 0,
             priced=b.cost_per_ml is not None,
         )
-        for b in ingredients
+        for b in ingredients if b.id not in retired
     ]
 
 
@@ -400,3 +401,45 @@ def _would_loop(ingredient_id, component_id, seen=None):
         return False
     return any(_would_loop(ingredient_id, c.component_id, seen)
                for c in component.components)
+
+
+@app.route('/ws/ingredients/merge', methods=['POST'])
+@admin_required
+@api.validate(json=MergeProducts, resp=Spec(HTTP_200=Ok))
+def merge_products():
+    """Retire a duplicate without rewriting the identity of historical pours."""
+    import json
+    from bartendro.model.dispenser import Dispenser
+    from bartendro.model.vessel import Vessel
+    from bartendro.model.drink_ingredient import DrinkIngredient
+    from bartendro.model.option import Option
+    change = request.context.json
+    a, b = change.source, change.target
+    source, target = (db.session.get(Ingredient, k) for k in (a, b))
+    if not source or not target or a == b or preferences.archived().intersection((a, b)):
+        raise BadRequest('Choose two active products')
+    if any(getattr(source, k) != getattr(target, k) for k in ('type', 'abv', 'external')):
+        raise BadRequest('Product type, strength and hand delivery must match')
+    if (source.children or source.components or target.components or
+            IngredientComponent.query.filter_by(component_id=a).first() or
+            Dispenser.query.filter_by(ingredient_id=a).first() or
+            Vessel.query.filter_by(ingredient_id=a).first()):
+        raise BadRequest('Detach stock, child products and blend references before merging')
+    involved = {r.drink_id for r in DrinkIngredient.query.filter_by(ingredient_id=a)}
+    if DrinkIngredient.query.filter(DrinkIngredient.ingredient_id == b,
+                                    DrinkIngredient.drink_id.in_(involved)).first():
+        raise BadRequest('A recipe already uses both products')
+    for key, rules in preferences.policies().items():
+        if any(str(a) == k or rule.get('preferred') == a or a in rule.get('alternatives', [])
+               or (key in {preferences.PREFIX + str(i) for i in involved} and str(b) == k)
+               for k, rule in rules.items()):
+            raise BadRequest('Review recipe preferences before merging')
+    DrinkIngredient.query.filter_by(ingredient_id=a).update({'ingredient_id': b})
+    source.parent_id = None
+    source.can_substitute = False
+    row = Option.query.filter_by(key='merged_products').first() or Option('merged_products', '{}')
+    row.value = json.dumps({**json.loads(row.value), str(a): b})
+    db.session.add(row)
+    db.session.commit()
+    _invalidate_menu_cache()
+    return Ok()

@@ -141,7 +141,14 @@ export default function DrinksPage() {
         setLoadError(null);
         setDrinks(d);
         setCatalogue(reparentOrphans(i));
-        setLoadedIds(new Set(dispensers.map((x) => x.ingredient_id).filter(Boolean)));
+        setLoadedIds(
+          new Set(
+            dispensers
+              .filter((x) => x.connected && x.level_state !== 0)
+              .map((x) => x.ingredient_id)
+              .filter(Boolean)
+          )
+        );
         setStyles(s);
       })
       .catch((err: Error) => setLoadError(err.message))
@@ -171,21 +178,30 @@ export default function DrinksPage() {
   // machine pours whatever is loaded beneath it. Both halves of that need
   // saying here: what this line would accept, and what it would pour tonight.
   const lineHint = useCallback(
-    (ingredientId: number) => {
+    (ingredientId: number, choice: DraftIngredientState["choice"]) => {
       const item = catalogue.find((i) => i.id === ingredientId);
       if (!item) return null;
 
       const accepts = substitutesUnder(catalogue, ingredientId);
-      const pours = resolvedPour(catalogue, ingredientId, loadedIds);
+      const preferred = accepts.find((i) => i.id === choice?.preferred && loadedIds.has(i.id));
+      const approved = choice?.alternatives?.find((k) => loadedIds.has(k));
+      const pours =
+        choice?.mode === "exact"
+          ? loadedIds.has(item.id)
+            ? item
+            : null
+          : (preferred ??
+            resolvedPour(catalogue, ingredientId, loadedIds) ??
+            ((!item.components?.length && catalogue.find((i) => i.id === approved)) || null));
       const parent = item.parent_id ? catalogue.find((i) => i.id === item.parent_id) : null;
 
       return {
-        accepts: accepts.map((i) => i.name),
+        accepts: choice?.mode === "exact" ? [] : accepts.map((i) => i.name),
         pours,
         // Made rather than poured. The shares live on the ingredient, so the
         // editor can say what this line will really put in the glass.
         madeFrom:
-          !pours && item.components?.length
+          choice?.mode !== "exact" && !pours && item.components?.length
             ? item.components
                 .map((c) => catalogue.find((i) => i.id === c.component_id)?.name)
                 .filter((name): name is string => Boolean(name))
@@ -241,14 +257,19 @@ export default function DrinksPage() {
     () =>
       draft
         ? recipeStrength(
-            draft.ingredients,
+            draft.ingredients.map((line) => ({
+              ...line,
+              ingredient_id: line.manual
+                ? line.ingredient_id
+                : (lineHint(line.ingredient_id, line.choice)?.pours?.id ?? line.ingredient_id),
+            })),
             // Strength has to be worked out against the size that will actually
             // be poured, which for a recipe in real amounts is its own total.
             serving.derived ? serving.ml : draft.sugg_size,
             abvById
           )
         : null,
-    [draft, serving, abvById]
+    [draft, serving, abvById, lineHint]
   );
 
   const filtered = useMemo(() => {
@@ -713,7 +734,11 @@ export default function DrinksPage() {
                           // longer comes into it: that says the drink can be made
                           // without the bottle, not that a pump may never hold one.
                           const pumpable = !NON_DISPENSABLE_UNITS.includes(line.unit);
-                          const hint = lineHint(line.ingredient_id);
+                          const hint = lineHint(line.ingredient_id, line.choice);
+                          const products = substitutesUnder(catalogue, line.ingredient_id).filter(
+                            (i) => !i.external
+                          );
+                          const mode = line.choice?.mode ?? "any";
                           // What the machine will really do with this line, in the
                           // order somebody scanning the list needs to know it: a
                           // line nothing can pour is a fault, what it is built from
@@ -768,6 +793,7 @@ export default function DrinksPage() {
                                     const isExternal = Boolean(match?.external);
                                     patchLine(index, {
                                       ingredient_id: match?.id ?? 0,
+                                      choice: null,
                                       // Only touched when the answer changes, so a line
                                       // deliberately marked by hand stays that way.
                                       ...(isExternal
@@ -812,6 +838,111 @@ export default function DrinksPage() {
                                     </ComboboxList>
                                   </ComboboxContent>
                                 </Combobox>
+                                {line.ingredient_id > 0 && pumpable && !line.manual && (
+                                  <details className="mt-1 text-xs">
+                                    <summary className="cursor-pointer">
+                                      {mode === "exact"
+                                        ? "Exact only"
+                                        : mode === "prefer"
+                                          ? "Prefer " +
+                                            (nameById.get(line.choice?.preferred ?? 0) ??
+                                              "unavailable product")
+                                          : "Any matching product"}
+                                      {line.choice?.alternatives?.length
+                                        ? " · alternatives approved"
+                                        : ""}
+                                    </summary>
+                                    <div className="grid gap-2 py-2">
+                                      <select
+                                        className="w-full rounded border bg-background p-2"
+                                        aria-label="Substitution policy"
+                                        value={mode}
+                                        onChange={(e) => {
+                                          const next = e.target.value as "any" | "exact" | "prefer";
+                                          patchLine(index, {
+                                            choice: {
+                                              mode: next,
+                                              preferred: next === "prefer" ? products[0]?.id : 0,
+                                              alternatives:
+                                                next === "exact"
+                                                  ? []
+                                                  : (line.choice?.alternatives ?? []),
+                                            },
+                                          });
+                                        }}
+                                      >
+                                        <option value="any">Any matching product</option>
+                                        <option disabled={!products.length} value="prefer">
+                                          Preferred product
+                                        </option>
+                                        <option value="exact">Exact only</option>
+                                      </select>
+                                      {mode === "prefer" && (
+                                        <select
+                                          className="w-full rounded border bg-background p-2"
+                                          aria-label="Preferred product"
+                                          value={line.choice?.preferred}
+                                          onChange={(e) =>
+                                            patchLine(index, {
+                                              choice: {
+                                                ...line.choice,
+                                                mode: "prefer",
+                                                preferred: +e.target.value,
+                                              },
+                                            })
+                                          }
+                                        >
+                                          {products.map((i) => (
+                                            <option key={i.id} value={i.id}>
+                                              {i.name}
+                                            </option>
+                                          ))}
+                                        </select>
+                                      )}
+                                      {mode !== "exact" && (
+                                        <details>
+                                          <summary className="cursor-pointer">
+                                            Approve other bottles for this recipe
+                                          </summary>
+                                          <div className="grid max-h-44 gap-2 overflow-auto py-2">
+                                            {catalogue
+                                              .filter(
+                                                (i) =>
+                                                  !i.external &&
+                                                  i.type !== 4 &&
+                                                  i.id !== line.ingredient_id &&
+                                                  !products.some((p) => p.id === i.id)
+                                              )
+                                              .map((i) => {
+                                                const ids = line.choice?.alternatives ?? [];
+                                                return (
+                                                  <label key={i.id}>
+                                                    <input
+                                                      type="checkbox"
+                                                      checked={ids.includes(i.id)}
+                                                      onChange={() =>
+                                                        patchLine(index, {
+                                                          choice: {
+                                                            ...line.choice,
+                                                            mode,
+                                                            alternatives: ids.includes(i.id)
+                                                              ? ids.filter((k) => k !== i.id)
+                                                              : [...ids, i.id],
+                                                          },
+                                                        })
+                                                      }
+                                                    />{" "}
+                                                    {i.name} · {i.abv}%
+                                                  </label>
+                                                );
+                                              })}
+                                          </div>
+                                        </details>
+                                      )}
+                                      <p>{status}</p>
+                                    </div>
+                                  </details>
+                                )}
                               </div>
 
                               {/* Truncated, with the whole of it on the title: the

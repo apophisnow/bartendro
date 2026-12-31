@@ -11,7 +11,7 @@ from flask_login import current_user
 from spectree import Response as Spec
 from werkzeug.exceptions import BadRequest, NotFound
 
-from bartendro import app, composition, db, levels, naming, pantry, substitution
+from bartendro import app, composition, db, levels, naming, pantry, substitution, preferences
 from bartendro.auth import staff_required
 from bartendro.model.dispenser import Dispenser
 from bartendro.model.drink import Drink
@@ -132,7 +132,10 @@ def inventory_advisor():
                           empty=not _pourable(pump), daily=usage.get(pump.ingredient_id, 0)/WINDOW))
     stock = _dispenser_map()
     bottles = []
+    retired = preferences.archived()
     for i in Ingredient.query.all():
+        if i.id in retired:
+            continue
         options = routes(i)
         blends = {}
         for keys in options:
@@ -166,6 +169,8 @@ def inventory_advisor():
                             featured=bool(ref.get('featured')), rank=ref.get('rank', 0),
                             classic='iba-world.com' in ref.get('reference', ''),
                             pours=history.get(d.id, 0), requests=requests[str(d.id)],
+                            choices={str(line['ingredient_id']): line['choice']
+                                     for line in data['ingredients'] if line['choice']},
                             needs=dict(needs), flows=dict(flows),
                             manual=pantry.manual_items(d, data['ingredients']),
                             preparation=bool(d.steps)))

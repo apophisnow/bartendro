@@ -1466,12 +1466,26 @@ class DrinkStep(BaseModel):
     text: str = ""
 
 
+class ProductChoice(BaseModel):
+    mode: Literal['any', 'prefer', 'exact']
+    preferred: int = 0
+    alternatives: List[int] = Field(default_factory=list)
+
+
+class MergeProducts(BaseModel):
+    source: int
+    target: int
+
+
 class DrinkIngredient(BaseModel):
     """One line of a recipe: an ingredient, how much, and who delivers it."""
 
     ingredient_id: int
     name: str = ""
     short_name: str = ""
+    choice: Optional[ProductChoice] = None
+    preferred_name: str = ""
+    expected_abv: Optional[float] = None
     #: What the machine will actually pour, when it differs from the recipe.
     poured_as: Optional[IngredientRef] = None
     #: What it is being made from, when nothing on the shelf is it. Separate
@@ -1957,6 +1971,7 @@ class DraftIngredient(BaseModel):
     """One line of a recipe as the editor holds it."""
 
     ingredient_id: int
+    choice: Optional[ProductChoice] = None
     value: float = 1
     unit: UnitName = "parts"
     #: Index into the draft's own steps, or null for the implicit dispensing
@@ -2268,6 +2283,7 @@ class AdvisorRecipe(BaseModel):
     pours: int
     requests: int
     # Desired pump ingredients and actual flows (including blends).
+    choices: Dict[str, ProductChoice] = Field(default_factory=dict)
     needs: Dict[str, float]
     flows: Dict[str, float]
     manual: Dict[str, float]

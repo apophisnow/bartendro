@@ -6,6 +6,7 @@ function snapshot(): AdvisorData {
     id,
     name: "Drink " + id,
     needs,
+    choices: {},
     flows: {},
     photo: "",
     rank: 0,
@@ -88,4 +89,19 @@ describe("Inventory advisor", () => {
     const bar = inventory(d);
     expect(bar.shopping([3], [1, 2], 10, 0).find((row) => row.label === "Bottle 2")?.ml).toBe(150);
   });
+});
+
+it("distinguishes coverage from preferred bottles across simulation and shopping", () => {
+  const d = snapshot();
+  d.bottles[0].alternatives.push([4]);
+  d.recipes[0].choices = { "1": { mode: "prefer", preferred: 4 } };
+  const bar = inventory(d);
+  const [plan] = bar.suggestions("Recipe fidelity", [], 1);
+  expect(plan.improved.map((r) => r.id)).toEqual([1]);
+  expect(plan.net).toBe(0);
+  expect(bar.shopping([1], [1, 4], 2, 0)[0].label).toBe("Bottle 4");
+  d.recipes[0].choices = { "1": { mode: "exact" } };
+  expect(inventory(d).menu([4])).toEqual([]);
+  d.recipes[0].choices = { "1": { mode: "any", alternatives: [5] } };
+  expect(inventory(d).menu([5])).toEqual([d.recipes[0]]);
 });

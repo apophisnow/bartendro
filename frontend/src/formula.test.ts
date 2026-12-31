@@ -16,6 +16,9 @@ const line = (
   character: DrinkIngredient["character"],
   rest: Partial<DrinkIngredient> = {}
 ): DrinkIngredient => ({
+  choice: null,
+  preferred_name: "",
+  expected_abv: null,
   ingredient_id: name.length,
   name,
   short_name: name,
@@ -300,4 +303,16 @@ describe("planPour and the amounts that are not volumes", () => {
 
     expect(plan.pours.find((p) => p.name === "Whiskey")?.ml).toBeCloseTo(120, 5);
   });
+});
+
+it("keeps the recipe key while showing the actual product and strength", () => {
+  const selected = spirit("Triple Sec", 15, {
+    ingredient_id: 24,
+    abv: 40,
+    choice: { mode: "prefer", preferred: 51 },
+    poured_as: { ingredient_id: 51, name: "Cointreau", short_name: "Cointreau" },
+  });
+  const result = planPour([selected], {});
+  expect(result.pours[0]).toMatchObject({ ingredient_id: 51, requested_id: 24, ml: 15 });
+  expect(result.ethanolMl).toBe(6);
 });

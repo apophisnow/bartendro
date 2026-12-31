@@ -2,6 +2,7 @@ import type { AdvisorData, AdvisorRecipe } from "@/types";
 
 export const objectives = [
   "Variety",
+  "Recipe fidelity",
   "Popular",
   "IBA classics",
   "Guest demand",
@@ -13,6 +14,8 @@ export type Goal = (typeof objectives)[number];
 export type Plan = {
   layout: number[];
   added: number[];
+  improved: AdvisorRecipe[];
+  downgraded: AdvisorRecipe[];
   gained: AdvisorRecipe[];
   lost: AdvisorRecipe[];
   score: number;
@@ -30,12 +33,24 @@ export function inventory(data: AdvisorData) {
   const current = data.slots.map((s) => (s.empty ? 0 : s.bottle));
   const manualMissing = (r: AdvisorRecipe) =>
     Object.keys(r.manual).filter((k) => data.pantry[k] === false);
+  function routesFor(r: AdvisorRecipe, k: number) {
+    const rule = r.choices?.[k];
+    if (rule?.mode === "exact") return [[k]];
+    const normal = bottles.get(k)?.alternatives ?? [[k]];
+    if (!rule) return normal;
+    const first = normal.find((ids) => ids.length === 1 && ids[0] === rule.preferred);
+    return [
+      ...(first ? [first] : []),
+      ...normal.filter((x) => x !== first),
+      ...(rule.alternatives ?? []).map((id) => [id]),
+    ];
+  }
   const requirements = data.recipes.map((r) => ({
     r,
     pantry: manualMissing(r),
     needs: Object.keys(r.needs)
       .map(Number)
-      .map((k) => bottles.get(k)?.alternatives ?? [[k]]),
+      .map((k) => routesFor(r, k)),
   }));
   const route = (options: number[][], have: Set<number>) =>
     options.find((ids) => ids.every((id) => have.has(id)));
@@ -48,6 +63,17 @@ export function inventory(data: AdvisorData) {
   const baseline = menu(current);
   const live = new Set(baseline);
   const unused = current.filter((id) => id && !baseline.some((d) => d.flows[id] > 0));
+  const preferred = data.recipes.filter((r) =>
+    Object.values(r.choices ?? {}).some((c) => c.mode === "prefer")
+  );
+  const faithful = (r: AdvisorRecipe, layout: number[]) =>
+    Object.entries(r.choices ?? {}).every(
+      ([k, c]) =>
+        c.mode !== "prefer" ||
+        routesFor(r, +k).some(
+          (ids) => ids.length === 1 && ids[0] === c.preferred && layout.includes(ids[0])
+        )
+    );
   function assess(layout: number[], goal: Goal = "Variety", event: number[] = []): Plan {
     const next = menu(layout),
       available = new Set(next);
@@ -73,14 +99,22 @@ export function inventory(data: AdvisorData) {
           return 1;
       }
     }
+    const common = preferred.filter((r) => live.has(r) && available.has(r));
+    const improved = common.filter((r) => !faithful(r, current) && faithful(r, layout));
+    const downgraded = common.filter((r) => faithful(r, current) && !faithful(r, layout));
     const net = gained.length - lost.length;
     const score =
-      goal === "Budget"
-        ? cost === null
-          ? -Infinity
-          : net / Math.max(cost, Number.EPSILON)
-        : gained.reduce((s, r) => s + weight(r), 0) - lost.reduce((s, r) => s + weight(r), 0);
-    return { layout, added, gained, lost, net, score, cost };
+      goal === "Recipe fidelity"
+        ? improved.length -
+          downgraded.length +
+          gained.filter((r) => preferred.includes(r) && faithful(r, layout)).length -
+          lost.filter((r) => preferred.includes(r) && faithful(r, current)).length
+        : goal === "Budget"
+          ? cost === null
+            ? -Infinity
+            : net / Math.max(cost, Number.EPSILON)
+          : gained.reduce((s, r) => s + weight(r), 0) - lost.reduce((s, r) => s + weight(r), 0);
+    return { layout, added, improved, downgraded, gained, lost, net, score, cost };
   }
 
   function suggestions(goal: Goal, locks: number[], depth: number, event: number[] = []) {
@@ -226,7 +260,7 @@ export function inventory(data: AdvisorData) {
     };
     for (const r of data.recipes.filter((d) => selected.includes(d.id))) {
       for (const [k, v] of Object.entries(r.needs)) {
-        const choice = route(bottles.get(+k)?.alternatives ?? [], new Set(required));
+        const choice = route(routesFor(r, +k), new Set(required));
         const shares = choice && bottles.get(+k)?.blends[choice.join(",")];
         if (shares && Object.keys(shares).length) {
           for (const [id, share] of Object.entries(shares)) add(name(+id), +id, v * share);
@@ -261,6 +295,7 @@ export function inventory(data: AdvisorData) {
   }
   return {
     bottles,
+    routesFor,
     name,
     current,
     baseline,

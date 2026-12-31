@@ -45,6 +45,13 @@ interface DrinkCardProps {
 
 export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCardProps) {
   const { session } = useAuth();
+  const changes = drink.ingredients.filter(
+    (i) =>
+      i.dispensed &&
+      (i.choice?.preferred
+        ? (i.poured_as?.ingredient_id ?? i.ingredient_id) !== i.choice.preferred
+        : !!i.poured_as)
+  );
   const { resolved: theme } = useTheme();
   const { options: display } = useDisplayOptions();
   // Whether this screen may pour at all. Not a disabled button: a screen that
@@ -340,6 +347,9 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
           )}
           <div className="absolute inset-x-0 bottom-0 bg-card-solid/75 px-3 py-2 backdrop-blur-md supports-[backdrop-filter]:bg-card-solid/45">
             <CardTitle className="text-lg leading-tight text-balance">{drink.name}</CardTitle>
+            {drink.available && changes.length > 0 && (
+              <p className="text-xs">Available with substitution</p>
+            )}
             {!plan.missing.length && (
               <p
                 className={
@@ -370,6 +380,18 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
 
         <CollapsibleContent>
           <CardContent className="space-y-3 py-4">
+            {changes.map((i, n) => (
+              <p key={n} className="text-sm">
+                Using {i.made_from?.map((p) => p.name).join(" + ") || i.poured_as?.name || i.name}{" "}
+                in place of {i.preferred_name || i.name}.
+                {i.expected_abv != null && Math.abs(i.abv - i.expected_abv) >= 5 && (
+                  <strong className="block text-amber-600">
+                    Ingredient strength changes from {i.expected_abv}% to {i.abv}% ABV. Volume
+                    unchanged.
+                  </strong>
+                )}
+              </p>
+            ))}
             {!!drink.pantry_missing?.length && (
               <p className="text-sm font-medium text-amber-600">
                 Restock {drink.pantry_missing.join(", ")}
@@ -460,9 +482,9 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
             )}
 
             <div className="space-y-1 pt-2">
-              {plan.pours.map((p) => (
+              {plan.pours.map((p, index) => (
                 <div
-                  key={p.ingredient_id}
+                  key={p.ingredient_id + "-" + index}
                   className="flex justify-between gap-2 text-sm text-muted-foreground"
                   title={
                     p.askedFor !== p.name

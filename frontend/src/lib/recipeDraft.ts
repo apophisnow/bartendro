@@ -58,6 +58,7 @@ export function draftFrom(drink: Drink): RecipeDraftState {
     steps_before_pour: drink.steps_before_pour,
     ingredients: drink.ingredients.map((i) => ({
       ingredient_id: i.ingredient_id,
+      ...(i.choice ? { choice: i.choice } : {}),
       value: i.value,
       unit: i.unit,
       step: i.step_id !== null ? (stepIndex.get(i.step_id) ?? null) : null,

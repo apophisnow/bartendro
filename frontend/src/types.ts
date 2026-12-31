@@ -265,7 +265,8 @@ export type RecipeDraftState = Required<Omit<RecipeDraft, "style" | "steps" | "i
 };
 
 /** One line of the recipe being edited, every field settled. */
-export type DraftIngredientState = Required<DraftIngredient>;
+export type DraftIngredientState = Required<Omit<DraftIngredient, "choice">> &
+  Pick<DraftIngredient, "choice">;
 
 /** One instruction being edited, every field settled. */
 export type DraftStepState = Required<DraftStep>;

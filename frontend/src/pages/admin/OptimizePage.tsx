@@ -46,11 +46,12 @@ function Drinks({
       <div className="grid gap-3 py-3 sm:grid-cols-2 lg:grid-cols-3">
         {list.map((r) => {
           const notes = Object.keys(r.needs).map((k) => {
-            const route = bar.bottles
-              .get(+k)
-              ?.alternatives.find((ids) => ids.every((id) => layout.includes(id)));
+            const route = bar
+              .routesFor(r, +k)
+              .find((ids) => ids.every((id) => layout.includes(id)));
             return (
               bar.name(+k) +
+              (r.choices?.[k]?.preferred ? " · prefers " + bar.name(r.choices[k].preferred!) : "") +
               (route
                 ? route.length > 1
                   ? " (blend of " + route.map(bar.name).join(" + ") + ")"
@@ -126,6 +127,18 @@ function Comparison({
             </p>
           )
       )}
+      <Drinks
+        title="Preferred product restored"
+        list={plan.improved}
+        bar={bar}
+        layout={plan.layout}
+      />
+      <Drinks
+        title="Preferred product lost"
+        list={plan.downgraded}
+        bar={bar}
+        layout={bar.current}
+      />
       <Drinks title="Unlocked" list={plan.gained} bar={bar} layout={plan.layout} />
       <Drinks title="Removed" list={plan.lost} bar={bar} layout={bar.current} />
     </article>
@@ -201,9 +214,44 @@ function Planner({ data, refresh }: { data: AdvisorData; refresh: () => void }) 
   const demand = data.recipes.filter((r) => r.requests).sort((a, b) => b.requests - a.requests);
   const shopping = bar.shopping(event, eventPlan.required, guests * rounds, reserve);
   const top = useMemo(() => bar.suggestions("Variety", locks, 1)[0], [bar, locks]);
+  const redundant = useMemo(
+    () =>
+      bar.current.flatMap((id, index) => {
+        if (!id) return [];
+        const plan = bar.assess(bar.current.map((k, i) => (i === index ? 0 : k)));
+        return plan.lost.length ? [] : [{ index, id, plan }];
+      }),
+    [bar]
+  );
   const selectable = data.bottles
     .filter((b) => b.pumpable)
     .sort((a, b) => a.name.localeCompare(b.name));
+  const review = data.recipes.flatMap((r) =>
+    Object.keys(r.needs).flatMap((k) => {
+      if (
+        r.choices?.[k]?.mode === "exact" ||
+        bar.routesFor(r, +k).some((ids) => ids.every((id) => bar.current.includes(id)))
+      )
+        return [];
+      const related = data.bottles.filter(
+        (b) =>
+          b.id === +k ||
+          b.review.includes(+k) ||
+          b.alternatives.some((ids) => ids.length === 1 && ids[0] === +k)
+      );
+      const options = bar.current.filter(
+        (id) =>
+          id &&
+          related.some(
+            (b) =>
+              b.id === id ||
+              b.review.includes(id) ||
+              b.alternatives.some((ids) => ids.length === 1 && ids[0] === id)
+          )
+      );
+      return options.length ? [{ r, k, options }] : [];
+    })
+  );
   const shoppingLines = shopping.map((item) => {
     const state = data.pantry[item.label];
     const quantity = item.ml ? item.ml + " ml needed" : "Check quantity";
@@ -262,6 +310,31 @@ function Planner({ data, refresh }: { data: AdvisorData; refresh: () => void }) 
               <h2 className="text-lg font-semibold">Best single change for variety</h2>
               <Comparison plan={top} {...{ bar, data, preview }} />
             </>
+          )}
+          {redundant.length > 0 && (
+            <details className={panel}>
+              <summary className="cursor-pointer font-medium">
+                Pumps you could free individually · {redundant.length}
+              </summary>
+              <p>
+                Each removal keeps every current drink available. Preview before combining changes.
+              </p>
+              {redundant.map(({ index, id, plan }) => (
+                <div key={index} className="flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    #{data.slots[index].id} · {bar.name(id)} · {plan.downgraded.length} preferred
+                    matches lost
+                  </span>
+                  <Button
+                    variant="outline"
+                    disabled={locks.includes(data.slots[index].id)}
+                    onClick={() => preview(plan.layout)}
+                  >
+                    Preview removal
+                  </Button>
+                </div>
+              ))}
+            </details>
           )}
           <div className={panel}>
             <h2 className="text-lg font-semibold">Refill priorities</h2>
@@ -332,6 +405,29 @@ function Planner({ data, refresh }: { data: AdvisorData; refresh: () => void }) 
           </div>
         </details>
       )}
+      {(tab === "Recommendations" || tab === "Shopping list") &&
+        review.some((x) => tab === "Recommendations" || event.includes(x.r.id)) && (
+          <details className={panel}>
+            <summary className="cursor-pointer font-medium">
+              Before buying · review related bottles already loaded
+            </summary>
+            <p>
+              These matches are unapproved. Check flavor and strength before approving an
+              alternative in{" "}
+              <Link className="underline" to="/admin/drinks">
+                Recipes
+              </Link>
+              .
+            </p>
+            {review
+              .filter((x) => tab === "Recommendations" || event.includes(x.r.id))
+              .map(({ r, k, options }) => (
+                <p key={r.id + "-" + k}>
+                  {r.name} needs {bar.name(+k)} · review {options.map(bar.name).join(", ")}
+                </p>
+              ))}
+          </details>
+        )}
       {tab === "Recommendations" && (
         <>
           <div className="flex flex-wrap gap-3">

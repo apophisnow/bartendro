@@ -38,3 +38,23 @@ def test_catalog():
             if bottle in ('Prosecco','Tonic Water','Ginger Beer','Champagne','Soda Water',
                           'Cola','Cream','Pasteurized Egg White','Hot Coffee') or unit == 3:
                 assert manual and seq, (name,bottle)
+
+
+def test_preferred_categories_preserve_the_reference_products():
+    db = sqlite3.connect((UI / 'bartendro.db.default').as_uri() + '?mode=ro', uri=True)
+    edges = {child.strip(): (parent.strip(), allowed) for child, parent, allowed in db.execute(
+        """select c.name,p.name,c.can_substitute from ingredient c
+           join ingredient p on p.id=c.parent_id""")}
+    assert edges['Cointreau'] == ('Triple Sec', 1)
+    assert edges['Bourbon'] == ('Whiskey', 1)
+    assert edges['Citrus Vodka'] == ('Vodka', 0)
+    rules = db.execute("select key,value from option where key glob 'recipe_choices_*'").fetchall()
+    assert len(rules) == 4
+    for key, payload in rules:
+        (category, rule), = json.loads(payload).items()
+        assert rule['mode'] == 'prefer'
+        assert db.execute("""select c.name,p.name from drink_ingredient l
+            join ingredient c on l.ingredient_id=c.id join ingredient p on p.parent_id=c.id
+            where l.drink_id=? and c.id=? and p.id=?""",
+                          (key.split('_')[-1], category, rule['preferred'])).fetchone() == (
+                              'Triple Sec', 'Cointreau')

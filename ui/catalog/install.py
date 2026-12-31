@@ -92,6 +92,11 @@ def install(db):
                        (drink_id,ingredient_id,value,unit,manual,step_id) VALUES(?,?,?,?,?,?)""",
                        (key, ids[bottle], amount, {'ml':1,'dash':3}[unit],
                         role != 'pump', steps[role]))
+    if __package__:
+        from .normalize import apply
+    else:
+        from normalize import apply
+    apply(db)
     if db.execute('PRAGMA foreign_key_check').fetchall():
         raise ValueError('Broken foreign keys')
     db.commit()

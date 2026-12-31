@@ -34,9 +34,9 @@ from bartendro.model.ingredient import (
     Ingredient, CHARACTER_ALCOHOL, CHARACTER_TART, CHARACTER_SWEET,
     CHARACTER_BITTER, TYPE_ALCOHOL, TYPE_BITTERS, TYPE_GARNISH, TYPE_MIXER,
     TYPE_UNKNOWN, pourable_when_cutoff)
-from bartendro import levels, pantry
+from bartendro import levels, pantry, preferences
 from bartendro.mixer import LEVEL_OUT
-from bartendro import substitution, composition
+from bartendro import substitution
 
 # Who delivers a given ingredient for this drink, on this machine, right now.
 ROLE_MACHINE = 'machine'
@@ -268,7 +268,9 @@ def _line_json(line, total_ml, total_parts, dispensers):
     external = bool(line.ingredient.external)
     # A plan rather than a single answer, because an ingredient can be made
     # from others: one recipe line becomes several pours in proportion.
-    plan = composition.plan(line.ingredient, dispensers, ml or 0) \
+    rule = preferences.get(line.drink_id, line.ingredient_id)
+    first = preferences.preferred(line.ingredient, rule)
+    plan = preferences.plan(line.ingredient, dispensers, ml or 0, rule) \
         if line.is_dispensable else None
     dispensed = plan is not None
     made = dispensed and len(plan) > 1
@@ -293,6 +295,9 @@ def _line_json(line, total_ml, total_parts, dispensers):
 
     return {
         'ingredient_id': line.ingredient_id,
+        'choice': rule or None,
+        'preferred_name': naming.full(first.name) if first else '',
+        'expected_abv': (first or line.ingredient).abv,
         'name': naming.full(line.ingredient.name),
         # The same name with the optional words dropped, for anywhere a label
         # has to be short.
@@ -619,7 +624,7 @@ def ws_drink_pour(drink_id):
             ingredient = by_name.get(str(key).lower().strip())
         if ingredient is None:
             raise BadRequest("Unknown ingredient: %s" % key)
-        plan = composition.plan(ingredient, dispensers, ml)
+        plan = preferences.plan(ingredient, dispensers, ml, preferences.get(drink_id, ingredient.id))
         if plan is None:
             # Empty and absent are different problems with different fixes --
             # one wants a new bottle, the other wants the plumbing changed.
@@ -973,6 +978,8 @@ def ws_recipe_save():
         db.session.flush()
 
     _apply_recipe(drink, draft, catalogue)
+    preferences.save(drink.id, draft.ingredients, catalogue)
+    _invalidate_menu_cache()
     db.session.commit()
 
     dispensers = _dispenser_map()
@@ -1002,6 +1009,7 @@ def _delete_drink(drink):
     (db.session.query(Pour).filter(Pour.drink_id == drink.id)
      .update({'drink_id': None}, synchronize_session=False))
 
+    preferences.save(drink.id, [], {})
     db.session.delete(drink)
     db.session.flush()
     if name:

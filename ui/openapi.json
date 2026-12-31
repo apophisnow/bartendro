@@ -128,6 +128,13 @@
       },
       "AdvisorRecipe": {
         "properties": {
+          "choices": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ProductChoice"
+            },
+            "title": "Choices",
+            "type": "object"
+          },
           "classic": {
             "title": "Classic",
             "type": "boolean"
@@ -187,6 +194,7 @@
           }
         },
         "required": [
+          "choices",
           "classic",
           "featured",
           "flows",
@@ -1286,6 +1294,17 @@
       "DraftIngredient": {
         "description": "One line of a recipe as the editor holds it.",
         "properties": {
+          "choice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProductChoice"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "ingredient_id": {
             "title": "Ingredient Id",
             "type": "integer"
@@ -1502,10 +1521,33 @@
             "title": "Character",
             "type": "string"
           },
+          "choice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProductChoice"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "dispensed": {
             "default": false,
             "title": "Dispensed",
             "type": "boolean"
+          },
+          "expected_abv": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Expected Abv"
           },
           "external": {
             "default": false,
@@ -1569,6 +1611,11 @@
             ],
             "default": null
           },
+          "preferred_name": {
+            "default": "",
+            "title": "Preferred Name",
+            "type": "string"
+          },
           "role": {
             "default": "missing",
             "enum": [
@@ -1631,7 +1678,9 @@
           "amount",
           "by_hand",
           "character",
+          "choice",
           "dispensed",
+          "expected_abv",
           "external",
           "ingredient_id",
           "made_from",
@@ -1640,6 +1689,7 @@
           "name",
           "parts",
           "poured_as",
+          "preferred_name",
           "role",
           "short_name",
           "step_id",
@@ -2490,6 +2540,24 @@
         },
         "title": "MenuPlacements",
         "type": "array"
+      },
+      "MergeProducts": {
+        "properties": {
+          "source": {
+            "title": "Source",
+            "type": "integer"
+          },
+          "target": {
+            "title": "Target",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "source",
+          "target"
+        ],
+        "title": "MergeProducts",
+        "type": "object"
       },
       "NetworkApplyResult": {
         "description": "Outcome of the last mode switch, polled once the box is reachable again.",
@@ -3601,6 +3669,36 @@
           "ok"
         ],
         "title": "Poured",
+        "type": "object"
+      },
+      "ProductChoice": {
+        "properties": {
+          "alternatives": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Alternatives",
+            "type": "array"
+          },
+          "mode": {
+            "enum": [
+              "any",
+              "prefer",
+              "exact"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "preferred": {
+            "default": 0,
+            "title": "Preferred",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "title": "ProductChoice",
         "type": "object"
       },
       "ProfileUpdate": {
@@ -7551,6 +7649,47 @@
           }
         },
         "summary": "Re-file and reorder several ingredients in one write.",
+        "tags": []
+      }
+    },
+    "/ws/ingredients/merge": {
+      "post": {
+        "description": "",
+        "operationId": "post__ws_ingredients_merge",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeProducts"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Retire a duplicate without rewriting the identity of historical pours.",
         "tags": []
       }
     },

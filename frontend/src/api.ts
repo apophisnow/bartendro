@@ -891,7 +891,7 @@ export async function fetchDrinks(opts: { all?: boolean } = {}): Promise<Drink[]
 
 export async function pourDrink(
   drinkId: number,
-  pourVolumes: { ingredient_id: number; ml: number }[],
+  pourVolumes: { ingredient_id: number; requested_id?: number; ml: number }[],
   opts: {
     /** A batch is exempt from the everyday per-ingredient ceiling. */
     batch?: boolean;
@@ -902,8 +902,10 @@ export async function pourDrink(
   // Keyed by id: a name stops matching the moment an ingredient is renamed.
   const volumes: PourRequest["volumes"] = {};
   for (const v of pourVolumes) {
-    volumes[String(v.ingredient_id)] = Math.round(v.ml);
+    const key = String(v.requested_id ?? v.ingredient_id);
+    volumes[key] = (volumes[key] ?? 0) + v.ml;
   }
+  for (const key of Object.keys(volumes)) volumes[key] = Math.round(volumes[key]);
   const order: PourRequest = {
     volumes,
     ...(opts.batch ? { batch: true } : {}),
@@ -1498,4 +1500,13 @@ export function recordInterest(id: number) {
       if (!res.ok) seen.delete(id);
     })
     .catch(() => seen.delete(id));
+}
+
+export async function mergeProducts(source: number, target: number) {
+  const res = await fetch(API_BASE + "/ws/ingredients/merge", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ source, target }),
+  });
+  if (!res.ok) throw new Error(await explain(res, "Could not merge ingredients"));
 }

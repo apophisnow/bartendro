@@ -313,3 +313,67 @@ def test_manual_pantry_outage_and_reset(client, bar):
         from bartendro.view.ws.drink import _drink_json, _dispenser_map
         result = _drink_json(db.session.get(Drink, ids['test']), _dispenser_map(), {})
         assert result['available'] == (value is not False)
+
+
+def _policy_recipe(client, mode, preferred=0, alternatives=(), ingredient=1):
+    return client.post('/ws/recipe/save', json={
+        'name': 'Choice', 'available': True,
+        'ingredients': [{'ingredient_id': ingredient, 'unit': 'ml', 'value': 30,
+                         'choice': {'mode': mode, 'preferred': preferred,
+                                    'alternatives': list(alternatives)}}]})
+
+
+def test_preference_uses_actual_product_and_falls_back(bar, client):
+    bar.stock([(1, LEVEL_OK), (3, LEVEL_OK)])
+    _ingredient(3).abv = 45
+    _ingredient(1).abv = 30
+    db.session.commit()
+    result = _policy_recipe(client, 'prefer', 3)
+    assert result.status_code == 200, result.text
+    line = result.json['ingredients'][0]
+    assert line['preferred_name'] == 'Eagle Rare'
+    assert line['poured_as']['ingredient_id'] == 3
+    assert line['abv'] == 45
+    db.session.get(Dispenser, 2).level_state = LEVEL_OUT
+    db.session.commit()
+    line = client.get('/ws/drinks').json[0]['ingredients'][0]
+    assert line['choice']['preferred'] == 3
+    assert line['expected_abv'] == 45 and line['abv'] == 30
+    assert line['poured_as'] is None and line['dispensed']
+    assert client.get('/ws/advisor').json['recipes'][0]['choices']['1']['preferred'] == 3
+
+
+def test_exact_blocks_descendants_in_menu_mixer_and_pour(bar, client):
+    bar.stock([(3, LEVEL_OK)])
+    result = _policy_recipe(client, 'exact').json
+    assert not result['available']
+    assert client.post('/ws/drink/%d/pour' % result['id'], json={'volumes': {'1': 30}}).status_code == 400
+    bar.menu({'other': [1]})
+    assert bar.available() == {'other'}
+
+
+def test_approved_alternative_is_recipe_scoped(bar, client):
+    bar.stock([(12, LEVEL_OK)])
+    assert _policy_recipe(client, 'prefer', 12, ingredient=10).status_code == 400
+    db.session.rollback()
+    result = _policy_recipe(client, 'any', alternatives=[12], ingredient=10)
+    assert result.status_code == 200, result.text
+    assert result.json['ingredients'][0]['poured_as']['ingredient_id'] == 12
+    assert substitution.resolve(_ingredient(10), _dispensers()) is None
+
+
+def test_merge_retires_only_unattached_leaf_and_preserves_history(bar, client):
+    from bartendro.model.pour import Pour, PourIngredient
+    bar.stock([(3, LEVEL_OK)])
+    bar.menu({'bourbon': [4]})
+    pour = Pour()
+    db.session.add(pour)
+    db.session.flush()
+    db.session.add(PourIngredient(pour_id=pour.id, ingredient_id=4, ml=10))
+    db.session.commit()
+    assert client.post('/ws/ingredients/merge', json={'source': 3, 'target': 4}).status_code == 400
+    res = client.post('/ws/ingredients/merge', json={'source': 4, 'target': 3})
+    assert res.status_code == 200, res.text
+    assert client.get('/ws/drinks').json[0]['ingredients'][0]['ingredient_id'] == 3
+    assert 4 not in [i['id'] for i in client.get('/ws/ingredients').json]
+    assert db.session.query(PourIngredient).one().ingredient_id == 4

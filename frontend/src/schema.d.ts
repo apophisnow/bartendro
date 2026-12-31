@@ -734,6 +734,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ws/ingredients/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retire a duplicate without rewriting the identity of historical pours. */
+        post: operations["post__ws_ingredients_merge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ws/ingredients/save": {
         parameters: {
             query?: never;
@@ -2057,6 +2074,10 @@ export interface components {
         };
         /** AdvisorRecipe */
         AdvisorRecipe: {
+            /** Choices */
+            choices: {
+                [key: string]: components["schemas"]["ProductChoice"];
+            };
             /** Classic */
             classic: boolean;
             /** Featured */
@@ -2873,6 +2894,8 @@ export interface components {
          * @description One line of a recipe as the editor holds it.
          */
         DraftIngredient: {
+            /** @default null */
+            choice?: components["schemas"]["ProductChoice"] | null;
             /** Ingredient Id */
             ingredient_id: number;
             /**
@@ -3017,11 +3040,18 @@ export interface components {
              * @enum {string}
              */
             character: "alcohol" | "sweet" | "tart" | "bitter" | "none";
+            /** @default null */
+            choice: components["schemas"]["ProductChoice"] | null;
             /**
              * Dispensed
              * @default false
              */
             dispensed: boolean;
+            /**
+             * Expected Abv
+             * @default null
+             */
+            expected_abv: number | null;
             /**
              * External
              * @default false
@@ -3056,6 +3086,11 @@ export interface components {
             parts: number;
             /** @default null */
             poured_as: components["schemas"]["IngredientRef"] | null;
+            /**
+             * Preferred Name
+             * @default
+             */
+            preferred_name: string;
             /**
              * Role
              * @default missing
@@ -3700,6 +3735,13 @@ export interface components {
          * @description One drag moves a drink and renumbers whichever drinks it landed among.
          */
         MenuPlacements: components["schemas"]["MenuPlacement"][];
+        /** MergeProducts */
+        MergeProducts: {
+            /** Source */
+            source: number;
+            /** Target */
+            target: number;
+        };
         /**
          * NetworkApplyResult
          * @description Outcome of the last mode switch, polled once the box is reachable again.
@@ -4578,6 +4620,21 @@ export interface components {
              * @constant
              */
             ok: true;
+        };
+        /** ProductChoice */
+        ProductChoice: {
+            /** Alternatives */
+            alternatives?: number[];
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "any" | "prefer" | "exact";
+            /**
+             * Preferred
+             * @default 0
+             */
+            preferred?: number;
         };
         /**
          * ProfileUpdate
@@ -7657,6 +7714,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BulkSaved"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    post__ws_ingredients_merge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeProducts"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
                 };
             };
             /** @description Unprocessable Content */
