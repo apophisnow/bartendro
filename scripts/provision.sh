@@ -151,6 +151,9 @@ say "Preparing the database"
 cd "$REPO/ui"
 if [ ! -f bartendro.db ]; then
     cp bartendro.db.default bartendro.db
+    if [ -d catalog/photos ]; then
+        python3 catalog/photos.py
+    fi
     echo "    created bartendro.db from the default"
 else
     cp bartendro.db "bartendro.db.backup-$(date +%s)"

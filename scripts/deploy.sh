@@ -52,6 +52,8 @@ if [ "$DO_API" = 1 ]; then
     rsync -az --delete \
         --exclude '.git/' \
         --exclude '.venv/' \
+        --exclude 'dist-image/' \
+        --exclude '.image-cache/' \
         --exclude 'frontend/' \
         --exclude '__pycache__/' \
         --exclude '.mypy_cache/' \

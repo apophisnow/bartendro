@@ -40,3 +40,6 @@ ui/instance/
 # made from it. Both are large and both can be made again.
 .image-cache/
 dist-image/
+
+# Optional local pack from the robot, copied only on a fresh install.
+ui/catalog/photos/

@@ -308,15 +308,19 @@ def ws_refusals_are_json(err):
     return jsonify(message=str(err.description), code=err.code), err.code
 
 
-@app.before_request
-def before_request(exception=None):
-    """Refuse everything while the machine has not come up.
+# The fallback driver lets the UI operate but must never record a simulated
+# pour as a real one. Explicit simulation has no startup error.
+_BOARD_COMMANDS = {
+    "ws_drink_pour", "ws_shots", "ws_dispenser_on", "ws_dispenser_reverse",
+    "ws_dispenser_off", "ws_dispenser_ticks", "ws_dispenser_test",
+    "ws_dispenser_clean", "ws_dispenser_clean_left", "ws_dispenser_clean_right",
+    "ws_dispensers_leds", "ws_dispenser_point", "ws_liquidlevel_test",
+    "ws_test_chain", "ws_check_levels", "ws_reset",
+}
 
-    JSON, because every caller left is the API. This used to answer with an
-    HTML page, which /ws/status -- the one endpoint whose whole job is to
-    report a startup failure -- could then never get past.
-    """
-    if not app.startup_err or request.path.startswith("/static"):
-        return
-    return jsonify(state="error", ok=False, busy=False,
-                   message=app.startup_err, dispensers=0), 503
+
+@app.before_request
+def require_board_for_commands():
+    if request.endpoint in _BOARD_COMMANDS and getattr(app, "startup_err", ""):
+        return jsonify(state="error", ok=False, busy=False,
+                       message=app.startup_err, dispensers=0), 503

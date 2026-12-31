@@ -1,0 +1,40 @@
+"""The image ships this exact file, including the account setup state."""
+import json
+from pathlib import Path
+import sqlite3
+
+UI = Path(__file__).resolve().parents[1]
+
+
+def test_catalog():
+    recipes = json.loads((UI / 'catalog/recipes.json').read_text())
+    assert len(recipes) == 120
+    assert sum(bool(r['featured']) for r in recipes.values()) == 24
+    assert {r['rank'] for r in recipes.values()} == set(range(51))
+    assert sum('iba-world.com/' in r['reference'] for r in recipes.values()) == 102
+    db = sqlite3.connect((UI / 'bartendro.db.default').as_uri() + '?mode=ro', uri=True)
+    assert not db.execute('pragma foreign_key_check').fetchall()
+    assert db.execute('pragma integrity_check').fetchone() == ('ok',)
+    assert db.execute('select count(*) from user where password_hash is not null').fetchone() == (0,)
+    assert db.execute('select count(*) from pour').fetchone() == (0,)
+    assert db.execute("select value from option where key='standard_pour_ml'").fetchall() == [('0',)]
+    rows = db.execute("""select d.id,n.name,d.popular,d.steps_before_pour,s.name,d.desc
+                         from drink d join drink_name n on n.id=d.name_id
+                         join drink_style s on s.id=d.style_id""").fetchall()
+    assert len(rows) == len(recipes)
+    for key,name,featured,split,section,desc in rows:
+        r = recipes[name]
+        assert (featured, split, section, desc) == (bool(r['featured']), 1, r['section'], r['flavour'])
+        steps = db.execute('select text from drink_step where drink_id=? order by seq', (key,))
+        assert [s for s, in steps] == [r['prepare'], r['finish']]
+        lines = db.execute("""select trim(i.name),l.value,l.unit,l.manual,s.seq
+                              from drink_ingredient l join ingredient i on l.ingredient_id=i.id
+                              left join drink_step s on s.id=l.step_id and s.drink_id=l.drink_id
+                              where l.drink_id=? order by l.id""", (key,)).fetchall()
+        assert lines == [(n,v,1 if unit=='ml' else 3,role!='pump',
+                          {'before':1,'after':2,'pump':None}[role])
+                         for n,v,unit,role in r['ingredients']], name
+        for bottle,ml,unit,manual,seq in lines:
+            if bottle in ('Prosecco','Tonic Water','Ginger Beer','Champagne','Soda Water',
+                          'Cola','Cream','Pasteurized Egg White','Hot Coffee') or unit == 3:
+                assert manual and seq, (name,bottle)

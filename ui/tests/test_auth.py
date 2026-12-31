@@ -195,3 +195,15 @@ def test_it_is_not_marked_secure_and_that_is_deliberate(bar):
     is the half of the machine most people reach."""
     res = bar.post('/ws/session', json={'name': 'karl', 'password': 'boozemeup'})
     assert 'Secure' not in (res.headers.get('Set-Cookie') or '')
+
+
+def test_missing_board_allows_login_but_blocks_pumps(bar, monkeypatch):
+    monkeypatch.setattr(app, 'startup_err', 'Cannot open I2C interface.')
+    assert login(bar, 'karl', 'nope')[0] == 401
+    assert login(bar, 'karl', 'boozemeup')[0] == 200
+    assert session(bar)['role'] == 'admin'
+    for path in ('/ws/drink/1/pour', '/ws/shots/1', '/ws/dispenser/1/on',
+                 '/ws/dispenser/1/test', '/ws/clean'):
+        response = bar.post(path, json={})
+        assert response.status_code == 503, path
+        assert response.json['message'] == app.startup_err

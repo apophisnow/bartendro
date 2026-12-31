@@ -1,3 +1,4 @@
+import { referenceFor } from "@/lib/collection";
 import { useState, useEffect, useMemo, useRef } from "react";
 import type { Drink, DrinkIngredient } from "@/types";
 import { useTheme } from "@/context/ThemeContext";
@@ -66,9 +67,12 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
 
   // The taster rung is optional: a machine set up for full drinks should not
   // offer a quarter pour just because the ladder defines one.
+  const serving = referenceFor(drink)
+    ? drink.ingredients.reduce((ml, line) => ml + (line.ml ?? 0), 0) || drink.sugg_size
+    : drink.sugg_size;
   const sizes = useMemo(
-    () => sizeLadder(drink.sugg_size).filter((s) => display.show_taster || s.label !== "Taster"),
-    [drink.sugg_size, display.show_taster]
+    () => sizeLadder(serving).filter((s) => display.show_taster || s.label !== "Taster"),
+    [serving, display.show_taster]
   );
   // Track the chosen size by name, not by position. Display options arrive
   // after the first render, so the ladder can gain or lose the taster rung
@@ -165,7 +169,16 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
     return out;
   }, [drink.ingredients, plan.byHand, units.metric]);
 
-  const standardDrinks = plan.ethanolMl / STD_DRINK_ML;
+  const reference = referenceFor(drink);
+  // Show the whole recipe even with a pump disconnected. The actual pour
+  // plan still blocks missing ingredients and never receives these preview lines.
+  const preview = plan.missing.length
+    ? planPour(
+        drink.ingredients.map((i) => (i.role === "missing" ? { ...i, role: "hand" as const } : i)),
+        { targetMl: selectedSize.ml, strength, standardPourMl: display.standard_pour_ml }
+      )
+    : plan;
+  const standardDrinks = preview.ethanolMl / STD_DRINK_ML;
   const strong = standardDrinks > 2;
 
   // A recipe the machine cannot contribute anything to is not a pour.
@@ -323,7 +336,32 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
 
         <CollapsibleContent>
           <CardContent className="space-y-3 py-4">
-            <CardDescription>{drink.desc}</CardDescription>
+            <CardDescription>
+              {reference && drink.desc?.endsWith("% ABV before ice")
+                ? drink.desc.split(" · ")[0]
+                : drink.desc}
+            </CardDescription>
+            {reference && (
+              <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
+                {reference.aliases.map((alias) => (
+                  <span key={alias}>{alias}</span>
+                ))}
+                {reference.reference ? (
+                  <a
+                    className="underline"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    href={reference.reference}
+                  >
+                    {reference.reference.includes("iba-world.com")
+                      ? "IBA reference"
+                      : "Recipe reference"}
+                  </a>
+                ) : (
+                  <span>House recipe</span>
+                )}
+              </div>
+            )}
 
             <div className="flex flex-wrap gap-1">
               {badges.map((b) => (
@@ -367,12 +405,15 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
                   <p className="font-medium">
                     Load {plan.missing.length === 1 ? "this" : "these"} to make it:
                   </p>
-                  {/* No amounts here: you load a dispenser with a bottle, and a
-                      recipe amount -- least of all a ratio in parts -- says
-                      nothing about that. */}
                   <ul className="mt-1 ml-4 list-disc">
                     {plan.missing.map((i) => (
-                      <li key={i.ingredient_id}>{i.name}</li>
+                      <li key={i.ingredient_id}>
+                        {i.name} ·{" "}
+                        {units.volume(
+                          preview.byHand.find((line) => line.ingredient_id === i.ingredient_id)
+                            ?.scaledMl ?? 0
+                        )}
+                      </li>
                     ))}
                   </ul>
                 </AlertDescription>
@@ -413,10 +454,16 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
               ))}
               <div className="flex justify-between pt-1 text-base font-medium">
                 <span>Total</span>
-                <span className="tabular-nums">{units.volume(plan.totalMl)}</span>
+                <span className="tabular-nums">{units.volume(preview.totalMl)}</span>
               </div>
               <div className="flex justify-between text-xs text-muted-foreground">
-                <span>Alcohol</span>
+                <span>
+                  Approx.{" "}
+                  {preview.totalMl > 0
+                    ? ((100 * preview.ethanolMl) / preview.totalMl).toFixed(1)
+                    : 0}
+                  % ABV before ice
+                </span>
                 <span className="tabular-nums">{standardDrinks.toFixed(1)} standard drinks</span>
               </div>
             </div>

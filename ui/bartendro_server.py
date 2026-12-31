@@ -201,6 +201,8 @@ def fall_back_to_simulation(err):
     app.software_only = 1
     app.driver = driver.RouterDriver(device, True)
     app.driver.open()
+    # An unavailable board has no pumps, unlike intentional simulation.
+    app.driver.num_dispensers = app.driver.num_found = 0
     return err
 
 
@@ -225,49 +227,37 @@ try:
                  % (app.driver.found(), app.driver.count()))
 except BartendroBrokenError:
     startup_err = fall_back_to_simulation(
-        "Cannot open I2C interface to a router board. If a router board is "
-        "connected, please turn off Bartendro, wait 3 seconds and then turn back on.")
+        "Main board unavailable (I2C). Pouring is disabled. "
+        "Power off Bartendro, check the board connection and restart.")
 except SerialIOError:
     startup_err = fall_back_to_simulation(
-        "Cannot open serial interface to a router board.")
+        "Main board unavailable (serial connection). Pouring is disabled.")
 
 app.startup_err = startup_err
 
 with app.app_context():
     if app.startup_err:
-        logger.info("Bartendro failed to start:")
         logger.error(app.startup_err)
-    else:
-        app.options = load_options()
 
-        # Bring up whichever network the operator configured. Skipped in
-        # software-only mode: that is the bench case, where the machine is
-        # reached over the very wifi this call would tear down and replace.
-        # The admin Network page still drives the real radio there -- only the
-        # automatic boot-time switch is withheld.
-        if not app.software_only:
-            from bartendro.model.option import Option
-            chosen = db.session.query(Option).filter_by(key='wifi_mode').first() is not None
-            network.apply_boot_config(app.options, chosen=chosen)
+    # Login, first-time setup and diagnostics must work without a router board.
+    app.options = load_options()
+    app.debug = args.debug
+    app.version = version
 
-        app.mixer = mixer.Mixer(app.driver, app.mc)
+    # Only explicit bench simulation should leave the Pi's network alone.
+    if not app.software_only or app.startup_err:
+        from bartendro.model.option import Option
+        chosen = db.session.query(Option).filter_by(key='wifi_mode').first() is not None
+        network.apply_boot_config(app.options, chosen=chosen)
 
-        # The pumps keep their colour in their own memory and lose it when
-        # they restart, so a machine that has just come up shows the plain
-        # blue of a board nobody has spoken to until somebody goes and presses
-        # Set lights. It knows what colour each one should be; it may as well
-        # say so.
-        if not app.software_only:
-            lit = light_the_dispensers()
-            if lit:
-                logging.info("Lit %d dispensers in their own colours." % lit)
+    app.mixer = mixer.Mixer(app.driver, app.mc)
 
-        if app.software_only:
-            logging.info("Running SOFTWARE ONLY VERSION. No communication between software and hardware chain will happen!")
+    if not app.software_only:
+        lit = light_the_dispensers()
+        if lit:
+            logging.info("Lit %d dispensers in their own colours." % lit)
 
-        logging.info("Bartendro started")
-        app.debug = args.debug
-        app.version = version
+    logging.info("Bartendro started")
 
     if __name__ == '__main__':
         # Never the reloader, whatever debugging is set to. It runs this file

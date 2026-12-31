@@ -28,9 +28,10 @@ export default function StatusIndicator() {
   const { status, offline } = useStatus();
 
   const state = offline ? "offline" : (status?.state ?? "starting");
+  const simulating = status?.software_only && state !== "error";
   const title = offline
     ? "Cannot reach Bartendro."
-    : [status?.message, status?.software_only ? "Simulation mode — no hardware." : null]
+    : [status?.message, simulating ? "Simulation mode — no hardware." : null]
         .filter(Boolean)
         .join(" ");
 
@@ -43,7 +44,7 @@ export default function StatusIndicator() {
     >
       <span className={`h-2 w-2 shrink-0 rounded-full ${TONE[state] ?? TONE.error}`} />
       <span className="hidden text-muted-foreground sm:inline">{LABEL[state]}</span>
-      {status?.software_only && !offline && (
+      {simulating && !offline && (
         <Badge variant="outline" className="hidden md:inline-flex">
           sim
         </Badge>

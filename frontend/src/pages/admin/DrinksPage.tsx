@@ -110,6 +110,7 @@ export default function DrinksPage() {
   const [loadedIds, setLoadedIds] = useState<Set<number>>(new Set());
   const [styles, setStyles] = useState<DrinkStyle[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState<RecipeDraftState | null>(null);
   // The recipe as it was when it was opened, or as it was last saved. Held as
@@ -137,12 +138,13 @@ export default function DrinksPage() {
       fetchStyles().catch(() => []),
     ])
       .then(([d, i, dispensers, s]) => {
+        setLoadError(null);
         setDrinks(d);
         setCatalogue(reparentOrphans(i));
         setLoadedIds(new Set(dispensers.map((x) => x.ingredient_id).filter(Boolean)));
         setStyles(s);
       })
-      .catch((err) => toast.error((err as Error).message))
+      .catch((err: Error) => setLoadError(err.message))
       .finally(() => setLoading(false));
 
   useEffect(() => {
@@ -396,39 +398,50 @@ export default function DrinksPage() {
     return <Waiting />;
   }
 
+  const retry = (
+    <div role="alert" className="mx-auto flex max-w-6xl items-center justify-between gap-4 p-4">
+      <span>Couldn’t load recipes. {loadError}</span>
+      <Button onClick={() => void load()}>Try again</Button>
+    </div>
+  );
+  if (loadError && !drinks.length && !draft) return retry;
+
   const modeSwitch = (
-    <div className="mx-auto mb-4 flex max-w-6xl items-center justify-between gap-3 px-4 pt-6">
-      <h1 className="text-xl font-semibold">Recipes</h1>
-      <div className="bg-card flex gap-1 rounded-lg border p-1">
-        <Button
-          size="sm"
-          variant={mode === "edit" ? "secondary" : "ghost"}
-          onClick={() => setMode("edit")}
-        >
-          <PenLine className="mr-1.5 h-3.5 w-3.5" />
-          Edit one
-        </Button>
-        <Button
-          size="sm"
-          variant={mode === "list" ? "secondary" : "ghost"}
-          onClick={() => setMode("list")}
-        >
-          <List className="mr-1.5 h-3.5 w-3.5" />
-          Bulk edit
-        </Button>
-        {/* "Arrange" said what the screen does to somebody who already knew
+    <>
+      {loadError && retry}
+      <div className="mx-auto mb-4 flex max-w-6xl items-center justify-between gap-3 px-4 pt-6">
+        <h1 className="text-xl font-semibold">Recipes</h1>
+        <div className="bg-card flex gap-1 rounded-lg border p-1">
+          <Button
+            size="sm"
+            variant={mode === "edit" ? "secondary" : "ghost"}
+            onClick={() => setMode("edit")}
+          >
+            <PenLine className="mr-1.5 h-3.5 w-3.5" />
+            Edit one
+          </Button>
+          <Button
+            size="sm"
+            variant={mode === "list" ? "secondary" : "ghost"}
+            onClick={() => setMode("list")}
+          >
+            <List className="mr-1.5 h-3.5 w-3.5" />
+            Bulk edit
+          </Button>
+          {/* "Arrange" said what the screen does to somebody who already knew
             it was there. Sections are made, named and ordered here and
             nowhere else, so the label is the thing rather than the verb. */}
-        <Button
-          size="sm"
-          variant={mode === "arrange" ? "secondary" : "ghost"}
-          onClick={() => setMode("arrange")}
-        >
-          <Rows3 className="mr-1.5 h-3.5 w-3.5" />
-          Sections
-        </Button>
+          <Button
+            size="sm"
+            variant={mode === "arrange" ? "secondary" : "ghost"}
+            onClick={() => setMode("arrange")}
+          >
+            <Rows3 className="mr-1.5 h-3.5 w-3.5" />
+            Sections
+          </Button>
+        </div>
       </div>
-    </div>
+    </>
   );
 
   if (mode === "arrange") {

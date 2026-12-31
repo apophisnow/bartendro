@@ -9,6 +9,7 @@ import { StatusProvider } from "@/context/StatusContext";
 import { ChangesProvider } from "@/context/ChangesContext";
 import { DisplayOptionsProvider } from "@/context/DisplayOptionsContext";
 import { useAppUpdate } from "@/hooks/useAppUpdate";
+import AdminPageError from "@/components/AdminPageError";
 import AppLayout from "@/components/AppLayout";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import HomePage from "@/pages/HomePage";
@@ -137,6 +138,7 @@ const router = createBrowserRouter([
           },
           {
             path: "/admin/drinks",
+            errorElement: <AdminPageError />,
             element: (
               <Suspense fallback={<Waiting />}>
                 <DrinksPage />
@@ -315,6 +317,7 @@ const router = createBrowserRouter([
           },
           {
             path: "/admin/menu",
+            errorElement: <AdminPageError />,
             element: (
               <Suspense fallback={<Waiting />}>
                 <MenuPage />

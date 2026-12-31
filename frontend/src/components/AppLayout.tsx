@@ -7,6 +7,7 @@ import SettingsBar from "./SettingsBar";
 import WelcomeOverlay from "./WelcomeOverlay";
 import { parentOf } from "@/lib/adminRoutes";
 import { tapsHappenOn } from "@/lib/welcome";
+import { useStatus } from "@/context/StatusContext";
 import { useAuth } from "@/context/AuthContext";
 import { useDisplayOptions } from "@/context/DisplayOptionsContext";
 import { useGuestIdle } from "@/hooks/useGuestIdle";
@@ -27,6 +28,12 @@ const OWN_TOP_BAR = ["/", "/shots"];
 const SetupPage = lazy(() => import("@/pages/SetupPage"));
 
 export default function AppLayout() {
+  const { status, offline } = useStatus();
+  const warning = !offline && status?.state === "error" && (
+    <div role="alert" className="bg-destructive/10 px-4 py-2 text-center text-sm text-destructive">
+      {status.message}
+    </div>
+  );
   const { pathname } = useLocation();
   const { isStaff, session } = useAuth();
   const { options: display } = useDisplayOptions();
@@ -66,6 +73,7 @@ export default function AppLayout() {
   if (session.setup_pending) {
     return (
       <div className="min-h-screen bg-background">
+        {warning}
         <Suspense fallback={null}>
           <SetupPage />
         </Suspense>
@@ -94,6 +102,7 @@ export default function AppLayout() {
         {!OWN_TOP_BAR.includes(pathname) && <MainNav />}
         {inAdmin && <AdminTabs />}
         {parent && <SettingsBar to={parent.to} title={parent.title} />}
+        {warning}
         <Outlet />
 
         {/* Beside the idle clock above, because the two answer each other: that

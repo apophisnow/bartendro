@@ -83,7 +83,7 @@ writing and set:
 ### `scripts/flash-card.sh`, if it does not
 
 Imager 2.0.11.1 segfaults partway through writing on macOS 26, which is why
-this script exists. It does the same job with `dd` and a `custom.toml`, and
+this script exists. It does the same job with `dd` and first-boot settings, and
 unlike the GUI it is repeatable:
 
 ```sh
@@ -97,19 +97,15 @@ macOS only.
 
 ### If the customisation does not take
 
-`custom.toml` is only read once, by a first-boot hook (`init=.../firstboot` in
-`cmdline.txt`). If the card has been booted before, that hook is already gone
-and the file is ignored silently — you get the interactive setup wizard
-instead. Two ways to tell a card has already booted:
+Current Raspberry Pi OS images read cloud-init settings from `user-data`
+and `network-config` on the boot partition. The script uses `custom.toml`
+for older images. A missing `init=.../firstboot` in `cmdline.txt` is normal
+on cloud-init images.
 
-```sh
-grep -o 'init=[^ ]*' /Volumes/bootfs/cmdline.txt   # missing => already booted
-diskutil list external                             # rootfs grown past ~2.4 GB
-```
-
-The fix is to reflash rather than to edit `custom.toml`, which will not be
-re-read. If you would rather finish setting the machine up by hand at the
-console, see *Configuring wifi and SSH by hand* below.
+If the Pi already booted into the account wizard, complete it locally.
+Run `sudo raspi-config` to configure the hostname, wireless LAN and SSH.
+Reflashing erases any changes and is only needed if you want to repeat
+first-boot setup from scratch.
 
 ---
 

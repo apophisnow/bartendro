@@ -4,7 +4,7 @@
 # Raspberry Pi Imager would normally apply.
 #
 # Exists because rpi-imager 2.0.11.1 segfaults partway through writing on
-# macOS 26. This does the same job with dd plus a custom.toml, and unlike the
+# macOS 26. This does the same job with dd plus first-boot settings, and unlike the
 # GUI it is repeatable and scriptable.
 #
 #     ./scripts/flash-card.sh <image.img.xz> <disk>
@@ -87,7 +87,7 @@ read -r -p "  Timezone [America/Vancouver]: " TZONE
 TZONE="${TZONE:-America/Vancouver}"
 
 # SHA-512 crypt, the same format Imager writes.
-PWHASH="$(openssl passwd -6 "$PIPASS")"
+PWHASH="$(printf '%s\n' "$PIPASS" | openssl passwd -6 -stdin)"
 
 # The wifi PSK is derived here so the plaintext passphrase never touches the
 # card: PBKDF2-HMAC-SHA1 over the SSID, 4096 rounds, which is what WPA uses.
@@ -96,6 +96,10 @@ if [ -n "$WIFI_SSID" ]; then
 import hashlib, os
 print(hashlib.pbkdf2_hmac("sha1", os.environ["PASS"].encode(),
                           os.environ["SSID"].encode(), 4096, 32).hex())')"
+fi
+
+if [ -n "$WIFI_SSID" ]; then
+    [[ "$WIFI_CC" =~ ^[A-Za-z]{2}$ ]] || die "expected a two-letter wifi country code"
 fi
 
 # --- write ------------------------------------------------------------------
@@ -122,50 +126,11 @@ sleep 3
 diskutil mountDisk "$DEV" >/dev/null 2>&1 || true
 sleep 2
 
-BOOT=""
-for candidate in /Volumes/bootfs /Volumes/boot; do
-    [ -d "$candidate" ] && BOOT="$candidate" && break
-done
+BOOT="$(diskutil info -plist "${DISK}s1" | plutil -extract MountPoint raw -o - -)" || die "could not locate the card boot partition"
 [ -n "$BOOT" ] || die "could not find the boot partition -- is the card still inserted?"
 echo "    boot partition at $BOOT"
 
-# --- apply the headless configuration ---------------------------------------
-
-say "Writing custom.toml"
-# Processed on first boot by raspberrypi-sys-mods, the same mechanism Imager
-# uses. Doing it this way means no firstrun.sh hand-rolling.
-{
-    echo 'config_version = 1'
-    echo
-    echo '[system]'
-    echo "hostname = \"$HOSTNAME\""
-    echo
-    echo '[user]'
-    echo "name = \"$PIUSER\""
-    echo "password = \"$PWHASH\""
-    echo 'password_encrypted = true'
-    echo
-    echo '[ssh]'
-    echo 'enabled = true'
-    echo 'password_authentication = true'
-    if [ -n "$WIFI_SSID" ]; then
-        echo
-        echo '[wlan]'
-        echo "ssid = \"$WIFI_SSID\""
-        echo "password = \"$WIFI_PSK\""
-        echo 'password_encrypted = true'
-        echo 'hidden = false'
-        echo "country = \"$WIFI_CC\""
-    fi
-    echo
-    echo '[locale]'
-    echo "timezone = \"$TZONE\""
-    echo 'keymap = "us"'
-} > "$BOOT/custom.toml"
-
-# Belt and braces: an empty `ssh` file turns SSH on even if custom.toml is not
-# processed for some reason.
-touch "$BOOT/ssh"
+source "$(dirname "$0")/card-config.sh"
 
 say "Ejecting"
 sync
@@ -175,11 +140,10 @@ cat <<EOF
 
 Done. Put the card in the Pi and power it up.
 
-  First boot takes a couple of minutes (it resizes the filesystem and applies
-  custom.toml, then reboots). After that:
+  Allow a few minutes for first boot. On the same network, try:
 
       ssh $PIUSER@$HOSTNAME.local
 
-  Then follow docs/sdcard.md from "First boot and copy the code".
+  A prebuilt Bartendro image already has the app installed.
 
 EOF

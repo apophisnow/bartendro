@@ -1,3 +1,4 @@
+import { featuredGroup, normalizeQuery, referenceFor } from "@/lib/collection";
 import { useNavigate } from "react-router-dom";
 import { useCallback, useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
@@ -54,7 +55,15 @@ function searchText(drink: Drink): string {
   const ingredients = drink.ingredients.flatMap((i) =>
     i.poured_as ? [i.name, i.poured_as.name] : [i.name]
   );
-  return [drink.name, drink.style, drink.desc, ...ingredients].join(" ").toLowerCase();
+  return normalizeQuery(
+    [
+      drink.name,
+      drink.style,
+      drink.desc,
+      ...(referenceFor(drink)?.aliases ?? []),
+      ...ingredients,
+    ].join(" ")
+  );
 }
 
 export default function HomePage() {
@@ -71,7 +80,9 @@ export default function HomePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const [showUnavailable, setShowUnavailable] = useState(false);
+  const [browse, setBrowse] = useState(false);
+  const [showAll, setShowUnavailable] = useState<boolean>();
+  const showUnavailable = showAll ?? drinks.some(featuredGroup);
   const [recent, setRecent] = useState<Map<number, number>>(new Map());
   // What the last press of "feeling lucky" turned out to mean. The modal owns
   // the pour from here: putting a card on the menu and leaving it there made a
@@ -216,7 +227,7 @@ export default function HomePage() {
   const haystacks = useMemo(() => new Map(drinks.map((d) => [d.id, searchText(d)])), [drinks]);
 
   const visible = useMemo(() => {
-    const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const terms = normalizeQuery(query.trim()).split(/\s+/).filter(Boolean);
     return drinks.filter((d) => {
       if (!showUnavailable && !d.available) return false;
       if (!terms.length) return true;
@@ -337,9 +348,25 @@ export default function HomePage() {
       drinks: styleDrinks,
     });
   }
-  const sections = shelves.sort(
-    (a, b) => a.rank - b.rank || a.title.localeCompare(b.title, undefined, { sensitivity: "base" })
-  );
+  const featured = visible
+    .filter(featuredGroup)
+    .sort(
+      (a, b) =>
+        Number(b.available) - Number(a.available) ||
+        (referenceFor(a)?.rank || 999) - (referenceFor(b)?.rank || 999)
+    );
+  const hasFeatured = drinks.some(featuredGroup);
+  const showFeatured = hasFeatured && !browse && !searching && featured.length > 0;
+  const sections = showFeatured
+    ? Array.from(new Set(featured.map(featuredGroup))).map((title) => ({
+        key: "featured:" + title,
+        title: title!,
+        drinks: featured.filter((d) => featuredGroup(d) === title),
+      }))
+    : shelves.sort(
+        (a, b) =>
+          a.rank - b.rank || a.title.localeCompare(b.title, undefined, { sensitivity: "base" })
+      );
 
   // `items-start`, or a flex row stretches every card to the height of the
   // tallest. One card expanded left its whole row standing that tall with
@@ -554,6 +581,34 @@ export default function HomePage() {
         <Waiting />
       ) : (
         <div className="space-y-10 px-4 py-6">
+          {hasFeatured && !searching && (
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button
+                variant={showFeatured ? "default" : "outline"}
+                disabled={!featured.length}
+                onClick={() => setBrowse(false)}
+              >
+                Featured ({featured.length})
+              </Button>
+              <Button
+                variant={!showFeatured ? "default" : "outline"}
+                onClick={() => setBrowse(true)}
+              >
+                Library ({visible.length})
+              </Button>
+              {!showUnavailable && hiddenCount > 0 && (
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    setShowUnavailable(true);
+                    setBrowse(true);
+                  }}
+                >
+                  Browse all recipes
+                </Button>
+              )}
+            </div>
+          )}
           {searching && visible.length > 0 && (
             <p className="text-center text-sm text-muted-foreground">
               {visible.length} {visible.length === 1 ? "drink" : "drinks"} matching &ldquo;

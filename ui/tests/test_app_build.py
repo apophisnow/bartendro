@@ -66,22 +66,14 @@ def test_the_status_poll_carries_it(client, shell):
     assert res.json['build'] == build.app_build()
 
 
-def test_a_machine_that_failed_to_start_says_nothing_about_builds(client, shell, monkeypatch):
-    """And screens stay where they are, which is the right answer.
-
-    A startup failure is answered by the hook in bartendro/__init__, before
-    any handler runs, with a 503 the browser treats as the machine being away.
-    So a screen cannot learn about a new build while the machine is in that
-    state -- and does not need to: whatever fixes a machine that will not
-    start restarts it, and the screens catch up on the first status that
-    comes back.
-    """
+def test_missing_board_still_reports_status_and_build(client, shell, monkeypatch):
     from bartendro import app
 
-    monkeypatch.setattr(app, 'startup_err', 'the pumps are not answering',
-                        raising=False)
-
+    monkeypatch.setattr(app, 'startup_err', 'the pumps are not answering')
     res = client.get('/ws/status')
-
-    assert res.status_code == 503
-    assert 'build' not in res.json
+    assert res.status_code == 200
+    assert res.json['state'] == 'error'
+    assert res.json['message'] == app.startup_err
+    assert res.json['dispensers'] == 0
+    assert not res.json['ok']
+    assert res.json['build'] == build.app_build()

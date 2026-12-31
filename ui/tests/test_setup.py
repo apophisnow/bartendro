@@ -93,7 +93,9 @@ def test_an_admin_with_no_password_is_what_counts_not_any_user(fresh):
 
 # --- setting it up -----------------------------------------------------------
 
-def test_setup_names_the_admin_and_logs_them_in(fresh):
+@pytest.mark.parametrize("error", ["", "Cannot open I2C interface."])
+def test_setup_names_the_admin_and_logs_them_in(fresh, monkeypatch, error):
+    monkeypatch.setattr(app, "startup_err", error)
     fresh.post('/ws/setup/claim')
     res = fresh.post('/ws/setup', json={'name': 'karl', 'password': 'a real one'})
 

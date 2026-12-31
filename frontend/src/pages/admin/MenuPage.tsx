@@ -40,7 +40,7 @@ export default function MenuPage() {
           />
           <PresetMlRow
             label="Standard pour"
-            hint="The base spirit in a drink, whatever the recipe says. Mixers and equal-parts drinks are untouched."
+            hint="Set to zero to follow each recipe. A positive amount replaces the single base spirit."
             value={options.standard_pour_ml}
             presets={options.metric ? [30, 45, 60] : [30, 44, 59]}
             onCommit={(v) => commit("standard_pour_ml", v)}

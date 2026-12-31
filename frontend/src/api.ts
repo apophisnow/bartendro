@@ -915,7 +915,7 @@ export async function pourDrink(
     body: JSON.stringify(order),
   });
   if (!res.ok) {
-    if (res.status === 503) throw new Error("Bartendro is busy");
+    if (res.status === 503) throw new Error(await explain(res, "Bartendro is busy"));
     if (res.status === 500) throw new Error("Bartendro hardware error");
     throw new Error(await explain(res, `Pour failed: ${res.status}`));
   }
@@ -1252,7 +1252,7 @@ export const cleanRight = () => act("/ws/clean/right");
 export async function checkLevels(): Promise<void> {
   const res = await fetch(`${API_BASE}/ws/checklevels`, { method: "POST" });
   if (!res.ok) {
-    if (res.status === 503) throw new Error("Bartendro is busy");
+    if (res.status === 503) throw new Error(await explain(res, "Bartendro is busy"));
     if (res.status === 400) throw new Error("Cannot check levels right now");
     throw new Error(`Level check failed: ${res.status}`);
   }
