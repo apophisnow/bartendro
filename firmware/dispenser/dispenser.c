@@ -461,6 +461,13 @@ void set_motor_speed(uint8_t speed, uint8_t use_current_sense)
 
     cli();
     g_is_motor_on = speed != 0;
+    // A commanded stop cancels an unfinished tick pour. Preserve the
+    // lifetime counter and the overcurrent latch.
+    if (speed == 0)
+    {
+        g_dispense_target_ticks = 0;
+        g_is_dispensing = 0;
+    }
     sei();
 }
 
@@ -574,6 +581,9 @@ void text_interface(void)
     {
         cli();
         g_reset = 0;
+        // The router reset line re-enters this loop without resetting RAM.
+        g_is_dispensing = 0;
+        g_dispense_target_ticks = 0;
         g_current_sense_detected = 0;
         setup();
         stop_motor();
@@ -776,6 +786,9 @@ int main(void)
     {
         cli();
         g_reset = 0;
+        // The router reset line re-enters this loop without resetting RAM.
+        g_is_dispensing = 0;
+        g_dispense_target_ticks = 0;
         g_current_sense_detected = 0;
         g_motor_direction = MOTOR_DIRECTION_FORWARD;
         setup();
