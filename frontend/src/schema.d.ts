@@ -4589,6 +4589,10 @@ export interface components {
          * @description How much of what to put in the glass.
          */
         PourRequest: {
+            /** Accepted Substitutions */
+            accepted_substitutions?: {
+                [key: string]: number;
+            };
             /**
              * Batch
              * @default false
@@ -4625,6 +4629,8 @@ export interface components {
         ProductChoice: {
             /** Alternatives */
             alternatives?: number[];
+            /** Guest Alternatives */
+            guest_alternatives?: number[];
             /**
              * Mode
              * @enum {string}

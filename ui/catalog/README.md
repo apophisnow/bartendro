@@ -29,3 +29,5 @@ The preferred bottle wins when loaded and approved. Otherwise the normal categor
 Use Ingredients → Ingredient health to review related bottles and duplicates. A merge retires the source and redirects recipe lines. History retains the original database row. Detach stock, blends, children and preferences first. Confirm that both records describe the same product. The retained record keeps its price and photos.
 
 Recipe fidelity in Optimize counts available drinks meeting all their product preferences. The guest menu flags an ingredient strength difference of at least five percentage points. The requested volume stays the same. Verify ABV against each bottle label, especially when a dispenser is assigned to a generic category.
+
+See the [guest substitution review](guest-choices.md) for the order-specific alternatives, excluded families and approval rules.

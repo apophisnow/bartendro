@@ -1470,6 +1470,7 @@ class ProductChoice(BaseModel):
     mode: Literal['any', 'prefer', 'exact']
     preferred: int = 0
     alternatives: List[int] = Field(default_factory=list)
+    guest_alternatives: List[int] = Field(default_factory=list)
 
 
 class MergeProducts(BaseModel):
@@ -1949,6 +1950,7 @@ class PourRequest(BaseModel):
     #: clients keep working, but a name stops matching the moment someone
     #: renames an ingredient.
     volumes: Dict[str, float]
+    accepted_substitutions: Dict[str, int] = Field(default_factory=dict)
     #: A batch is a deliberate request for a lot of liquid and is exempt from
     #: the everyday per-ingredient ceiling. mixer.MAX_DISPENSE still applies.
     batch: bool = False

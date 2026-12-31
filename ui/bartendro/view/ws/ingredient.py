@@ -430,7 +430,7 @@ def merge_products():
                                     DrinkIngredient.drink_id.in_(involved)).first():
         raise BadRequest('A recipe already uses both products')
     for key, rules in preferences.policies().items():
-        if any(str(a) == k or rule.get('preferred') == a or a in rule.get('alternatives', [])
+        if any(str(a) == k or rule.get('preferred') == a or a in rule.get('alternatives', []) or a in rule.get('guest_alternatives', [])
                or (key in {preferences.PREFIX + str(i) for i in involved} and str(b) == k)
                for k, rule in rules.items()):
             raise BadRequest('Review recipe preferences before merging')

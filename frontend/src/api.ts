@@ -893,6 +893,7 @@ export async function pourDrink(
   drinkId: number,
   pourVolumes: { ingredient_id: number; requested_id?: number; ml: number }[],
   opts: {
+    accepted_substitutions?: Record<string, number>;
     /** A batch is exempt from the everyday per-ingredient ceiling. */
     batch?: boolean;
     /** Full speed whatever the bar has set, for a pour nobody is measuring. */
@@ -908,6 +909,7 @@ export async function pourDrink(
   for (const key of Object.keys(volumes)) volumes[key] = Math.round(volumes[key]);
   const order: PourRequest = {
     volumes,
+    ...(opts.accepted_substitutions ? { accepted_substitutions: opts.accepted_substitutions } : {}),
     ...(opts.batch ? { batch: true } : {}),
     ...(opts.fast ? { fast: true } : {}),
   };

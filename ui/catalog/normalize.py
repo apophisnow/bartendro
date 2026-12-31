@@ -50,3 +50,33 @@ def apply(db):
                            (ids[category], key, ids[product]))
                 db.execute('insert into option(key,value) values(?,?)', (option, json.dumps({
                     str(ids[category]): dict(mode='prefer', preferred=ids[product], alternatives=[])})))
+    apply_guest_choices(db)
+
+
+def apply_guest_choices(db):
+    """Seed only reviewed pump lines of the shipped recipes. Keep operator edits."""
+    rules = json.loads(Path(__file__).with_name('guest_choices.json').read_text())
+    recipes = json.loads(Path(__file__).with_name('recipes.json').read_text())
+    ids = {name.strip(): key for key, name in db.execute('select id,name from ingredient')}
+    for key, (name, recipe) in enumerate(recipes.items(), 1001):
+        option = 'recipe_choices_' + str(key)
+        row = db.execute('select value from option where key=?', (option,)).fetchone()
+        settings = json.loads(row[0]) if row else {}
+        changed = False
+        for requested, _, _, stage in recipe['ingredients']:
+            if stage != 'pump' or requested not in rules or requested not in ids:
+                continue
+            item = ids[requested]
+            if str(item) in settings or not db.execute('''select 1 from drink d
+                    join drink_name n on d.name_id=n.id join drink_ingredient l on l.drink_id=d.id
+                    where d.id=? and n.name=? and l.ingredient_id=? and not l.manual''',
+                    (key, name, item)).fetchone():
+                continue
+            options = [ids[b] for b in rules[requested] if b in ids]
+            if options:
+                settings[str(item)] = dict(mode='any', guest_alternatives=options)
+                changed = True
+        if changed:
+            db.execute('''insert into option(key,value) values(?,?)
+                          on conflict(key) do update set value=excluded.value''',
+                       (option, json.dumps(settings)))

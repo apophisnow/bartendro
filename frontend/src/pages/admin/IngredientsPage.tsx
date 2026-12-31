@@ -199,7 +199,11 @@ export default function IngredientsPage() {
       }
       const affected = recipes.filter((d) =>
         d.ingredients.some(
-          (l) => ids.has(l.ingredient_id) || (!!l.choice?.preferred && ids.has(l.choice.preferred))
+          (l) =>
+            ids.has(l.ingredient_id) ||
+            l.choice?.guest_alternatives?.some((k) => ids.has(k)) ||
+            l.choice?.alternatives?.some((k) => ids.has(k)) ||
+            (!!l.choice?.preferred && ids.has(l.choice.preferred))
         )
       );
       if (

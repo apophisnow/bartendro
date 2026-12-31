@@ -1,0 +1,15 @@
+{
+  "Bourbon": ["Whiskey", "Rye Whiskey"],
+  "Rye Whiskey": ["Whiskey", "Bourbon"],
+  "Blended Scotch": ["Scotch Whisky"],
+  "Cognac": ["Brandy"],
+  "Citrus Vodka": ["Vodka"],
+  "Old Tom Gin": ["Gin"],
+  "Tawny Port": ["Port"],
+  "Aged Jamaican Rum": ["Aged Rum"],
+  "Brown Crème de Cacao": ["Creme de Cacao", "White Crème de Cacao"],
+  "White Crème de Cacao": ["Creme de Cacao", "Brown Crème de Cacao"],
+  "Green Crème de Menthe": ["Creme de Menthe", "White Crème de Menthe"],
+  "White Crème de Menthe": ["Creme de Menthe", "Green Crème de Menthe"],
+  "Orange Curaçao": ["Orange Liqueur", "Grand Marnier", "Triple Sec", "Cointreau"]
+}

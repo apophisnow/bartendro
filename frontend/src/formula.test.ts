@@ -1,3 +1,4 @@
+import { acceptedBottles } from "./lib/guestChoices";
 import { describe, it, expect } from "vitest";
 import { baseSpirits, garnishStep, measurableAmount, planPour, recipeStrength } from "./formula";
 import type { DrinkIngredient } from "./types";
@@ -315,4 +316,15 @@ it("keeps the recipe key while showing the actual product and strength", () => {
   const result = planPour([selected], {});
   expect(result.pours[0]).toMatchObject({ ingredient_id: 51, requested_id: 24, ml: 15 });
   expect(result.ethanolMl).toBe(6);
+});
+
+it("binds guest approval to the requested ingredient and actual bottle", () => {
+  const l = spirit("Bourbon", 60, {
+    ingredient_id: 60,
+    choice: { mode: "any", guest_alternatives: [7] },
+    poured_as: { ingredient_id: 7, name: "Whiskey", short_name: "Whiskey" },
+  });
+  expect(acceptedBottles({ ingredients: [l] })).toEqual({ "60": 7 });
+  expect(acceptedBottles({ ingredients: [{ ...l, poured_as: null }] })).toEqual({});
+  expect(planPour([l]).pours[0]).toMatchObject({ requested_id: 60, ingredient_id: 7, ml: 60 });
 });

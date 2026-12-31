@@ -57,7 +57,9 @@ function Drinks({
                   ? " (blend of " + route.map(bar.name).join(" + ") + ")"
                   : route[0] === +k
                     ? " (exact)"
-                    : " (approved " + bar.name(route[0]) + ")"
+                    : r.choices?.[k]?.guest_alternatives?.includes(route[0])
+                      ? " (ask guest about " + bar.name(route[0]) + ")"
+                      : " (approved " + bar.name(route[0]) + ")"
                 : " (missing)")
             );
           });
@@ -127,17 +129,13 @@ function Comparison({
             </p>
           )
       )}
+      <Drinks title="Original match restored" list={plan.improved} bar={bar} layout={plan.layout} />
+      <Drinks title="Original match lost" list={plan.downgraded} bar={bar} layout={bar.current} />
       <Drinks
-        title="Preferred product restored"
-        list={plan.improved}
+        title="Requires guest approval"
+        list={bar.menu(plan.layout).filter((r) => bar.asksGuest(r, plan.layout))}
         bar={bar}
         layout={plan.layout}
-      />
-      <Drinks
-        title="Preferred product lost"
-        list={plan.downgraded}
-        bar={bar}
-        layout={bar.current}
       />
       <Drinks title="Unlocked" list={plan.gained} bar={bar} layout={plan.layout} />
       <Drinks title="Removed" list={plan.lost} bar={bar} layout={bar.current} />
@@ -305,6 +303,12 @@ function Planner({ data, refresh }: { data: AdvisorData; refresh: () => void }) 
               </div>
             ))}
           </div>
+          <Drinks
+            title="Included above with guest approval"
+            list={bar.baseline.filter((r) => bar.asksGuest(r, bar.current))}
+            bar={bar}
+            layout={bar.current}
+          />
           {top && (
             <>
               <h2 className="text-lg font-semibold">Best single change for variety</h2>
@@ -317,7 +321,8 @@ function Planner({ data, refresh }: { data: AdvisorData; refresh: () => void }) 
                 Pumps you could free individually · {redundant.length}
               </summary>
               <p>
-                Each removal keeps every current drink available. Preview before combining changes.
+                Each removal keeps the drinks on the menu. Some may require guest approval. Preview
+                before combining changes.
               </p>
               {redundant.map(({ index, id, plan }) => (
                 <div key={index} className="flex flex-wrap items-center justify-between gap-2">
@@ -511,6 +516,16 @@ function Planner({ data, refresh }: { data: AdvisorData; refresh: () => void }) 
               ))}
           </details>
         </>
+      )}
+      {(tab === "Shopping list" || tab === "Event planner") && (
+        <Drinks
+          title="Plan assumes guest approval"
+          list={data.recipes.filter(
+            (r) => event.includes(r.id) && bar.asksGuest(r, eventPlan.required)
+          )}
+          bar={bar}
+          layout={eventPlan.required}
+        />
       )}
       {tab === "Event planner" && (
         <>

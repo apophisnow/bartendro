@@ -49,12 +49,28 @@ def test_preferred_categories_preserve_the_reference_products():
     assert edges['Bourbon'] == ('Whiskey', 1)
     assert edges['Citrus Vodka'] == ('Vodka', 0)
     rules = db.execute("select key,value from option where key glob 'recipe_choices_*'").fetchall()
-    assert len(rules) == 4
-    for key, payload in rules:
-        (category, rule), = json.loads(payload).items()
+    preferences = [(key, k, r) for key, payload in rules
+                   for k, r in json.loads(payload).items() if r['mode'] == 'prefer']
+    assert len(preferences) == 4
+    for key, category, rule in preferences:
         assert rule['mode'] == 'prefer'
         assert db.execute("""select c.name,p.name from drink_ingredient l
             join ingredient c on l.ingredient_id=c.id join ingredient p on p.parent_id=c.id
             where l.drink_id=? and c.id=? and p.id=?""",
                           (key.split('_')[-1], category, rule['preferred'])).fetchone() == (
                               'Triple Sec', 'Cointreau')
+
+
+def test_all_reviewed_guest_choices_are_exact_and_present():
+    db = sqlite3.connect((UI / 'bartendro.db.default').as_uri() + '?mode=ro', uri=True)
+    recipes = json.loads((UI / 'catalog/recipes.json').read_text())
+    choices = json.loads((UI / 'catalog/guest_choices.json').read_text())
+    names = dict(db.execute('select id,trim(name) from ingredient'))
+    expected = {(key, i): choices[i] for key, recipe in enumerate(recipes.values(), 1001)
+                for i, _, _, stage in recipe['ingredients'] if i in choices and stage == 'pump'}
+    actual = {(int(key.split('_')[-1]), names[int(i)]): [names[n] for n in rule['guest_alternatives']]
+              for key, value in db.execute("select key,value from option where key glob 'recipe_choices_*'")
+              for i, rule in json.loads(value).items() if rule.get('guest_alternatives')}
+    assert actual == expected
+    assert len(actual) == 36
+    assert len({key for key, _ in actual}) == 31

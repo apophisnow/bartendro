@@ -1,3 +1,4 @@
+import { guestChoices, needsChoice } from "@/lib/guestChoices";
 import { useAuth } from "@/context/AuthContext";
 import { recordInterest } from "@/api";
 import { referenceFor } from "@/lib/collection";
@@ -348,7 +349,11 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
           <div className="absolute inset-x-0 bottom-0 bg-card-solid/75 px-3 py-2 backdrop-blur-md supports-[backdrop-filter]:bg-card-solid/45">
             <CardTitle className="text-lg leading-tight text-balance">{drink.name}</CardTitle>
             {drink.available && changes.length > 0 && (
-              <p className="text-xs">Available with substitution</p>
+              <p className="text-xs">
+                {guestChoices(drink).length
+                  ? "Substitution needs your OK"
+                  : "Available with substitution"}
+              </p>
             )}
             {!plan.missing.length && (
               <p
@@ -382,8 +387,9 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
           <CardContent className="space-y-3 py-4">
             {changes.map((i, n) => (
               <p key={n} className="text-sm">
-                Using {i.made_from?.map((p) => p.name).join(" + ") || i.poured_as?.name || i.name}{" "}
-                in place of {i.preferred_name || i.name}.
+                {needsChoice(i) ? "You can choose" : "Using"}{" "}
+                {i.made_from?.map((p) => p.name).join(" + ") || i.poured_as?.name || i.name} in
+                place of {i.preferred_name || i.name}.
                 {i.expected_abv != null && Math.abs(i.abv - i.expected_abv) >= 5 && (
                   <strong className="block text-amber-600">
                     Ingredient strength changes from {i.expected_abv}% to {i.abv}% ABV. Volume

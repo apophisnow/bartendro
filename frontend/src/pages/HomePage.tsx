@@ -1,3 +1,5 @@
+import ModalShell from "@/components/ModalShell";
+import { guestChoices, acceptedBottles } from "@/lib/guestChoices";
 import { recordInterest } from "@/api";
 import { featuredGroup, normalizeQuery, referenceFor } from "@/lib/collection";
 import { useNavigate } from "react-router-dom";
@@ -108,6 +110,7 @@ export default function HomePage() {
   // Held here for the same reason as the two above, and it has to be here
   // rather than on the card: the resized pour that comes out of `tooBig` never
   // goes back through the card, and it needs setting up just as much.
+  const [offer, setOffer] = useState<{ drink: Drink; pours: Pour[]; byHand: ByHand } | null>(null);
   const [prep, setPrep] = useState<{ drink: Drink; pours: Pour[]; byHand: ByHand } | null>(null);
 
   /**
@@ -177,6 +180,13 @@ export default function HomePage() {
    * the drink was never going into.
    */
   const askThenPour = async (drink: Drink, pours: Pour[], byHand: ByHand) => {
+    if (guestChoices(drink).length) {
+      setOffer({ drink, pours, byHand });
+      return;
+    }
+    await prepareOrPour(drink, pours, byHand);
+  };
+  const prepareOrPour = async (drink: Drink, pours: Pour[], byHand: ByHand) => {
     if (needsPreparation(drink)) {
       setPrep({ drink, pours, byHand });
       return;
@@ -186,7 +196,7 @@ export default function HomePage() {
 
   const sendPour = async (drink: Drink, pours: Pour[], byHand: ByHand) => {
     try {
-      await pourDrink(drink.id, pours);
+      await pourDrink(drink.id, pours, { accepted_substitutions: acceptedBottles(drink) });
       toast.success(`${drink.name} poured!`);
       // Only once something is actually in the glass, and only when there is
       // something left to do with it. A drink the machine finishes by itself
@@ -264,7 +274,7 @@ export default function HomePage() {
   // anything to offer" test uses the same list it will pick from. A bar of
   // nothing but hand-crafted drinks shows no button instead of an empty one.
   const pourable = useMemo(
-    () => drinks.filter((d) => d.available && !needsPreparation(d)),
+    () => drinks.filter((d) => d.available && !guestChoices(d).length && !needsPreparation(d)),
     [drinks]
   );
   const searching = query.trim().length > 0;
@@ -400,6 +410,43 @@ export default function HomePage() {
     <>
       {/* A drink nobody chose, poured on purpose. Owns the warning and the
           pour, so the surprise does not turn into an errand. */}
+      {offer && (
+        <ModalShell label="Choose a substitution">
+          <section className="w-full max-w-md space-y-5 rounded-2xl border bg-card-solid p-6 shadow-xl">
+            <h2 className="text-xl font-semibold">{offer.drink.name}</h2>
+            <p>
+              Would you like this drink with{" "}
+              {guestChoices(offer.drink)
+                .map((l) => l.poured_as!.name)
+                .join(" and ")}
+              ?
+            </p>
+            {guestChoices(offer.drink).map((line, n) => (
+              <div className="rounded-lg bg-muted p-3" key={n}>
+                <p>{line.name} is unavailable.</p>
+                <p className="font-semibold">Use {line.poured_as!.name} instead</p>
+                <p className="text-sm text-muted-foreground">
+                  Same quantity · {line.expected_abv}% → {line.abv}% ingredient ABV
+                </p>
+              </div>
+            ))}
+            <p className="text-sm">This choice applies only to this drink.</p>
+            <div className="flex flex-wrap gap-3">
+              <Button autoFocus variant="outline" onClick={() => setOffer(null)}>
+                No, back to menu
+              </Button>
+              <Button
+                onClick={() => {
+                  setOffer(null);
+                  void prepareOrPour(offer.drink, offer.pours, offer.byHand);
+                }}
+              >
+                {needsPreparation(offer.drink) ? "Yes, continue" : "Yes, pour now"}
+              </Button>
+            </div>
+          </section>
+        </ModalShell>
+      )}
       {lucky && (
         <LuckyModal choice={lucky} onClose={() => setLucky(null)} onPoured={() => load(true)} />
       )}

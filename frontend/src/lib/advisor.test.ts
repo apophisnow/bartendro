@@ -105,3 +105,15 @@ it("distinguishes coverage from preferred bottles across simulation and shopping
   d.recipes[0].choices = { "1": { mode: "any", alternatives: [5] } };
   expect(inventory(d).menu([5])).toEqual([d.recipes[0]]);
 });
+
+it("offers a named fallback only, without inheriting its other products", () => {
+  const d = snapshot();
+  d.recipes[0].choices = { "1": { mode: "any", guest_alternatives: [2] } };
+  d.bottles[1].alternatives.push([5]);
+  const bar = inventory(d);
+  expect(bar.asksGuest(d.recipes[0], [1, 2])).toBe(false);
+  expect(bar.asksGuest(d.recipes[0], [2])).toBe(true);
+  expect(bar.assess([0, 2]).lost).toEqual([]);
+  expect(bar.assess([0, 2]).downgraded).toEqual([d.recipes[0]]);
+  expect(bar.assess([0, 5]).lost).toEqual([d.recipes[0]]);
+});

@@ -1,3 +1,4 @@
+import { guestChoices } from "@/lib/guestChoices";
 import { useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
@@ -113,6 +114,8 @@ export default function BatchPage() {
    */
   const blockReason = (() => {
     if (!drink) return "Pick a recipe to get started.";
+    if (guestChoices(drink).length)
+      return "This recipe needs a guest decision. Order individually or load the requested bottle.";
     if (totalMl <= 0) {
       return mode === "servings"
         ? "Enter how many drinks to make."

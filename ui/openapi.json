@@ -3625,6 +3625,13 @@
       "PourRequest": {
         "description": "How much of what to put in the glass.",
         "properties": {
+          "accepted_substitutions": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Accepted Substitutions",
+            "type": "object"
+          },
           "batch": {
             "default": false,
             "title": "Batch",
@@ -3678,6 +3685,13 @@
               "type": "integer"
             },
             "title": "Alternatives",
+            "type": "array"
+          },
+          "guest_alternatives": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Guest Alternatives",
             "type": "array"
           },
           "mode": {

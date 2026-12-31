@@ -265,3 +265,32 @@ def test_a_shot_records_its_pump_too(bar):
     assert res.status_code == 200, res.get_data(as_text=True)
 
     assert pumps(logs()[0]) == {TITOS: 2}
+
+
+def test_guest_fallback_requires_current_explicit_acceptance(bar):
+    res = bar.client.post('/ws/recipe/save', json={'name': 'Rye drink', 'available': True,
+        'ingredients': [{'ingredient_id': 5, 'unit': 'ml', 'value': 30,
+                         'choice': {'mode': 'any', 'guest_alternatives': [3]}}]})
+    assert res.status_code == 200, res.text
+    assert res.json['ingredients'][0]['poured_as']['ingredient_id'] == 3
+    url = '/ws/drink/%s/pour' % res.json['id']
+    for body in [{'volumes': {'5': 30}}, {'volumes': {'3': 30}},
+                 {'volumes': {'5': 30}, 'accepted_substitutions': {'5': 11}},
+                 {'volumes': {'3': 30}, 'accepted_substitutions': {'5': 3}}]:
+        assert bar.client.post(url, json=body).status_code == 400
+    assert not bar.handed
+    body = {'volumes': {'5': 30}, 'accepted_substitutions': {'5': 3}}
+    assert bar.client.post(url, json=body).status_code == 200
+    assert lines(logs()[0]) == {3: 30}
+    db.session.get(Dispenser, 1).ingredient_id = 5
+    db.session.commit()
+    assert bar.client.post(url, json=body).status_code == 400
+    assert len(bar.handed) == 1
+
+
+def test_guest_offer_never_walks_to_a_different_bottle(bar):
+    # The bar has Eagle Rare under Whiskey, but only generic Whiskey is offered.
+    res = bar.client.post('/ws/recipe/save', json={'name': 'Rye only', 'available': True,
+        'ingredients': [{'ingredient_id': 5, 'unit': 'ml', 'value': 30,
+                         'choice': {'mode': 'any', 'guest_alternatives': [1]}}]})
+    assert not res.json['available']

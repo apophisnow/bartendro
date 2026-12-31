@@ -1,3 +1,4 @@
+import { guestChoices } from "@/lib/guestChoices";
 import { useCallback } from "react";
 import { toast } from "sonner";
 import { fetchDrinks, fetchMyBac, pourDrink } from "@/api";
@@ -78,7 +79,8 @@ export function useCutOff() {
       if (choice.kind === "drink") {
         const drink = drinks.find((d) => d.id === choice.id);
         const pours = drink ? pourOf(drink) : [];
-        if (!drink || pours.length === 0) return { poured: false, name: "" };
+        if (!drink || guestChoices(drink).length || pours.length === 0)
+          return { poured: false, name: "" };
         await pourDrink(drink.id, pours);
         return { poured: true, name: drink.name };
       }

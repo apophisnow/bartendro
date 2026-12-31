@@ -38,13 +38,17 @@ def save(drink_id, lines, catalogue):
                     raise BadRequest('Select an approved product under this category')
             elif rule['preferred']:
                 raise BadRequest('A preferred product needs preference mode')
-            if rule['mode'] == 'exact' and rule['alternatives']:
+            options = rule['alternatives'] + rule['guest_alternatives']
+            automatic = {c.id for c in substitution.candidates(item)} | set(rule['alternatives'])
+            if automatic.intersection(rule['guest_alternatives']):
+                raise BadRequest('A guest choice cannot also be an automatic match')
+            if rule['mode'] == 'exact' and options:
                 raise BadRequest('Exact products cannot have alternatives')
-            for k in [rule['preferred'], *rule['alternatives']]:
+            for k in [rule['preferred'], *options]:
                 if k and (k not in catalogue or k == item.id or catalogue[k].external
                           or catalogue[k].type == TYPE_GARNISH):
                     raise BadRequest('Choose a different pumpable product')
-            if 0 in rule['alternatives']:
+            if 0 in options:
                 raise BadRequest('Invalid alternative')
         if rules.setdefault(str(item.id), rule) != rule:
             raise BadRequest('Repeated ingredients must use the same policy')
@@ -76,7 +80,8 @@ def plan(item, stock, ml, rule):
     result = composition.plan(item, stock, ml)
     if result:
         return result
-    for k in rule.get('alternatives', []):
+    # Match an explicitly listed bottle only. Never expand its descendants.
+    for k in rule.get('alternatives', []) + rule.get('guest_alternatives', []):
         if k in stock:
             return [(db.session.get(Ingredient, k), ml)]
     return None

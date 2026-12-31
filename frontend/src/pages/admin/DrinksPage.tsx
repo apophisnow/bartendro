@@ -184,7 +184,10 @@ export default function DrinksPage() {
 
       const accepts = substitutesUnder(catalogue, ingredientId);
       const preferred = accepts.find((i) => i.id === choice?.preferred && loadedIds.has(i.id));
-      const approved = choice?.alternatives?.find((k) => loadedIds.has(k));
+      const approved = [
+        ...(choice?.alternatives ?? []),
+        ...(choice?.guest_alternatives ?? []),
+      ].find((k) => loadedIds.has(k));
       const pours =
         choice?.mode === "exact"
           ? loadedIds.has(item.id)
@@ -848,9 +851,11 @@ export default function DrinksPage() {
                                             (nameById.get(line.choice?.preferred ?? 0) ??
                                               "unavailable product")
                                           : "Any matching product"}
-                                      {line.choice?.alternatives?.length
-                                        ? " · alternatives approved"
-                                        : ""}
+                                      {line.choice?.guest_alternatives?.length
+                                        ? " · ask guest"
+                                        : line.choice?.alternatives?.length
+                                          ? " · alternatives approved"
+                                          : ""}
                                     </summary>
                                     <div className="grid gap-2 py-2">
                                       <select
@@ -862,6 +867,10 @@ export default function DrinksPage() {
                                           patchLine(index, {
                                             choice: {
                                               mode: next,
+                                              guest_alternatives:
+                                                next === "exact"
+                                                  ? []
+                                                  : (line.choice?.guest_alternatives ?? []),
                                               preferred: next === "prefer" ? products[0]?.id : 0,
                                               alternatives:
                                                 next === "exact"
@@ -915,24 +924,45 @@ export default function DrinksPage() {
                                               )
                                               .map((i) => {
                                                 const ids = line.choice?.alternatives ?? [];
+                                                const guest = line.choice?.guest_alternatives ?? [];
                                                 return (
-                                                  <label key={i.id}>
-                                                    <input
-                                                      type="checkbox"
-                                                      checked={ids.includes(i.id)}
-                                                      onChange={() =>
+                                                  <label className="grid gap-1" key={i.id}>
+                                                    {i.name} · {i.abv}%
+                                                    <select
+                                                      className="w-full rounded border bg-background p-2"
+                                                      value={
+                                                        guest.includes(i.id)
+                                                          ? "guest"
+                                                          : ids.includes(i.id)
+                                                            ? "auto"
+                                                            : "off"
+                                                      }
+                                                      onChange={(e) => {
+                                                        const value = e.target.value;
                                                         patchLine(index, {
                                                           choice: {
                                                             ...line.choice,
                                                             mode,
-                                                            alternatives: ids.includes(i.id)
-                                                              ? ids.filter((k) => k !== i.id)
-                                                              : [...ids, i.id],
+                                                            alternatives: [
+                                                              ...ids.filter((k) => k !== i.id),
+                                                              ...(value === "auto" ? [i.id] : []),
+                                                            ],
+                                                            guest_alternatives: [
+                                                              ...guest.filter((k) => k !== i.id),
+                                                              ...(value === "guest" ? [i.id] : []),
+                                                            ],
                                                           },
-                                                        })
-                                                      }
-                                                    />{" "}
-                                                    {i.name} · {i.abv}%
+                                                        });
+                                                      }}
+                                                    >
+                                                      <option value="off">Do not offer</option>
+                                                      <option value="guest">
+                                                        Ask guest each time
+                                                      </option>
+                                                      <option value="auto">
+                                                        Allow automatically
+                                                      </option>
+                                                    </select>
                                                   </label>
                                                 );
                                               })}

@@ -43,6 +43,7 @@ export function inventory(data: AdvisorData) {
       ...(first ? [first] : []),
       ...normal.filter((x) => x !== first),
       ...(rule.alternatives ?? []).map((id) => [id]),
+      ...(rule.guest_alternatives ?? []).map((id) => [id]),
     ];
   }
   const requirements = data.recipes.map((r) => ({
@@ -60,13 +61,21 @@ export function inventory(data: AdvisorData) {
       .filter((d) => !d.pantry.length && d.needs.every((n) => route(n, have)))
       .map((d) => d.r);
   };
+  function asksGuest(r: AdvisorRecipe, layout: number[]) {
+    const have = new Set(layout);
+    return Object.entries(r.choices ?? {}).some(([k, c]) => {
+      const used = route(routesFor(r, +k), have);
+      return used?.length === 1 && c.guest_alternatives?.includes(used[0]);
+    });
+  }
   const baseline = menu(current);
   const live = new Set(baseline);
   const unused = current.filter((id) => id && !baseline.some((d) => d.flows[id] > 0));
   const preferred = data.recipes.filter((r) =>
-    Object.values(r.choices ?? {}).some((c) => c.mode === "prefer")
+    Object.values(r.choices ?? {}).some((c) => c.mode === "prefer" || c.guest_alternatives?.length)
   );
   const faithful = (r: AdvisorRecipe, layout: number[]) =>
+    !asksGuest(r, layout) &&
     Object.entries(r.choices ?? {}).every(
       ([k, c]) =>
         c.mode !== "prefer" ||
@@ -104,16 +113,19 @@ export function inventory(data: AdvisorData) {
     const downgraded = common.filter((r) => faithful(r, current) && !faithful(r, layout));
     const net = gained.length - lost.length;
     const score =
-      goal === "Recipe fidelity"
-        ? improved.length -
-          downgraded.length +
-          gained.filter((r) => preferred.includes(r) && faithful(r, layout)).length -
-          lost.filter((r) => preferred.includes(r) && faithful(r, current)).length
-        : goal === "Budget"
-          ? cost === null
-            ? -Infinity
-            : net / Math.max(cost, Number.EPSILON)
-          : gained.reduce((s, r) => s + weight(r), 0) - lost.reduce((s, r) => s + weight(r), 0);
+      goal === "Automatic"
+        ? next.filter((r) => weight(r) && !asksGuest(r, layout)).length -
+          baseline.filter((r) => weight(r) && !asksGuest(r, current)).length
+        : goal === "Recipe fidelity"
+          ? improved.length -
+            downgraded.length +
+            gained.filter((r) => preferred.includes(r) && faithful(r, layout)).length -
+            lost.filter((r) => preferred.includes(r) && faithful(r, current)).length
+          : goal === "Budget"
+            ? cost === null
+              ? -Infinity
+              : net / Math.max(cost, Number.EPSILON)
+            : gained.reduce((s, r) => s + weight(r), 0) - lost.reduce((s, r) => s + weight(r), 0);
     return { layout, added, improved, downgraded, gained, lost, net, score, cost };
   }
 
@@ -296,6 +308,7 @@ export function inventory(data: AdvisorData) {
   return {
     bottles,
     routesFor,
+    asksGuest,
     name,
     current,
     baseline,

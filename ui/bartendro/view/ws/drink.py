@@ -610,6 +610,24 @@ def ws_drink_pour(drink_id):
         selected = db.session.get(Drink, drink_id)
         if selected and _drink_json(selected, dispensers, {})['pantry_missing']:
             raise BadRequest("Restock missing pantry supplies before pouring")
+    # Bind acceptance to this recipe, requested ingredient and current bottle.
+    # Check the stored recipe too, so submitting the replacement ID directly
+    # cannot bypass the question. A stale answer must never authorize a swap.
+    required = {}
+    rules = preferences.policies().get(preferences.PREFIX + str(drink_id), {})
+    if any(rule.get('guest_alternatives') for rule in rules.values()):
+        selected = db.session.get(Drink, drink_id)
+        for line in selected.ingredients if selected else ():
+            rule = rules.get(str(line.ingredient_id), {})
+            if not line.is_dispensable or not rule.get('guest_alternatives'):
+                continue
+            proposed = preferences.plan(line.ingredient, dispensers, 1, rule)
+            if not proposed:
+                raise BadRequest('The requested bottle is no longer available')
+            if len(proposed) == 1 and proposed[0][0].id in rule['guest_alternatives']:
+                required[str(line.ingredient_id)] = proposed[0][0].id
+    if required != order.accepted_substitutions:
+        raise BadRequest('Review the current substitution before pouring')
     recipe = {}
     total_ml = 0
     for key, ml in order.volumes.items():
@@ -625,6 +643,8 @@ def ws_drink_pour(drink_id):
         if ingredient is None:
             raise BadRequest("Unknown ingredient: %s" % key)
         plan = preferences.plan(ingredient, dispensers, ml, preferences.get(drink_id, ingredient.id))
+        if str(ingredient.id) in required:
+            required.pop(str(ingredient.id))
         if plan is None:
             # Empty and absent are different problems with different fixes --
             # one wants a new bottle, the other wants the plumbing changed.
@@ -636,6 +656,8 @@ def ws_drink_pour(drink_id):
             recipe[part.id] = recipe.get(part.id, 0) + amount
         total_ml += ml
 
+    if required:
+        raise BadRequest('Submit the original recipe ingredient for each accepted replacement')
     if not recipe:
         raise BadRequest("Nothing to pour")
 

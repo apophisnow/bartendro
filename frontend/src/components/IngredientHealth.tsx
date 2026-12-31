@@ -54,7 +54,8 @@ export function IngredientHealth({
         (l) =>
           l.ingredient_id === i.id ||
           l.choice?.preferred === i.id ||
-          l.choice?.alternatives?.includes(i.id)
+          l.choice?.alternatives?.includes(i.id) ||
+          l.choice?.guest_alternatives?.includes(i.id)
       )
     );
     counts.set(
@@ -74,10 +75,17 @@ export function IngredientHealth({
         if (line.choice?.preferred && !products.some((p) => p.id === line.choice?.preferred))
           note("Invalid preferences", d.name + " · " + i.name);
         if (
-          line.choice?.alternatives?.some((k) => !byId.has(k) || products.some((p) => p.id === k))
+          [...(line.choice?.alternatives ?? []), ...(line.choice?.guest_alternatives ?? [])].some(
+            (k) => !byId.has(k) || products.some((p) => p.id === k)
+          )
         )
           note("Conflicting alternatives", d.name + " · " + i.name);
-        if (i.parent_id && i.can_substitute && !line.choice?.preferred)
+        if (
+          i.parent_id &&
+          i.can_substitute &&
+          !line.choice?.preferred &&
+          !line.choice?.guest_alternatives?.length
+        )
           note(
             "Review specific requirements",
             d.name +
