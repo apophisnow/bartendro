@@ -27,13 +27,16 @@ log = logging.getLogger('bartendro')
 @staff_required
 @api.validate(resp=Spec(HTTP_200=Ok))
 def ws_reset():
-    driver = app.driver
-    mc = app.mc
-    mc.delete("top_drinks")
-    mc.delete("other_drinks")
-    mc.delete("available_drink_list")
-    driver.reset()
-    app.mixer.reset()
+    from bartendro.global_lock import BartendroLock
+    from bartendro.view.ws.drink import _invalidate_menu_cache
+    try:
+        with BartendroLock(app.globals):
+            app.driver.reset()
+            app.mixer.disp_count = app.driver.count()
+            _invalidate_menu_cache()
+            app.mixer.reset()
+    except BartendroBusyError as err:
+        raise ServiceUnavailable(str(err)) from err
     return Ok()
 
 @app.route('/ws/test', methods=['POST'])

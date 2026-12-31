@@ -26,6 +26,9 @@ class FakeSerial:
     def read(self, n=1):
         return b""
 
+    def flush(self):
+        pass
+
     def flushInput(self):
         pass
 
@@ -364,3 +367,94 @@ def test_a_pump_that_will_not_say_falls_back_rather_than_failing(drv, monkeypatc
     drv.open()
 
     assert drv.get_dispenser_version() == driver_mod.DISPENSER_DEFAULT_VERSION
+
+
+def test_recovery_does_not_reset_other_pumps(drv, monkeypatch):
+    _found(drv, [0, 14])
+    drv.open()
+    drv.remembered['9'] = 0xCD
+    drv.answering = {9}
+    drv.pinged.clear()
+    monkeypatch.setattr(drv, 'is_dispensing', lambda port: (0, 0))
+    monkeypatch.setattr(drv.dispenser_select, 'reset', lambda: pytest.fail('chain reset'))
+    assert drv.recover_port(9)[0]
+    assert drv.dispenser_ids[9] == 0xCD
+    assert drv.found() == 3 and drv.count() == 15
+    assert set(drv.pinged) == {9}
+    assert drv.recover_port(9)[0] and drv.found() == 3
+
+
+@pytest.mark.parametrize('status', [(1, 0), (0, 1), (-1, -1)])
+def test_recovery_never_restores_unsafe_pump(drv, monkeypatch, status):
+    _found(drv, [0])
+    drv.open()
+    drv.remembered['9'] = 0xCD
+    monkeypatch.setattr(drv, 'is_dispensing', lambda port: status)
+    assert not drv.recover_port(9)[0]
+    assert not drv.has_dispenser(9) and drv.found() == 1
+
+
+def test_recovery_learns_new_board_and_rejects_zeros(drv, monkeypatch):
+    _found(drv, [0])
+    drv.open()
+    monkeypatch.setattr(drv, 'is_dispensing', lambda port: (0, 0))
+    drv.ser.read = lambda n: bytes(n)
+    assert not drv.recover_port(9)[0]
+    drv.ser.read = lambda n: bytes([0xCD]) * n
+    assert drv.recover_port(9)[0]
+    assert drv.count() == 10 and drv.remembered['9'] == 0xCD
+
+
+def test_finish_discovery_sends_one_raw_marker(drv):
+    _found(drv, [0])
+    drv.open()
+    writes = []
+    drv.ser.write = writes.append
+    drv._finish_discovery()
+    assert writes[0] == b'\xff'
+
+
+def test_startup_retries_only_missing_known_ports(drv, monkeypatch):
+    _found(drv, [0, 14])
+    drv.open()
+    drv.remembered['9'] = 0xCD
+    drv.pinged.clear()
+    monkeypatch.setattr(drv, 'is_dispensing', lambda port: (0, 0))
+    drv.retry_missing()
+    assert drv.has_dispenser(9) and drv.pinged == [9]
+
+
+def test_retry_refuses_replaced_board(drv):
+    _found(drv, [0])
+    drv.open()
+    drv.remembered['9'] = 0xCD
+    drv.ser.read = lambda n: bytes([0xCC]) * n
+    assert not drv.recover_port(9)[0]
+    assert not drv.has_dispenser(9) and drv.remembered['9'] == 0xCD
+
+
+def test_busy_machine_rejects_retry_and_reset(tree, monkeypatch):
+    from bartendro import app
+    from bartendro.global_lock import BartendroGlobalLock
+    lock = BartendroGlobalLock()
+    monkeypatch.setattr(app, 'globals', lock, raising=False)
+    assert lock.lock_bartendro()
+    for path in ('/ws/dispenser/10/recover', '/ws/reset'):
+        assert tree.post(path).status_code == 503
+
+
+def test_retry_route_checks_requested_port(tree, monkeypatch):
+    from types import SimpleNamespace
+    from bartendro import app, fsm
+    from bartendro.global_lock import BartendroGlobalLock
+    lock = BartendroGlobalLock()
+    lock.set_state(fsm.STATE_READY)
+    monkeypatch.setattr(app, 'globals', lock, raising=False)
+    checked = []
+    driver = SimpleNamespace(recover_port=lambda i: (True, checked.append(i) or 'Idle'),
+                             is_faulted=lambda i: False, count=lambda: 15)
+    monkeypatch.setattr(app, 'driver', driver, raising=False)
+    monkeypatch.setattr(app, 'mixer', SimpleNamespace(), raising=False)
+    assert tree.post('/ws/dispenser/16/recover').status_code == 400
+    assert tree.post('/ws/dispenser/10/recover').get_json()['ok']
+    assert checked == [9] and app.mixer.disp_count == 15

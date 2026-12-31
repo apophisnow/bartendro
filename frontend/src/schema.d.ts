@@ -417,6 +417,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ws/dispenser/{disp}/recover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check one pump, leaving all other ports and assignments intact. */
+        post: operations["post__ws_dispenser_{disp}_recover"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ws/dispenser/{disp}/test": {
         parameters: {
             query?: never;
@@ -7118,6 +7135,37 @@ export interface operations {
         };
     };
     "post__ws_dispenser_{disp}_on_reverse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                disp: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Outcome"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    "post__ws_dispenser_{disp}_recover": {
         parameters: {
             query?: never;
             header?: never;

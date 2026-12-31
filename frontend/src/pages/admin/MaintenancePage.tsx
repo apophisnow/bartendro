@@ -1,3 +1,5 @@
+import { useState, useEffect } from "react";
+import type { DispenserInfo } from "@/types";
 import { toast } from "sonner";
 import {
   cleanAll,
@@ -5,6 +7,8 @@ import {
   cleanRight,
   checkLevels,
   resetSystem,
+  recoverPump,
+  fetchDispensers,
   relightDispensers,
 } from "@/api";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
@@ -70,6 +74,73 @@ import PageShell from "@/components/PageShell";
  *   buttons should say it, and until somebody confirms it against the hardware
  *   they keep the names they have always had.
  */
+function PumpRecovery() {
+  const [pumps, setPumps] = useState<DispenserInfo[]>([]);
+  const [checking, setChecking] = useState<number>();
+  const [result, setResult] = useState("");
+  useEffect(() => {
+    fetchDispensers()
+      .then(setPumps)
+      .catch(() => setResult("Unable to read pump assignments."));
+  }, []);
+  async function retry(id: number) {
+    setChecking(id);
+    setResult("");
+    try {
+      const response = await recoverPump(id);
+      setResult(response.message ?? "");
+      setPumps(await fetchDispensers());
+    } catch (e) {
+      setResult((e as Error).message);
+    } finally {
+      setChecking(undefined);
+    }
+  }
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-lg">Recover a pump</CardTitle>
+        <p className="text-sm text-muted-foreground">
+          Stop manual runs and cleaning first. Retry checks the selected controller without starting
+          its motor or resetting the other pumps. An interrupted drink is never resumed.
+        </p>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <p role="status" className="text-sm font-medium">
+          {checking ? "Checking pump " + checking + "…" : result}
+        </p>
+        <div className="grid gap-2 md:grid-cols-2">
+          {[...pumps]
+            .sort((a, b) => Number(a.connected) - Number(b.connected) || a.id - b.id)
+            .map((p) => (
+              <div
+                key={p.id}
+                className="flex items-center justify-between gap-2 rounded-md border p-2"
+              >
+                <div className="text-sm">
+                  <strong>
+                    #{p.id} · {p.ingredient_name || "Unassigned"}
+                  </strong>
+                  <p className={p.connected ? "text-muted-foreground" : "text-amber-600"}>
+                    {p.connected ? "Connected" : "Offline"}
+                  </p>
+                </div>
+                <Button
+                  variant="outline"
+                  aria-label={"Retry pump " + p.id}
+                  disabled={checking !== undefined}
+                  onClick={() => retry(p.id)}
+                >
+                  Retry
+                </Button>
+              </div>
+            ))}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function MaintenancePage() {
   const { options, saving, savedAt, commit } = useLiveOptions();
 
@@ -84,6 +155,7 @@ export default function MaintenancePage() {
 
   return (
     <PageShell title="Cleaning & Maintenance">
+      <PumpRecovery />
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-lg">Flush the lines</CardTitle>
@@ -178,8 +250,8 @@ export default function MaintenancePage() {
         <CardHeader className="pb-3">
           <CardTitle className="text-lg">Start the pumps over</CardTitle>
           <p className="text-muted-foreground text-xs">
-            Re-runs the machine's handshake with every pump board. Nothing is lost — no drink, no
-            recipe, no setting — but anything pouring stops where it is.
+            Reconnects the entire chain. Wait for all pumps to stop first. Older boards may still
+            need power removed if they report an unfinished pour.
           </p>
         </CardHeader>
         <CardContent>

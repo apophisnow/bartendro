@@ -514,3 +514,31 @@ def ws_dispenser_point(dispenser_id):
     point_at_dispenser(dispenser.id)
     return DispenserPointedAt(dispenser_id=dispenser.id,
                               seconds=POINT_SECONDS)
+
+
+@app.route('/ws/dispenser/<int:disp>/recover', methods=['POST'])
+@staff_required
+@api.validate(resp=Spec(HTTP_200=Outcome))
+def ws_dispenser_recover(disp):
+    """Check one pump, leaving all other ports and assignments intact."""
+    from bartendro.global_lock import BartendroLock
+    from bartendro.view.ws.drink import _invalidate_menu_cache
+    if not 1 <= disp <= driver.MAX_DISPENSERS:
+        raise BadRequest('Invalid pump number')
+    try:
+        with BartendroLock(app.globals):
+            if app.globals.get_state() not in fsm.end_states:
+                raise ServiceUnavailable('Wait for the current operation to finish')
+            was_faulted = app.driver.is_faulted(disp - 1)
+            ok, message = app.driver.recover_port(disp - 1)
+            if ok:
+                app.mixer.disp_count = app.driver.count()
+                _invalidate_menu_cache()
+                if was_faulted and app.globals.get_state() in (fsm.STATE_ERROR, fsm.STATE_HARD_OUT):
+                    if app.driver.faulted:
+                        message += ' Check the other faulted pumps before resuming service.'
+                    else:
+                        app.mixer.reset()
+            return Outcome(ok=ok, message='Pump %d · %s' % (disp, message))
+    except (BartendroBusyError, BartendroBrokenError, OSError) as err:
+        raise ServiceUnavailable(str(err)) from err

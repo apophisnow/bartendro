@@ -223,6 +223,7 @@ startup_err = ""
 try:
     app.driver = driver.RouterDriver(device, app.software_only)
     app.driver.open()
+    app.driver.retry_missing()
     logging.info("Found %d dispensers across %d positions."
                  % (app.driver.found(), app.driver.count()))
 except BartendroBrokenError:

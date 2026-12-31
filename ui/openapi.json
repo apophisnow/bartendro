@@ -6944,6 +6944,48 @@
         "tags": []
       }
     },
+    "/ws/dispenser/{disp}/recover": {
+      "post": {
+        "description": "",
+        "operationId": "post__ws_dispenser_{disp}_recover",
+        "parameters": [
+          {
+            "description": "",
+            "in": "path",
+            "name": "disp",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Outcome"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Check one pump, leaving all other ports and assignments intact.",
+        "tags": []
+      }
+    },
     "/ws/dispenser/{disp}/test": {
       "post": {
         "description": "",

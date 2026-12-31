@@ -413,7 +413,7 @@ class RouterDriver(object):
             self._log_startup("port %d:" % port)
             self.dispenser_select.select(port)
             sleep(.01)
-            while True:
+            for _ in range(ADOPT_PING_TRIES):
                 self.ser.flushInput()
                 self.ser.write(b'???')
                 data = self.ser.read(3)
@@ -449,7 +449,8 @@ class RouterDriver(object):
         reset line rather than simply asking twice.
         """
         self.set_timeout(DEFAULT_TIMEOUT)
-        self.ser.write(chr(255).encode())
+        self.ser.write(b'\xff')
+        self.ser.flush()
 
         duplicate_ids = [x for x, y in list(collections.Counter(self.dispenser_ids).items()) if y > 1]
         if len(duplicate_ids):
@@ -614,8 +615,8 @@ class RouterDriver(object):
         if adopted:
             log.info("%d dispensers ready, without a power cycle.", self.num_found)
         else:
-            log.warning("None of the remembered dispensers answered. The machine "
-                        "needs to be power cycled.")
+            log.warning("No additional pumps recovered. Unanswered ports: %s",
+                        [port + 1 for port, _ in wanted])
         return adopted
 
     def close(self):
@@ -642,6 +643,79 @@ class RouterDriver(object):
             return True
         self._send_packet32(0, PACKET_TICK_DISPENSE, 90)
         return True
+
+    def retry_missing(self):
+        """One final check of known gaps after startup, never unused ports."""
+        if self.software_only:
+            return
+        for port in range(MAX_DISPENSERS):
+            if self.has_dispenser(port) or str(port) not in self.remembered:
+                continue
+            try:
+                ok, detail = self.recover_port(port)
+                log.log(logging.INFO if ok else logging.WARNING,
+                        "Startup retry for pump %d: %s", port + 1, detail)
+            except (OSError, SerialIOError) as exc:
+                log.warning("Pump %d retry failed: %s", port + 1, exc)
+
+    def recover_port(self, port):
+        """Recheck one selected port without resetting the bus or moving motors."""
+        from copy import copy
+        if self.software_only or not 0 <= port < MAX_DISPENSERS:
+            return False, 'No physical port to recover.'
+        with self.bus:
+            timeout = self.ser.timeout
+            try:
+                connected = self.has_dispenser(port)
+                expected = self.dispenser_ids[port] if connected else self.remembered.get(str(port))
+                # A newly powered board announces its ID. A running board
+                # ignores '?' and must be addressed by its last known ID.
+                self._select(port)
+                self.set_timeout(.15)
+                self.ser.flushInput()
+                self.ser.write(b'???')
+                data = self.ser.read(3)
+                announced = (data[0] if len(data) == 3 and len(set(data)) == 1
+                             and 0 < data[0] < 255 else None)
+                if announced is not None:
+                    if expected is not None and expected != announced:
+                        return False, 'Different board detected. Check the tubing and port assignment.'
+                    expected = announced
+                if not isinstance(expected, int) or not 0 < expected < 255:
+                    return False, 'No known ID or announcement. Check the connection and board power.'
+                if any(i != port and k == expected for i, k in enumerate(self.dispenser_ids)):
+                    return False, 'Duplicate board ID. Check the pump assignments.'
+                # Never publish a speculative ID to menu readers. Share only
+                # the locked hardware connection while checking this address.
+                probe = copy(self)
+                probe.dispenser_ids = list(self.dispenser_ids)
+                probe.dispenser_ids[port] = expected
+                if announced is not None:
+                    self.ser.write(b'\xff')
+                    self.ser.flush()
+                for _ in range(ADOPT_PING_TRIES):
+                    self.set_timeout(.2)
+                    if probe.answers(port):
+                        break
+                else:
+                    return False, 'No firmware reply. Check the cable and power, then retry.'
+                running, current = probe.is_dispensing(port)
+                if (running, current) != (0, 0):
+                    if current == 1:
+                        return False, 'Overcurrent reported. Inspect the pump before resetting.'
+                    if running == 1:
+                        return False, 'Still reporting a pour. Check the motor and reset the controller.'
+                    return False, 'Could not confirm the motor is idle. Retry after checking the connection.'
+                self.dispenser_ids[port] = expected
+                self.num_found = sum(k >= 0 for k in self.dispenser_ids)
+                self._recount()
+                self.clear_fault(port)
+                self.led_showing.pop(port, None)
+                if not connected:
+                    self._remember_dispensers()
+                return True, 'Board %02X verified idle. %d pumps connected.' % (expected, self.num_found)
+            finally:
+                self.set_timeout(timeout)
 
     def ping(self, dispenser):
         if self.software_only:
@@ -749,7 +823,7 @@ class RouterDriver(object):
             # The boards restart into the mode where they announce themselves
             # and ignore packets; this is the byte that ends it.
             sleep(2.5)
-            self.ser.write(chr(255).encode())
+            self.ser.write(b'\xff')
             self._select(0)
         except Exception as e:  # noqa: BLE001 -- there is nothing further to try
             log.error("Could not pulse the reset line: %s", e)

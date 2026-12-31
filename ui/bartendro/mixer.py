@@ -920,7 +920,7 @@ class Mixer(object):
     def _refuse_stuck_pumps(self, recipe):
         """Refuse before pouring if a pump is stuck mid-dispense.
 
-        A board clears its "I am dispensing" flag in exactly two places: the
+        Older boards clear their dispensing flag in exactly two places: the
         interrupt that sees its tick target reached, and the current sense
         trip. Stopping the motor does neither -- `set_motor_speed(0)` turns
         the pump off and leaves the flag standing. So a pump stopped part way
@@ -930,9 +930,10 @@ class Mixer(object):
                 return;
 
         means it then ignores every dispense command it is ever given while
-        answering "still going" to every question about it. Nothing clears it
-        but a power cycle: not the reset line, which is a signal the firmware
-        polls rather than the chip's own reset, and not restarting the server.
+        answering "still going" to every question about it. Older firmware requires a
+        power cycle to clear that latch. Updated boards clear it on a
+        commanded stop or router reset. Restarting the server alone is
+        no guarantee that the motor has stopped.
 
         Found the hard way. An interrupted pour left two pumps like this, the
         next pour waited on them forever, stopping that one left a third the
@@ -963,7 +964,8 @@ class Mixer(object):
             self._relight()
             raise BartendroCantPourError(
                 "Dispenser %s did not finish an earlier pour and is still counting it. "
-                "Turn the machine off and on again to clear it." % names)
+                "Inspect the pump, then reset it in Maintenance. If the fault persists "
+                "on older boards, turn the machine off and on again." % names)
 
     @staticmethod
     def _can_make_drink(ingredients, ingredient_dict):

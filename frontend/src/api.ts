@@ -1512,3 +1512,9 @@ export async function mergeProducts(source: number, target: number) {
   });
   if (!res.ok) throw new Error(await explain(res, "Could not merge ingredients"));
 }
+
+export async function recoverPump(port: number): Promise<Outcome> {
+  const res = await fetch(API_BASE + "/ws/dispenser/" + port + "/recover", { method: "POST" });
+  if (!res.ok) throw new Error(await explain(res, "Could not check this pump"));
+  return res.json();
+}
