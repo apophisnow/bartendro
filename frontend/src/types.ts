@@ -302,3 +302,7 @@ export type NetworkConfig = S["NetworkConfig"];
 // What is left: shapes that exist on this side of the wire and nowhere else.
 
 /** A named amount offered on the pour screen. */
+
+export type AdvisorData = S["AdvisorData"];
+export type AdvisorRecipe = S["AdvisorRecipe"];
+export type AdvisorBottle = S["AdvisorBottle"];

@@ -1,3 +1,5 @@
+import { useAuth } from "@/context/AuthContext";
+import { recordInterest } from "@/api";
 import { referenceFor } from "@/lib/collection";
 import { useState, useEffect, useMemo, useRef } from "react";
 import type { Drink, DrinkIngredient } from "@/types";
@@ -42,6 +44,7 @@ interface DrinkCardProps {
 }
 
 export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCardProps) {
+  const { session } = useAuth();
   const { resolved: theme } = useTheme();
   const { options: display } = useDisplayOptions();
   // Whether this screen may pour at all. Not a disabled button: a screen that
@@ -276,7 +279,23 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
     <Card
       className={`w-40 shrink-0 gap-0 py-0 sm:w-[200px]${drink.available ? "" : " opacity-60"}`}
     >
-      <Collapsible open={isExpanded} onOpenChange={busy ? undefined : setIsExpanded}>
+      <Collapsible
+        open={isExpanded}
+        onOpenChange={
+          busy
+            ? undefined
+            : (open) => {
+                setIsExpanded(open);
+                if (
+                  open &&
+                  !drink.available &&
+                  session.role !== "staff" &&
+                  session.role !== "admin"
+                )
+                  recordInterest(drink.id);
+              }
+        }
+      >
         {/* The picture is the card, and the name sits on it rather than under
             it. What was there before was a 200px stamp centred in 350px of
             padding: three quarters of the card was margin, and the thing
@@ -321,13 +340,28 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
           )}
           <div className="absolute inset-x-0 bottom-0 bg-card-solid/75 px-3 py-2 backdrop-blur-md supports-[backdrop-filter]:bg-card-solid/45">
             <CardTitle className="text-lg leading-tight text-balance">{drink.name}</CardTitle>
+            {!plan.missing.length && (
+              <p
+                className={
+                  drink.available ? "text-xs text-muted-foreground" : "text-xs text-amber-600"
+                }
+              >
+                {drink.pantry_missing?.length
+                  ? "Pantry · " + drink.pantry_missing.join(", ")
+                  : nothingToPour
+                    ? "Made by hand"
+                    : toFinish || toSetUp
+                      ? "Manual steps"
+                      : "Automatic"}
+              </p>
+            )}
             {plan.missing.length > 0 && (
               <p className="flex items-start gap-1 pt-0.5 text-xs text-destructive">
                 <CircleSlash className="mt-0.5 h-3 w-3 shrink-0" />
                 {/* Clamped: the band is over the picture, and a card missing
                     four bottles would otherwise grow up over the whole of it. */}
                 <span className="line-clamp-2">
-                  Out of {plan.missing.map((i) => i.name).join(", ")}
+                  Bottles · {plan.missing.map((i) => i.name).join(", ")}
                 </span>
               </p>
             )}
@@ -336,6 +370,11 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
 
         <CollapsibleContent>
           <CardContent className="space-y-3 py-4">
+            {!!drink.pantry_missing?.length && (
+              <p className="text-sm font-medium text-amber-600">
+                Restock {drink.pantry_missing.join(", ")}
+              </p>
+            )}
             <CardDescription>
               {reference && drink.desc?.endsWith("% ABV before ice")
                 ? drink.desc.split(" · ")[0]

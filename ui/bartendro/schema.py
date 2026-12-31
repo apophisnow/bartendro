@@ -1530,6 +1530,7 @@ class Drink(BaseModel):
     on_menu: bool = False
     #: Names of the ingredients that make it unpourable.
     unavailable_because: List[str] = Field(default_factory=list)
+    pantry_missing: List[str] = Field(default_factory=list)
     sugg_size: int = 0
     pour_count: int = 0
     image_light: str = ""
@@ -2235,3 +2236,51 @@ class NetworkConfig(BaseModel):
     hidden: bool = False
     ap_ssid: str = ""
     ap_passwd: str = ""
+
+
+class AdvisorBottle(BaseModel):
+    id: int
+    name: str
+    size: float
+    price: float
+    pumpable: bool
+    # Each inner list is one complete way of supplying this ingredient.
+    alternatives: List[List[int]]
+    blends: Dict[str, Dict[str, float]]
+    review: List[int]
+
+
+class AdvisorSlot(BaseModel):
+    id: int
+    bottle: int
+    empty: bool
+    remaining: Optional[float]
+    daily: float
+
+
+class AdvisorRecipe(BaseModel):
+    id: int
+    name: str
+    photo: str
+    featured: bool
+    classic: bool
+    rank: int
+    pours: int
+    requests: int
+    # Desired pump ingredients and actual flows (including blends).
+    needs: Dict[str, float]
+    flows: Dict[str, float]
+    manual: Dict[str, float]
+    preparation: bool
+
+
+class AdvisorData(BaseModel):
+    bottles: List[AdvisorBottle]
+    slots: List[AdvisorSlot]
+    recipes: List[AdvisorRecipe]
+    pantry: Dict[str, bool]
+
+
+class PantryChange(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    stocked: Optional[bool] = None

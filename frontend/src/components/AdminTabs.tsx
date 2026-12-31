@@ -28,6 +28,7 @@ interface Tab {
  */
 const TABS: Tab[] = [
   { to: "/admin/dispensers", label: "Dispensers" },
+  { to: "/admin/optimize", label: "Optimize" },
   { to: "/admin/drinks", label: "Recipes" },
   { to: "/admin/ingredients", label: "Ingredients" },
   { to: "/admin/batch", label: "Batch" },

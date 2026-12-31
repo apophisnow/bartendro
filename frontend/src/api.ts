@@ -1472,3 +1472,30 @@ export async function restartServer(): Promise<void> {
   const res = await fetch(`${API_BASE}/ws/restart`, { method: "POST" });
   if (!res.ok) throw new Error(`Failed to restart: ${res.status}`);
 }
+
+export async function fetchAdvisor(): Promise<import("./types").AdvisorData> {
+  const res = await fetch(API_BASE + "/ws/advisor");
+  if (!res.ok) throw new Error("Unable to load inventory");
+  return res.json();
+}
+
+export async function setPantry(name: string, stocked: boolean | null) {
+  const res = await fetch(API_BASE + "/ws/advisor/pantry", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name, stocked }),
+  });
+  if (!res.ok) throw new Error("Could not update pantry");
+}
+
+const seen = new Map<number, number>();
+export function recordInterest(id: number) {
+  const day = Math.floor(Date.now() / 86400000);
+  if (seen.get(id) === day) return;
+  seen.set(id, day);
+  void fetch(API_BASE + "/ws/advisor/interest/" + id, { method: "POST" })
+    .then((res) => {
+      if (!res.ok) seen.delete(id);
+    })
+    .catch(() => seen.delete(id));
+}

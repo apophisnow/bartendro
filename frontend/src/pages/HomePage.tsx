@@ -1,3 +1,4 @@
+import { recordInterest } from "@/api";
 import { featuredGroup, normalizeQuery, referenceFor } from "@/lib/collection";
 import { useNavigate } from "react-router-dom";
 import { useCallback, useState, useEffect, useMemo } from "react";
@@ -235,6 +236,21 @@ export default function HomePage() {
       return terms.every((t) => haystack.includes(t));
     });
   }, [drinks, query, showUnavailable, haystacks]);
+
+  useEffect(() => {
+    if (!query.trim() || session.role === "admin" || session.role === "staff") return;
+    const match = drinks.find(
+      (d) =>
+        !d.available &&
+        d.style_shown &&
+        [d.name, ...(referenceFor(d)?.aliases ?? [])].some(
+          (n) => normalizeQuery(n) === normalizeQuery(query.trim())
+        )
+    );
+    if (!match) return;
+    const timer = setTimeout(() => recordInterest(match.id), 900);
+    return () => clearTimeout(timer);
+  }, [drinks, query, session.role]);
 
   const hiddenCount = drinks.filter((d) => !d.available).length;
   // What "I'm feeling lucky" may offer.

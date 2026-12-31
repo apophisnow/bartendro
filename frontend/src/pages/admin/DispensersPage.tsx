@@ -1,3 +1,4 @@
+import { AdvisorHint } from "@/components/AdvisorHint";
 import { useState, useEffect, useCallback, useRef } from "react";
 import {
   DndContext,
@@ -952,6 +953,7 @@ export default function DispensersPage() {
     // shelf beside the pumps; without one there is nothing to leave room for,
     // and the page stayed 896px around a card that wants about 580 of it.
     <PageShell title="Dispensers" width={shelfShown ? "columns" : "wide"}>
+      <AdvisorHint />
       {/* Pick the answer once, then tap. Restocking is done with both hands
           full, and the alternative is finding a pump in a list while holding
           a two-litre jug. */}

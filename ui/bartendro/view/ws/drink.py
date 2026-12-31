@@ -34,7 +34,7 @@ from bartendro.model.ingredient import (
     Ingredient, CHARACTER_ALCOHOL, CHARACTER_TART, CHARACTER_SWEET,
     CHARACTER_BITTER, TYPE_ALCOHOL, TYPE_BITTERS, TYPE_GARNISH, TYPE_MIXER,
     TYPE_UNKNOWN, pourable_when_cutoff)
-from bartendro import levels
+from bartendro import levels, pantry
 from bartendro.mixer import LEVEL_OUT
 from bartendro import substitution, composition
 
@@ -374,7 +374,11 @@ def _drink_json(drink, dispensers, pour_counts):
         if payload['role'] == ROLE_MISSING:
             blockers.append(naming.full(line.ingredient.name))
 
+    stock = pantry.stock()
+    missing = [n for n in pantry.manual_items(drink, lines) if stock.get(n) is False] if stock else []
+    blockers.extend(missing)
     return {
+        'pantry_missing': missing,
         'id': drink.id,
         'name': drink.name.name,
         'desc': drink.desc or '',
@@ -597,6 +601,10 @@ def ws_drink_pour(drink_id):
             by_name.setdefault((spelling or '').lower().strip(), i)
     dispensers = _dispenser_map()
 
+    if drink_id and pantry.stock():
+        selected = db.session.get(Drink, drink_id)
+        if selected and _drink_json(selected, dispensers, {})['pantry_missing']:
+            raise BadRequest("Restock missing pantry supplies before pouring")
     recipe = {}
     total_ml = 0
     for key, ml in order.volumes.items():

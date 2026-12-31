@@ -4,6 +4,57 @@
  */
 
 export interface paths {
+    "/ws/advisor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** inventory_advisor <GET> */
+        get: operations["get__ws_advisor"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ws/advisor/interest/{drink_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** One indication per browser, recipe and UTC day. No query strings or identities. */
+        post: operations["post__ws_advisor_interest_{drink_id}"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ws/advisor/pantry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** update_pantry <POST> */
+        post: operations["post__ws_advisor_pantry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ws/bac": {
         parameters: {
             query?: never;
@@ -1968,6 +2019,88 @@ export interface components {
              */
             pin?: string;
         };
+        /** AdvisorBottle */
+        AdvisorBottle: {
+            /** Alternatives */
+            alternatives: number[][];
+            /** Blends */
+            blends: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            };
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Price */
+            price: number;
+            /** Pumpable */
+            pumpable: boolean;
+            /** Review */
+            review: number[];
+            /** Size */
+            size: number;
+        };
+        /** AdvisorData */
+        AdvisorData: {
+            /** Bottles */
+            bottles: components["schemas"]["AdvisorBottle"][];
+            /** Pantry */
+            pantry: {
+                [key: string]: boolean;
+            };
+            /** Recipes */
+            recipes: components["schemas"]["AdvisorRecipe"][];
+            /** Slots */
+            slots: components["schemas"]["AdvisorSlot"][];
+        };
+        /** AdvisorRecipe */
+        AdvisorRecipe: {
+            /** Classic */
+            classic: boolean;
+            /** Featured */
+            featured: boolean;
+            /** Flows */
+            flows: {
+                [key: string]: number;
+            };
+            /** Id */
+            id: number;
+            /** Manual */
+            manual: {
+                [key: string]: number;
+            };
+            /** Name */
+            name: string;
+            /** Needs */
+            needs: {
+                [key: string]: number;
+            };
+            /** Photo */
+            photo: string;
+            /** Pours */
+            pours: number;
+            /** Preparation */
+            preparation: boolean;
+            /** Rank */
+            rank: number;
+            /** Requests */
+            requests: number;
+        };
+        /** AdvisorSlot */
+        AdvisorSlot: {
+            /** Bottle */
+            bottle: number;
+            /** Daily */
+            daily: number;
+            /** Empty */
+            empty: boolean;
+            /** Id */
+            id: number;
+            /** Remaining */
+            remaining: number | null;
+        };
         /** Arranged */
         Arranged: {
             /** Arranged */
@@ -2811,6 +2944,8 @@ export interface components {
              * @default false
              */
             on_menu: boolean;
+            /** Pantry Missing */
+            pantry_missing: string[];
             /**
              * Pour Count
              * @default 0
@@ -4217,6 +4352,16 @@ export interface components {
              * @enum {string}
              */
             role?: "" | "control" | "display" | "scanner";
+        };
+        /** PantryChange */
+        PantryChange: {
+            /** Name */
+            name: string;
+            /**
+             * Stocked
+             * @default null
+             */
+            stocked?: boolean | null;
         };
         /**
          * PinLogin
@@ -6270,6 +6415,99 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    get__ws_advisor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdvisorData"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    "post__ws_advisor_interest_{drink_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                drink_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
+    post__ws_advisor_pantry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PantryChange"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
+        };
+    };
     get__ws_bac: {
         parameters: {
             query?: never;

@@ -215,7 +215,7 @@ from bartendro.view.ws import (  # noqa: F401
     user as ws_user, vessel as ws_vessel,
     pours as ws_pours, bac as ws_bac,
     setup as ws_setup, device as ws_device,
-    pump as ws_pump, email as ws_email)
+    pump as ws_pump, email as ws_email, advisor as ws_advisor)
 
 
 @app.after_request
@@ -275,6 +275,7 @@ def say_that_something_changed(response):
     """
     if (request.method in WRITING_METHODS
             and request.path.startswith('/ws/')
+            and request.endpoint != 'record_interest'
             and response.status_code < 400):
         changes.bump()
     return response

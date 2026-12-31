@@ -25,6 +25,7 @@ const BatchPage = lazy(() => import("@/pages/admin/BatchPage"));
 const SectionMenu = lazy(() => import("@/components/SectionMenu"));
 const PumpsPage = lazy(() => import("@/pages/admin/PumpsPage"));
 const ExperiencePage = lazy(() => import("@/pages/admin/ExperiencePage"));
+const OptimizePage = lazy(() => import("@/pages/admin/OptimizePage"));
 const DispensersPage = lazy(() => import("@/pages/admin/DispensersPage"));
 const IngredientsPage = lazy(() => import("@/pages/admin/IngredientsPage"));
 const DrinksPage = lazy(() => import("@/pages/admin/DrinksPage"));
@@ -128,6 +129,15 @@ const router = createBrowserRouter([
       {
         element: <ProtectedRoute staffOnly />,
         children: [
+          {
+            path: "/admin/optimize",
+            errorElement: <AdminPageError />,
+            element: (
+              <Suspense fallback={<Waiting />}>
+                <OptimizePage />
+              </Suspense>
+            ),
+          },
           {
             path: "/admin/dispensers",
             element: (

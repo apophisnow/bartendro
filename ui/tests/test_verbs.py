@@ -31,6 +31,7 @@ from bartendro import app
 #: `/ws/dispenser/<n>/ticks` reads a counter and `/ws/dispenser/<n>/test`
 #: pours twenty millilitres, and they differ by one word.
 READS = {
+    '/ws/advisor',
     '/ws/bac',
     '/ws/bac/me',
     '/ws/dashboard',

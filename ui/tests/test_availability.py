@@ -286,3 +286,30 @@ def test_a_bottle_on_an_unplugged_pump_is_not_on_the_menu(bar):
     bar.stock([(3, LEVEL_OK), (13, LEVEL_OK)], missing=[1])
     bar.menu({'old fashioned': [1], 'cosmo': [12]})
     assert bar.available() == {'old fashioned'}
+
+
+def test_advisor_respects_substitution_edges_and_counts_interest_once(client, bar):
+    bar.stock([(13, LEVEL_OK)])
+    ids = bar.menu({'citrus': [12], 'plain': [10]})
+    for _ in range(2):
+        assert client.post('/ws/advisor/interest/%s' % ids['plain']).status_code == 200
+    assert client.post('/ws/advisor/interest/%s' % ids['citrus']).status_code == 400
+    snapshot = client.get('/ws/advisor').get_json()
+    vodka = next(b for b in snapshot['bottles'] if b['id'] == 10)
+    assert [11] in vodka['alternatives']
+    assert [13] not in vodka['alternatives']
+    assert 12 in vodka['review']
+    assert {r['name']: r['requests'] for r in snapshot['recipes']} == {'plain': 1, 'citrus': 0}
+
+
+def test_manual_pantry_outage_and_reset(client, bar):
+    bar.stock([(3, LEVEL_OK)])
+    ids = bar.menu({'test': [1, (10, {'manual': True})]})
+    snapshot = client.get('/ws/advisor').get_json()
+    name, = snapshot['recipes'][0]['manual']
+    for value in (False, True, None):
+        assert client.post('/ws/advisor/pantry', json={'name': name, 'stocked': value}).status_code == 200
+        assert client.get('/ws/advisor').get_json()['pantry'].get(name) is value
+        from bartendro.view.ws.drink import _drink_json, _dispenser_map
+        result = _drink_json(db.session.get(Drink, ids['test']), _dispenser_map(), {})
+        assert result['available'] == (value is not False)

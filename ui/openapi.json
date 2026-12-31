@@ -23,6 +23,226 @@
         "title": "AccountClaim",
         "type": "object"
       },
+      "AdvisorBottle": {
+        "properties": {
+          "alternatives": {
+            "items": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "title": "Alternatives",
+            "type": "array"
+          },
+          "blends": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            "title": "Blends",
+            "type": "object"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "price": {
+            "title": "Price",
+            "type": "number"
+          },
+          "pumpable": {
+            "title": "Pumpable",
+            "type": "boolean"
+          },
+          "review": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Review",
+            "type": "array"
+          },
+          "size": {
+            "title": "Size",
+            "type": "number"
+          }
+        },
+        "required": [
+          "alternatives",
+          "blends",
+          "id",
+          "name",
+          "price",
+          "pumpable",
+          "review",
+          "size"
+        ],
+        "title": "AdvisorBottle",
+        "type": "object"
+      },
+      "AdvisorData": {
+        "properties": {
+          "bottles": {
+            "items": {
+              "$ref": "#/components/schemas/AdvisorBottle"
+            },
+            "title": "Bottles",
+            "type": "array"
+          },
+          "pantry": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "title": "Pantry",
+            "type": "object"
+          },
+          "recipes": {
+            "items": {
+              "$ref": "#/components/schemas/AdvisorRecipe"
+            },
+            "title": "Recipes",
+            "type": "array"
+          },
+          "slots": {
+            "items": {
+              "$ref": "#/components/schemas/AdvisorSlot"
+            },
+            "title": "Slots",
+            "type": "array"
+          }
+        },
+        "required": [
+          "bottles",
+          "pantry",
+          "recipes",
+          "slots"
+        ],
+        "title": "AdvisorData",
+        "type": "object"
+      },
+      "AdvisorRecipe": {
+        "properties": {
+          "classic": {
+            "title": "Classic",
+            "type": "boolean"
+          },
+          "featured": {
+            "title": "Featured",
+            "type": "boolean"
+          },
+          "flows": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Flows",
+            "type": "object"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "manual": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Manual",
+            "type": "object"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "needs": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Needs",
+            "type": "object"
+          },
+          "photo": {
+            "title": "Photo",
+            "type": "string"
+          },
+          "pours": {
+            "title": "Pours",
+            "type": "integer"
+          },
+          "preparation": {
+            "title": "Preparation",
+            "type": "boolean"
+          },
+          "rank": {
+            "title": "Rank",
+            "type": "integer"
+          },
+          "requests": {
+            "title": "Requests",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "classic",
+          "featured",
+          "flows",
+          "id",
+          "manual",
+          "name",
+          "needs",
+          "photo",
+          "pours",
+          "preparation",
+          "rank",
+          "requests"
+        ],
+        "title": "AdvisorRecipe",
+        "type": "object"
+      },
+      "AdvisorSlot": {
+        "properties": {
+          "bottle": {
+            "title": "Bottle",
+            "type": "integer"
+          },
+          "daily": {
+            "title": "Daily",
+            "type": "number"
+          },
+          "empty": {
+            "title": "Empty",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "remaining": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining"
+          }
+        },
+        "required": [
+          "bottle",
+          "daily",
+          "empty",
+          "id",
+          "remaining"
+        ],
+        "title": "AdvisorSlot",
+        "type": "object"
+      },
       "Arranged": {
         "properties": {
           "arranged": {
@@ -1166,6 +1386,13 @@
             "title": "On Menu",
             "type": "boolean"
           },
+          "pantry_missing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pantry Missing",
+            "type": "array"
+          },
           "pour_count": {
             "default": 0,
             "title": "Pour Count",
@@ -1230,6 +1457,7 @@
           "ingredients",
           "name",
           "on_menu",
+          "pantry_missing",
           "pour_count",
           "sort_order",
           "steps",
@@ -3029,6 +3257,33 @@
           "name"
         ],
         "title": "PairingWanted",
+        "type": "object"
+      },
+      "PantryChange": {
+        "properties": {
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "stocked": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Stocked"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "PantryChange",
         "type": "object"
       },
       "PinLogin": {
@@ -5781,6 +6036,120 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/ws/advisor": {
+      "get": {
+        "description": "",
+        "operationId": "get__ws_advisor",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdvisorData"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "inventory_advisor <GET>",
+        "tags": []
+      }
+    },
+    "/ws/advisor/interest/{drink_id}": {
+      "post": {
+        "description": "",
+        "operationId": "post__ws_advisor_interest_{drink_id}",
+        "parameters": [
+          {
+            "description": "",
+            "in": "path",
+            "name": "drink_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "One indication per browser, recipe and UTC day. No query strings or identities.",
+        "tags": []
+      }
+    },
+    "/ws/advisor/pantry": {
+      "post": {
+        "description": "",
+        "operationId": "post__ws_advisor_pantry",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PantryChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "update_pantry <POST>",
+        "tags": []
+      }
+    },
     "/ws/bac": {
       "get": {
         "description": "Administrators, matching the people page this is shown on -- that page is already the one place a whole guest list is visible at once, and this adds a guess about each of their bodies to it.\n\nOnly people who have actually been poured something appear. An account entered last month for somebody who has not turned up is not at 0.00, it is absent, and a list of every guest who ever came reading \"0.00\" would bury the three people the number is for.",
