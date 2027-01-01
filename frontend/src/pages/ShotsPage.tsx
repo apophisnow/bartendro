@@ -1,3 +1,4 @@
+import MenuImage from "@/components/MenuImage";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
@@ -242,7 +243,11 @@ export default function ShotsPage() {
                               length across a bar the label is all anybody
                               reads, and a picture held off the edges by a
                               margin is a picture of a margin. */}
-                          <img src={bottle} alt="" className="aspect-square w-full object-cover" />
+                          <MenuImage
+                            src={bottle}
+                            alt=""
+                            className="aspect-square w-full object-cover"
+                          />
                           <span className="absolute inset-x-0 bottom-0 block bg-card-solid/75 px-3 py-2 text-lg leading-tight font-semibold text-balance backdrop-blur-md supports-[backdrop-filter]:bg-card-solid/45">
                             {shot.name}
                           </span>

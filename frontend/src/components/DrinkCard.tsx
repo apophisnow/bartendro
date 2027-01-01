@@ -1,3 +1,6 @@
+import { Dialog } from "@base-ui/react/dialog";
+import { detailModalEnabled } from "@/lib/detailModal";
+import MenuImage from "@/components/MenuImage";
 import { guestChoices, needsChoice } from "@/lib/guestChoices";
 import { useAuth } from "@/context/AuthContext";
 import { recordInterest } from "@/api";
@@ -61,6 +64,7 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
   // television on the wall can pour from it. The page says why, once.
   const { may: mayPour } = useMayPour();
   const units = useUnits();
+  const [modal] = useState(detailModalEnabled);
   const [isExpanded, setIsExpanded] = useState(false);
   // One strength control or the other: a stepped ladder when the operator
   // offers choices, otherwise the plain Double switch. Held as a rung index so
@@ -239,6 +243,7 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
       // Read when the pour starts, so a menu that reloads underneath it
       // changes nothing about the drink already on its way.
       const { onPour: pour, drink: pouring, plan: asPlanned } = latest.current;
+      if (modal) setIsExpanded(false);
       await pour(pouring, asPlanned.pours, asPlanned.byHand);
       if (cancelled) return;
       // Straight back to ready. This used to stop on a "Done" the guest had to
@@ -251,7 +256,7 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
     return () => {
       cancelled = true;
     };
-  }, [pourState.phase, defaultDelay]);
+  }, [pourState.phase, defaultDelay, modal]);
 
   const startPour = () => {
     if (!drink.available || nothingToPour) return;
@@ -283,374 +288,352 @@ export default function DrinkCard({ drink, onPour, defaultDelay = 3 }: DrinkCard
   const photo = themedImage(drink.image_light, drink.image_dark, theme);
   const imgSrc = photo || "/images/drinks/default.svg";
 
-  return (
-    <Card
-      className={`w-40 shrink-0 gap-0 py-0 sm:w-[200px]${drink.available ? "" : " opacity-60"}`}
+  const changeOpen = (open: boolean) => {
+    if (busy) return;
+    setIsExpanded(open);
+    if (open && !drink.available && session.role !== "staff" && session.role !== "admin")
+      recordInterest(drink.id);
+  };
+  const Trigger = modal ? Dialog.Trigger : CollapsibleTrigger;
+  const face = (
+    <Trigger
+      render={<div />}
+      nativeButton={false}
+      className="relative block w-full cursor-pointer text-left"
     >
-      <Collapsible
-        open={isExpanded}
-        onOpenChange={
-          busy
-            ? undefined
-            : (open) => {
-                setIsExpanded(open);
-                if (
-                  open &&
-                  !drink.available &&
-                  session.role !== "staff" &&
-                  session.role !== "admin"
-                )
-                  recordInterest(drink.id);
-              }
-        }
-      >
-        {/* The picture is the card, and the name sits on it rather than under
-            it. What was there before was a 200px stamp centred in 350px of
-            padding: three quarters of the card was margin, and the thing
-            somebody is choosing between was the smallest part of it.
-
-            The band is a translucent pane rather than a gradient, because the
-            text over it has to stay readable against a photograph nobody
-            vetted -- a dark wash is no help over a dark photo. Blurred, and in
-            the card's own colour, so it reads as part of the card in either
-            theme instead of as a black bar in one of them.
-
-            The blur is what carries the legibility, which is what lets the
-            tint stay light enough to see the picture through: an opaque strip
-            takes the bottom of every photograph away, and the bottom of a
-            photograph of a drink is usually the glass. Which is also why the
-            light tint is behind `supports-[backdrop-filter]`, as the top bar's
-            is: with no blur to do the work, 45% of anything is not a
-            background, and the name would be sitting on the photograph. */}
-        <CollapsibleTrigger
-          render={<div />}
-          nativeButton={false}
-          className="relative block w-full cursor-pointer text-left"
-        >
-          <img
-            src={imgSrc}
-            alt={drink.name}
-            className={`aspect-square w-full ${photo ? "object-cover" : "object-contain p-4"}`}
-          />
-          {/* Said on the face of the card, because the card's face is all most
+      <MenuImage
+        src={imgSrc}
+        alt={drink.name}
+        className={`aspect-square w-full ${photo ? "object-cover" : "object-contain p-4"}`}
+      />
+      {/* Said on the face of the card, because the card's face is all most
               people ever see of it: the pour button is on the front and the
               method is on the back, so a drink that needs shaking looked
               exactly like one that does not. The modal after the pour is the
               safety net; this is the part that lets somebody choose. */}
-          {toFinish && (
-            <span
-              className="absolute top-2 left-2 flex items-center rounded-full bg-card-solid/75 p-1.5 backdrop-blur-md supports-[backdrop-filter]:bg-card-solid/55"
-              title="You finish this one yourself"
-            >
-              <Hand className="h-3.5 w-3.5" aria-hidden />
-              <span className="sr-only">You finish this one yourself</span>
-            </span>
-          )}
-          <div className="absolute inset-x-0 bottom-0 bg-card-solid/75 px-3 py-2 backdrop-blur-md supports-[backdrop-filter]:bg-card-solid/45">
-            <CardTitle className="text-lg leading-tight text-balance">{drink.name}</CardTitle>
-            {drink.available && changes.length > 0 && (
-              <p className="text-xs">
-                {guestChoices(drink).length
-                  ? "Substitution needs your OK"
-                  : "Available with substitution"}
-              </p>
-            )}
-            {!plan.missing.length && (
-              <p
-                className={
-                  drink.available ? "text-xs text-muted-foreground" : "text-xs text-amber-600"
-                }
-              >
-                {drink.pantry_missing?.length
-                  ? "Pantry · " + drink.pantry_missing.join(", ")
-                  : nothingToPour
-                    ? "Made by hand"
-                    : toFinish || toSetUp
-                      ? "Manual steps"
-                      : "Automatic"}
-              </p>
-            )}
-            {plan.missing.length > 0 && (
-              <p className="flex items-start gap-1 pt-0.5 text-xs text-destructive">
-                <CircleSlash className="mt-0.5 h-3 w-3 shrink-0" />
-                {/* Clamped: the band is over the picture, and a card missing
+      {toFinish && (
+        <span
+          className="absolute top-2 left-2 flex items-center rounded-full bg-card-solid/75 p-1.5 backdrop-blur-md supports-[backdrop-filter]:bg-card-solid/55"
+          title="You finish this one yourself"
+        >
+          <Hand className="h-3.5 w-3.5" aria-hidden />
+          <span className="sr-only">You finish this one yourself</span>
+        </span>
+      )}
+      <div className="absolute inset-x-0 bottom-0 bg-card-solid/75 px-3 py-2 backdrop-blur-md supports-[backdrop-filter]:bg-card-solid/45">
+        <CardTitle className="text-lg leading-tight text-balance">{drink.name}</CardTitle>
+        {drink.available && changes.length > 0 && (
+          <p className="text-xs">
+            {guestChoices(drink).length
+              ? "Substitution needs your OK"
+              : "Available with substitution"}
+          </p>
+        )}
+        {!plan.missing.length && (
+          <p
+            className={drink.available ? "text-xs text-muted-foreground" : "text-xs text-amber-600"}
+          >
+            {drink.pantry_missing?.length
+              ? "Pantry · " + drink.pantry_missing.join(", ")
+              : nothingToPour
+                ? "Made by hand"
+                : toFinish || toSetUp
+                  ? "Manual steps"
+                  : "Automatic"}
+          </p>
+        )}
+        {plan.missing.length > 0 && (
+          <p className="flex items-start gap-1 pt-0.5 text-xs text-destructive">
+            <CircleSlash className="mt-0.5 h-3 w-3 shrink-0" />
+            {/* Clamped: the band is over the picture, and a card missing
                     four bottles would otherwise grow up over the whole of it. */}
-                <span className="line-clamp-2">
-                  Bottles · {plan.missing.map((i) => i.name).join(", ")}
-                </span>
-              </p>
-            )}
-          </div>
-        </CollapsibleTrigger>
+            <span className="line-clamp-2">
+              Bottles · {plan.missing.map((i) => i.name).join(", ")}
+            </span>
+          </p>
+        )}
+      </div>
+    </Trigger>
+  );
+  const details = (
+    <CardContent className="space-y-3 py-4">
+      {changes.map((i, n) => (
+        <p key={n} className="text-sm">
+          {needsChoice(i) ? "You can choose" : "Using"}{" "}
+          {i.made_from?.map((p) => p.name).join(" + ") || i.poured_as?.name || i.name} in place of{" "}
+          {i.preferred_name || i.name}.
+          {i.expected_abv != null && Math.abs(i.abv - i.expected_abv) >= 5 && (
+            <strong className="block text-amber-600">
+              Ingredient strength changes from {i.expected_abv}% to {i.abv}% ABV. Volume unchanged.
+            </strong>
+          )}
+        </p>
+      ))}
+      {!!drink.pantry_missing?.length && (
+        <p className="text-sm font-medium text-amber-600">
+          Restock {drink.pantry_missing.join(", ")}
+        </p>
+      )}
+      <CardDescription>
+        {reference && drink.desc?.endsWith("% ABV before ice")
+          ? drink.desc.split(" · ")[0]
+          : drink.desc}
+      </CardDescription>
+      {reference && (
+        <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
+          {reference.aliases.map((alias) => (
+            <span key={alias}>{alias}</span>
+          ))}
+          {reference.reference ? (
+            <a
+              className="underline"
+              target="_blank"
+              rel="noopener noreferrer"
+              href={reference.reference}
+            >
+              {reference.reference.includes("iba-world.com") ? "IBA reference" : "Recipe reference"}
+            </a>
+          ) : (
+            <span>House recipe</span>
+          )}
+        </div>
+      )}
 
-        <CollapsibleContent>
-          <CardContent className="space-y-3 py-4">
-            {changes.map((i, n) => (
-              <p key={n} className="text-sm">
-                {needsChoice(i) ? "You can choose" : "Using"}{" "}
-                {i.made_from?.map((p) => p.name).join(" + ") || i.poured_as?.name || i.name} in
-                place of {i.preferred_name || i.name}.
-                {i.expected_abv != null && Math.abs(i.abv - i.expected_abv) >= 5 && (
-                  <strong className="block text-amber-600">
-                    Ingredient strength changes from {i.expected_abv}% to {i.abv}% ABV. Volume
-                    unchanged.
-                  </strong>
-                )}
-              </p>
-            ))}
-            {!!drink.pantry_missing?.length && (
-              <p className="text-sm font-medium text-amber-600">
-                Restock {drink.pantry_missing.join(", ")}
-              </p>
-            )}
-            <CardDescription>
-              {reference && drink.desc?.endsWith("% ABV before ice")
-                ? drink.desc.split(" · ")[0]
-                : drink.desc}
-            </CardDescription>
-            {reference && (
-              <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
-                {reference.aliases.map((alias) => (
-                  <span key={alias}>{alias}</span>
-                ))}
-                {reference.reference ? (
-                  <a
-                    className="underline"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    href={reference.reference}
-                  >
-                    {reference.reference.includes("iba-world.com")
-                      ? "IBA reference"
-                      : "Recipe reference"}
-                  </a>
-                ) : (
-                  <span>House recipe</span>
-                )}
-              </div>
-            )}
+      <div className="flex flex-wrap gap-1">
+        {badges.map((b) => (
+          <Badge
+            key={b.key}
+            variant={
+              b.role === "machine" ? "secondary" : b.role === "missing" ? "destructive" : "outline"
+            }
+            className={b.role === "missing" ? "line-through" : undefined}
+            title={b.title}
+          >
+            {b.role === "hand" && <Hand className="mr-1 h-3 w-3" />}
+            {b.name}
+            {b.also && <span className="ml-1 font-normal opacity-70">({b.also})</span>}
+            {b.partOf && <Blend className="ml-1 h-3 w-3 opacity-70" />}
+          </Badge>
+        ))}
+      </div>
 
-            <div className="flex flex-wrap gap-1">
-              {badges.map((b) => (
-                <Badge
-                  key={b.key}
-                  variant={
-                    b.role === "machine"
-                      ? "secondary"
-                      : b.role === "missing"
-                        ? "destructive"
-                        : "outline"
-                  }
-                  className={b.role === "missing" ? "line-through" : undefined}
-                  title={b.title}
-                >
-                  {b.role === "hand" && <Hand className="mr-1 h-3 w-3" />}
-                  {b.name}
-                  {b.also && <span className="ml-1 font-normal opacity-70">({b.also})</span>}
-                  {b.partOf && <Blend className="ml-1 h-3 w-3 opacity-70" />}
-                </Badge>
-              ))}
-            </div>
-
-            {/* Named where there is room to name them. Knowing the glass gets
+      {/* Named where there is room to name them. Knowing the glass gets
                 something other than what the recipe said is no use without
                 knowing what -- most of all if you are avoiding one of them. */}
-            {drink.ingredients.some((i) => i.made_from) && (
-              <p className="text-xs text-muted-foreground">
-                {drink.ingredients
-                  .filter((i) => i.made_from)
-                  .map((i) => `${i.name} made from ${i.made_from!.map((m) => m.name).join(" + ")}`)
-                  .join(". ")}
-                .
-              </p>
-            )}
+      {drink.ingredients.some((i) => i.made_from) && (
+        <p className="text-xs text-muted-foreground">
+          {drink.ingredients
+            .filter((i) => i.made_from)
+            .map((i) => `${i.name} made from ${i.made_from!.map((m) => m.name).join(" + ")}`)
+            .join(". ")}
+          .
+        </p>
+      )}
 
-            {plan.missing.length > 0 && (
-              <Alert variant="destructive">
-                <AlertTriangle className="h-4 w-4" />
-                <AlertDescription>
-                  <p className="font-medium">
-                    Load {plan.missing.length === 1 ? "this" : "these"} to make it:
-                  </p>
-                  <ul className="mt-1 ml-4 list-disc">
-                    {plan.missing.map((i) => (
-                      <li key={i.ingredient_id}>
-                        {i.name} ·{" "}
-                        {units.volume(
-                          preview.byHand.find((line) => line.ingredient_id === i.ingredient_id)
-                            ?.scaledMl ?? 0
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </AlertDescription>
-              </Alert>
-            )}
-
-            <div className="space-y-1 pt-2">
-              {plan.pours.map((p, index) => (
-                <div
-                  key={p.ingredient_id + "-" + index}
-                  className="flex justify-between gap-2 text-sm text-muted-foreground"
-                  title={
-                    p.askedFor !== p.name
-                      ? `Recipe calls for ${p.askedFor}; pouring ${p.name}`
-                      : undefined
-                  }
-                >
-                  <span className="min-w-0 truncate">
-                    {p.askedFor}
-                    {p.askedFor !== p.name && <span className="opacity-70"> ({p.name})</span>}
-                  </span>
-                  <span className="shrink-0 tabular-nums">{units.volume(p.ml)}</span>
-                </div>
+      {plan.missing.length > 0 && (
+        <Alert variant="destructive">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertDescription>
+            <p className="font-medium">
+              Load {plan.missing.length === 1 ? "this" : "these"} to make it:
+            </p>
+            <ul className="mt-1 ml-4 list-disc">
+              {plan.missing.map((i) => (
+                <li key={i.ingredient_id}>
+                  {i.name} ·{" "}
+                  {units.volume(
+                    preview.byHand.find((line) => line.ingredient_id === i.ingredient_id)
+                      ?.scaledMl ?? 0
+                  )}
+                </li>
               ))}
-              {plan.byHand.map((i) => (
-                <div
-                  key={i.ingredient_id}
-                  className="flex justify-between text-sm text-muted-foreground/70"
-                >
-                  <span className="flex items-center gap-1">
-                    <Hand className="h-3 w-3" />
-                    {i.name}
-                  </span>
-                  <span className="tabular-nums">
-                    {measurableAmount(i, i.scaledMl, units.metric)}
-                  </span>
-                </div>
-              ))}
-              <div className="flex justify-between pt-1 text-base font-medium">
-                <span>Total</span>
-                <span className="tabular-nums">{units.volume(preview.totalMl)}</span>
-              </div>
-              <div className="flex justify-between text-xs text-muted-foreground">
-                <span>
-                  Approx.{" "}
-                  {preview.totalMl > 0
-                    ? ((100 * preview.ethanolMl) / preview.totalMl).toFixed(1)
-                    : 0}
-                  % ABV before ice
-                </span>
-                <span className="tabular-nums">{standardDrinks.toFixed(1)} standard drinks</span>
-              </div>
-            </div>
+            </ul>
+          </AlertDescription>
+        </Alert>
+      )}
 
-            {strong && (
-              <Alert variant="destructive">
-                <AlertTriangle className="h-4 w-4" />
-                <AlertDescription>Strong pour — over 2 standard drinks</AlertDescription>
-              </Alert>
-            )}
+      <div className="space-y-1 pt-2">
+        {plan.pours.map((p, index) => (
+          <div
+            key={p.ingredient_id + "-" + index}
+            className="flex justify-between gap-2 text-sm text-muted-foreground"
+            title={
+              p.askedFor !== p.name
+                ? `Recipe calls for ${p.askedFor}; pouring ${p.name}`
+                : undefined
+            }
+          >
+            <span className="min-w-0 truncate">
+              {p.askedFor}
+              {p.askedFor !== p.name && <span className="opacity-70"> ({p.name})</span>}
+            </span>
+            <span className="shrink-0 tabular-nums">{units.volume(p.ml)}</span>
+          </div>
+        ))}
+        {plan.byHand.map((i) => (
+          <div
+            key={i.ingredient_id}
+            className="flex justify-between text-sm text-muted-foreground/70"
+          >
+            <span className="flex items-center gap-1">
+              <Hand className="h-3 w-3" />
+              {i.name}
+            </span>
+            <span className="tabular-nums">{measurableAmount(i, i.scaledMl, units.metric)}</span>
+          </div>
+        ))}
+        <div className="flex justify-between pt-1 text-base font-medium">
+          <span>Total</span>
+          <span className="tabular-nums">{units.volume(preview.totalMl)}</span>
+        </div>
+        <div className="flex justify-between text-xs text-muted-foreground">
+          <span>
+            Approx.{" "}
+            {preview.totalMl > 0 ? ((100 * preview.ethanolMl) / preview.totalMl).toFixed(1) : 0}%
+            ABV before ice
+          </span>
+          <span className="tabular-nums">{standardDrinks.toFixed(1)} standard drinks</span>
+        </div>
+      </div>
 
-            {/* The operator can take these off the screen entirely; until now
+      {strong && (
+        <Alert variant="destructive">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertDescription>Strong pour — over 2 standard drinks</AlertDescription>
+        </Alert>
+      )}
+
+      {/* The operator can take these off the screen entirely; until now
                 the settings were saved and then ignored. */}
-            {display.show_size && (
-              <div className="space-y-2 pt-2">
-                <div className="flex justify-between text-sm">
-                  <span>Size</span>
-                  <span className="text-muted-foreground">
-                    {selectedSize.label} ({units.volume(selectedSize.ml)})
-                  </span>
-                </div>
-                <Slider
-                  value={[sizeIndex]}
-                  onValueChange={(val: number | readonly number[]) => {
-                    const idx = Array.isArray(val) ? val[0] : (val as number);
-                    setSizeLabel(sizes[idx]?.label ?? "Standard");
-                  }}
-                  min={0}
-                  max={sizes.length - 1}
-                  step={1}
-                  disabled={busy}
-                />
-              </div>
-            )}
+      {display.show_size && (
+        <div className="space-y-2 pt-2">
+          <div className="flex justify-between text-sm">
+            <span>Size</span>
+            <span className="text-muted-foreground">
+              {selectedSize.label} ({units.volume(selectedSize.ml)})
+            </span>
+          </div>
+          <Slider
+            value={[sizeIndex]}
+            onValueChange={(val: number | readonly number[]) => {
+              const idx = Array.isArray(val) ? val[0] : (val as number);
+              setSizeLabel(sizes[idx]?.label ?? "Standard");
+            }}
+            min={0}
+            max={sizes.length - 1}
+            step={1}
+            disabled={busy}
+          />
+        </div>
+      )}
 
-            {/* The stepped ladder where the operator offers choices, and the
+      {/* The stepped ladder where the operator offers choices, and the
                 plain Double switch where they want one simple control. Both do
                 the same thing: move the base spirit and leave mixers alone. */}
-            {display.show_strength ? (
-              <div className="space-y-2 pt-2">
-                <div className="flex justify-between text-sm">
-                  <span>Strength</span>
-                  <span className="text-muted-foreground">{ladder[strengthRung].label}</span>
-                </div>
-                <Slider
-                  value={[strengthRung]}
-                  onValueChange={(val: number | readonly number[]) =>
-                    setRung(Array.isArray(val) ? val[0] : (val as number))
-                  }
-                  min={0}
-                  max={ladder.length - 1}
-                  step={1}
-                  disabled={busy}
-                />
-              </div>
-            ) : display.show_double ? (
-              <div className="flex items-center justify-between pt-1">
-                <label htmlFor={`double-${drink.id}`} className="text-sm">
-                  Double
-                </label>
-                <Switch
-                  id={`double-${drink.id}`}
-                  checked={isDouble}
-                  onCheckedChange={setIsDouble}
-                  disabled={busy}
-                />
-              </div>
-            ) : null}
+      {display.show_strength ? (
+        <div className="space-y-2 pt-2">
+          <div className="flex justify-between text-sm">
+            <span>Strength</span>
+            <span className="text-muted-foreground">{ladder[strengthRung].label}</span>
+          </div>
+          <Slider
+            value={[strengthRung]}
+            onValueChange={(val: number | readonly number[]) =>
+              setRung(Array.isArray(val) ? val[0] : (val as number))
+            }
+            min={0}
+            max={ladder.length - 1}
+            step={1}
+            disabled={busy}
+          />
+        </div>
+      ) : display.show_double ? (
+        <div className="flex items-center justify-between pt-1">
+          <label htmlFor={`double-${drink.id}`} className="text-sm">
+            Double
+          </label>
+          <Switch
+            id={`double-${drink.id}`}
+            checked={isDouble}
+            onCheckedChange={setIsDouble}
+            disabled={busy}
+          />
+        </div>
+      ) : null}
 
-            {/* Set-up first, and on the card rather than only in the prompt,
+      {/* Set-up first, and on the card rather than only in the prompt,
                 because this is where somebody decides whether they fancy a
                 drink that wants a shaker fetched -- while the choice is still
                 theirs, rather than with their thumb on the button. */}
-            {toSetUp && (
-              <div className="rounded-md border bg-muted/40 p-3">
-                <p className="mb-2 flex items-center gap-1.5 text-sm font-medium">
-                  <Hand className="h-3.5 w-3.5" />
-                  You set up
-                </p>
-                <FinishingSteps steps={method.before} byHand={method.beforeByHand} garnish={null} />
-              </div>
-            )}
-
-            {toFinish && (
-              <div className="rounded-md border bg-muted/40 p-3">
-                <p className="mb-2 flex items-center gap-1.5 text-sm font-medium">
-                  <Hand className="h-3.5 w-3.5" />
-                  You finish it
-                </p>
-                <FinishingSteps
-                  steps={method.after}
-                  byHand={method.afterByHand}
-                  garnish={garnish}
-                />
-              </div>
-            )}
-          </CardContent>
-        </CollapsibleContent>
-      </Collapsible>
-
-      {/* The footer goes with the button rather than staying as an empty strip
-          of padding: a card nobody can pour from ends at its last line. */}
-      {mayPour && (
-        <CardFooter className="justify-end">
-          <Button
-            className={`w-full active:!translate-y-0${
-              pourState.phase === "pouring" ? " animate-pulse" : ""
-            }`}
-            variant={busy ? "secondary" : "default"}
-            onMouseDown={pourState.phase === "idle" ? startPour : undefined}
-            onMouseUp={pourState.phase === "countdown" ? cancelPour : undefined}
-            onMouseLeave={pourState.phase === "countdown" ? cancelPour : undefined}
-            onTouchStart={pourState.phase === "idle" ? startPour : undefined}
-            onTouchEnd={pourState.phase === "countdown" ? cancelPour : undefined}
-            disabled={!drink.available || nothingToPour || pourState.phase === "pouring"}
-          >
-            {buttonText}
-          </Button>
-        </CardFooter>
+      {toSetUp && (
+        <div className="rounded-md border bg-muted/40 p-3">
+          <p className="mb-2 flex items-center gap-1.5 text-sm font-medium">
+            <Hand className="h-3.5 w-3.5" />
+            You set up
+          </p>
+          <FinishingSteps steps={method.before} byHand={method.beforeByHand} garnish={null} />
+        </div>
       )}
+
+      {toFinish && (
+        <div className="rounded-md border bg-muted/40 p-3">
+          <p className="mb-2 flex items-center gap-1.5 text-sm font-medium">
+            <Hand className="h-3.5 w-3.5" />
+            You finish it
+          </p>
+          <FinishingSteps steps={method.after} byHand={method.afterByHand} garnish={garnish} />
+        </div>
+      )}
+    </CardContent>
+  );
+  const footer = mayPour && (
+    <CardFooter className="justify-end">
+      <Button
+        className={`w-full active:!translate-y-0${
+          pourState.phase === "pouring" ? " animate-pulse" : ""
+        }`}
+        variant={busy ? "secondary" : "default"}
+        onMouseDown={pourState.phase === "idle" ? startPour : undefined}
+        onMouseUp={pourState.phase === "countdown" ? cancelPour : undefined}
+        onMouseLeave={pourState.phase === "countdown" ? cancelPour : undefined}
+        onTouchStart={pourState.phase === "idle" ? startPour : undefined}
+        onTouchEnd={pourState.phase === "countdown" ? cancelPour : undefined}
+        disabled={!drink.available || nothingToPour || pourState.phase === "pouring"}
+      >
+        {buttonText}
+      </Button>
+    </CardFooter>
+  );
+  return (
+    <Card
+      className={`w-40 shrink-0 gap-0 py-0 sm:w-[200px]${drink.available ? "" : " opacity-60"}`}
+    >
+      {modal ? (
+        <Dialog.Root open={isExpanded} onOpenChange={changeOpen}>
+          {face}
+          {isExpanded && (
+            <Dialog.Portal>
+              <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/60" />
+              <Dialog.Popup className="fixed top-1/2 left-1/2 z-50 max-h-[90dvh] w-[min(92vw,28rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto overscroll-contain rounded-xl bg-card-solid text-foreground shadow-xl">
+                <div className="sticky top-0 z-10 flex items-center justify-between gap-3 bg-card-solid p-4">
+                  <Dialog.Title className="text-lg font-semibold">{drink.name}</Dialog.Title>
+                  <Dialog.Close render={<Button variant="outline" />} disabled={busy}>
+                    Close
+                  </Dialog.Close>
+                </div>
+                {details}
+                {footer}
+              </Dialog.Popup>
+            </Dialog.Portal>
+          )}
+        </Dialog.Root>
+      ) : (
+        <Collapsible open={isExpanded} onOpenChange={changeOpen}>
+          {face}
+          <CollapsibleContent>{details}</CollapsibleContent>
+        </Collapsible>
+      )}
+      {(!modal || !isExpanded) && footer}
     </Card>
   );
 }

@@ -1,3 +1,4 @@
+import { detailModalEnabled, setDetailModal } from "@/lib/detailModal";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -38,6 +39,7 @@ export default function ExperiencePage() {
   // the options endpoint, so it is the one the hook cannot refresh for us. The
   // screen behind this card is drawing the old background until it does.
   const { reload: reloadDisplay } = useDisplayOptions();
+  const [modal, setModal] = useState(detailModalEnabled);
   const [papering, setPapering] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const [showUrl, setShowUrl] = useState(false);
@@ -371,6 +373,19 @@ export default function ExperiencePage() {
           </p>
         </CardHeader>
         <CardContent className="space-y-4">
+          <SwitchRow
+            label="Open drink details in a modal"
+            hint="Experimental. Applies only to this browser."
+            checked={modal}
+            onChange={(enabled) => {
+              try {
+                setDetailModal(enabled);
+                setModal(enabled);
+              } catch {
+                toast.error("This browser blocked saving the preference.");
+              }
+            }}
+          />
           <input
             ref={picker}
             type="file"

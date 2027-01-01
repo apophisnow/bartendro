@@ -1,3 +1,4 @@
+import MenuImage from "@/components/MenuImage";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { pourDrink } from "@/api";
@@ -185,7 +186,7 @@ export default function LuckyModal({
 
         {phase !== "asking" && (
           <>
-            <img
+            <MenuImage
               src={image}
               alt=""
               className="mx-auto h-44 w-44 rounded-lg object-cover"

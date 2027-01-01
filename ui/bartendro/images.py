@@ -11,6 +11,8 @@ import hashlib
 import io
 import logging
 import os
+import re
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -121,6 +123,47 @@ def _extension(filename):
     return filename.rsplit('.', 1)[1].lower()
 
 
+CARD_GROUPS = ('drinks', 'ingredients')
+
+
+def _card_path(group, stem):
+    return os.path.join(STATIC_IMAGE_ROOT, 'cards', group, stem + '.webp')
+
+
+def _write_card(group, stem, data):
+    """Publish a complete tablet image atomically. Keep the source for editing."""
+    path = _card_path(group, stem)
+    directory = os.path.dirname(path)
+    os.makedirs(directory, exist_ok=True)
+    with Image.open(io.BytesIO(data)) as image:
+        image.thumbnail((400, 400), Image.LANCZOS)
+        with tempfile.NamedTemporaryFile(dir=directory, delete=False) as tmp:
+            try:
+                image.save(tmp, format='WEBP', quality=82)
+                tmp.close()
+                os.replace(tmp.name, path)
+            finally:
+                if os.path.exists(tmp.name):
+                    os.unlink(tmp.name)
+
+
+def backfill_cards():
+    """Create missing menu copies. Safe to repeat after a restore."""
+    count = 0
+    for group in CARD_GROUPS:
+        for path in sorted(glob.glob(os.path.join(STATIC_IMAGE_ROOT, group, '*'))):
+            stem, ext = os.path.splitext(os.path.basename(path))
+            if not re.fullmatch(r'[0-9]+_(light|dark)', stem) or ext[1:].lower() not in ALLOWED_EXTENSIONS:
+                continue
+            target = _card_path(group, stem)
+            if os.path.exists(target) and os.path.getmtime(target) >= os.path.getmtime(path):
+                continue
+            with open(path, 'rb') as source:
+                _write_card(group, stem, source.read())
+            count += 1
+    return count
+
+
 def _store(subdir, key, mode, source, ext, max_edge=None, original=False):
     """Shrink, name and write one picture. Returns the URL it is served from."""
 
@@ -132,6 +175,9 @@ def _store(subdir, key, mode, source, ext, max_edge=None, original=False):
 
     stem = "%d_%s%s" % (key, mode, ORIGINAL if original else "")
     filename = secure_filename("%s.%s" % (stem, ext))
+
+    if not original and subdir in CARD_GROUPS and have_pil:
+        _write_card(subdir, stem, data)
 
     # Clear any other extension for this same picture first. The name carries
     # the extension, so re-uploading a .jpeg over a .jpg used to leave the
@@ -360,7 +406,9 @@ def remove_upload(url):
 
     directory, filename = os.path.split(path)
     stem = os.path.splitext(filename)[0]
-    for doomed in [path] + glob.glob(os.path.join(directory, "%s%s.*" % (stem, ORIGINAL))):
+    group = os.path.basename(directory)
+    cards = [_card_path(group, stem)] if group in CARD_GROUPS else []
+    for doomed in [path] + cards + glob.glob(os.path.join(directory, "%s%s.*" % (stem, ORIGINAL))):
         try:
             os.remove(doomed)
         except OSError:

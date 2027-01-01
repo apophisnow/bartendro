@@ -43,3 +43,4 @@ dist-image/
 
 # Optional local pack from the robot, copied only on a fresh install.
 ui/catalog/photos/
+/ui/content/static/images/cards/

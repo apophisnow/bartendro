@@ -1,3 +1,4 @@
+import MenuImage from "@/components/MenuImage";
 import { themedImage } from "@/formula";
 import { useTheme } from "@/context/ThemeContext";
 
@@ -33,7 +34,7 @@ export default function Thumb({ item, size = 40 }: { item: Pictured; size?: numb
   }
 
   return (
-    <img
+    <MenuImage
       src={src}
       alt=""
       // Decorative: the name is always right next to it, so announcing the

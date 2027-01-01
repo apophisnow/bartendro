@@ -236,6 +236,13 @@ def dont_guess_the_type(response):
     """
     response.headers.setdefault('X-Content-Type-Options', 'nosniff')
 
+    version = request.args.get('v', '')
+    if (request.endpoint == 'static' and response.status_code in (200, 304)
+            and request.path.startswith(('/static/images/cards/', '/static/images/drinks/',
+                                         '/static/images/ingredients/'))
+            and len(version) == 8 and all(c in '0123456789abcdef' for c in version)):
+        response.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
+
     # And nothing under /ws is worth keeping. These answer questions about
     # what is standing on the machine right now -- what is in each bottle, how
     # full it is, who is logged in -- and every one of them is wrong the moment

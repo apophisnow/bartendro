@@ -301,3 +301,39 @@ def test_a_logged_out_browser_is_not_told_what_is_in_the_store(client, store):
         assert res.status_code == 401
     finally:
         app.config['LOGIN_DISABLED'] = was_disabled
+
+
+def test_tablet_copy_replaces_backfills_and_deletes(store):
+    from PIL import Image
+    upload = io.BytesIO()
+    Image.new('RGBA', (1200, 600), (30, 80, 90, 128)).save(upload, format='PNG')
+    upload.seek(0)
+    upload.filename = 'bottle.png'
+    url = images.save_upload('ingredients', 3, 'dark', upload, original=png('red'))
+    card = store / 'cards/ingredients/3_dark.webp'
+    with Image.open(card) as img:
+        assert img.format == 'WEBP' and img.size == (400, 200)
+        assert img.getpixel((5, 5))[3] == 128
+    assert Image.open(images._stored_path(url)).size == (800, 400)
+    card.unlink()
+    assert images.backfill_cards() == 1
+    assert images.backfill_cards() == 0
+    assert card.is_file()
+    updated = images.save_upload('ingredients', 3, 'dark', png('blue'))
+    assert updated != url and Image.open(card).size == (40, 40)
+    images.remove_upload(updated)
+    assert not card.exists()
+
+
+def test_card_cache_only_on_versioned_images(store, monkeypatch):
+    from bartendro import app
+    monkeypatch.setattr(app, 'static_folder', str(store))
+    target = store / 'images/cards/drinks/1_light.webp'
+    target.parent.mkdir(parents=True)
+    target.write_bytes(b'test')
+    client = app.test_client()
+    path = '/static/images/cards/drinks/1_light.webp'
+    assert 'immutable' in client.get(path + '?v=abcd1234').headers['Cache-Control']
+    for suffix in ('', '?v=oops'):
+        assert 'immutable' not in client.get(path + suffix).headers.get('Cache-Control', '')
+    assert 'immutable' not in client.get(path + 'x?v=abcd1234').headers.get('Cache-Control', '')
